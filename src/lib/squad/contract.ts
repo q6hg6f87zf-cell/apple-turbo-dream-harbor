@@ -55,6 +55,8 @@ export type Pulse = {
   week: null | { people: number; comments: number; likes: number; lives: number };
   /** When Tyrone last checked in. Null until his first message. */
   updatedAt: string | null;
+  /** Nobody is listening to TikTok and it's time somebody looked. A member's browser answers this. */
+  knock?: boolean;
 };
 export type BoardRow = { key: string; name: string | null; value: number; rank: number; movement: number | null; me: boolean };
 export type Board = { period: Period; category: Category; label: string; people: number; updatedAt: string; rows: BoardRow[]; me: BoardRow | null };

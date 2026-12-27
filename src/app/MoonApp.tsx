@@ -1,14 +1,16 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import type { Home } from "../lib/home/shape";
 import type { Pulse } from "../lib/squad/contract";
-import { change } from "./api";
+import { change, listen } from "./api";
+import { Chat } from "./Chat";
 import { Icon, num, Wordmark } from "./bits";
 import { ENTRANCE, TABS, TIKTOK, TILES, TITLES, type View } from "./content";
 import { usePulse } from "./data";
 import { Engine } from "./engine";
 import { PorchPage } from "./Porch";
-import { Squad, Stories, Tyrone, You } from "./sections";
+import { AboutTyrone, Squad, Stories, You } from "./sections";
 import { ARRIVALS, MOON, pick } from "./voice";
+import { WorldMap } from "./World";
 
 /** Where you are: a tab, or somebody's page ("@jess"). It's also what's in the address bar. */
 type Place = Exclude<View, "page"> | `@${string}`;
@@ -18,7 +20,6 @@ const viewOf = (p: Place): View => (p.startsWith("@") ? "page" : (p as View));
 export function MoonApp({ home, refresh, fresh }: { home: Extract<Home, { state: "in" }>; refresh(): Promise<void>; fresh: boolean }) {
   const [place, setPlace] = useState<Place>("home");
   const [note, setNote] = useState("");
-  const [line, setLine] = useState("");
   const spot = useRef("");
   const [demo, setDemo] = useState(false);
   const [still, setStill] = useState(false);
@@ -50,7 +51,7 @@ export function MoonApp({ home, refresh, fresh }: { home: Extract<Home, { state:
   useEffect(() => {
     const e = new Engine(
       { sky: sky.current!, hero: hero.current!, sheet: sheet.current!, grab: grab.current!, body: body.current!, say: bubble.current! },
-      { onView: go, onNote: setNote, onSay: setLine, hello: fresh ? MOON.first(name) : MOON.back(name) },
+      { onView: go, onNote: setNote, hello: fresh ? MOON.first(name) : MOON.back(name) },
     );
     engine.current = e;
     // Back from linking Discord, or opened on a link such as /#squad or /#@jess.
@@ -96,10 +97,12 @@ export function MoonApp({ home, refresh, fresh }: { home: Extract<Home, { state:
       return;
     }
     cameFrom.current ??= document.activeElement as HTMLElement | null;
-    title.current?.focus({ preventScroll: true });
+    if (view === "world" || view === "tyrone") document.getElementById(view === "world" ? "wt" : "ct")?.focus({ preventScroll: true });
+    else title.current?.focus({ preventScroll: true });
     if (spot.current) engine.current?.spot(spot.current);
     spot.current = "";
-    if (view !== "home") say(pick(view, ARRIVALS[view]), ENTRANCE[view]);
+    // On the map and in the chat his words have their own place, so he only moves.
+    if (view !== "home") say(view === "world" || view === "tyrone" ? "" : pick(view, ARRIVALS[view]), ENTRANCE[view]);
   }, [place, view, say]);
 
   useEffect(() => {
@@ -118,8 +121,14 @@ export function MoonApp({ home, refresh, fresh }: { home: Extract<Home, { state:
       // Not remembered, still works.
     }
   };
+  // Somebody has to call the next listener. It may as well be whoever's here.
+  const knock = pulse?.knock;
+  const stamp = pulse?.updatedAt;
+  useEffect(() => { if (knock) void listen(); }, [knock, stamp, live?.viewers]);
+  const cover = useCallback((on: boolean) => engine.current?.cover(on), []);
+  const mumble = useCallback((s: number) => engine.current?.mumble(s), []);
   // Asking for a trick while paused means you want to see it.
-  const ask: typeof say = (l, move) => {
+  const act: typeof say = (l, move) => {
     if (still && move) {
       engine.current?.setStill(false);
       pause();
@@ -157,7 +166,7 @@ export function MoonApp({ home, refresh, fresh }: { home: Extract<Home, { state:
     spot.current = t.spot ?? "";
     go(t.view);
   };
-  const tab = Math.max(0, TABS.findIndex((t) => t.id === (view === "page" ? (place === `@${home.username}` ? "you" : place === "@tyrone" ? "tyrone" : "squad") : view)));
+  const tab = Math.max(0, TABS.findIndex((t) => t.id === (view === "page" ? (place === `@${home.username}` ? "you" : place === "@tyrone" ? "tyrone" : "squad") : view === "stories" ? "home" : view)));
   return (
     <>
       <canvas id="sky" ref={sky} role="img" aria-label="Tyrone, a one-wheeled robot with a television for a head, riding across a small moon. Drag to look around, tap him to say hello." />
@@ -185,16 +194,17 @@ export function MoonApp({ home, refresh, fresh }: { home: Extract<Home, { state:
       </main>
       <div id="say" ref={bubble} role="status" aria-live="polite"><b /></div>
 
-      <aside id="sheet" ref={sheet} aria-labelledby="ttl" inert={view === "home"}>
+      {view === "world" && <WorldMap still={still} live={isLive} say={say} go={go} onTop={cover} refresh={refresh} />}
+      {view === "tyrone" && <Chat name={name} act={act} mumble={mumble} go={go} />}
+      <aside id="sheet" ref={sheet} aria-labelledby="ttl" inert={view === "home" || view === "world" || view === "tyrone"}>
         <div id="grab" ref={grab}>
           <button className="bar" aria-label="Expand or shrink this card" onClick={() => engine.current?.toggle()} />
           <h2 id="ttl" ref={title} tabIndex={-1}>{TITLES[view]}</h2>
           <button id="x" aria-label="Close" onClick={() => go("home")}><span><Icon d="M5 5l14 14M19 5L5 19" /></span></button>
         </div>
         <div id="body" ref={body}>
-          {view === "page" && <PorchPage key={place} who={place.slice(1)} say={say} go={go} onSky={paint} />}
+          {view === "page" && <PorchPage key={place} who={place.slice(1)} say={say} go={go} onSky={paint}><AboutTyrone /></PorchPage>}
           {view === "squad" && <Squad pulse={pulse} go={go} say={say} />}
-          {view === "tyrone" && <Tyrone say={ask} line={line} shrink={() => engine.current?.expand(false)} go={go} />}
           {view === "stories" && <Stories />}
           {view === "you" && <You home={home} refresh={refresh} say={say} go={go} live={isLive} />}
         </div>

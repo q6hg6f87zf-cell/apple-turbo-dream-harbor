@@ -1,5 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { readSwitch } from "@/lib/home/push.server";
+import { readEar } from "@/lib/live/ear.server";
 import type { Board, BoardRow, Category, Period, Pulse, SyncPayload } from "./contract";
 
 /** Every squad query, in one place. Takes `sql` so the tests can run it on a real database. */
@@ -11,18 +12,33 @@ const num = (v: unknown) => Number(v ?? 0);
 
 export async function applySync(sql: Sql, payload: SyncPayload) {
   const rows = await sql.query<{ r: { applied: boolean; revision: number } }>("select squad_apply_sync($1::jsonb) as r", [JSON.stringify(payload)]);
+  const all = payload.boards.find((b) => b.period === "all");
+  if (rows[0].r.applied && all) {
+    // The site counts LIVEs itself now. What Tyrone counted before that becomes the starting line for All time.
+    await sql.query(
+      `with gone as (delete from live_base where person_key not in (select r ->> 'key' from jsonb_array_elements($1::jsonb) r))
+       insert into live_base (person_key, points, comments, likes, shares, lives, until)
+       select r ->> 'key', (r ->> 'points')::numeric, (r ->> 'comments')::bigint, (r ->> 'likes')::bigint, (r ->> 'shares')::bigint, (r ->> 'lives')::integer, to_timestamp($2::double precision / 1000)
+       from jsonb_array_elements($1::jsonb) r
+       on conflict (person_key) do update set points = excluded.points, comments = excluded.comments, likes = excluded.likes, shares = excluded.shares, lives = excluded.lives, until = excluded.until`,
+      [JSON.stringify(all.rows), payload.sentAt],
+    );
+    if ((await sql.query("select 1 from live_visit limit 1")).length) await sql.query("select live_boards()");
+  }
   return rows[0].r;
 }
 
 export async function readPulse(sql: Sql): Promise<Pulse> {
-  const [live, week, source, flipped] = await Promise.all([
+  const [live, week, source, flipped, ear] = await Promise.all([
+    // (the last one asks whether anybody is listening to TikTok, and whether somebody should)
     sql.query<Record<string, unknown>>(
       `select started_at::text as started_at, viewers, peak_viewers, likes, comments, shares from squad_live
        where is_live and observed_at > now() - interval '${LIVE_STALE}' order by started_at desc limit 1`,
     ),
     sql.query<Record<string, unknown>>("select people, comments, likes, lives from squad_board where period = 'week'"),
-    sql.query<{ at: string }>("select received_at::text as at from squad_source where source = 'tyrone'"),
+    sql.query<{ at: string }>("select max(at)::text as at from (select received_at as at from squad_source union all select max(observed_at) from squad_live) x"),
     readSwitch(sql),
+    readEar(sql),
   ]);
   const l = live[0];
   const w = week[0];
@@ -30,7 +46,8 @@ export async function readPulse(sql: Sql): Promise<Pulse> {
     live: l ? { startedAt: iso(l.started_at), viewers: num(l.viewers), peak: num(l.peak_viewers), likes: num(l.likes), comments: num(l.comments), shares: num(l.shares), counted: true }
       : flipped ? { startedAt: new Date(flipped.at).toISOString(), viewers: 0, peak: 0, likes: 0, comments: 0, shares: 0, counted: false } : null,
     week: w ? { people: num(w.people), comments: num(w.comments), likes: num(w.likes), lives: num(w.lives) } : null,
-    updatedAt: source[0] ? iso(source[0].at) : null,
+    updatedAt: source[0]?.at ? iso(source[0].at) : null,
+    knock: ear.knock,
   };
 }
 
@@ -41,6 +58,11 @@ export async function readBoard(sql: Sql, personKey: string | null, period: Peri
     [period],
   );
   if (!meta[0]) return null;
+  // Days and weeks turn over even when nobody's LIVE.
+  if (Date.now() - Date.parse(iso(meta[0].at)) > 15 * 60_000 && (await sql.query("select 1 from live_visit limit 1")).length) {
+    await sql.query("select live_boards()");
+    return readBoard(sql, personKey, period, category);
+  }
   const rows = await sql.query<{ person_key: string; name: string; hidden: boolean; value: unknown; rank: unknown; movement: number | null }>(
     `select * from (
        select r.person_key, p.name, (coalesce(m.hidden, false) or coalesce(a.hidden, false)) as hidden, r.${col} as value, r.movement,

@@ -47,7 +47,7 @@ export function Gate({ home, onIn }: { home: Exclude<Home, { state: "in" }>; onI
     </div>
   );
 }
-const BLANK: Profile = { callName: "", adult: false, rules: false, tiktok: "", noTiktok: false, snapchat: "", instagram: "", x: "", games: {}, country: "", region: "", city: "", show: ["tiktok", "region"] };
+const BLANK: Profile = { callName: "", adult: false, rules: false, tiktok: "", noTiktok: false, snapchat: "", instagram: "", x: "", games: {}, country: "", region: "", city: "", show: ["tiktok", "region"], map: "" };
 
 function Door({ onOpen }: { onOpen(fresh: boolean, key: string, username: string): Promise<void> }) {
   const [way, setWay] = useState<"join" | "enter" | "recover">("enter");
@@ -149,6 +149,10 @@ function Meeting({ home, ride, onDone, onOut }: { home: Extract<Home, { state: "
       body: <div className="pets">{PETS.map((k) => { const c = CRITTERS.find((x) => x.id === k)!; return <button type="button" key={k} aria-pressed={pet === k} onClick={() => setPet(k)}><img src={`/critters/${k}.webp`} alt="" loading="lazy" /><span>{c.name}</span></button>; })}</div>,
     },
     {
+      id: "map", say: `There's a map of the whole squad, ${n}. Want a light on it?`, next: "Light me up", ready: true, save: { map: "on" }, move: "cheer",
+      body: <><p className="soft">It sits somewhere near {p.show.includes("city") && p.city ? "your town" : p.show.includes("region") && p.region ? p.region : countryName(p.country)}, never on your street.</p><button className="b sec" onClick={() => void next(undefined, { map: "off" })}>Keep me off it</button></>,
+    },
+    {
       id: "rules", say: `Last thing, ${n}. House rules, and then we shake on it.`, next: "Shake on it", ready: true, save: { rules: true }, move: "bow",
       body: <><ul className="oath"><li>Be good to people. Roasting's fine when they're laughing too.</li><li>No hate, threats, stalking, scams or creeps. No second warning for those.</li><li>Be yourself. Don't ride under somebody else's name.</li><li>What people share here stays here.</li></ul><p className="fine">Brent can see your answers, so he knows who's on the porch. Members only see what you switched on. You can change or delete all of it later.</p></>,
     },
@@ -162,17 +166,17 @@ function Meeting({ home, ride, onDone, onOut }: { home: Extract<Home, { state: "
   const s = steps[Math.min(i, steps.length - 1)];
   useEffect(() => { ask.current?.focus({ preventScroll: true }); }, [s.id]);
 
-  const next = async (e?: FormEvent) => {
+  const next = async (e?: FormEvent, save = s.save) => {
     e?.preventDefault();
     if (busy) return;
     if (!s.ready) return setTrouble(s.id === "pet" ? "They're all waiting on you, partner. Pick one." : (NOPE[s.id] ?? NOPE.callName));
     setBusy(true);
-    const r = s.id === "pet" ? await change({ look: { pet, sky: "aurora" } }) : await change({ profile: s.save });
+    const r = s.id === "pet" ? await change({ look: { pet, sky: "aurora" } }) : await change({ profile: save });
     if (!r.ok) {
       setBusy(false);
       return setTrouble(r.error === "check" ? (NOPE[r.field ?? ""] ?? ERRORS.unavailable) : (ERRORS[r.error] ?? ERRORS.unavailable));
     }
-    setP((o) => ({ ...o, ...s.save }));
+    setP((o) => ({ ...o, ...save }));
     if (s.id !== "rules") {
       ride(s.move);
       setBusy(false);
@@ -193,7 +197,7 @@ function Meeting({ home, ride, onDone, onOut }: { home: Extract<Home, { state: "
       </div>
     );
   return (
-    <form onSubmit={next} className="meeting" noValidate>
+    <form onSubmit={(e: FormEvent) => void next(e)} className="meeting" noValidate>
       <ol className="lamps" aria-label={`Question ${i + 1} of ${steps.length}`}>{steps.map((x, k) => <li key={x.id} className={k < i ? "lit" : k === i ? "now" : undefined} />)}</ol>
       <h2 className="asks" ref={ask} tabIndex={-1}><span key={s.id}>{s.say}</span></h2>
       <div className="answer" key={s.id}>{s.body}</div>

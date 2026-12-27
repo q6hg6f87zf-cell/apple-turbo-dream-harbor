@@ -1,4 +1,6 @@
-import { EMPTY_LOOK, EMPTY_PROFILE, editProfile, missing, readDoor, readLook, readNote, readProfile, type Folk, type Home, type Look, type Note, type Page, type Profile } from "../lib/home/shape";
+import { countryName } from "../lib/home/places";
+import { MADE_UP, madeUpTie } from "./made-up";
+import { EMPTY_LOOK, EMPTY_PROFILE, editProfile, missing, readDoor, readLook, readNote, readProfile, type Folk, type Home, type Look, type Note, type Page, type Profile, type Thread, type Tie, type Turn, type World } from "../lib/home/shape";
 
 /**
  * How the page talks to the site. On a preview build there are no accounts to talk to, so the same calls
@@ -43,7 +45,66 @@ export async function getFolks(find: string): Promise<Folk[] | null> {
   return r.ok ? [...(r.folks as Folk[]), ...ty] : null;
 }
 export const onPage = (body: object) => (practice ? stage.onPage(body as Record<string, unknown>) : call("page", body));
-export const talk = (turns: { who: "me" | "tyrone"; text: string }[]): Promise<Reply> => (practice ? Promise.resolve({ ok: false, error: "asleep" }) : call("talk", { turns }));
+/** Where to find somebody's picture. In practice there's only yours, and it's kept right here. */
+export const faceOf = (username: string, face?: string) => (!face ? "" : face.startsWith("data:") ? face : `/api/home/face?who=${encodeURIComponent(username)}&v=${face}`);
+export const saveFace = async (face: string): Promise<Reply> => (practice ? stage.face(face) : call("face", { face }));
+export const dropFace = async (): Promise<Reply> => (practice ? stage.face("") : call("face", { drop: true }));
+export const flagFace = (who: string): Promise<Reply> => (practice ? Promise.resolve({ ok: true }) : call("face", { flag: who }));
+
+export async function getWorld(): Promise<World | null> {
+  if (practice) return stage.world();
+  const r = await call("world");
+  return r.ok ? (r as unknown as World) : null;
+}
+export async function getTie(who: string): Promise<Tie | null> {
+  if (practice) return madeUpTie(who, stage.world().dots.find((d) => d.me));
+  const r = await call(`world?who=${encodeURIComponent(who)}`);
+  return r.ok ? (r.tie as Tie) : null;
+}
+
+/** Asks the site to go and listen for Brent. It says no by itself if somebody already is. */
+export const listen = (now = false) => (practice ? Promise.resolve() : fetch("/api/live/listen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ now }) }).then(() => undefined, () => undefined));
+
+// ---- Tyrone ----
+export async function getThreads(): Promise<{ threads: Thread[]; awake: boolean } | null> {
+  if (practice) return { threads: [], awake: false };
+  const r = await call("talk");
+  return r.ok ? (r as unknown as { threads: Thread[]; awake: boolean }) : null;
+}
+export async function getThread(id: string): Promise<Turn[] | null> {
+  const r = await call(`talk?id=${id}`);
+  return r.ok ? (r.turns as Turn[]) : null;
+}
+export const forgetThread = (id: string | "all") => (practice ? Promise.resolve({ ok: true } as Reply) : call("talk", { forget: id }));
+/** Says something to him. `onWords` runs as his answer comes in. */
+export async function ask(text: string, id: string | null, onWords: (t: string) => void, signal: AbortSignal): Promise<{ id: string | null; error?: string }> {
+  if (practice) return { id: null, error: "practice" };
+  let kept: string | null = id;
+  let error: string | undefined;
+  try {
+    const r = await fetch("/api/home/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, id }), signal });
+    if (!r.ok || !r.body) return { id, error: String(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "unavailable") };
+    const reader = r.body.getReader();
+    const utf = new TextDecoder();
+    let rest = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      rest += utf.decode(value, { stream: true });
+      const lines = rest.split("\n");
+      rest = lines.pop() ?? "";
+      for (const l of lines) {
+        const m = JSON.parse(l) as { t?: string; id?: string | null; error?: string };
+        if (m.t) onWords(m.t);
+        if (m.id !== undefined) kept = m.id;
+        if (m.error) error = m.error;
+      }
+    }
+  } catch {
+    if (!signal.aborted) error = "unavailable";
+  }
+  return { id: kept, error };
+}
 export const alerts = (body?: object): Promise<Reply> => (practice ? Promise.resolve({ ok: false, error: "practice" }) : call("alerts", body));
 export const desk = (body?: object): Promise<Reply> => (practice ? Promise.resolve({ ok: false, error: "practice" }) : call("desk", body));
 
@@ -60,7 +121,9 @@ export const TYRONE: Page = {
   },
 };
 
-type Kept = { username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[] };
+/** Near enough for a practice run. The real map works it out on the server. */
+const HOMES: Record<string, [number, number]> = { CA: [54.6, -115.4], US: [39.2, -96.6], GB: [52.9, -1.4], IE: [53.2, -7.9], AU: [-27.2, 133.4], BR: [-14.4, -51.9], NZ: [-39.8, 175.2], ZA: [-29.4, 24.7], DE: [50.9, 10.1], PH: [13.7, 122.4] };
+type Kept = { username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[]; face?: string };
 const stage = {
   read(): Kept | null {
     try {
@@ -81,7 +144,7 @@ const stage = {
   home(): Home {
     const k = stage.read();
     if (!k?.in) return { state: "guest", practice: true };
-    return k.met ? { state: "in", username: k.username, owner: false, profile: k.profile, look: k.look, hidden: k.hidden, discord: false, starKey: `practice-${k.username}`, standing: null, memories: [] } : { state: "new", username: k.username, profile: k.profile };
+    return k.met ? { state: "in", username: k.username, owner: false, profile: k.profile, look: k.look, hidden: k.hidden, discord: false, face: k.face, claim: "PR4C71", starKey: `practice-${k.username}`, standing: null, memories: [] } : { state: "new", username: k.username, profile: k.profile };
   },
   async door(b: { do: string; email?: string; username?: string; password?: string }): Promise<Reply> {
     const d = readDoor(b);
@@ -125,11 +188,25 @@ const stage = {
       const v = s === "tiktok" || s === "snapchat" || s === "instagram" || s === "x" ? p[s] : s === "region" || s === "city" ? "" : p.games[s];
       if (v && s !== "region" && s !== "city") links[s] = v;
     }
-    return { username: k.username, name: p.callName, owner: false, me: true, look: k.look, from: { country: p.country, region: p.show.includes("region") ? p.region : "", city: p.show.includes("city") ? p.city : "" }, links, standing: null, starKey: `practice-${k.username}`, fives: 0, fived: false, notes: k.notes, since: new Date().toISOString() };
+    return { username: k.username, name: p.callName, owner: false, me: true, face: k.face, look: k.look, from: { country: p.country, region: p.show.includes("region") ? p.region : "", city: p.show.includes("city") ? p.city : "" }, links, standing: null, starKey: `practice-${k.username}`, fives: 0, fived: false, notes: k.notes, since: new Date().toISOString() };
+  },
+  async face(face: string): Promise<Reply> {
+    const k = stage.read();
+    if (!k) return { ok: false, error: "guest" };
+    stage.write({ ...k, face: face || undefined });
+    return stage.read()?.face === (face || undefined) ? { ok: true } : { ok: false, error: "full" };
+  },
+  world(): World {
+    const k = stage.read();
+    const p = k?.profile;
+    const at = p?.map === "on" ? HOMES[p.country] ?? [54, -115] : null;
+    const me = k && p && at ? [{ u: k.username, name: p.callName, lat: at[0], lon: at[1], where: [p.show.includes("region") && p.region, p.country && countryName(p.country)].filter(Boolean).join(", "), ink: k.look.ink, pet: k.look.pet, face: k.face, owner: false, me: true }] : [];
+    const n = me.length;
+    return { dots: [...me, ...MADE_UP.map((m) => m.dot)], ties: [...(n ? MADE_UP.flatMap((m, i) => (m.w ? [[0, i + n, m.w] as [number, number, number]] : [])) : []), ...MADE_UP.flatMap((m, i) => m.with.map(([j, w]) => [i + n, j + n, w] as [number, number, number]))], off: 3 };
   },
   folks(): Folk[] {
     const k = stage.read();
-    return k?.met ? [{ username: k.username, name: k.profile.callName, country: k.profile.country, pet: k.look.pet, sky: k.look.sky, ink: k.look.ink, owner: false }] : [];
+    return k?.met ? [{ username: k.username, face: k.face, name: k.profile.callName, country: k.profile.country, pet: k.look.pet, sky: k.look.sky, ink: k.look.ink, owner: false }] : [];
   },
   async onPage(b: Record<string, unknown>): Promise<Reply> {
     const k = stage.read();

@@ -3,7 +3,7 @@ import type { View } from "./content";
 import { MOON, pick } from "./voice";
 
 type Parts = { sky: HTMLCanvasElement; hero: HTMLElement; sheet: HTMLElement; grab: HTMLElement; body: HTMLElement; say: HTMLElement };
-type Opts = { onView(v: View): void; onNote(text: string): void; onSay(line: string): void; hello: string };
+type Opts = { onView(v: View): void; onNote(text: string): void; hello: string };
 
 /**
  * Everything that moves every frame: the 3D world, the card you can throw, and
@@ -32,6 +32,7 @@ export class Engine {
   private live = false;
   private tint = "";
   private still = false;
+  private covered = false;
   private taps = 0;
   private raf = 0;
   private last = 0;
@@ -60,7 +61,7 @@ export class Engine {
       const w = await makeWorld(this.p.sky, { calm: this.calm, onProgress: (n) => !this.dead && this.o.onNote(n < 1 ? `Waking Tyrone, ${Math.round(n * 100)}%` : "") });
       if (this.dead) return w.dispose();
       this.world = w;
-      w.setView(this.view);
+      w.setView(this.view === "world" ? "home" : this.view);
       w.setSky(this.tint);
       this.size3d();
       this.root.classList.add("lit");
@@ -102,10 +103,10 @@ export class Engine {
     this.size3d();
   }
 
-  /** How far down the card rests. Tyrone's is a low console, so there's room above it for him to jump. */
+  /** How far down the card rests. */
   private midOf(v: View) {
     const show =
-      v === "tyrone" ? Math.min(378, Math.max(300, this.H * 0.448))
+      v === "tyrone" ? this.H * 0.6 // he stands in the top two fifths, over the chat
       : v === "you" || v === "stories" ? Math.min(this.H * 0.7, 600) // room for a whole card
       : Math.min(this.H * 0.56, 520);
     return Math.max(0, this.sheetH - show);
@@ -139,10 +140,10 @@ export class Engine {
   }
   show(v: View) {
     if (v === this.view) {
-      if (v !== "home" && !this.wide) this.expand(!this.big);
+      if (!this.bare && !this.wide) this.expand(!this.big);
       return;
     }
-    if (this.view === "home") this.y = Math.min(this.y, this.closed());
+    if (this.bare) this.y = Math.min(this.y, this.closed());
     this.view = v;
     this.mid = this.midOf(v);
     this.root.classList.toggle("away", v !== "home");
@@ -151,7 +152,7 @@ export class Engine {
     this.p.body.scrollTop = 0;
     this.expand(!this.wide && (v === "page" || (v === "you" && this.H < 760)));
     this.paint(); // visible now, so its title can take focus
-    this.world?.setView(v);
+    if (v !== "world") this.world?.setView(v);
     if (v === "home") this.sayFor = 0;
   }
   expand(big: boolean) {
@@ -162,17 +163,27 @@ export class Engine {
     this.expand(!this.big);
   }
   say(line: string, move?: Move | "go" | null) {
-    this.o.onSay(line);
     const b = this.p.say.firstElementChild;
     if (b) b.textContent = line;
     this.sayW = this.p.say.offsetWidth;
     this.sayH = this.p.say.offsetHeight;
-    // On his own tab the words go to the readout on his console, so nothing covers him.
-    this.sayFor = this.view === "tyrone" ? 0 : 2.6 + line.length * 0.055;
-    this.world?.say(Math.min(2.4, line.length * 0.045));
+    this.sayFor = line ? 2.6 + line.length * 0.055 : 0;
+    if (line) this.world?.say(Math.min(2.4, line.length * 0.045));
     if (this.still) return;
     if (move === "go") this.world?.go();
     else if (move) this.world?.ty.act(move);
+  }
+  /** His screen runs while he's talking in the chat. */
+  mumble(seconds: number) {
+    this.world?.say(seconds);
+  }
+  /** Something else fills the screen, so this scene can stop drawing. */
+  cover(on: boolean) {
+    this.covered = on;
+  }
+  /** The globe and the chat have the screen to themselves. The card stays away. */
+  private get bare() {
+    return this.view === "home" || this.view === "world" || this.view === "tyrone";
   }
   setStill(on: boolean) {
     this.still = on;
@@ -197,7 +208,7 @@ export class Engine {
     return this.wide ? this.panel + 64 : this.sheetH + 30;
   }
   private rest() {
-    return this.view === "home" ? this.closed() : this.wide || this.big ? 0 : this.mid;
+    return this.bare ? this.closed() : this.wide || this.big ? 0 : this.mid;
   }
   private setBig(b: boolean) {
     this.big = b;
@@ -368,7 +379,7 @@ export class Engine {
     if (document.hidden) return;
     const dt = Math.min(0.05, ms / 1000);
     this.spring(dt);
-    if (!this.world) return;
+    if (!this.world || this.covered) return;
     this.world.step(dt);
     this.world.draw();
     this.bubble(dt);

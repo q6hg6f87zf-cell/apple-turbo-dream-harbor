@@ -2,14 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { countryName, REGIONS } from "../lib/home/places";
 import type { Home, Profile } from "../lib/home/shape";
 import type { BoardRow, Category, Period, Pulse } from "../lib/squad/contract";
-import type { Move } from "../scene/world.js";
-import { alerts, change, desk, door, isPractice, talk } from "./api";
-import { ago, Figures, num, Pick } from "./bits";
+import { alerts, change, desk, door, isPractice, listen } from "./api";
+import { ago, Face, Figures, num, Pick } from "./bits";
 import { Flow, FoilCard, PhaseCard } from "./cards";
-import { ACTIVITIES, ASKS, CRITTERS, DISCORD_INVITE, POINTS, STORIES, TIKTOK, TRICKS, WORKS } from "./content";
+import { ACTIVITIES, CRITTERS, DISCORD_INVITE, POINTS, STORIES, TIKTOK, WORKS } from "./content";
 import { useBoard } from "./data";
 import type { Engine } from "./engine";
 import { Box, countryOptions, Games, Lever, Socials, toggle, Wheel } from "./fields";
+import { Portrait } from "./Portrait";
 import { Decorate, Folks } from "./Porch";
 import { clubs, PHASES, phaseInfo, phaseOf } from "./rank";
 import { MOON, pick } from "./voice";
@@ -36,11 +36,11 @@ export function Squad({ pulse, go, say }: { pulse: Pulse | null; go: Go; say: Sa
       <h3 id="board">Moon Standings</h3>
       <Standings stamp={pulse?.updatedAt ?? null} />
       {week && <Figures items={[["people this week", week.people], ["comments", week.comments], [week.lives === 1 ? "LIVE" : "LIVEs", week.lives]]} />}
-      <p className="fine">{pulse?.updatedAt ? `Tyrone checked in ${ago(pulse.updatedAt)}.` : "Tyrone isn't watching the LIVEs yet. The board fills in once he is."}</p>
+      <p className="fine">{pulse?.updatedAt ? `Tyrone checked in ${ago(pulse.updatedAt)}.` : "Nobody's counted a LIVE yet. The board fills in once Brent's on."}</p>
       {!live && <Alerts say={say} />}
 
       <h3 id="club">Moon Club</h3>
-      <p>Odd things turn up in the server at night. Spot one, catch it, and it joins your collection.</p>
+      <p>Odd things turn up around here at night. These are the ones on record.</p>
       <Flow label="Moon Club cards" size={204}>
         {CRITTERS.map((c) => (
           <FoilCard key={c.id} label={`${c.name}, ${c.kind}`} tone={c.kind} foil={KIND[c.kind]}
@@ -52,7 +52,7 @@ export function Squad({ pulse, go, say }: { pulse: Pulse | null; go: Go; say: Sa
 
       <h3>How points work</h3>
       <dl className="facts">{POINTS.map(([what, worth]) => <div key={what}><dt>{what}</dt><dd>{worth}</dd></div>)}</dl>
-      <p className="fine">Gifts, Heart Me levels, subscriptions and Guardian titles add points too. You never have to spend to be on the board.</p>
+      <p className="fine">You never have to spend to be on the board.</p>
 
       <h3>Also going on</h3>
       <ul className="does">{ACTIVITIES.map((a) => <li key={a.id}>{a.icon}<div><b>{a.name}</b><span>{a.text}</span></div></li>)}</ul>
@@ -117,43 +117,10 @@ function Standings({ stamp }: { stamp: string | null }) {
   );
 }
 
-export function Tyrone({ say, line, shrink, go }: { say: Say; line: string; shrink(): void; go: Go }) {
-  const [turns, setTurns] = useState<{ who: "me" | "tyrone"; text: string }[]>([]);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const log = useRef<HTMLUListElement>(null);
-  const tell = (key: string, lines: string[], move: Move | "go") => {
-    shrink();
-    say(pick(key, lines), move);
-  };
-  useEffect(() => { log.current?.lastElementChild?.scrollIntoView({ block: "nearest" }); }, [turns.length]);
-  const send = async (e: { preventDefault(): void }) => {
-    e.preventDefault();
-    const mine = text.trim();
-    if (!mine || busy) return;
-    const next = [...turns, { who: "me" as const, text: mine }];
-    setTurns(next);
-    setText("");
-    setBusy(true);
-    const r = await talk(next.slice(-8));
-    const back = r.ok ? String(r.text) : r.error === "enough for today" ? pick("enough", MOON.enough) : pick("asleep", MOON.asleep);
-    setBusy(false);
-    setTurns([...next, { who: "tyrone", text: back }]);
-    say(back, "nod");
-  };
+/** On Tyrone's own page, under his porch. */
+export function AboutTyrone() {
   return (
-    <section>
-      <p className="readout" role="status"><span key={line}>{line || "Standing by, partner."}</span></p>
-      <div className="keys" data-nodrag="">{TRICKS.map((t) => <button key={t.name} onClick={() => tell(t.name, t.say, t.move)}>{t.icon}{t.name}</button>)}</div>
-      <h3>Talk to him</h3>
-      {turns.length > 0 && <ul className="talk" ref={log}>{turns.map((t, i) => <li key={i} className={t.who}>{t.text}</li>)}{busy && <li className="tyrone wait" aria-label="Tyrone is thinking"><i /><i /><i /></li>}</ul>}
-      <form className="pin" onSubmit={send}>
-        <Box label="Say something to Tyrone" value={text} onChange={setText} maxLength={400} autoComplete="off" />
-        <button className="b sec" disabled={!text.trim() || busy}>Send</button>
-      </form>
-      <div className="chips">{ASKS.map((c) => <button key={c.ask} onClick={() => tell(c.ask, c.say, c.move)}>{c.ask}</button>)}</div>
-      <p className="fine">He's a robot and can be wrong. This chat isn't saved. <button className="link" onClick={() => go("@tyrone")}>He has a porch too.</button></p>
-
+    <>
       <h3>The robot and his maker</h3>
       <div className="pair">
         <FoilCard label="Tyrone" tone="tyrone" foil={0.7} spin art={null} pop={<img src="/cards/tyrone.webp" alt="" />}
@@ -167,7 +134,7 @@ export function Tyrone({ say, line, shrink, go }: { say: Say; line: string; shri
 
       <h3>How he works</h3>
       <dl className="facts tall">{WORKS.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
-    </section>
+    </>
   );
 }
 
@@ -211,8 +178,14 @@ export function You({ home, refresh, say, go, live }: { home: Extract<Home, { st
   };
   const saved = useCallback(() => void refresh(), [refresh]);
   const quiet = useCallback(() => undefined, []);
+  const [making, setMaking] = useState(false);
   return (
     <section>
+      <div className="faceplate">
+        <button onClick={() => setMaking(true)} aria-label={home.face ? "Change your picture" : "Make your picture"}><Face u={home.username} face={home.face} pet={home.look.pet} /></button>
+        <div><b>{home.face ? "Looking good, partner." : "Put a face to the name."}</b><button className="b pri" onClick={() => setMaking(true)}>{home.face ? "Change my picture" : "Make my picture"}</button></div>
+      </div>
+      {making && <Portrait has={Boolean(home.face)} onClose={() => setMaking(false)} onDone={(line) => { setMaking(false); say(line, "cheer"); void refresh(); }} />}
       <Decorate look={home.look} name={name} say={say} onSaved={saved} onSky={quiet} />
       <div className="stack"><button className="b pri" onClick={() => go(`@${home.username}`)}>See my page</button></div>
 
@@ -235,6 +208,19 @@ export function You({ home, refresh, say, go, live }: { home: Extract<Home, { st
 
       <h3>Know when he's LIVE</h3>
       <Alerts say={say} />
+
+      <h3 id="link">Your place in the standings</h3>
+      {home.claim ? (
+        <>
+          <p>Type this in the chat next time Brent's LIVE. It proves that TikTok is yours, and your points land on your page.</p>
+          <p className="readout key"><span>moon {home.claim}</span></p>
+          <p className="fine">It works once, so keep it to yourself until then.</p>
+        </>
+      ) : <p>Linked{home.profile.tiktok && <> to @{home.profile.tiktok}</>}. Everything you do in a LIVE counts.</p>}
+
+      <h3>Your light on the map</h3>
+      <Lever on={home.profile.map === "on"} flip={(on) => void save({ profile: { map: on ? "on" : "off" } }, on ? pick("light", MOON.light) : "Lights out, partner. You're off the map.")}>Show me on the world map</Lever>
+      <p className="fine">Your light sits near {home.profile.show.includes("city") && home.profile.city ? "your town" : home.profile.show.includes("region") && home.profile.region ? home.profile.region : countryName(home.profile.country)}, never on your street.</p>
 
       <h3>What you told Tyrone</h3>
       <Answers profile={home.profile} username={home.username} save={save} />
@@ -347,7 +333,20 @@ function Alerts({ say }: { say: Say }) {
   return <><Lever on={on === true} flip={(w) => void flip(w)}>Holler at me when Brent goes LIVE</Lever>{note && <p className="fine" role="status">{note}</p>}</>;
 }
 
-type DeskData = { live: boolean; alerts: number; people: { username: string; met: boolean; banned: boolean; joined: string; profile: Profile }[]; flagged: { id: string; body: string; from: string; to: string }[] };
+type DeskData = { ear: { on: boolean; state: string; triedAt: string | null; host: string }; faces: { username: string; stamp: string }[]; live: boolean; alerts: number; people: { username: string; met: boolean; banned: boolean; joined: string; profile: Profile }[]; flagged: { id: string; body: string; from: string; to: string }[] };
+const EAR: Record<string, string> = {
+  nokey: "Not set up yet. Add your TikTok connector key in Vercel as TIKTOK_SIGN_API_KEY.",
+  new: "Ready. It hasn't looked for a LIVE yet.",
+  listening: "You're LIVE and it's counting.",
+  next: "You're LIVE and it's counting.",
+  shift: "Changing shifts. It picks straight back up.",
+  relieved: "You're LIVE and it's counting.",
+  off: "Ready and waiting. You weren't LIVE last time it looked.",
+  ended: "Your last LIVE is counted and closed.",
+  badkey: "The connector key was refused. Check it in Vercel.",
+  busy: "Your connector plan is at its limit for connections right now.",
+  lost: "The line to TikTok kept dropping. It'll try again shortly.",
+};
 /** Only Brent sees this. */
 function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
   const [d, setD] = useState<DeskData | null>(null);
@@ -373,6 +372,10 @@ function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
         if (r.ok && on && Number(r.told) >= 0) setSure(`Told ${num(Number(r.told))} of ${num(d.alerts)}.`);
       }}>I'm LIVE right now</Lever>
       <p className="fine">Turns the whole site LIVE and alerts {num(d.alerts)} {d.alerts === 1 ? "person" : "people"}. It switches itself off after 5 hours. {sure.startsWith("Told") && sure}</p>
+      <h3>Counting your LIVEs</h3>
+      <p>{EAR[d.ear.state] ?? EAR.new} {d.ear.state !== "nokey" && <>Watching @{d.ear.host}{d.ear.triedAt && d.ear.triedAt > "2000" ? `, last looked ${ago(d.ear.triedAt)}` : ""}.</>}</p>
+      {d.ear.state !== "nokey" && !d.ear.on && <div className="stack"><button className="b sec" onClick={async () => { await listen(true); say("Ear to the ground, boss.", "nod"); setTimeout(() => void load(), 6000); }}>Listen now</button></div>}
+      {d.faces.length > 0 && <><h3>Reported pictures</h3><div className="mem">{d.faces.map((f) => <div key={f.username}><Face u={f.username} face={f.stamp} /><span>@{f.username}</span><button onClick={() => void act({ face: f.username }, "Took it down, boss.")}>Take down</button></div>)}</div></>}
       {d.flagged.length > 0 && <><h3>Reported notes</h3><div className="mem">{d.flagged.map((n) => <div key={n.id}><span>{n.body}<br /><small>@{n.from} on @{n.to}'s page</small></span><button onClick={() => void act({ drop: n.id }, "Tore it down, boss.")}>Take down</button></div>)}</div></>}
       <h3>Who's joined ({num(d.people.length)})</h3>
       <div className="mem">

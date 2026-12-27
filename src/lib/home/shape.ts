@@ -27,8 +27,10 @@ export type Profile = {
   region: string;
   city: string;
   show: Showable[];
+  /** A light on the world map. Empty until they say. */
+  map: "" | "on" | "off";
 };
-export const EMPTY_PROFILE: Profile = { callName: "", adult: false, rules: false, tiktok: "", noTiktok: false, snapchat: "", instagram: "", x: "", games: {}, country: "", region: "", city: "", show: ["tiktok", "region"] };
+export const EMPTY_PROFILE: Profile = { callName: "", adult: false, rules: false, tiktok: "", noTiktok: false, snapchat: "", instagram: "", x: "", games: {}, country: "", region: "", city: "", show: ["tiktok", "region"], map: "" };
 
 export const SKIES = ["aurora", "ember", "violet", "neon", "frost", "dawn", "deep", "storm"] as const;
 export type Sky = (typeof SKIES)[number];
@@ -56,17 +58,21 @@ export type Home =
       look: Look;
       hidden: boolean;
       discord: boolean;
+      face?: string;
+      /** Typed in a LIVE, this proves the TikTok is theirs. Empty once it has. */
+      claim: string;
       starKey: string | null;
       standing: Standing | null;
       memories: { id: string; claim: string }[];
     };
-export type Note = { id: string; from: string; name: string; pet: Pet | ""; body: string; at: string; mine: boolean };
+export type Note = { id: string; from: string; name: string; pet: Pet | ""; face?: string; body: string; at: string; mine: boolean };
 /** Somebody's page, with only what they chose to show. */
 export type Page = {
   username: string;
   name: string;
   owner: boolean;
   me: boolean;
+  face?: string;
   look: Look;
   from: { country: string; region: string; city: string };
   links: Partial<Record<Social | Game, string>>;
@@ -77,7 +83,25 @@ export type Page = {
   notes: Note[];
   since: string;
 };
-export type Folk = { username: string; name: string; country: string; pet: Pet | ""; sky: Sky; ink: Ink; owner: boolean };
+/** Someone's light on the map. `me` marks yours. */
+export type Dot = { u: string; name: string; lat: number; lon: number; where: string; ink: Ink; pet: Pet | ""; face?: string; owner: boolean; me: boolean };
+export type World = { dots: Dot[]; /** Pairs by place in `dots`, and how strong (0 to 1). */ ties: [number, number, number][]; /** Members who'd rather not be on it. */ off: number };
+/** Everything counted between two people. Nothing here is a guess about how they feel. */
+export type Between = { lives: number; last: string | null; mentions: number; gifts: number; notes: number; fives: number };
+export type Tie = {
+  you: Between | null;
+  brent: Between | null;
+  /** Things you both told Tyrone and both chose to show. */
+  same: string[];
+  km: number | null;
+  /** Members you've both crossed paths with. */
+  both: { u: string; name: string; face?: string; pet: Pet | "" }[];
+  /** True until each of you has proved a TikTok, so LIVEs can't be compared yet. */
+  unlinked: "you" | "them" | null;
+};
+export type Turn = { who: "me" | "tyrone"; text: string };
+export type Thread = { id: string; title: string; at: string };
+export type Folk = { username: string; face?: string; name: string; country: string; pet: Pet | ""; sky: Sky; ink: Ink; owner: boolean };
 
 // eslint-disable-next-line no-control-regex
 const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g;
@@ -135,6 +159,7 @@ export function editProfile(was: Profile, change: unknown): { ok: true; value: P
     p.region = r;
   }
   if ("city" in c) p.city = tidy(c.city, 60);
+  if ("map" in c) p.map = c.map === "on" || c.map === "off" ? c.map : "";
   if ("show" in c) p.show = Array.isArray(c.show) ? SHOWABLE.filter((s) => (c.show as unknown[]).includes(s)) : [];
   return { ok: true, value: p };
 }
@@ -145,6 +170,7 @@ export function missing(p: Profile): string | null {
   if (!p.tiktok && !p.noTiktok) return "tiktok";
   if (!p.country) return "country";
   if (REGIONS[p.country] && !p.region) return "region";
+  if (!p.map) return "map";
   if (!p.rules) return "rules";
   return null;
 }

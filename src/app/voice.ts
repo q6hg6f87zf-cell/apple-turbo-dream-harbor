@@ -41,6 +41,7 @@ export const ERRORS: Record<string, string> = {
 
 /** When a form answer won't do. */
 export const NOPE: Record<string, string> = {
+  map: "Yes or no will do, partner. Light or no light?",
   callName: "I need something to holler, partner.",
   tiktok: "That doesn't look like a TikTok handle. Letters, numbers, dots and underscores.",
   snapchat: "Snapchat wouldn't take that name, partner. Check it.",
@@ -62,14 +63,19 @@ export const MOON = {
   hide: ["Quiet star it is, partner.", "Never saw you."],
   show: ["There you are. Stand up straight.", "I'll be damned, it's got a name."],
   saved: ["Now that's a porch.", "I'll be damned. You've got taste.", "Nailed it down myself, partner."],
+  face: ["I'll be damned, you clean up nice.", "Now that's a face for the wall, partner.", "Hung it level. First try."],
+  world: ["That's all of us, partner. Tap a light.", "Big place. Small porch.", "I've been round it once. Mostly downhill."],
+  light: ["There you are. Porch light's on.", "Lit. I'd know that corner anywhere, partner."],
   five: ["That's neighbourly.", "Right in the palm, partner."],
   note: ["Pinned it to the post for you.", "I'll see they get it, partner."],
-  asleep: ["My thinking's shut off for the night, partner. Ask me one of these instead.", "Radio's gone to static. Try me again later, partner."],
+  asleep: ["My thinking's switched off right now, partner. I've still got my tricks and my good looks.", "Radio's gone to static. Try me again later, partner."],
+  practice: ["This here's the practice porch, partner, so my thinking cap's not plugged in. On the real site I'll talk your ear off.", "Practice run. I can nod, spin and look handsome, but the real talking waits for the real site."],
   enough: ["That's plenty of talk for one day, partner. My valves need to cool.", "Same time tomorrow, partner."],
 } as const;
 
 /** What he says on each tab. */
 export const ARRIVALS: Record<string, string[]> = {
+  world: ["That's all of us, partner. Tap a light."],
   join: ["Porch light's on, partner."],
   squad: ["That's the crew up there, partner.", "Every one of those lights is somebody.", "Good folks. Suspicious snacks."],
   tyrone: ["Well now. You've got my full attention, partner.", "I'll be damned, a visitor. Push something.", "Chill? Partner, I'm bolted to one wheel. This is it."],

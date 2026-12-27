@@ -20,7 +20,7 @@ export const isPreview = () => process.env.VERCEL_ENV === "preview" && process.e
 
 type Ctx = { request: Request; sql: Sql; me: Account; body: Record<string, unknown> };
 /** Every signed-in route goes through here: right site, real session, readable body, and one place that logs trouble. */
-export function members(name: string, run: (c: Ctx) => Promise<Response>, { newcomers = false, owner = false } = {}) {
+export function members(name: string, run: (c: Ctx) => Promise<Response>, { newcomers = false, owner = false, most = 24_000 } = {}) {
   return async ({ request }: { request: Request }) => {
     if (isPreview()) return json({ error: "practice" }, 503);
     const reads = request.method === "GET";
@@ -29,7 +29,7 @@ export function members(name: string, run: (c: Ctx) => Promise<Response>, { newc
     if (!reads) {
       try {
         const text = await request.text();
-        if (text.length > 24_000) return json({ error: "too big" }, 413);
+        if (text.length > most) return json({ error: "too big" }, 413);
         body = JSON.parse(text || "{}") as Record<string, unknown>;
         if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("shape");
       } catch {

@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Poin
 import { countryName, flagOf } from "../lib/home/places";
 import { GAMES, INKS, LINKS, MAX_STICKERS, PETS, PROPS, SKIES, SOCIALS, type Folk, type Look, type Page, type Sky, type Social, type Sticker } from "../lib/home/shape";
 import type { Move } from "../scene/world.js";
-import { change, getFolks, getPage, onPage } from "./api";
-import { ago, Icon, num } from "./bits";
+import { change, flagFace, getFolks, getPage, onPage } from "./api";
+import { ago, Face, Icon, num } from "./bits";
 import { PhaseCard } from "./cards";
 import { CRITTERS } from "./content";
 import { Box, GAME_NAME, SOCIAL_NAME } from "./fields";
@@ -29,7 +29,7 @@ function Scene({ look, name, children }: { look: Look; name: string; children?: 
 }
 const place = (s: Sticker): CSSProperties => ({ left: `${s.x}%`, top: `${s.y}%`, transform: `translate(-50%,-50%) rotate(${s.r}deg) scale(${s.f ? -s.s : s.s},${s.s})` });
 
-export function PorchPage({ who, say, go, onSky }: { who: string; say: Say; go(place: string): void; onSky(sky: string): void }) {
+export function PorchPage({ who, say, go, onSky, children }: { who: string; /** Shown under Tyrone's own page. */ children?: ReactNode; say: Say; go(place: string): void; onSky(sky: string): void }) {
   const [page, setPage] = useState<Page | null | undefined>(undefined);
   const [text, setText] = useState("");
   const [trouble, setTrouble] = useState("");
@@ -58,6 +58,7 @@ export function PorchPage({ who, say, go, onSky }: { who: string; say: Say; go(p
     <section className="page">
       <Scene look={look} name={page.name} />
       <div className="under">
+        {page.username !== "tyrone" && <Face u={page.username} face={page.face} pet={look.pet} />}
         <p><b>@{page.username}</b>{where && <> {page.from.country && <span aria-hidden="true">{flagOf(page.from.country)}</span>} {where}</>}</p>
         {page.me ? <button className="b sec" onClick={() => go("you")}>Decorate</button> : page.username !== "tyrone" && <button className="b pri" disabled={page.fived} onClick={() => void act({ do: "five", who }, pick("five", MOON.five), "wave")}>{page.fived ? "High five given" : "High five"}</button>}
       </div>
@@ -90,7 +91,7 @@ export function PorchPage({ who, say, go, onSky }: { who: string; say: Say; go(p
           <ul className="notes">
             {page.notes.map((n) => (
               <li key={n.id}>
-                {n.pet ? <img src={artOf(n.pet)} alt="" /> : <img src="/icons/you.webp" alt="" />}
+                <Face u={n.from} face={n.face} pet={n.pet} />
                 <div><p>{n.body}</p><small><button onClick={() => go(`@${n.from}`)}>{n.name}</button> {ago(n.at)}</small></div>
                 {n.mine ? <button aria-label={`Take down the note from ${n.name}`} onClick={() => void act({ do: "drop", id: n.id }, "Down it comes, partner.", "nod")}><Icon d="M5 5l14 14M19 5L5 19" /></button>
                   : <button className="flag" disabled={flagged === n.id} onClick={() => { setFlagged(n.id); void onPage({ do: "flag", id: n.id }); }}>{flagged === n.id ? "Reported" : "Report"}</button>}
@@ -98,8 +99,10 @@ export function PorchPage({ who, say, go, onSky }: { who: string; say: Say; go(p
             ))}
           </ul>
           {!page.notes.length && <p className="soft">Nothing pinned up yet.</p>}
+          {page.face && !page.me && <p className="fine"><button className="link" disabled={flagged === "face"} onClick={() => { setFlagged("face"); void flagFace(page.username); }}>{flagged === "face" ? "Picture reported to Brent" : "Report this picture"}</button></p>}
         </>
       )}
+      {page.username === "tyrone" && children}
     </section>
   );
 }
@@ -205,7 +208,7 @@ export function Folks({ go }: { go(place: string): void }) {
         <ul className="folks">
           {folks.map((f) => (
             <li key={f.username}><button data-sky={f.sky} onClick={() => go(`@${f.username}`)}>
-              <img src={f.username === "tyrone" ? "/icons/tyrone.webp" : f.pet ? artOf(f.pet) : "/icons/you.webp"} alt="" loading="lazy" />
+              <Face u={f.username} face={f.face} pet={f.pet} />
               <b className={`k-${f.ink}`}>{f.name}</b><span>{f.owner ? "Runs the place" : f.country ? `${flagOf(f.country)} ${countryName(f.country)}` : "The steward"}</span>
             </button></li>
           ))}

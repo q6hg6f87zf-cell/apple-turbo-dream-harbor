@@ -25,6 +25,10 @@ import { Route as ApiHomeDoorRouteImport } from './routes/api/home/door'
 import { Route as ApiHomeMeRouteImport } from './routes/api/home/me'
 import { Route as ApiHomePageRouteImport } from './routes/api/home/page'
 import { Route as ApiHomeTalkRouteImport } from './routes/api/home/talk'
+import { Route as ApiLiveHookRouteImport } from './routes/api/live/hook'
+import { Route as ApiLiveListenRouteImport } from './routes/api/live/listen'
+import { Route as ApiHomeFaceRouteImport } from './routes/api/home/face'
+import { Route as ApiHomeWorldRouteImport } from './routes/api/home/world'
 import { Route as ApiSquadPulseRouteImport } from './routes/api/squad/pulse'
 import { Route as ApiSquadSyncRouteImport } from './routes/api/squad/sync'
 import { Route as ApiTyroneClaimRouteImport } from './routes/api/tyrone/claim'
@@ -110,6 +114,26 @@ const ApiHomeTalkRoute = ApiHomeTalkRouteImport.update({
   path: '/api/home/talk',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLiveHookRoute = ApiLiveHookRouteImport.update({
+  id: '/api/live/hook',
+  path: '/api/live/hook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLiveListenRoute = ApiLiveListenRouteImport.update({
+  id: '/api/live/listen',
+  path: '/api/live/listen',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeFaceRoute = ApiHomeFaceRouteImport.update({
+  id: '/api/home/face',
+  path: '/api/home/face',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeWorldRoute = ApiHomeWorldRouteImport.update({
+  id: '/api/home/world',
+  path: '/api/home/world',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSquadPulseRoute = ApiSquadPulseRouteImport.update({
   id: '/api/squad/pulse',
   path: '/api/squad/pulse',
@@ -148,6 +172,10 @@ export interface FileRoutesByFullPath {
   '/api/home/me': typeof ApiHomeMeRoute
   '/api/home/page': typeof ApiHomePageRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
+  '/api/live/hook': typeof ApiLiveHookRoute
+  '/api/live/listen': typeof ApiLiveListenRoute
+  '/api/home/face': typeof ApiHomeFaceRoute
+  '/api/home/world': typeof ApiHomeWorldRoute
   '/api/squad/pulse': typeof ApiSquadPulseRoute
   '/api/squad/sync': typeof ApiSquadSyncRoute
   '/api/tyrone/claim': typeof ApiTyroneClaimRoute
@@ -170,6 +198,10 @@ export interface FileRoutesByTo {
   '/api/home/me': typeof ApiHomeMeRoute
   '/api/home/page': typeof ApiHomePageRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
+  '/api/live/hook': typeof ApiLiveHookRoute
+  '/api/live/listen': typeof ApiLiveListenRoute
+  '/api/home/face': typeof ApiHomeFaceRoute
+  '/api/home/world': typeof ApiHomeWorldRoute
   '/api/squad/pulse': typeof ApiSquadPulseRoute
   '/api/squad/sync': typeof ApiSquadSyncRoute
   '/api/tyrone/claim': typeof ApiTyroneClaimRoute
@@ -193,6 +225,10 @@ export interface FileRoutesById {
   '/api/home/me': typeof ApiHomeMeRoute
   '/api/home/page': typeof ApiHomePageRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
+  '/api/live/hook': typeof ApiLiveHookRoute
+  '/api/live/listen': typeof ApiLiveListenRoute
+  '/api/home/face': typeof ApiHomeFaceRoute
+  '/api/home/world': typeof ApiHomeWorldRoute
   '/api/squad/pulse': typeof ApiSquadPulseRoute
   '/api/squad/sync': typeof ApiSquadSyncRoute
   '/api/tyrone/claim': typeof ApiTyroneClaimRoute
@@ -217,6 +253,10 @@ export interface FileRouteTypes {
     | '/api/home/me'
     | '/api/home/page'
     | '/api/home/talk'
+    | '/api/live/hook'
+    | '/api/live/listen'
+    | '/api/home/face'
+    | '/api/home/world'
     | '/api/squad/pulse'
     | '/api/squad/sync'
     | '/api/tyrone/claim'
@@ -239,6 +279,10 @@ export interface FileRouteTypes {
     | '/api/home/me'
     | '/api/home/page'
     | '/api/home/talk'
+    | '/api/live/hook'
+    | '/api/live/listen'
+    | '/api/home/face'
+    | '/api/home/world'
     | '/api/squad/pulse'
     | '/api/squad/sync'
     | '/api/tyrone/claim'
@@ -261,6 +305,10 @@ export interface FileRouteTypes {
     | '/api/home/me'
     | '/api/home/page'
     | '/api/home/talk'
+    | '/api/live/hook'
+    | '/api/live/listen'
+    | '/api/home/face'
+    | '/api/home/world'
     | '/api/squad/pulse'
     | '/api/squad/sync'
     | '/api/tyrone/claim'
@@ -284,6 +332,10 @@ export interface RootRouteChildren {
   ApiHomeMeRoute: typeof ApiHomeMeRoute
   ApiHomePageRoute: typeof ApiHomePageRoute
   ApiHomeTalkRoute: typeof ApiHomeTalkRoute
+  ApiLiveHookRoute: typeof ApiLiveHookRoute
+  ApiLiveListenRoute: typeof ApiLiveListenRoute
+  ApiHomeFaceRoute: typeof ApiHomeFaceRoute
+  ApiHomeWorldRoute: typeof ApiHomeWorldRoute
   ApiSquadPulseRoute: typeof ApiSquadPulseRoute
   ApiSquadSyncRoute: typeof ApiSquadSyncRoute
   ApiTyroneClaimRoute: typeof ApiTyroneClaimRoute
@@ -404,6 +456,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHomeTalkRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/live/hook': {
+      id: '/api/live/hook'
+      path: '/api/live/hook'
+      fullPath: '/api/live/hook'
+      preLoaderRoute: typeof ApiLiveHookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/live/listen': {
+      id: '/api/live/listen'
+      path: '/api/live/listen'
+      fullPath: '/api/live/listen'
+      preLoaderRoute: typeof ApiLiveListenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/face': {
+      id: '/api/home/face'
+      path: '/api/home/face'
+      fullPath: '/api/home/face'
+      preLoaderRoute: typeof ApiHomeFaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/world': {
+      id: '/api/home/world'
+      path: '/api/home/world'
+      fullPath: '/api/home/world'
+      preLoaderRoute: typeof ApiHomeWorldRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/squad/pulse': {
       id: '/api/squad/pulse'
       path: '/api/squad/pulse'
@@ -452,6 +532,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHomeMeRoute: ApiHomeMeRoute,
   ApiHomePageRoute: ApiHomePageRoute,
   ApiHomeTalkRoute: ApiHomeTalkRoute,
+  ApiLiveHookRoute: ApiLiveHookRoute,
+  ApiLiveListenRoute: ApiLiveListenRoute,
+  ApiHomeFaceRoute: ApiHomeFaceRoute,
+  ApiHomeWorldRoute: ApiHomeWorldRoute,
   ApiSquadPulseRoute: ApiSquadPulseRoute,
   ApiSquadSyncRoute: ApiSquadSyncRoute,
   ApiTyroneClaimRoute: ApiTyroneClaimRoute,

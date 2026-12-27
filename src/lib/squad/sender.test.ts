@@ -12,6 +12,7 @@ const hex = (key: string) => `moon_${Buffer.from(key.padEnd(9, "_")).toString("h
 const deps = (over = {}) => ({
   snapshot: (_g: string, p: string) => ({ rows, bounds: { key: `${p}:1:`, label: p, start: 100, end: 200 } }),
   publicRow: (r: { key: string }) => ({ key: hex(r.key) }),
+  tiktokId: () => "",
   mine: (_b: unknown, id: string) => (id === A ? rows.at(-1) : null),
   openSessions: () => [{ sessionId: "tls_a", status: "LIVE", startedAt: 5, currentViewers: 12.7, peakViewers: 40, totalLikes: 9, observedComments: 2, observedShares: undefined }],
   startTimes: () => [50, 150, 199, 200],

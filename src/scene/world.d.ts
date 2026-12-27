@@ -1,4 +1,4 @@
-export type SceneView = "home" | "page" | "squad" | "tyrone" | "stories" | "you";
+export type SceneView = "home" | "world" | "page" | "squad" | "tyrone" | "stories" | "you";
 export type Move = "hop" | "spin" | "flip" | "wave" | "nod" | "cheer" | "dance" | "jets" | "lasso" | "juggle" | "burnout" | "bow";
 export type World = {
   resize(w: number, h: number, wide: boolean, panel: number, home?: [number, number] | null, card?: number, desk?: number, title?: { x: number; y: number; w: number; h: number }, tallCard?: number): void;

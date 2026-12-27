@@ -6,6 +6,7 @@ This is a live community site, not a scaffold. Read `docs/ARCHITECTURE.md` first
 - No names, handles or photos on anything a logged-out visitor can load. The door and the totals are all they get.
 - New member endpoints go through `members()` in `src/lib/home/guard.server.ts`. Never check the login by hand.
 - Tyrone talks like a dry, kind cowboy: "partner", "I'll be damned". Never mean, never creepy, no made-up facts about people.
+- The map never shows an exact place, and a tie is only what was counted. Don't label how people feel.
 - Every endpoint in `src/app/api.ts` needs its practice twin, or previews break.
 - `src/styles.css` is plain CSS on purpose. Don't add Tailwind's import: its reset changes every button.
 - `src/scene` is plain JavaScript using the copy of three.js in `src/vendor`. Don't add a second one.
@@ -19,7 +20,7 @@ This is a live community site, not a scaffold. Read `docs/ARCHITECTURE.md` first
 - Things you press are solid and go down when pressed. Metal rims on anything that holds something.
 - Lettering is Boldonse for names, headings and numbers, National Park for everything you read. Nothing smaller than 13px.
 - MOON SQUAD is real 3D (`src/scene/title.js`), pinned over the flat SVG in the `h1`. The SVG is what shows if the scene can't load.
-- On Tyrone's tab nothing may cover him. The card rests low, his words go to the readout, and the camera steps back for a jump.
+- Tyrone's tab is a full chat with him standing over it. Words may scroll over him, buttons may not.
 - Card phases and Moon Clubs are Tyrone's rules, copied in `src/app/rank.ts`. Change them in tyrone-bot first.
 
 ## Layout rules

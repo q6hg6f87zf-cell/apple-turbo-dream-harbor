@@ -1,12 +1,40 @@
 # How the site works
 
 ```
-TikTok LIVE ──► Tyrone (Railway) ──► POST /api/squad/sync ──► Postgres ──► the site (Vercel)
-                watches and scores    shared key              its own copy    totals: everyone
-                                                                              everything else: members
+TikTok LIVE ──► Euler Stream ──► a listener on Vercel ──► Postgres ──► the site
+                (your sign key)   (4-minute shifts)       live_visit     totals: everyone
+                                                                         everything else: members
 ```
 
-**Tyrone pushes. The site never asks him for anything.** If Railway is down, the site keeps working with the last numbers and says when he last checked in. Visitors can't reach the bot at all.
+**Nothing has to run on Railway or anywhere else.** The site listens to Brent's LIVEs itself.
+
+## Listening to a LIVE
+
+`src/lib/live/ear.server.ts` opens the socket, `hear.ts` turns messages into counts, `live_take()` stores a batch in one go, `live_boards()` works out the standings.
+
+- **Shifts.** Vercel's free plan stops a job after five minutes, so a listener works for about four and lets the next one start before it leaves. A lease in `live_ear` means only one counts at a time.
+- **Who calls the next shift?** Any member's browser. The public pulse says `knock: true` when nobody is listening and it's time to look, and the page answers with `POST /api/live/listen`. So **a LIVE is only counted while at least one member has the site open.** Brent's desk on a laptop is enough.
+- **Nothing counts twice.** Every message id is remembered for two days, so overlapping shifts and dropped lines are safe.
+- **He isn't LIVE?** Euler closes the socket straight away and we look again in 100 seconds, while somebody is on the site.
+- **Never stored:** what anyone typed. Comments are counted, checked for an `@name` and for a link code, then dropped.
+- **Points** are the same sum Tyrone used, in `live_points()`. `POINTS` in `content.tsx` says it in words. Guest minutes, Heart Me levels and titles aren't scored here.
+- **Optional:** Euler can call `/api/live/hook` the moment he goes LIVE (signed with `EULER_WEBHOOK_SECRET`), so alerts go out even if the site is empty.
+
+**Proving a TikTok is yours.** Each account has a code. Typed in the LIVE chat once ("moon 1A2B3C"), it ties that TikTok to the account and stops working.
+
+**Bringing the old standings over.** If Tyrone's sender (`integrations/tyrone-bot`) runs once, his All time board becomes the starting line in `live_base`, and the site adds to it from there.
+
+## The world map
+
+`src/scene/globe.js` draws it, `src/app/World.tsx` puts people on it, `src/lib/home/world.server.ts` decides what may be shown. This replaces the bot's Observatory and Constellation: one place, real geography, and ties between any two members, not only with Brent.
+
+- **A light is never exact.** It goes no closer than the town, region or country they chose to show, then gets nudged by a fixed amount. People choose on or off in the interview, and can change it under You.
+- **Ties are only things that were counted:** LIVEs at the same time, mentions, gifts to each other, notes, high fives. Never call it closeness. Someone who hid from the boards has no lines.
+- Pictures: NASA Blue Marble, topography, clouds and city lights. Borders and towns: Natural Earth. All free to use. The sunlight is worked out from the real time.
+
+## Pictures
+
+`src/app/framing.ts` is the bot's portrait engine: framing, glass, rings, and lifting somebody off their background with a small Google model that runs on their own device. Only the finished 512-pixel picture is uploaded. The server checks it really is a JPEG or WebP. To add a ring, put `name.webp` and `name-s.webp` in `public/rings` and a line in `RINGS`.
 
 ## Getting in
 
@@ -28,9 +56,9 @@ What people answered goes to two places: Brent's desk, and their own page for on
 
 ## Talking to Tyrone
 
-`/api/home/talk` uses Grok when `XAI_API_KEY` is set. 25 messages a day each, 500 for everyone, nothing stored. Without the key his buttons and set lines still work and he says his thinking is off.
+A full chat, not a side box. `/api/home/talk` streams from Grok when `XAI_API_KEY` is set: 60 messages a day each, 1,500 for everyone, no limit for Brent. Conversations are kept per account (`squad_thread`, `squad_turn`) and the member can delete them. He is told who he's talking to, what's going on, and what the pages of anyone they mention already show. Nothing private goes in.
 
-## What moves, and when
+## Tyrone's own sender (optional)
 
 | | During a LIVE | Otherwise |
 | --- | --- | --- |
@@ -40,7 +68,7 @@ What people answered goes to two places: Brent's desk, and their own page for on
 
 The first message carries the all-time board, so history arrives by itself. There is no separate import.
 
-Scoring stays in the bot (`docs/moon-score-v1.md` there). The site stores results and never recalculates them, so the two can't disagree. The plain-English version in `src/app/content.tsx` must be changed with it.
+Don't leave it running alongside the site's own listener: both would write the short-term boards.
 
 ## Rules the code keeps
 
@@ -58,6 +86,9 @@ Scoring stays in the bot (`docs/moon-score-v1.md` there). The site stores result
 | `HOLLOW_BRIDGE_KEY` | Vercel and Railway, same value | Tyrone's key to the site (already in use for memory) |
 | `HOLLOW_REALM_URL` | Railway | the site's address (already set) |
 | `DATABASE_URL` | Vercel | Postgres |
+| `TIKTOK_SIGN_API_KEY` (or `SIGN_API_KEY`) | Vercel | the TikTok connector key the bot already uses |
+| `TIKTOK_HANDLE` | Vercel, optional | whose LIVEs to watch, if not `fancybannock_` |
+| `EULER_WEBHOOK_SECRET` | Vercel, optional | for Euler's "he's LIVE" call |
 | `SQUAD_OWNER_CODE` | Vercel | a long secret Brent types once under You, to open his desk |
 | `XAI_API_KEY` | Vercel, optional | lets people talk to Tyrone |
 | `GROK_CHAT_MODEL` | Vercel, optional | which Grok to use |
@@ -69,10 +100,9 @@ Preview builds skip database changes, so a test branch can't touch the live one.
 
 ## Going live
 
-1. Set `SQUAD_OWNER_CODE` in Vercel.
+1. In Vercel, set `SQUAD_OWNER_CODE`, `TIKTOK_SIGN_API_KEY` and `XAI_API_KEY`.
 2. Merge this branch. Vercel builds it and adds the new tables. The old game tables are left alone.
 3. Make your own account, then under You enter the owner code.
-4. For live counting, add the two files in `integrations/tyrone-bot` to the tyrone-bot repo and deploy it on Railway.
-5. Within 10 minutes, `/api/squad/pulse` shows an `updatedAt`.
+4. Go LIVE with the site open somewhere. Your desk says whether it's counting.
 
 To go back, redeploy the previous version in Vercel. Nothing in the old tables was changed.

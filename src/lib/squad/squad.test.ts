@@ -40,7 +40,7 @@ async function member(id: string) {
     assert.ok(typeof made === "object");
     const token = await openSession(sql, made.id);
     tokens.set(id, token);
-    assert.ok((await saveProfile(sql, (await whoIs(sql, token))!, { callName: name, adult: true, rules: true, noTiktok: true, country: "IS" })).ok);
+    assert.ok((await saveProfile(sql, (await whoIs(sql, token))!, { callName: name, adult: true, rules: true, noTiktok: true, country: "IS", map: "off" })).ok);
     assert.equal(await meet(sql, (await whoIs(sql, token))!), null);
     assert.ok(await linkDiscord(sql, made.id, id));
   }
@@ -54,12 +54,12 @@ before(async () => {
 });
 beforeEach(() => {
   tokens.clear();
-  return pg.exec("truncate squad_source, squad_live, squad_person, squad_member, squad_board, squad_board_row, squad_account, squad_try, squad_setting, hollow_tyrone_memory, hollow_tyrone_promise, hollow_world_event cascade");
+  return pg.exec("truncate live_visit, live_tie, live_base, live_rank, live_seen, squad_source, squad_live, squad_person, squad_member, squad_board, squad_board_row, squad_account, squad_try, squad_setting, hollow_tyrone_memory, hollow_tyrone_promise, hollow_world_event cascade");
 });
 after(() => pg.close());
 
 test("before Tyrone's first message the site says nothing, not zero", async () => {
-  assert.deepEqual(await readPulse(sql), { live: null, week: null, updatedAt: null });
+  assert.deepEqual(await readPulse(sql), { live: null, week: null, updatedAt: null, knock: false });
 });
 
 test("the public numbers are totals and never contain a person", async () => {

@@ -1,5 +1,7 @@
 # Tyrone's side of the connection
 
+The site counts LIVEs by itself now, so this is only for carrying the old standings over. Run it once, check All time on the site, then set `WEBSITE_SYNC_ENABLED=0`.
+
 Copy into the tyrone-bot repo:
 
 - `websiteSync.js` to `src/utils/websiteSync.js`

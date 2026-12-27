@@ -175,6 +175,8 @@ export default defineConfig(({ command, isPreview }) => ({
             // manifest + head-tag middleware). Nitro v3 defaults serverDir to
             // false, so removing this silently unwires /?install=1 on deploys.
             serverDir: "./server",
+            // A LIVE listener works five-minute shifts (src/lib/live/ear.server.ts).
+            vercel: { functions: { maxDuration: 300 } },
           }),
         ]
       : []),

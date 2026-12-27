@@ -1,0 +1,138 @@
+import { createHash } from "node:crypto";
+
+/**
+ * Turns what TikTok LIVE sends into what the site counts. No network and no database here, so it can be tested on its own.
+ * Messages come from Euler Stream, the same service Tyrone's TikTok connector signs in through. They've renamed fields
+ * between versions, so every reader below knows the old names and the new ones.
+ */
+export type Count = { i: string; k: string; n: string; t: "c" | "l" | "s" | "f" | "g" | "j"; v: number };
+export type Tie = { i: string; a: string; b: string; t: "m" | "g" };
+export type Claim = { code: string; key: string; handle: string };
+type Any = Record<string, unknown>;
+
+const MAX_BURST = 10_000; // Same ceiling Tyrone used: a bigger "burst" of taps is a broken message.
+const obj = (v: unknown): Any => (v && typeof v === "object" && !Array.isArray(v) ? (v as Any) : {});
+const first = (o: Any, ...names: string[]) => names.map((n) => o[n]).find((v) => v !== undefined && v !== null && v !== "" && v !== "0" && v !== 0);
+const str = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" || typeof v === "bigint" ? String(v) : "");
+const int = (v: unknown) => {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\d+$/.test(v) ? Number(v) : 0;
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+};
+// eslint-disable-next-line no-control-regex
+const clean = (s: string) => [...s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, "").trim()].slice(0, 60).join("");
+/** A one-way key. Tyrone's sender makes the same one, so his history and ours are the same people. */
+export const keyOf = (userId: string) => `moon_${createHash("sha256").update(`uid:${userId}`).digest("hex").slice(0, 18)}`;
+
+function person(raw: unknown) {
+  const u = obj(raw);
+  const id = str(first(u, "userId", "id", "idStr", "user_id"));
+  const handle = str(first(u, "uniqueId", "displayId", "unique_id", "username")).replace(/^@/, "").toLowerCase();
+  return /^\d{3,25}$/.test(id) ? { id, handle, key: keyOf(id), name: clean(str(first(u, "nickname", "nickName"))) || handle || "Somebody" } : null;
+}
+/** Looks a few levels down for a field, because room details move around. */
+function dig(v: unknown, names: string[], depth = 0): unknown {
+  if (depth > 4 || !v || typeof v !== "object") return undefined;
+  const o = v as Any;
+  const here = first(o, ...names);
+  if (here !== undefined && typeof here !== "object") return here;
+  for (const k of Object.keys(o)) {
+    const found = dig(o[k], names, depth + 1);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+export class Room {
+  id = "";
+  startedAt = 0;
+  viewers = 0;
+  likes = 0;
+  ended = false;
+  private counts: Count[] = [];
+  private ties: Tie[] = [];
+  private claims: Claim[] = [];
+  /** Handles seen in this room, so "@jess" in a comment can be matched to Jess. */
+  private known = new Map<string, string>();
+  constructor(private host: string, private now: () => number = Date.now) {}
+
+  /** One frame from the socket: a bundle, a list or a single message. */
+  hear(frame: string) {
+    let v: unknown;
+    try {
+      v = JSON.parse(frame);
+    } catch {
+      return;
+    }
+    const list = Array.isArray(v) ? v : Array.isArray(obj(v).messages) ? (obj(v).messages as unknown[]) : [v];
+    for (const m of list) this.one(obj(m));
+  }
+
+  private one(m: Any) {
+    const type = str(m.type ?? m.event).replace(/^Webcast/, "").replace(/Message$/, "").toLowerCase();
+    const d = obj(m.data);
+    const common = obj(d.common);
+    const at = this.now();
+    if (!this.id) this.id = str(first(common, "roomId") ?? first(d, "roomId") ?? (type === "roominfo" ? dig(d, ["roomId", "room_id", "idStr", "id_str", "id"]) : undefined)).replace(/\D/g, "").slice(0, 30);
+    if (type === "roominfo") {
+      const s = Number(dig(d, ["createTime", "create_time", "startTime", "start_time"]) ?? 0);
+      const ms = s > 1e12 ? s : s * 1000;
+      if (ms > at - 24 * 3_600_000 && ms <= at + 60_000) this.startedAt = ms;
+      this.viewers = int(dig(d, ["userCount", "user_count", "viewerCount"])) || this.viewers;
+      this.likes = Math.max(this.likes, int(dig(d, ["likeCount", "like_count"])));
+      return;
+    }
+    if (type === "control") {
+      if ([3, 4].includes(Number(d.action))) this.ended = true;
+      return;
+    }
+    if (type === "roomuserseq") {
+      this.viewers = int(first(d, "viewerCount", "total", "memberCount"));
+      return;
+    }
+    const who = person(d.user ?? d);
+    const id = str(first(common, "msgId", "msg_id") ?? first(d, "msgId", "msg_id"));
+    if (!who || !id) return;
+    if (who.handle) this.known.set(who.handle, who.key);
+    if (who.handle === this.host) return; // Brent isn't in his own standings.
+    const count = (t: Count["t"], v = 1) => this.counts.push({ i: id, k: who.key, n: who.name, t, v });
+    if (type === "chat" || type === "emotechat") {
+      count("c");
+      const text = str(first(d, "content", "comment"));
+      const code = /\bmoon[\s-]*([0-9a-f]{6})\b/i.exec(text)?.[1];
+      if (code && who.handle) this.claims.push({ code: code.toUpperCase(), key: who.key, handle: who.handle });
+      const said = new Set([...text.matchAll(/@([\w.]{2,24})/g)].map((x) => this.known.get(x[1].toLowerCase().replace(/\.$/, ""))));
+      for (const k of said) if (k && k !== who.key && k !== this.known.get(this.host)) this.tie(id, who.key, k, "m");
+    } else if (type === "like") {
+      this.likes = Math.max(this.likes, int(first(d, "totalLikeCount", "total")));
+      const n = int(first(d, "likeCount", "count"));
+      if (n && n <= MAX_BURST) count("l", n);
+    } else if (type === "social" || type === "follow" || type === "share") {
+      const label = `${type} ${str(obj(common.displayText).key)} ${str(obj(common.displayText).displayType)} ${str(d.displayType)}`.toLowerCase();
+      if (label.includes("follow")) count("f");
+      else if (label.includes("share")) count("s");
+      else if (Number(d.action) === 1) count("f");
+      else if (Number(d.action) === 3) count("s");
+    } else if (type === "gift") {
+      const g = { ...obj(d.giftDetails), ...obj(d.gift) };
+      const streak = Number(first(g, "type", "giftType") ?? 0) === 1;
+      const done = d.repeatEnd === true || Number(d.repeatEnd) === 1;
+      if (streak && !done) return; // A streak counts once, when it stops.
+      const worth = int(first(g, "diamondCount", "diamond_count")) * Math.max(1, int(d.repeatCount));
+      const to = person(d.toUser);
+      if (to && to.handle && to.handle !== this.host) this.tie(id, who.key, to.key, "g");
+      else if (worth) count("g", worth);
+      else count("j");
+    } else if (type === "member") count("j");
+  }
+  private tie(id: string, a: string, b: string, t: Tie["t"]) {
+    if (a !== b) this.ties.push({ i: `${id}:${b.slice(5, 13)}`, a, b, t });
+  }
+  /** What's new since last time. */
+  take() {
+    const out = { events: this.counts, ties: this.ties, claims: this.claims };
+    this.counts = [];
+    this.ties = [];
+    this.claims = [];
+    return out;
+  }
+}

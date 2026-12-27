@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { faceOf } from "./api";
 import { LETTERS, TITLE_H } from "../scene/title-letters";
 
 const whole = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 1 });
@@ -18,6 +19,13 @@ export function ago(iso: string, now = Date.now()) {
 export const Icon = ({ d }: { d: string }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
+
+/** Somebody's picture. Their critter stands in until they make one. */
+export function Face({ u, face, pet }: { u: string; face?: string; pet?: string }) {
+  const [bad, setBad] = useState(false);
+  const url = !bad && faceOf(u, face);
+  return <img className={url ? "mug" : "mug pet"} src={url || (u === "tyrone" ? "/icons/tyrone.webp" : pet ? `/critters/face/${pet}.webp` : "/icons/you.webp")} alt="" loading="lazy" draggable={false} onError={() => url && setBad(true)} />;
+}
 
 /** A number that rolls to its next value instead of jumping. */
 export function Count({ to }: { to: number }) {

@@ -10,10 +10,12 @@ export function usePulse(): Pulse | null {
   useEffect(() => {
     let stop = false;
     let live = false;
+    /** Somebody just went to look for a LIVE. Check back quickly a few times. */
+    let soon = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const next = () => {
       clearTimeout(timer);
-      if (!stop && !document.hidden) timer = setTimeout(load, live ? FAST : SLOW);
+      if (!stop && !document.hidden) timer = setTimeout(load, live || soon > 0 ? FAST : SLOW);
     };
     const load = async () => {
       try {
@@ -21,6 +23,7 @@ export function usePulse(): Pulse | null {
         if (r.ok) {
           const p = (await r.json()) as Pulse;
           live = Boolean(p.live);
+          soon = p.knock ? 4 : soon - 1;
           if (!stop) setPulse(p);
         }
       } catch {

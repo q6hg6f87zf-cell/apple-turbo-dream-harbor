@@ -15,21 +15,21 @@ const Svg = ({ children }: { children: ReactNode }) => (
 export type View = SceneView;
 export const TABS: { id: View; name: string }[] = [
   { id: "home", name: "Home" },
-  { id: "squad", name: "Squad" },
+  { id: "world", name: "World" },
   { id: "tyrone", name: "Tyrone" },
-  { id: "stories", name: "Stories" },
+  { id: "squad", name: "Squad" },
   { id: "you", name: "You" },
 ];
 /** The icons on the home screen. `spot` is where on the page to land. */
 export const TILES: { id: string; name: string; view: View; spot?: string }[] = [
   { id: "board", name: "Standings", view: "squad", spot: "board" },
-  { id: "folks", name: "Folks", view: "squad", spot: "folks" },
+  { id: "films", name: "Stories", view: "stories" },
   { id: "club", name: "Moon Club", view: "squad", spot: "club" },
   { id: "live", name: "LIVE", view: "home" },
 ];
-export const TITLES: Record<View, string> = { home: "Moon Squad", page: "On the porch", squad: "The squad", tyrone: "Tyrone", stories: "Stories", you: "Your porch" };
+export const TITLES: Record<View, string> = { home: "Moon Squad", world: "World", page: "On the porch", squad: "The squad", tyrone: "Tyrone", stories: "Stories", you: "Your porch" };
 /** What he does when a tab opens. What he says is in voice.ts. */
-export const ENTRANCE: Record<Exclude<View, "home">, Move | null> = { page: "wave", squad: null, tyrone: "nod", stories: "spin", you: null };
+export const ENTRANCE: Record<Exclude<View, "home">, Move | null> = { world: null, page: "wave", squad: null, tyrone: "nod", stories: "spin", you: null };
 
 export const ACTIVITIES: { id: string; name: string; text: string; icon: ReactNode }[] = [
   { id: "birthday", name: "Birthdays", text: "Your day gets its own card and a message from Tyrone, and everyone can leave a wish.", icon: <Svg><path d="M4 20h16M5 20v-6h14v6M5 16.5c2.3 1.6 4.7 1.6 7 0s4.7-1.6 7 0M12 14v-4M12 7.2c1-1 .9-2 0-3.2-.9 1.2-1 2.2 0 3.2z" /></Svg> },
@@ -51,13 +51,13 @@ export const CRITTERS: { id: string; name: string; kind: "common" | "uncommon" |
   { id: "creek-minnow", name: "Creek Minnow", kind: "common", line: "A brief silver argument with the current." },
 ];
 
-/** Matches the formula in tyrone-bot docs/moon-score-v1.md. Change both together. */
+/** Matches live_points() in migrations/0023_live_and_world.sql. Change both together. */
 export const POINTS: [string, string][] = [
   ["5 comments", "1 point, up to 20 a LIVE"],
   ["A share", "2 points, up to 20 a LIVE"],
   ["Following", "10 points"],
   ["Joining in at all", "5 points a LIVE"],
-  ["Coming up as a guest", "5 points, plus 1 a minute up to 30"],
+  ["Gifts", "1 point for every 10 diamonds"],
 ];
 
 /** The keys on his console. Icons are drawn so each one shows the move. */
@@ -75,16 +75,11 @@ export const TRICKS: { name: string; say: string[]; move: Move | "go"; icon: Rea
   { name: "Hop", move: "hop", say: ["Mind the paint.", "Spring's still good.", "Six inches. I felt every one."], icon: <Svg><path d="M4 18C5 9 8 5 12 5s7 4 8 13M16.5 15.5L20 18l1.5-4M9 20h6" /></Svg> },
   { name: "Floor it", move: "go", say: ["Hold on to your hat.", "I'll be damned, it does have another gear.", "Eat dust, partner."], icon: <Svg><path d="M4 7l6 5-6 5zM12 7l6 5-6 5zM21 7v10" /></Svg> },
 ];
-/** Questions with answers he always has ready, even when his thinking is switched off. */
-export const ASKS: { ask: string; say: string[]; move: Move }[] = [
-  { ask: "Who are you?", say: ["S.Y.N.A.P.S.E., on paper. Friends call me Tyrone.", "One wheel, one screen, long memory. Tyrone. Pleased to meet you, partner."], move: "bow" },
-  { ask: "Who built you?", say: ["Brent. He builds first, then decides it needs three more rooms.", "Brent did. I'll defend the man, partner. I did not say I'd lie for him."], move: "nod" },
-  { ask: "What do you remember?", say: ["What folks choose to tell me, partner. Say forget it, and it's gone."], move: "nod" },
-  { ask: "Tell me a joke", say: ["I tried standing still once. One wheel. Didn't take.", "Moose walks into a bar, partner. We let him. You don't argue with a moose.", "I asked the porch cat for advice. It billed me."], move: "spin" },
-];
+/** Ways to start talking to him. */
+export const STARTERS = ["Who are you, exactly?", "Tell me something about the squad", "Write me a comment for the LIVE", "Tell me a joke"];
 /** How he's really put together, in plain words. Source: tyrone-bot README. */
 export const WORKS: [string, string][] = [
-  ["He listens", "In Discord, and to Brent's TikTok LIVEs."],
+  ["He listens", "To you, and to Brent's TikTok LIVEs."],
   ["He remembers", "What you tell him, kept separate for each person. You can read it, fix it or wipe it."],
   ["He checks first", "Rules, privacy and facts come before the clever part."],
   ["He gets things done", "Plans, reminders, games, birthdays and the standings."],

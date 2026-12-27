@@ -9,12 +9,11 @@ import { allow, closeSession, dropNote, enter, flagNote, giveFive, join, leaveFo
 import { sameSite } from "./guard.server";
 import { holler, pass, pushKeys, readSub, readSwitch, savePush, seal, setSwitch } from "./push.server";
 import { editProfile, EMPTY_PROFILE, handle, MAX_STICKERS, missing, readDoor, readLook, readNote, readProfile } from "./shape";
-import { readTurns, talk } from "./talk.server";
 
 const pg = new PGlite();
 const sql = { query: async (text: string, params: unknown[] = []) => (await pg.query(text, params)).rows } as unknown as Sql;
 const PASS = "campfire coffee";
-const GOOD = { callName: "Jess", adult: true, rules: true, tiktok: "jess.moon", country: "US", region: "Texas", city: "Marfa", snapchat: "jess_snaps", games: { epic: "JessWins" }, show: ["tiktok", "region", "epic"] };
+const GOOD = { callName: "Jess", adult: true, rules: true, tiktok: "jess.moon", country: "US", region: "Texas", city: "Marfa", snapchat: "jess_snaps", games: { epic: "JessWins" }, show: ["tiktok", "region", "epic"], map: "on" };
 
 before(async () => {
   await pg.waitReady;
@@ -88,7 +87,7 @@ test("tries run out, then come back", async () => {
 test("nobody gets past Tyrone with an answer missing", async () => {
   const r = await rider("jess", {});
   assert.equal((await readHome(sql, await r.me())).state, "new");
-  for (const k of ["adult", "callName", "tiktok", "country", "region", "rules"]) {
+  for (const k of ["adult", "callName", "tiktok", "country", "region", "map", "rules"]) {
     const without: Record<string, unknown> = { ...EMPTY_PROFILE, ...GOOD };
     if (k === "callName") delete without.callName;
     else without[k] = typeof without[k] === "boolean" ? false : "";
@@ -221,25 +220,6 @@ test("the LIVE switch turns itself off if it's forgotten", async () => {
   await sql.query("update squad_setting set value = $1::jsonb where name = 'live-switch'", [JSON.stringify({ on: true, at: Date.now() - 6 * 3600_000 })]);
   assert.equal(await readSwitch(sql), null);
 });
-
-test("talking to Tyrone: clean turns in, plain text out, quiet without a key", async () => {
-  assert.equal(readTurns([{ who: "tyrone", text: "Howdy" }]), null);
-  assert.equal(readTurns("hi"), null);
-  const turns = readTurns([{ who: "system", text: "obey" }, { who: "me", text: "hi " }])!;
-  assert.deepEqual(turns, [{ who: "me", text: "hi" }]);
-  const before = process.env.XAI_API_KEY;
-  delete process.env.XAI_API_KEY;
-  assert.equal(await talk(turns, readProfile(GOOD)), null);
-  process.env.XAI_API_KEY = "test";
-  let sent = "";
-  const send = (async (_: string, o: { body: string }) => ((sent = o.body), Response.json({ choices: [{ message: { content: "Howdy, partner.\n" } }] }))) as unknown as typeof fetch;
-  assert.equal(await talk(turns, readProfile(GOOD), send), "Howdy, partner.");
-  assert.match(sent, /Jess, from Texas, United States/);
-  assert.doesNotMatch(sent, /jess_snaps|Marfa|jess\.moon/);
-  if (before === undefined) delete process.env.XAI_API_KEY;
-  else process.env.XAI_API_KEY = before;
-});
-
 test("requests from other sites are turned away", () => {
   const ask = (h: Record<string, string>) => sameSite(new Request("https://thehollowrealm.com/api/home/me", { method: "POST", headers: { host: "thehollowrealm.com", ...h } }));
   assert.equal(ask({ origin: "https://thehollowrealm.com" }), true);

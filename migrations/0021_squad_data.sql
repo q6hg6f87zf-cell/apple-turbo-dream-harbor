@@ -140,7 +140,9 @@ begin
   -- Someone removed from every board, and not a member, is forgotten.
   delete from squad_person k
     where not exists (select 1 from squad_board_row r where r.person_key = k.person_key)
-      and not exists (select 1 from squad_member m where m.person_key = k.person_key);
+      and not exists (select 1 from squad_member m where m.person_key = k.person_key)
+      and not exists (select 1 from live_visit v where v.person_key = k.person_key)
+      and not exists (select 1 from squad_account a where a.person_key = k.person_key);
 
   insert into squad_source (source, revision, sent_at, received_at) values ('tyrone', rev, sent, now())
     on conflict (source) do update set revision = excluded.revision, sent_at = excluded.sent_at, received_at = now();

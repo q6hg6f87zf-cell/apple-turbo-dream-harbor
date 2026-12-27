@@ -4,6 +4,8 @@
 //
 // Never sent: gift values, TikTok handles, photos, comment text, private notes.
 
+const crypto = require("node:crypto");
+
 const PERIODS = ["live", "today", "week", "month", "all"];
 const CATEGORIES = ["points", "comments", "likes", "shares", "lives"];
 const TOP = 100;
@@ -21,7 +23,13 @@ function liveOf(sessions) {
   };
 }
 
-function boardOf(snapshot, period, publicRow, linked, startTimes) {
+// The site makes its own keys from TikTok's number for a person, so his history lines up with what the site counts now.
+function starKey(row, publicRow, tiktokId) {
+  const id = tiktokId(row);
+  return /^\d{3,25}$/.test(String(id || "")) ? "moon_" + crypto.createHash("sha256").update(`uid:${id}`).digest("hex").slice(0, 18) : publicRow(row).key;
+}
+
+function boardOf(snapshot, period, publicRow, linked, startTimes, tiktokId) {
   const { start, end } = snapshot.bounds;
   const keep = new Set(linked);
   for (const c of CATEGORIES) [...snapshot.rows].filter((r) => r[c] > 0).sort((a, b) => b[c] - a[c]).slice(0, TOP).forEach((r) => keep.add(r.key));
@@ -32,7 +40,7 @@ function boardOf(snapshot, period, publicRow, linked, startTimes) {
     rows: snapshot.rows.filter((r) => keep.has(r.key)).sort((a, b) => b.points - a.points).slice(0, MAX_ROWS).map((r) => {
       const move = r.ranks?.points?.movement;
       return {
-        key: publicRow(r).key, name: name(r.name, "Moon Squad member"), points: Math.round(Math.max(0, Number(r.points) || 0) * 10) / 10,
+        key: starKey(r, publicRow, tiktokId), name: name(r.name, "Moon Squad member"), points: Math.round(Math.max(0, Number(r.points) || 0) * 10) / 10,
         comments: whole(r.comments), likes: whole(r.likes), shares: whole(r.shares), lives: whole(r.lives), movement: Number.isInteger(move) ? move : null,
       };
     }),
@@ -46,6 +54,10 @@ function defaults() {
     && !/^(MANUAL|USER_PROVIDED)$/i.test(s.source || "") && !/^(manual:|poll:)/i.test(s.roomId || "");
   return {
     snapshot: standings.snapshot, publicRow: standings.publicRow, mine: standings.mine,
+    tiktokId: (row) => {
+      if (String(row.key).startsWith("tiktok:")) return String(row.key).slice(7);
+      return row.personId ? require("../tiktok/network/identityStore").getPerson(row.personId)?.tiktokUserId || "" : "";
+    },
     openSessions: (guildId) => store.openSessions().filter((s) => isBrent(s, guildId)),
     startTimes: (guildId) => standings.retainedSessions(guildId).map((s) => Number(s.startedAt || 0)),
     riders: (guildId) => require("./roster").riders(guildId),
@@ -64,12 +76,12 @@ function payload(guildId, { boards = false, members = false } = {}, deps = defau
     out.members = deps.riders(guildId).filter((r) => /^\d{17,22}$/.test(String(r.userId))).map((r) => {
       const row = all ? deps.mine(all, r.userId) : null;
       if (row) linked.add(row.key);
-      return { discordId: String(r.userId), name: name(r.given || r.discord, "Moon Squad member"), person: row ? deps.publicRow(row).key : null };
+      return { discordId: String(r.userId), name: name(r.given || r.discord, "Moon Squad member"), person: row ? starKey(row, deps.publicRow, deps.tiktokId) : null };
     });
   }
   if (boards && on) {
     const startTimes = deps.startTimes(guildId);
-    out.boards = PERIODS.map((p) => boardOf(deps.snapshot(guildId, p), p, deps.publicRow, linked, startTimes));
+    out.boards = PERIODS.map((p) => boardOf(deps.snapshot(guildId, p), p, deps.publicRow, linked, startTimes, deps.tiktokId));
   }
   return out;
 }
