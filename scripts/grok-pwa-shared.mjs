@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const DEFAULT_APP_NAME = "Grok App";
-export const HOLLOW_REALM_NAME = "The Hollow Realm";
+export const HOLLOW_REALM_NAME = "Moon Squad";
 export const HOLLOW_REALM_ICON = "/icon-180.png";
 export const GROK_PWA_ICON = "/__grok/icon-180.png";
 export const OG_SERVICE_URL_DEFAULT = "https://og.grok.me";
@@ -74,7 +74,7 @@ export function isHollowRealmHost(hostHeader) {
  * "wild-race.grok.me" → "Wild Race". Only published app hosts encode the
  * display name in the first label. Preview / guest hosts are image origins
  * only — slugifying them produced internal names like "Hds Abc 3000 Xy".
- * Custom Hollow Realm hosts always install as "The Hollow Realm".
+ * Custom Hollow Realm hosts always install as "Moon Squad".
  */
 export function appNameFromHost(hostHeader) {
   const host = String(hostHeader ?? "")
@@ -215,7 +215,7 @@ export function pwaIconsFor(hostHeader, site = {}) {
  */
 export function renderWebManifest(hostHeader, site = {}) {
   const name = String(site.title ?? "").trim() || appNameFromHost(hostHeader);
-  const shortName = name === HOLLOW_REALM_NAME ? "Hollow Realm" : name;
+  const shortName = name;
   return JSON.stringify(
     {
       name,

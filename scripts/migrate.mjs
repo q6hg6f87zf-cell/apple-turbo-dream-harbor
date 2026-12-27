@@ -26,6 +26,13 @@ if (!databaseUrl) {
   process.exit(0);
 }
 
+// A preview build must never change the live database. Set MIGRATE_PREVIEW=1
+// only when the preview environment has a database of its own.
+if (process.env.VERCEL_ENV === "preview" && process.env.MIGRATE_PREVIEW !== "1") {
+  console.log("[migrate] preview build: skipping, so the live database is left alone.");
+  process.exit(0);
+}
+
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 
 async function main() {

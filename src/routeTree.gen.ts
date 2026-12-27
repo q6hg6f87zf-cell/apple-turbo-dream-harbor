@@ -9,68 +9,30 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as SplatRouteImport } from './routes/$'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as InventoryRouteImport } from './routes/inventory'
-import { Route as ProfileRouteImport } from './routes/profile'
-import { Route as VaultRouteImport } from './routes/vault'
-import { Route as WorldRouteImport } from './routes/world'
-import { Route as ApiRtcRouteImport } from './routes/api/rtc'
-import { Route as RegionIdRouteImport } from './routes/region.$id'
 import { Route as ApiBridgeContextRouteImport } from './routes/api/bridge/context'
 import { Route as ApiBridgeEventsRouteImport } from './routes/api/bridge/events'
 import { Route as ApiBridgeMemoryRouteImport } from './routes/api/bridge/memory'
 import { Route as ApiBridgeSoulRouteImport } from './routes/api/bridge/soul'
 import { Route as ApiDiscordCallbackRouteImport } from './routes/api/discord/callback'
 import { Route as ApiDiscordLogoutRouteImport } from './routes/api/discord/logout'
-import { Route as ApiDiscordPlateRouteImport } from './routes/api/discord/plate'
 import { Route as ApiDiscordStartRouteImport } from './routes/api/discord/start'
-import { Route as ApiGuestStartRouteImport } from './routes/api/guest/start'
-import { Route as ApiHollowAccessRouteImport } from './routes/api/hollow/access'
-import { Route as ApiHollowAcquisitionRouteImport } from './routes/api/hollow/acquisition'
-import { Route as ApiHollowChronicleRouteImport } from './routes/api/hollow/chronicle'
-import { Route as ApiHollowEconomyRouteImport } from './routes/api/hollow/economy'
-import { Route as ApiHollowInventoryRouteImport } from './routes/api/hollow/inventory'
-import { Route as ApiHollowLiveRouteImport } from './routes/api/hollow/live'
-import { Route as ApiHollowPorchRouteImport } from './routes/api/hollow/porch'
-import { Route as ApiHollowProgressionRouteImport } from './routes/api/hollow/progression'
-import { Route as ApiHollowSoulRouteImport } from './routes/api/hollow/soul'
+import { Route as ApiSquadBoardRouteImport } from './routes/api/squad/board'
+import { Route as ApiSquadMeRouteImport } from './routes/api/squad/me'
+import { Route as ApiSquadPulseRouteImport } from './routes/api/squad/pulse'
+import { Route as ApiSquadSyncRouteImport } from './routes/api/squad/sync'
 import { Route as ApiTyroneClaimRouteImport } from './routes/api/tyrone/claim'
-import { Route as ApiTyroneSpeakRouteImport } from './routes/api/tyrone/speak'
 import { Route as ApiTyroneSyncRouteImport } from './routes/api/tyrone/sync'
 
+const SplatRoute = SplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const InventoryRoute = InventoryRouteImport.update({
-  id: '/inventory',
-  path: '/inventory',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ProfileRoute = ProfileRouteImport.update({
-  id: '/profile',
-  path: '/profile',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const VaultRoute = VaultRouteImport.update({
-  id: '/vault',
-  path: '/vault',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const WorldRoute = WorldRouteImport.update({
-  id: '/world',
-  path: '/world',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiRtcRoute = ApiRtcRouteImport.update({
-  id: '/api/rtc',
-  path: '/api/rtc',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RegionIdRoute = RegionIdRouteImport.update({
-  id: '/region/$id',
-  path: '/region/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiBridgeContextRoute = ApiBridgeContextRouteImport.update({
@@ -103,74 +65,34 @@ const ApiDiscordLogoutRoute = ApiDiscordLogoutRouteImport.update({
   path: '/api/discord/logout',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiDiscordPlateRoute = ApiDiscordPlateRouteImport.update({
-  id: '/api/discord/plate',
-  path: '/api/discord/plate',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiDiscordStartRoute = ApiDiscordStartRouteImport.update({
   id: '/api/discord/start',
   path: '/api/discord/start',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiGuestStartRoute = ApiGuestStartRouteImport.update({
-  id: '/api/guest/start',
-  path: '/api/guest/start',
+const ApiSquadBoardRoute = ApiSquadBoardRouteImport.update({
+  id: '/api/squad/board',
+  path: '/api/squad/board',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiHollowAccessRoute = ApiHollowAccessRouteImport.update({
-  id: '/api/hollow/access',
-  path: '/api/hollow/access',
+const ApiSquadMeRoute = ApiSquadMeRouteImport.update({
+  id: '/api/squad/me',
+  path: '/api/squad/me',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiHollowAcquisitionRoute = ApiHollowAcquisitionRouteImport.update({
-  id: '/api/hollow/acquisition',
-  path: '/api/hollow/acquisition',
+const ApiSquadPulseRoute = ApiSquadPulseRouteImport.update({
+  id: '/api/squad/pulse',
+  path: '/api/squad/pulse',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiHollowChronicleRoute = ApiHollowChronicleRouteImport.update({
-  id: '/api/hollow/chronicle',
-  path: '/api/hollow/chronicle',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHollowEconomyRoute = ApiHollowEconomyRouteImport.update({
-  id: '/api/hollow/economy',
-  path: '/api/hollow/economy',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHollowInventoryRoute = ApiHollowInventoryRouteImport.update({
-  id: '/api/hollow/inventory',
-  path: '/api/hollow/inventory',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHollowLiveRoute = ApiHollowLiveRouteImport.update({
-  id: '/api/hollow/live',
-  path: '/api/hollow/live',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHollowPorchRoute = ApiHollowPorchRouteImport.update({
-  id: '/api/hollow/porch',
-  path: '/api/hollow/porch',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHollowProgressionRoute = ApiHollowProgressionRouteImport.update({
-  id: '/api/hollow/progression',
-  path: '/api/hollow/progression',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHollowSoulRoute = ApiHollowSoulRouteImport.update({
-  id: '/api/hollow/soul',
-  path: '/api/hollow/soul',
+const ApiSquadSyncRoute = ApiSquadSyncRouteImport.update({
+  id: '/api/squad/sync',
+  path: '/api/squad/sync',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTyroneClaimRoute = ApiTyroneClaimRouteImport.update({
   id: '/api/tyrone/claim',
   path: '/api/tyrone/claim',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiTyroneSpeakRoute = ApiTyroneSpeakRouteImport.update({
-  id: '/api/tyrone/speak',
-  path: '/api/tyrone/speak',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTyroneSyncRoute = ApiTyroneSyncRouteImport.update({
@@ -181,268 +103,142 @@ const ApiTyroneSyncRoute = ApiTyroneSyncRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/inventory': typeof InventoryRoute
-  '/profile': typeof ProfileRoute
-  '/vault': typeof VaultRoute
-  '/world': typeof WorldRoute
-  '/api/rtc': typeof ApiRtcRoute
-  '/region/$id': typeof RegionIdRoute
+  '/$': typeof SplatRoute
   '/api/bridge/context': typeof ApiBridgeContextRoute
   '/api/bridge/events': typeof ApiBridgeEventsRoute
   '/api/bridge/memory': typeof ApiBridgeMemoryRoute
   '/api/bridge/soul': typeof ApiBridgeSoulRoute
   '/api/discord/callback': typeof ApiDiscordCallbackRoute
   '/api/discord/logout': typeof ApiDiscordLogoutRoute
-  '/api/discord/plate': typeof ApiDiscordPlateRoute
   '/api/discord/start': typeof ApiDiscordStartRoute
-  '/api/guest/start': typeof ApiGuestStartRoute
-  '/api/hollow/access': typeof ApiHollowAccessRoute
-  '/api/hollow/acquisition': typeof ApiHollowAcquisitionRoute
-  '/api/hollow/chronicle': typeof ApiHollowChronicleRoute
-  '/api/hollow/economy': typeof ApiHollowEconomyRoute
-  '/api/hollow/inventory': typeof ApiHollowInventoryRoute
-  '/api/hollow/live': typeof ApiHollowLiveRoute
-  '/api/hollow/porch': typeof ApiHollowPorchRoute
-  '/api/hollow/progression': typeof ApiHollowProgressionRoute
-  '/api/hollow/soul': typeof ApiHollowSoulRoute
+  '/api/squad/board': typeof ApiSquadBoardRoute
+  '/api/squad/me': typeof ApiSquadMeRoute
+  '/api/squad/pulse': typeof ApiSquadPulseRoute
+  '/api/squad/sync': typeof ApiSquadSyncRoute
   '/api/tyrone/claim': typeof ApiTyroneClaimRoute
-  '/api/tyrone/speak': typeof ApiTyroneSpeakRoute
   '/api/tyrone/sync': typeof ApiTyroneSyncRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/inventory': typeof InventoryRoute
-  '/profile': typeof ProfileRoute
-  '/vault': typeof VaultRoute
-  '/world': typeof WorldRoute
-  '/api/rtc': typeof ApiRtcRoute
-  '/region/$id': typeof RegionIdRoute
+  '/$': typeof SplatRoute
   '/api/bridge/context': typeof ApiBridgeContextRoute
   '/api/bridge/events': typeof ApiBridgeEventsRoute
   '/api/bridge/memory': typeof ApiBridgeMemoryRoute
   '/api/bridge/soul': typeof ApiBridgeSoulRoute
   '/api/discord/callback': typeof ApiDiscordCallbackRoute
   '/api/discord/logout': typeof ApiDiscordLogoutRoute
-  '/api/discord/plate': typeof ApiDiscordPlateRoute
   '/api/discord/start': typeof ApiDiscordStartRoute
-  '/api/guest/start': typeof ApiGuestStartRoute
-  '/api/hollow/access': typeof ApiHollowAccessRoute
-  '/api/hollow/acquisition': typeof ApiHollowAcquisitionRoute
-  '/api/hollow/chronicle': typeof ApiHollowChronicleRoute
-  '/api/hollow/economy': typeof ApiHollowEconomyRoute
-  '/api/hollow/inventory': typeof ApiHollowInventoryRoute
-  '/api/hollow/live': typeof ApiHollowLiveRoute
-  '/api/hollow/porch': typeof ApiHollowPorchRoute
-  '/api/hollow/progression': typeof ApiHollowProgressionRoute
-  '/api/hollow/soul': typeof ApiHollowSoulRoute
+  '/api/squad/board': typeof ApiSquadBoardRoute
+  '/api/squad/me': typeof ApiSquadMeRoute
+  '/api/squad/pulse': typeof ApiSquadPulseRoute
+  '/api/squad/sync': typeof ApiSquadSyncRoute
   '/api/tyrone/claim': typeof ApiTyroneClaimRoute
-  '/api/tyrone/speak': typeof ApiTyroneSpeakRoute
   '/api/tyrone/sync': typeof ApiTyroneSyncRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/inventory': typeof InventoryRoute
-  '/profile': typeof ProfileRoute
-  '/vault': typeof VaultRoute
-  '/world': typeof WorldRoute
-  '/api/rtc': typeof ApiRtcRoute
-  '/region/$id': typeof RegionIdRoute
+  '/$': typeof SplatRoute
   '/api/bridge/context': typeof ApiBridgeContextRoute
   '/api/bridge/events': typeof ApiBridgeEventsRoute
   '/api/bridge/memory': typeof ApiBridgeMemoryRoute
   '/api/bridge/soul': typeof ApiBridgeSoulRoute
   '/api/discord/callback': typeof ApiDiscordCallbackRoute
   '/api/discord/logout': typeof ApiDiscordLogoutRoute
-  '/api/discord/plate': typeof ApiDiscordPlateRoute
   '/api/discord/start': typeof ApiDiscordStartRoute
-  '/api/guest/start': typeof ApiGuestStartRoute
-  '/api/hollow/access': typeof ApiHollowAccessRoute
-  '/api/hollow/acquisition': typeof ApiHollowAcquisitionRoute
-  '/api/hollow/chronicle': typeof ApiHollowChronicleRoute
-  '/api/hollow/economy': typeof ApiHollowEconomyRoute
-  '/api/hollow/inventory': typeof ApiHollowInventoryRoute
-  '/api/hollow/live': typeof ApiHollowLiveRoute
-  '/api/hollow/porch': typeof ApiHollowPorchRoute
-  '/api/hollow/progression': typeof ApiHollowProgressionRoute
-  '/api/hollow/soul': typeof ApiHollowSoulRoute
+  '/api/squad/board': typeof ApiSquadBoardRoute
+  '/api/squad/me': typeof ApiSquadMeRoute
+  '/api/squad/pulse': typeof ApiSquadPulseRoute
+  '/api/squad/sync': typeof ApiSquadSyncRoute
   '/api/tyrone/claim': typeof ApiTyroneClaimRoute
-  '/api/tyrone/speak': typeof ApiTyroneSpeakRoute
   '/api/tyrone/sync': typeof ApiTyroneSyncRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/inventory'
-    | '/profile'
-    | '/vault'
-    | '/world'
-    | '/api/rtc'
-    | '/region/$id'
+    | '/$'
     | '/api/bridge/context'
     | '/api/bridge/events'
     | '/api/bridge/memory'
     | '/api/bridge/soul'
     | '/api/discord/callback'
     | '/api/discord/logout'
-    | '/api/discord/plate'
     | '/api/discord/start'
-    | '/api/guest/start'
-    | '/api/hollow/access'
-    | '/api/hollow/acquisition'
-    | '/api/hollow/chronicle'
-    | '/api/hollow/economy'
-    | '/api/hollow/inventory'
-    | '/api/hollow/live'
-    | '/api/hollow/porch'
-    | '/api/hollow/progression'
-    | '/api/hollow/soul'
+    | '/api/squad/board'
+    | '/api/squad/me'
+    | '/api/squad/pulse'
+    | '/api/squad/sync'
     | '/api/tyrone/claim'
-    | '/api/tyrone/speak'
     | '/api/tyrone/sync'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/inventory'
-    | '/profile'
-    | '/vault'
-    | '/world'
-    | '/api/rtc'
-    | '/region/$id'
+    | '/$'
     | '/api/bridge/context'
     | '/api/bridge/events'
     | '/api/bridge/memory'
     | '/api/bridge/soul'
     | '/api/discord/callback'
     | '/api/discord/logout'
-    | '/api/discord/plate'
     | '/api/discord/start'
-    | '/api/guest/start'
-    | '/api/hollow/access'
-    | '/api/hollow/acquisition'
-    | '/api/hollow/chronicle'
-    | '/api/hollow/economy'
-    | '/api/hollow/inventory'
-    | '/api/hollow/live'
-    | '/api/hollow/porch'
-    | '/api/hollow/progression'
-    | '/api/hollow/soul'
+    | '/api/squad/board'
+    | '/api/squad/me'
+    | '/api/squad/pulse'
+    | '/api/squad/sync'
     | '/api/tyrone/claim'
-    | '/api/tyrone/speak'
     | '/api/tyrone/sync'
   id:
     | '__root__'
     | '/'
-    | '/inventory'
-    | '/profile'
-    | '/vault'
-    | '/world'
-    | '/api/rtc'
-    | '/region/$id'
+    | '/$'
     | '/api/bridge/context'
     | '/api/bridge/events'
     | '/api/bridge/memory'
     | '/api/bridge/soul'
     | '/api/discord/callback'
     | '/api/discord/logout'
-    | '/api/discord/plate'
     | '/api/discord/start'
-    | '/api/guest/start'
-    | '/api/hollow/access'
-    | '/api/hollow/acquisition'
-    | '/api/hollow/chronicle'
-    | '/api/hollow/economy'
-    | '/api/hollow/inventory'
-    | '/api/hollow/live'
-    | '/api/hollow/porch'
-    | '/api/hollow/progression'
-    | '/api/hollow/soul'
+    | '/api/squad/board'
+    | '/api/squad/me'
+    | '/api/squad/pulse'
+    | '/api/squad/sync'
     | '/api/tyrone/claim'
-    | '/api/tyrone/speak'
     | '/api/tyrone/sync'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  InventoryRoute: typeof InventoryRoute
-  ProfileRoute: typeof ProfileRoute
-  VaultRoute: typeof VaultRoute
-  WorldRoute: typeof WorldRoute
-  ApiRtcRoute: typeof ApiRtcRoute
-  RegionIdRoute: typeof RegionIdRoute
+  SplatRoute: typeof SplatRoute
   ApiBridgeContextRoute: typeof ApiBridgeContextRoute
   ApiBridgeEventsRoute: typeof ApiBridgeEventsRoute
   ApiBridgeMemoryRoute: typeof ApiBridgeMemoryRoute
   ApiBridgeSoulRoute: typeof ApiBridgeSoulRoute
   ApiDiscordCallbackRoute: typeof ApiDiscordCallbackRoute
   ApiDiscordLogoutRoute: typeof ApiDiscordLogoutRoute
-  ApiDiscordPlateRoute: typeof ApiDiscordPlateRoute
   ApiDiscordStartRoute: typeof ApiDiscordStartRoute
-  ApiGuestStartRoute: typeof ApiGuestStartRoute
-  ApiHollowAccessRoute: typeof ApiHollowAccessRoute
-  ApiHollowAcquisitionRoute: typeof ApiHollowAcquisitionRoute
-  ApiHollowChronicleRoute: typeof ApiHollowChronicleRoute
-  ApiHollowEconomyRoute: typeof ApiHollowEconomyRoute
-  ApiHollowInventoryRoute: typeof ApiHollowInventoryRoute
-  ApiHollowLiveRoute: typeof ApiHollowLiveRoute
-  ApiHollowPorchRoute: typeof ApiHollowPorchRoute
-  ApiHollowProgressionRoute: typeof ApiHollowProgressionRoute
-  ApiHollowSoulRoute: typeof ApiHollowSoulRoute
+  ApiSquadBoardRoute: typeof ApiSquadBoardRoute
+  ApiSquadMeRoute: typeof ApiSquadMeRoute
+  ApiSquadPulseRoute: typeof ApiSquadPulseRoute
+  ApiSquadSyncRoute: typeof ApiSquadSyncRoute
   ApiTyroneClaimRoute: typeof ApiTyroneClaimRoute
-  ApiTyroneSpeakRoute: typeof ApiTyroneSpeakRoute
   ApiTyroneSyncRoute: typeof ApiTyroneSyncRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/$': {
+      id: '/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof SplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/inventory': {
-      id: '/inventory'
-      path: '/inventory'
-      fullPath: '/inventory'
-      preLoaderRoute: typeof InventoryRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/profile': {
-      id: '/profile'
-      path: '/profile'
-      fullPath: '/profile'
-      preLoaderRoute: typeof ProfileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/vault': {
-      id: '/vault'
-      path: '/vault'
-      fullPath: '/vault'
-      preLoaderRoute: typeof VaultRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/world': {
-      id: '/world'
-      path: '/world'
-      fullPath: '/world'
-      preLoaderRoute: typeof WorldRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/rtc': {
-      id: '/api/rtc'
-      path: '/api/rtc'
-      fullPath: '/api/rtc'
-      preLoaderRoute: typeof ApiRtcRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/region/$id': {
-      id: '/region/$id'
-      path: '/region/$id'
-      fullPath: '/region/$id'
-      preLoaderRoute: typeof RegionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/bridge/context': {
@@ -487,13 +283,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDiscordLogoutRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/discord/plate': {
-      id: '/api/discord/plate'
-      path: '/api/discord/plate'
-      fullPath: '/api/discord/plate'
-      preLoaderRoute: typeof ApiDiscordPlateRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/discord/start': {
       id: '/api/discord/start'
       path: '/api/discord/start'
@@ -501,74 +290,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDiscordStartRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/guest/start': {
-      id: '/api/guest/start'
-      path: '/api/guest/start'
-      fullPath: '/api/guest/start'
-      preLoaderRoute: typeof ApiGuestStartRouteImport
+    '/api/squad/board': {
+      id: '/api/squad/board'
+      path: '/api/squad/board'
+      fullPath: '/api/squad/board'
+      preLoaderRoute: typeof ApiSquadBoardRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/hollow/access': {
-      id: '/api/hollow/access'
-      path: '/api/hollow/access'
-      fullPath: '/api/hollow/access'
-      preLoaderRoute: typeof ApiHollowAccessRouteImport
+    '/api/squad/me': {
+      id: '/api/squad/me'
+      path: '/api/squad/me'
+      fullPath: '/api/squad/me'
+      preLoaderRoute: typeof ApiSquadMeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/hollow/acquisition': {
-      id: '/api/hollow/acquisition'
-      path: '/api/hollow/acquisition'
-      fullPath: '/api/hollow/acquisition'
-      preLoaderRoute: typeof ApiHollowAcquisitionRouteImport
+    '/api/squad/pulse': {
+      id: '/api/squad/pulse'
+      path: '/api/squad/pulse'
+      fullPath: '/api/squad/pulse'
+      preLoaderRoute: typeof ApiSquadPulseRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/hollow/chronicle': {
-      id: '/api/hollow/chronicle'
-      path: '/api/hollow/chronicle'
-      fullPath: '/api/hollow/chronicle'
-      preLoaderRoute: typeof ApiHollowChronicleRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/hollow/economy': {
-      id: '/api/hollow/economy'
-      path: '/api/hollow/economy'
-      fullPath: '/api/hollow/economy'
-      preLoaderRoute: typeof ApiHollowEconomyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/hollow/inventory': {
-      id: '/api/hollow/inventory'
-      path: '/api/hollow/inventory'
-      fullPath: '/api/hollow/inventory'
-      preLoaderRoute: typeof ApiHollowInventoryRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/hollow/live': {
-      id: '/api/hollow/live'
-      path: '/api/hollow/live'
-      fullPath: '/api/hollow/live'
-      preLoaderRoute: typeof ApiHollowLiveRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/hollow/porch': {
-      id: '/api/hollow/porch'
-      path: '/api/hollow/porch'
-      fullPath: '/api/hollow/porch'
-      preLoaderRoute: typeof ApiHollowPorchRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/hollow/progression': {
-      id: '/api/hollow/progression'
-      path: '/api/hollow/progression'
-      fullPath: '/api/hollow/progression'
-      preLoaderRoute: typeof ApiHollowProgressionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/hollow/soul': {
-      id: '/api/hollow/soul'
-      path: '/api/hollow/soul'
-      fullPath: '/api/hollow/soul'
-      preLoaderRoute: typeof ApiHollowSoulRouteImport
+    '/api/squad/sync': {
+      id: '/api/squad/sync'
+      path: '/api/squad/sync'
+      fullPath: '/api/squad/sync'
+      preLoaderRoute: typeof ApiSquadSyncRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/tyrone/claim': {
@@ -576,13 +323,6 @@ declare module '@tanstack/react-router' {
       path: '/api/tyrone/claim'
       fullPath: '/api/tyrone/claim'
       preLoaderRoute: typeof ApiTyroneClaimRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/tyrone/speak': {
-      id: '/api/tyrone/speak'
-      path: '/api/tyrone/speak'
-      fullPath: '/api/tyrone/speak'
-      preLoaderRoute: typeof ApiTyroneSpeakRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/tyrone/sync': {
@@ -597,32 +337,19 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  InventoryRoute: InventoryRoute,
-  ProfileRoute: ProfileRoute,
-  VaultRoute: VaultRoute,
-  WorldRoute: WorldRoute,
-  ApiRtcRoute: ApiRtcRoute,
-  RegionIdRoute: RegionIdRoute,
+  SplatRoute: SplatRoute,
   ApiBridgeContextRoute: ApiBridgeContextRoute,
   ApiBridgeEventsRoute: ApiBridgeEventsRoute,
   ApiBridgeMemoryRoute: ApiBridgeMemoryRoute,
   ApiBridgeSoulRoute: ApiBridgeSoulRoute,
   ApiDiscordCallbackRoute: ApiDiscordCallbackRoute,
   ApiDiscordLogoutRoute: ApiDiscordLogoutRoute,
-  ApiDiscordPlateRoute: ApiDiscordPlateRoute,
   ApiDiscordStartRoute: ApiDiscordStartRoute,
-  ApiGuestStartRoute: ApiGuestStartRoute,
-  ApiHollowAccessRoute: ApiHollowAccessRoute,
-  ApiHollowAcquisitionRoute: ApiHollowAcquisitionRoute,
-  ApiHollowChronicleRoute: ApiHollowChronicleRoute,
-  ApiHollowEconomyRoute: ApiHollowEconomyRoute,
-  ApiHollowInventoryRoute: ApiHollowInventoryRoute,
-  ApiHollowLiveRoute: ApiHollowLiveRoute,
-  ApiHollowPorchRoute: ApiHollowPorchRoute,
-  ApiHollowProgressionRoute: ApiHollowProgressionRoute,
-  ApiHollowSoulRoute: ApiHollowSoulRoute,
+  ApiSquadBoardRoute: ApiSquadBoardRoute,
+  ApiSquadMeRoute: ApiSquadMeRoute,
+  ApiSquadPulseRoute: ApiSquadPulseRoute,
+  ApiSquadSyncRoute: ApiSquadSyncRoute,
   ApiTyroneClaimRoute: ApiTyroneClaimRoute,
-  ApiTyroneSpeakRoute: ApiTyroneSpeakRoute,
   ApiTyroneSyncRoute: ApiTyroneSyncRoute,
 }
 export const routeTree = rootRouteImport

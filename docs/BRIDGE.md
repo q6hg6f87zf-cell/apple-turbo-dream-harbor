@@ -1,4 +1,6 @@
-# Hollow Realm × TyroneBot bridge
+# Tyrone's memory bridge
+
+> Written for the Hollow Realm game, which this site replaced. The memory, context and event endpoints are unchanged and still in use. The game screens and `/api/hollow/*` are gone; old game links redirect home. For the LIVE stats and standings, see `ARCHITECTURE.md`.
 
 Contract version: **1**
 

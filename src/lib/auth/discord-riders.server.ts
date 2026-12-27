@@ -1,6 +1,8 @@
 import { getSql } from "@/lib/db";
-import { isAuthStatus } from "@/game/discord";
 import type { DiscordProfile, RiderSession } from "./discord-native.server";
+
+/** OAuth bounce tokens that must never be treated as a name. */
+const AUTH_STATUS = /^(ok|error|denied|access_denied|code|state|token|profile|exchange|not-configured)$/i;
 
 const globalRef = globalThis as typeof globalThis & { __hollowRidersSchema__?: Promise<void> };
 
@@ -56,7 +58,7 @@ export async function lookupRider(discordId: string): Promise<StoredRider | null
 
 function poisonedName(raw?: string | null) {
   const value = String(raw ?? "").trim();
-  return !value || isAuthStatus(value);
+  return !value || AUTH_STATUS.test(value);
 }
 
 export async function upsertRiderFromDiscord(profile: DiscordProfile, existing?: StoredRider | null) {

@@ -459,8 +459,8 @@ test("names the install page from host slug", () => {
   assert.equal(appNameFromHost("localhost:8080"), "Grok App");
   assert.equal(appNameFromHost("172.17.154.217:8080"), "Grok App");
   assert.equal(appNameFromHost("wild-race.grok.me"), "Wild Race");
-  assert.equal(appNameFromHost("thehollowrealm.com"), "The Hollow Realm");
-  assert.equal(appNameFromHost("www.thehollowrealm.com"), "The Hollow Realm");
+  assert.equal(appNameFromHost("thehollowrealm.com"), "Moon Squad");
+  assert.equal(appNameFromHost("www.thehollowrealm.com"), "Moon Squad");
 });
 
 test("rejects hosts that are not plain slugs", () => {
@@ -489,19 +489,19 @@ test("renders the manifest with the per-app name", () => {
   assert.equal(manifest.icons[0].src, "/__grok/icon-180.png");
 });
 
-test("renders Hollow Realm identity on the live host", () => {
+test("renders Moon Squad identity on the live host", () => {
   const manifest = JSON.parse(renderWebManifest("thehollowrealm.com"));
-  assert.equal(manifest.name, "The Hollow Realm");
-  assert.equal(manifest.short_name, "Hollow Realm");
+  assert.equal(manifest.name, "Moon Squad");
+  assert.equal(manifest.short_name, "Moon Squad");
   assert.equal(manifest.icons[0].src, "/icon-180.png");
   assert.ok(manifest.icons.some((icon) => icon.src === "/icon-512.png"));
 });
 
-test("renders Hollow Realm identity from the baked site title", () => {
+test("renders Moon Squad identity from the baked site title", () => {
   const manifest = JSON.parse(
-    renderWebManifest("localhost:8080", { title: "The Hollow Realm" }),
+    renderWebManifest("localhost:8080", { title: "Moon Squad" }),
   );
-  assert.equal(manifest.name, "The Hollow Realm");
+  assert.equal(manifest.name, "Moon Squad");
   assert.ok(manifest.icons.some((icon) => icon.src === "/icon-180.png"));
 });
 

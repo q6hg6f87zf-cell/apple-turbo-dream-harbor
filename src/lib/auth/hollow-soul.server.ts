@@ -1,5 +1,5 @@
 import { getSql } from "@/lib/db";
-import type { ClassName, Operative } from "@/game/types";
+import type { ClassName, Operative } from "@/lib/legacy/game-types";
 import { publishWorldEvent } from "@/lib/bridge/events.server";
 
 const CLASSES: ClassName[] = ["Warrior", "Wizard", "Rogue", "Healer", "Merchant", "Bard"];

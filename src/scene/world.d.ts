@@ -1,0 +1,21 @@
+export type SceneView = "home" | "join" | "squad" | "tyrone" | "stories" | "you";
+export type Move = "hop" | "spin" | "flip" | "wave" | "nod" | "cheer";
+export type World = {
+  resize(w: number, h: number, wide: boolean, panel: number, home?: [number, number] | null, card?: number): void;
+  step(dt: number): void;
+  draw(): void;
+  /** Feed it frame times. True means it lowered its resolution and needs a resize. */
+  tune(ms: number): boolean;
+  setView(v: SceneView): void;
+  setLive(on: boolean): void;
+  look(x: number, y: number): void;
+  orbit(dx: number, dy: number): void;
+  hold(down: boolean, vx?: number, vy?: number): void;
+  go(): void;
+  say(seconds: number): void;
+  headAt(): [number, number];
+  hit(x: number, y: number): boolean;
+  dispose(): void;
+  ty: { act(name: Move): void };
+};
+export function makeWorld(canvas: HTMLCanvasElement, opts: { calm: boolean; onProgress(p: number): void }): Promise<World>;
