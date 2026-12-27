@@ -2,7 +2,7 @@
 
 This is a live community site, not a scaffold. Read `docs/ARCHITECTURE.md` first.
 
-- Tyrone's screen only ever shows the heartbeat line. No face, no eyes, no expressions. The minis are the exception: Brent's model has eyes.
+- Tyrone's screen only ever shows the heartbeat line. No face, no eyes, no expressions. Georgie, the mini bot, is the exception: Brent's model has eyes. Georgie squeaks and chirps, he never speaks. Call him Georgie on the page, never "mini".
 - Rings come from Brent only. Never add one, and never resize, convert or re-save one.
 - Dust, eggs and items are never sold for money. What somebody owns is decided on the server.
 - Earning rules live in `src/lib/home/bag.ts` and `goods.ts`. Don't work anything out twice.
@@ -15,7 +15,10 @@ This is a live community site, not a scaffold. Read `docs/ARCHITECTURE.md` first
 - `src/scene` is plain JavaScript using the copy of three.js in `src/vendor`. Don't add a second one.
 - Copy lives in `src/app/content.tsx` and `src/app/voice.ts`, and the form's questions in `Gate.tsx`. Plain, warm, short.
 - Changing the sync message? Change `src/lib/squad/contract.ts`, `integrations/tyrone-bot/websiteSync.js` and the tests together.
-- Never rename or edit a migration that has shipped. Add a new one.
+- Never rename or edit a migration that has shipped. Add a new one, and only ever add: no drops, no renames, no clearing out.
+- Changed a word on the page? Change the same line in `src/app/words/es.ts` and `fr.ts`. Put `translate="no"` on anything a person typed.
+- Only the "Fine to mention at the campfire" half of somebody's memory may reach the campfire.
+- A draw is decided on the server, once. The animation never picks.
 
 ## The look
 

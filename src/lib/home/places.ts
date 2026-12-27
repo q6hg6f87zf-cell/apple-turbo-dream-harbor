@@ -14,11 +14,13 @@ export const REGIONS: Record<string, string[]> = {
   NZ: list("Auckland|Bay of Plenty|Canterbury|Gisborne|Hawke's Bay|Manawatū-Whanganui|Marlborough|Nelson|Northland|Otago|Southland|Taranaki|Tasman|Waikato|Wellington|West Coast"),
   DE: list("Baden-Württemberg|Bavaria|Berlin|Brandenburg|Bremen|Hamburg|Hesse|Lower Saxony|Mecklenburg-Vorpommern|North Rhine-Westphalia|Rhineland-Palatinate|Saarland|Saxony|Saxony-Anhalt|Schleswig-Holstein|Thuringia"),
 };
-let names: Intl.DisplayNames | null = null;
+const names = new Map<string, Intl.DisplayNames>();
 export function countryName(code: string) {
   try {
-    names ??= new Intl.DisplayNames(["en"], { type: "region" });
-    return names.of(code) ?? code;
+    // On the page it follows whoever's reading. On the server it stays English.
+    const to = typeof document === "undefined" ? "en" : document.documentElement.lang || "en";
+    if (!names.has(to)) names.set(to, new Intl.DisplayNames([to], { type: "region" }));
+    return names.get(to)!.of(code) ?? code;
   } catch {
     return code;
   }

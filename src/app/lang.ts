@@ -5,23 +5,31 @@ import type { Lang } from "../lib/home/settings";
  * The whole site in Spanish or French. The app is written in English; this swaps the words on the page as they appear,
  * from a hand-written list. Anything marked translate="no" is somebody's own words and is never touched.
  */
-type Words = { say: Record<string, string>; fit: [RegExp, string][] };
+type Words = { say: Record<string, string>; fit: [RegExp, string, weak: boolean][] };
 let words: Words | null = null;
 let lang: Lang = "en";
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
+/** Nothing if it isn't in the list. What fills a gap gets looked up as well, a couple of levels down. */
+function find(k: string, deep = 0): string | undefined {
+  if (Object.hasOwn(words!.say, k)) return words!.say[k];
+  if (deep > 2) return undefined;
+  for (const [r, to, weak] of words!.fit) {
+    const m = r.exec(k);
+    if (!m) continue;
+    const parts = m.slice(1).map((v) => (/\p{L}/u.test(v) ? find(v.trim(), deep + 1) : v));
+    // "{0} in {1}" would fit half the sentences there are, so with so little to go on every part has to be a word we know.
+    if (weak && parts.includes(undefined)) continue;
+    return to.replace(/\{(\d)\}/g, (_, i: string) => parts[Number(i)] ?? m[Number(i) + 1] ?? "");
+  }
+  return undefined;
+}
 /** One line, in whatever language they picked. */
 export function tr(s: string): string {
   if (!words) return s;
   const k = flat(s);
   if (!k || !/\p{L}/u.test(k)) return s;
-  let out = words.say[k];
-  if (out === undefined)
-    for (const [r, to] of words.fit) {
-      const m = r.exec(k);
-      if (m) { out = to.replace(/\{(\d)\}/g, (_, i: string) => { const v = m[Number(i) + 1] ?? ""; return words!.say[v] ?? v; }); break; }
-    }
-  if (out === undefined) return s;
-  return `${/^\s*/.exec(s)![0]}${out}${/\s*$/.exec(s)![0]}`;
+  const out = find(k);
+  return out === undefined ? s : `${/^\s*/.exec(s)![0]}${out}${/\s*$/.exec(s)![0]}`;
 }
 const ATTRS = ["aria-label", "placeholder", "title", "alt"];
 /** What each bit said before, so going back to English is exact. */
@@ -77,14 +85,17 @@ export async function speak(to: Lang) {
   if (lang !== to) return;
   const say: Record<string, string> = {};
   const list = got as Record<string, string>;
-  const fit: [RegExp, string][] = [];
+  const fit: [RegExp, string, boolean, number][] = [];
   for (const [en, t] of Object.entries(list)) {
     if (!/\{\d\}/.test(en)) say[en] = t;
-    else fit.push([new RegExp(`^${en.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\d\}/g, "(.+?)")}$`, "u"), t]);
+    else {
+      const letters = en.replace(/\{\d\}/g, "").replace(/[^\p{L}]/gu, "").length;
+      fit.push([new RegExp(`^${en.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\d\}/g, "(.*?)")}$`, "u"), t, letters < 6, letters]);
+    }
   }
   // The most exact one first.
-  fit.sort((a, b) => b[0].source.length - a[0].source.length);
-  words = { say, fit };
+  fit.sort((a, b) => b[3] - a[3]);
+  words = { say, fit: fit.map(([r, t, weak]) => [r, t, weak]) };
   walk(document.body);
   eye = new MutationObserver((list) => {
     for (const m of list) {

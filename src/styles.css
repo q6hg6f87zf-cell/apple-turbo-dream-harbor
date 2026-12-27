@@ -379,7 +379,7 @@ input:-webkit-autofill{-webkit-text-fill-color:var(--ivory);-webkit-box-shadow:0
 .booth.small{height:156px}@media(min-width:900px){.choose>.pick{flex-wrap:wrap}}
 @media(max-height:679px){:root:not(.wide) .today{display:none}}
 @media(max-width:359px){.bar{gap:4px}.bar h2{font-size:calc(15*var(--u))}.bar .back{padding:0 10px 0 8px;gap:4px;font-size:calc(15*var(--u))}}
-@media(max-height:480px) and (min-width:640px){.wide #hero h1{width:min(40%,34vh)}.wide #hero{gap:18px}.shop{max-width:none;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);grid-template-rows:minmax(0,1fr) auto}.booth:not(.small){grid-row:1/3}.choose{padding-top:10px}}
+@media(max-height:480px) and (min-width:640px){.wide #hero h1{width:min(38%,30vh)}.wide #hero{gap:4px;padding-top:14px}.shop{max-width:none;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);grid-template-rows:minmax(0,1fr) auto}.booth:not(.small){grid-row:1/3}.choose{padding-top:10px}}
 
 /* ---- lettering for porches and cards ---- */
 .f-pacifico{--fam:"Pacifico",var(--big);--k:1.12}.f-dancing{--fam:"Dancing Script",var(--big);--k:1.5}.f-kaushan{--fam:"Kaushan Script",var(--big);--k:1.3}.f-caveat{--fam:"Caveat",var(--big);--k:1.62}.f-lobster{--fam:"Lobster",var(--big);--k:1.34}.f-playfair{--fam:"Playfair Display",var(--big);--k:1.22}.f-righteous{--fam:"Righteous",var(--big);--k:1.2}.f-grandstander{--fam:"Grandstander",var(--big);--k:1.26}.f-bungee{--fam:"Bungee",var(--big);--k:1.0}.f-elite{--fam:"Special Elite",var(--big);--k:1.12}

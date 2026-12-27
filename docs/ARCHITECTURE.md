@@ -16,7 +16,7 @@ TikTok LIVE ──► Euler Stream ──► a listener on Vercel ──► Post
 - **Who calls the next shift?** Any member's browser. The public pulse says `knock: true` when nobody is listening and it's time to look, and the page answers with `POST /api/live/listen`. So **a LIVE is only counted while at least one member has the site open.** Brent's desk on a laptop is enough.
 - **Nothing counts twice.** Every message id is remembered for two days, so overlapping shifts and dropped lines are safe.
 - **He isn't LIVE?** Euler closes the socket straight away and we look again in 100 seconds, while somebody is on the site.
-- **Never stored:** what anyone typed. Comments are counted, checked for an `@name` and for a link code, then dropped.
+- **Receipts:** comments, gifts, follows, shares and how many were watching are kept for members to look back on (see below). A link code typed in the chat is masked before it's stored.
 - **Points** are the same sum Tyrone used, in `live_points()`. `POINTS` in `content.tsx` says it in words. Guest minutes, Heart Me levels and titles aren't scored here.
 - **Optional:** Euler can call `/api/live/hook` the moment he goes LIVE (signed with `EULER_WEBHOOK_SECRET`), so alerts go out even if the site is empty.
 
@@ -36,11 +36,13 @@ TikTok LIVE ──► Euler Stream ──► a listener on Vercel ──► Post
 
 `src/app/MoonApp.tsx` is a home screen: eight app icons, four in the dock. `src/app/Win.tsx` is an app window: it grows out of its icon, fills the screen, keeps a bar at the top with the title and Home, and shrinks back. Every app has an address (`/#club`, `/#@jess`) and the browser's own Back works at any depth. An app covers Tyrone's scene completely, so it stops drawing.
 
-To add an app: a name in `APPS`, a place in `ICONS` or `DOCK` (`content.tsx`), a picture in `public/icons`, and a case in `inside()`.
+**Where things sit is up to each person.** `HomeGrid.tsx` does the dragging, `moveapps.ts` the moving (plain functions, tested by shuffling 3,000 times), and the result is saved in `squad_account.settings.layout`. `fitLayout()` in `settings.ts` mends any saved layout: a new app joins the end, a retired one drops out, nothing shows twice. Widgets are cards above the icons (`Widgets.tsx`, `WIDGETS`).
 
-## Minis
+To add an app: a name in `APPS`, a place in `START_LAYOUT` (`content.tsx`), a picture in `public/icons`, colours for `.i-name` in the styles, and a case in `inside()`. People who've already arranged their home screen get it on their last page.
 
-Everybody has a small Tyrone of their own. `public/world/mini.bin` is Brent's `mini-tyronebot.glb`, packed smaller; `src/scene/mini.js` paints him and builds the hats, wings and the rest. `shoot()` takes the pictures used wherever a face goes, one at a time on one hidden canvas. Members can show a photo instead (`look.show`).
+## Georgie
+
+Everybody has their own Georgie, the mini bot ("mini" in the code). `public/world/mini.bin` is Brent's `mini-tyronebot.glb`, packed smaller; `src/scene/mini.js` paints him and builds the hats, wings and the rest. `shoot()` takes the pictures used wherever a face goes, one at a time on one hidden canvas. Members can show a photo instead (`look.show`).
 
 To add something to wear: a line in `GOODS` (`src/lib/home/goods.ts`) with what it takes, and the shape in `mini.js` under the same name.
 
@@ -59,7 +61,37 @@ The group chat: `src/app/Fire.tsx`, `fire.ts`, `fire.server.ts`. Pages ask "what
 
 Tyrone answers when his name is anywhere in the message, when somebody replies to him, or while he's still talking with the same person (3 minutes, nobody else in between). He's told the last 18 messages and what members' pages show, nothing private. 80 answers a day each, out of the same 1,500 a day for everyone as his own chat.
 
-Links are refused except TikTok, YouTube, Spotify and this site. Writers take down their own, Brent takes down any, and reports land on his desk. The last 5,000 messages are kept.
+Links are refused except TikTok, YouTube, Spotify and this site. Writers take down their own, Brent takes down any, and reports land on his desk. Every message is kept.
+
+**Not only words.** Photos, GIFs, stickers and voice messages go into `squad_media`, checked by what's inside the file (`media.server.ts`), 2.9 MB each. Photos are redrawn in the browser first, which drops where and when they were taken. Somebody's upload is only readable by them until it's been said or made into a sticker. Polls hold up to six answers and end by themselves. `event` on a message is a celebration: the page words it, so everybody reads it in their own language.
+
+**Tyrone's announcements** come from `cry()` in `town.server.ts`: birthdays, Moon Points clubs, LIVEs, streaks, legendary critters, events, finished polls and official draws. It runs every few minutes while anybody's on the site. Each has a key in `squad_cheer`, so it can't happen twice.
+
+## Receipts, and other people's LIVEs
+
+`ear.server.ts` listens for a *desk*: Brent's, or a member's. A member switches theirs on under Live, then proves it once by typing their code in their own LIVE; until that code is seen, nothing about the room is kept. Only `MEMBER_LIVES` of them are watched at a time (3 unless set). A member's LIVE makes receipts and can fill a draw. It never adds Moon Points.
+
+`receipts.server.ts` reads them back. Somebody hiding from the boards shows as "A quiet star" to everybody but themselves and the host. Hosts can delete a LIVE's receipts.
+
+## Draws
+
+`draws.ts` is the sums (wheel, knockout wheel, hat, balls), with the dice passed in. The server draws once, with real random numbers, and stores the result; `src/app/spin.ts` only acts it out. The balls work like the NHL's: every entry holds the same number of combinations, worked out from a stored code anybody can check. Gift rules are read straight from the receipts, one LIVE at a time. An official winner goes to the campfire when the show ends.
+
+## Soul and memory
+
+- **soul.md** (`soul.ts` is the first one, `squad_doc` keeps Brent's edits and every version) opens every prompt, at the campfire and in private.
+- **memory.md** is one page per member in two halves. Only "Fine to mention at the campfire" is ever read out loud; the other half is for private chats. Tyrone adds to it by ending a reply with `[[remember: ...]]`, which `splitNotes()` takes out before anybody sees it. Every version is kept, so nothing's written over.
+
+## Languages
+
+The app is written in English. `lang.ts` swaps the words on the page from `words/es.ts` and `words/fr.ts` as they appear. The left side has to match the English exactly, and `{0}` stands for anything. Put `translate="no"` on anything a person wrote. A line that isn't in the list stays English, so nothing breaks. Brent's desk is English only.
+
+## Updates never lose anything
+
+- Everything lives in Postgres. A deploy only replaces code. Migrations only ever add: `keep.test.ts` fails on a `drop`, `truncate` or a delete without a condition.
+- Pages learn about a new version from `/api/home/now` and reload on the home screen, never in the middle of something. Half-written messages are kept on the device.
+- Brent can save a copy of every table from his desk (`/api/home/backup`). Passwords and login tokens are never in it.
+- A preview build keeps its practice data in the browser, per address. The branch's own address stays the same between builds; the one-off ones don't.
 
 ## Rings and pictures
 
@@ -109,7 +141,7 @@ Don't leave it running alongside the site's own listener: both would write the s
 - **Public means totals.** `/api/squad/pulse` has no field that could hold a person. The edge caches it for 5 seconds, so a crowd costs the database almost nothing.
 - **Names are for members.** Logged in, questions answered, not removed. Linking Discord is extra: it ties a page to a place in the standings.
 - **Members can hide.** They keep their rank; others see "A quiet star". A sync never undoes that choice.
-- **Some things are never sent:** gift values, TikTok handles, photos, comment text, private notes. The bot leaves them out, and the site drops them if they turn up anyway.
+- **Some things are never sent:** gift values, TikTok handles, photos, private notes. The bot leaves them out, and the site drops them if they turn up anyway.
 - **Forget means forget.** It removes the shared memory, the promise made from it and the event that quoted it. Tyrone's private Discord notes are separate and managed there.
 
 ## Settings
@@ -123,6 +155,7 @@ Don't leave it running alongside the site's own listener: both would write the s
 | `TIKTOK_HANDLE` | Vercel, optional | whose LIVEs to watch, if not `fancybannock_` |
 | `EULER_WEBHOOK_SECRET` | Vercel, optional | for Euler's "he's LIVE" call |
 | `SQUAD_OWNER_CODE` | Vercel | a long secret Brent types once under You, to open his desk |
+| `MEMBER_LIVES` | Vercel, optional | how many members' LIVEs to watch at once (3) |
 | `XAI_API_KEY` | Vercel, optional | lets people talk to Tyrone |
 | `GROK_CHAT_MODEL` | Vercel, optional | which Grok to use |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Vercel | linking Discord |
