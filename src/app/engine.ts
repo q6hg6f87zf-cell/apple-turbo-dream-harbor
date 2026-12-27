@@ -27,6 +27,7 @@ export class Engine {
   private sayShown = 0;
   private sayW = 0;
   private sayH = 0;
+  private heroEnd = 0;
   private live = false;
   private taps = 0;
   private raf = 0;
@@ -107,6 +108,7 @@ export class Engine {
     const cta = this.p.hero.querySelector<HTMLElement>("#cta");
     if (!this.world || !top || !cta) return;
     const y = this.p.hero.offsetTop;
+    this.heroEnd = y + top.offsetTop + top.offsetHeight;
     this.world.resize(this.W, this.H, this.wide, this.wide ? this.panel + 18 : 0, [y + top.offsetTop + top.offsetHeight + 80, y + cta.offsetTop - 14], this.H - (this.sheetH - this.mid));
   }
 
@@ -305,7 +307,7 @@ export class Engine {
     const [hx, hy] = this.world.headAt();
     const right = (this.wide && this.view !== "home" ? this.W - this.panel - 34 : this.W) - this.sayW - 14;
     const x = Math.min(right, Math.max(14, hx - this.sayW / 2));
-    const y = Math.max(this.H < 480 ? 8 : 64, hy - this.sayH - 14);
+    const y = Math.max(this.view === "home" && !this.wide ? this.heroEnd + 6 : this.H < 480 ? 8 : 64, hy - this.sayH - 14);
     s.setProperty("--tail", `${Math.min(this.sayW - 26, Math.max(26, hx - x))}px`);
     s.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${0.86 + 0.14 * this.sayShown})`;
   }
