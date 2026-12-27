@@ -4,7 +4,7 @@ import { json } from "@/lib/bridge/auth.server";
 import { getSql } from "@/lib/db";
 import { env } from "@/lib/env.server";
 import { readRiderSession, requestIsSecure } from "@/lib/auth/discord-native.server";
-import { allow, leaveForGood, linkDiscord, makeOwner, meet, readHome, renewSession, saveLook, sessionCookie, saveProfile, setHidden, tokenOf, whoIs } from "@/lib/home/accounts.server";
+import { allow, leaveForGood, linkDiscord, makeOwner, meet, readHome, renewSession, saveLook, sessionCookie, saveProfile, saveSettings, setHidden, tokenOf, whoIs } from "@/lib/home/accounts.server";
 import { isPreview, members } from "@/lib/home/guard.server";
 import type { Home } from "@/lib/home/shape";
 import { forgetMemory } from "@/lib/squad/store";
@@ -46,6 +46,7 @@ export const Route = createFileRoute("/api/home/me")({
           return json({ ok: true });
         }
         if ("look" in body) return json({ ok: true, look: await saveLook(sql, me, body.look) });
+        if ("settings" in body) return json({ ok: true, settings: await saveSettings(sql, me, body.settings) });
         if (!me.met) return json({ error: "new" }, 403);
         if (typeof body.hidden === "boolean") {
           await setHidden(sql, me, body.hidden);

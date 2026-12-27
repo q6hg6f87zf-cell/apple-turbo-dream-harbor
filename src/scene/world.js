@@ -314,6 +314,8 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
     },
     setView(v) { if (v !== view) { view = v; boost = Math.max(boost, v === 'home' ? .35 : .55); orb.vz = orb.ve = 0; } },
     tapTitle(x, y) { return view === 'home' && title.tap(x, y); },
+    /** What the crescent sets off: the title floats off, the sky pours, or the lights dip. */
+    moon(what) { title.shine(what === 'float' ? 1 : 0); if (what === 'float') { orb.vz += .8; } if (what === 'eclipse') flare = 1.4; else flare = Math.max(flare, .7); if (what === 'quake') { shake = 1; wave.visible = true; wave.material.uniforms.k.value = 0; } if (what === 'spin') whirl = 5; },
     /** Give the Earth a spin. The aurora notices. */
     tapEarth(x, y) { earth.getWorldPosition(tmp); const r = earth.scale.x, a = tmp.clone().project(cam), b = tmp.add(new T.Vector3(0, r, 0)).project(cam), px = (a.x + 1) / 2 * W, py = (1 - a.y) / 2 * Hh; if (a.z > 1 || Math.hypot(x - px, y - py) > Math.max(26, Math.abs(b.y - a.y) / 2 * Hh * 1.1)) return false; whirl += 5; flare = 1; return true; },
     setLive(b) { live = b; if (b) { boost = 1; ty.act('cheer'); } },

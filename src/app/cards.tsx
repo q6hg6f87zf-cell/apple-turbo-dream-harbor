@@ -1,6 +1,7 @@
 import { Children, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { item } from "../lib/home/goods";
 import type { Look, Standing } from "../lib/home/shape";
+import { GLYPH, type Chart } from "../lib/home/stars";
 import { Icon, MiniPic, num } from "./bits";
 import { drawMoonCard } from "./moonart";
 import { clubs, phaseInfo, phaseOf, type Phase } from "./rank";
@@ -104,7 +105,7 @@ function SceneArt({ scene, seed }: { scene: string; seed: string }) {
   return <canvas ref={c} aria-hidden="true" />;
 }
 /** A member's own card: their mini in front of the scene, frame and foil they've earned. */
-export function SquadCard({ name, look, standing, seed, spin, since }: { name: string; look: Look; standing: Standing | null; seed: string; spin?: boolean; since?: string }) {
+export function SquadCard({ name, look, standing, seed, spin, since, birthday, stars }: { name: string; look: Look; standing: Standing | null; seed: string; spin?: boolean; since?: string; birthday?: { month: number; day: number } | null; stars?: Chart | null }) {
   const phase = phaseOf(standing?.points ?? null, standing?.squadRank ?? null);
   const info = phaseInfo(phase);
   const club = clubs(standing?.points ?? 0);
@@ -113,8 +114,8 @@ export function SquadCard({ name, look, standing, seed, spin, since }: { name: s
     <FoilCard label={`${name}'s ${info.name} card`} tone={phase} extra={`squad fr-${look.card.frame} fo-${look.card.foil}`} foil={look.card.foil === "soft" ? Math.max(0.3, info.foil) : 1} spin={spin}
       art={look.card.scene === "moon" ? <MoonArt phase={phase} seed={seed} /> : <SceneArt scene={look.card.scene} seed={seed} />}
       pop={<><MiniPic mini={look.mini} kind="full" px={460} />{look.pet && <img className="pal" src={`/critters/face/${look.pet}.webp`} alt="" />}</>}
-      front={<><strong style={{ "--n": Math.max(7, name.length) } as CSSProperties}>{name}</strong><span>{title}</span></>}
-      back={<><b>{info.name}</b><p>{standing ? `${num(standing.points)} Moon Points, number ${num(standing.squadRank)} in the squad.` : info.how}</p>{standing && <p>{num(standing.lives)} {standing.lives === 1 ? "LIVE" : "LIVEs"} so far.</p>}<span>{since ? `On the porch since ${new Date(since).toLocaleDateString("en-CA", { month: "long", year: "numeric" })}.` : "The stars are yours alone."}</span></>} />
+      front={<>{stars && <u className="glyphs" translate="no" aria-hidden="true">{[stars.sun, stars.moon, stars.rising].map((s, i) => s && <i key={i}>{GLYPH[s]}</i>)}</u>}<strong className={`f-${look.font}`} translate="no" style={{ "--n": Math.max(7, name.length) } as CSSProperties}>{name}</strong><span>{title}</span></>}
+      back={<><b>{info.name}</b><p>{standing ? `${num(standing.points)} Moon Points, number ${num(standing.squadRank)} in the squad.` : info.how}</p>{standing && <p>{num(standing.lives)} {standing.lives === 1 ? "LIVE" : "LIVEs"} so far.</p>}{birthday && <p>Birthday <span translate="no">{new Date(2000, birthday.month - 1, birthday.day).toLocaleDateString(document.documentElement.lang || "en", { month: "long", day: "numeric" })}</span></p>}{stars && <p>{stars.sun} sun{stars.moon && <>, {stars.moon} moon</>}{stars.rising && <>, {stars.rising} rising</>}</p>}<span>{since ? `On the porch since ${new Date(since).toLocaleDateString("en-CA", { month: "long", year: "numeric" })}.` : "The stars are yours alone."}</span></>} />
   );
 }
 

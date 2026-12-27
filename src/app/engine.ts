@@ -2,7 +2,7 @@ import type { Move, World } from "../scene/world.js";
 import { MOON, pick } from "./voice";
 
 type Parts = { sky: HTMLCanvasElement; hero: HTMLElement; say: HTMLElement };
-type Opts = { onNote(text: string): void; hello: string };
+type Opts = { onNote(text: string): void; onMoon(): void; hello: string };
 /** Where Tyrone is needed: on the home screen, or standing over his own chat. */
 type Spot = "home" | "tyrone";
 
@@ -114,6 +114,10 @@ export class Engine {
     else if (move) this.world?.ty.act(move);
   }
   /** His screen runs while he's talking in the chat. */
+  /** The crescent in the title does something different every time. */
+  moon(what: string) {
+    if (!this.still) this.world?.moon(what);
+  }
   mumble(seconds: number) {
     this.world?.say(seconds);
   }
@@ -163,7 +167,11 @@ export class Engine {
       pt = null;
       const still = e.timeStamp - p.t > 90;
       this.world?.hold(false, still ? 0 : p.vx, still ? 0 : p.vy);
-      if (p.moved <= 6 && e.type === "pointerup" && !this.world?.hit(e.clientX, e.clientY) && this.world?.tapTitle(e.clientX, e.clientY)) return;
+      if (p.moved <= 6 && e.type === "pointerup" && !this.world?.hit(e.clientX, e.clientY)) {
+        const what = this.world?.tapTitle(e.clientX, e.clientY);
+        if (what === "moon") this.o.onMoon();
+        if (what) return;
+      }
       if (p.moved <= 6 && e.type === "pointerup" && !this.world?.hit(e.clientX, e.clientY) && this.world?.tapEarth(e.clientX, e.clientY)) return this.say(pick("earth", MOON.earth), "bow");
       if (p.moved <= 6 && e.type === "pointerup" && this.world?.hit(e.clientX, e.clientY)) {
         const moves: Move[] = ["hop", "wave", "spin", "bow", "flip"];

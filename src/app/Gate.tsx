@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { countryName, REGIONS } from "../lib/home/places";
-import { EMPTY_LOOK, EMPTY_MINI, type Home, type Mini, type Profile } from "../lib/home/shape";
+import { EMPTY_LOOK, EMPTY_MINI, EMPTY_PROFILE, type Home, type Mini, type Profile } from "../lib/home/shape";
 import type { Move } from "../scene/world.js";
 import { change, door, isPractice } from "./api";
 import { Icon, Wordmark } from "./bits";
-import { Box, countryOptions, Games, Lever, Socials, toggle, Wheel } from "./fields";
+import { BirthDay, Box, countryOptions, Games, Lever, Socials, toggle, Wheel } from "./fields";
 import { Trail } from "./trail";
 import { ERRORS, NOPE } from "./voice";
 import { MiniStage, shuffle, Tints } from "./Workshop";
@@ -47,7 +47,7 @@ export function Gate({ home, onIn }: { home: Exclude<Home, { state: "in" }>; onI
     </div>
   );
 }
-const BLANK: Profile = { callName: "", adult: false, rules: false, tiktok: "", noTiktok: false, snapchat: "", instagram: "", x: "", games: {}, country: "", region: "", city: "", show: ["tiktok", "region"], map: "" };
+const BLANK: Profile = EMPTY_PROFILE;
 
 function Door({ onOpen }: { onOpen(fresh: boolean, key: string, username: string): Promise<void> }) {
   const [way, setWay] = useState<"join" | "enter" | "recover">("enter");
@@ -144,10 +144,11 @@ function Meeting({ home, ride, onDone, onOut }: { home: Extract<Home, { state: "
     { id: "country", say: "And where's home? Give the wheel a spin.", ready: Boolean(p.country), save: { country: p.country }, move: "burnout", body: <Wheel label="Country" find="Find your country" options={countries} value={p.country} onPick={(country) => set(country === p.country ? {} : { country, region: "" })} /> },
     ...(regions ? [{ id: "region", say: `${countryName(p.country)}. Big place, ${n}. Which part?`, ready: Boolean(p.region), save: { region: p.region, show: p.show }, move: "hop" as Move, body: <><Wheel key={p.country} label="State, province or region" find={regions.length > 14 ? "Find it" : undefined} options={regions.map((r) => [r, r])} value={p.region} onPick={(region) => set({ region })} /><Lever on={p.show.includes("region")} flip={(on) => set({ show: toggle(p.show, "region", on) })}>Show it on my page</Lever></> }] : []),
     { id: "city", say: "Got a town? You can keep that one to yourself.", skip: !p.city, ready: true, save: { city: p.city, show: p.show }, move: "nod", body: <><Box label="Town or city" value={p.city} onChange={(city) => set({ city })} maxLength={60} autoComplete="address-level2" autoFocus />{p.city && <Lever on={p.show.includes("city")} flip={(on) => set({ show: toggle(p.show, "city", on) })}>Show it on my page</Lever>}</> },
-    { id: "socials", say: "Anywhere else folks can find you? Only what you feel like sharing.", skip: !p.snapchat && !p.instagram && !p.x, ready: true, save: { snapchat: p.snapchat, instagram: p.instagram, x: p.x, show: p.show }, move: "dance", body: <Socials p={p} set={set} /> },
+    { id: "birth", say: "When's your birthday? I like to make a fuss. Day and month'll do.", skip: !p.birth.month, ready: true, save: { birth: p.birth, show: p.show }, move: "cheer", body: <><BirthDay birth={p.birth} set={(birth) => set({ birth })} />{p.birth.month > 0 && <><Lever on={p.show.includes("birthday")} flip={(on) => set({ show: toggle(p.show, "birthday", on) })}>Put it on my card and the calendar</Lever><Lever on={p.show.includes("stars")} flip={(on) => set({ show: toggle(p.show, "stars", on) })}>Show my star sign</Lever></>}<p className="fine">Nobody ever sees a year.</p></> },
+    { id: "socials", say: "Anywhere else folks can find you? Only what you feel like sharing.", skip: !p.snapchat && !p.instagram && !p.x && !p.youtube && !p.twitch, ready: true, save: { snapchat: p.snapchat, instagram: p.instagram, x: p.x, youtube: p.youtube, twitch: p.twitch, show: p.show }, move: "dance", body: <Socials p={p} set={set} /> },
     { id: "games", say: "You play anything? I'm unbeatable at standing still, and I can't even do that.", skip: !Object.values(p.games).some(Boolean), ready: true, save: { games: p.games, show: p.show }, move: "juggle", body: <Games p={p} set={set} /> },
     {
-      id: "mini", say: `Everybody here gets one of these, ${n}. Runs on dust and opinions. Paint it how you like.`, next: "That's my mini", ready: true, save: {}, move: "jets",
+      id: "mini", say: `This is Georgie, ${n}. Everybody gets one. Runs on dust, talks in squeaks. Paint yours how you like.`, next: "That's my Georgie", ready: true, save: {}, move: "jets",
       body: <><div className="booth small"><MiniStage mini={mini} /><div className="acts"><button type="button" onClick={() => setMini({ ...EMPTY_MINI, ...shuffle(null) })}>Surprise me</button></div></div><Tints mini={mini} set={(c) => setMini((m) => ({ ...m, ...c }))} only={["paint", "trim", "glow"]} /><p className="fine">Hats, wings and wilder paint are earned once you're in.</p></>,
     },
     {
@@ -199,7 +200,7 @@ function Meeting({ home, ride, onDone, onOut }: { home: Extract<Home, { state: "
       </div>
     );
   return (
-    <form onSubmit={(e: FormEvent) => void next(e)} className="meeting" noValidate>
+    <form onSubmit={(e: FormEvent) => void next(e)} className={`meeting q-${s.id}`} noValidate>
       <ol className="lamps" aria-label={`Question ${i + 1} of ${steps.length}`}>{steps.map((x, k) => <li key={x.id} className={k < i ? "lit" : k === i ? "now" : undefined} />)}</ol>
       <h2 className="asks" ref={ask} tabIndex={-1}><span key={s.id}>{s.say}</span></h2>
       <div className="answer" key={s.id}>{s.body}</div>

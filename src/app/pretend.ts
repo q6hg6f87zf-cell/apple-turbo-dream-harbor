@@ -1,10 +1,15 @@
 import { play, readBag, statsOf, type Act, type Facts } from "../lib/home/bag";
 import { DROP_MINUTES, type Drop } from "../lib/home/drops";
-import { MARKS, readFire, summons, type Fire, type Mark, type Said } from "../lib/home/fire";
+import { BLANK_MEMORY } from "../lib/home/docs";
+import { readDraw, readEntries, run, tidyEntries, type Draw, type Entry } from "../lib/home/draws";
+import type { Receipt, RoomRow } from "../lib/home/receipts.server";
+import { SOUL_MD } from "../lib/home/soul";
+import type { Happening, Now } from "../lib/home/town.server";
+import { MARKS, readFire, readPoll, summons, type Fire, type Mark, type Said, type Sticker } from "../lib/home/fire";
 import { readRing, type Ring } from "../lib/home/rings";
 import type { Standing } from "../lib/home/shape";
 import type { Board, BoardRow, Category, Period } from "../lib/squad/contract";
-import { stage, type Club, type Done, type Reply } from "./api";
+import { stage, type Club, type Done, type Page1, type Reply, type Typed, type Watch } from "./api";
 import { MADE_UP } from "./made-up";
 import { MOON, pick } from "./voice";
 
@@ -13,7 +18,7 @@ import { MOON, pick } from "./voice";
  * made-up people. Nothing here runs on the real site.
  */
 export const STANDING: Standing = { points: 1240, lives: 12, rank: 6, squadRank: 5, week: { points: 86, rank: 4 } };
-const state: { drop: Drop | null; live: boolean; said: Said[]; next: number; rings: { ring: Ring; blob: Blob; url: string }[]; bits: { id: string; ring: unknown; parts: Uint8Array[] } | null; edits: Record<string, Partial<Ring>> } = { drop: null, live: false, said: [], next: 100, rings: [], bits: null, edits: {} };
+const state: { drop: Drop | null; live: boolean; said: Said[]; next: number; rings: { ring: Ring; blob: Blob; url: string }[]; bits: { id: string; ring: unknown; parts: Uint8Array[] } | null; edits: Record<string, Partial<Ring>>; files: Map<string, string>; stickers: Sticker[]; draws: { draw: Draw; typed: Typed[]; live: Entry[] }[]; events: Happening[]; soul: string; watch: boolean } = { drop: null, live: false, said: [], next: 100, rings: [], bits: null, edits: {}, files: new Map(), stickers: [], draws: [], events: [], soul: SOUL_MD, watch: false };
 const facts = (): Facts => ({ points: STANDING.points, lives: STANDING.lives, sessions: ["practice-live"], drop: state.drop && state.drop.until > Date.now() ? state.drop.id : null, owner: Boolean(stage.read()?.owner), seed: stage.read()?.username ?? "" });
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const someone = (u: string) => { const d = MADE_UP.find((m) => m.dot.u === u)!.dot; return { u: d.u, name: d.name, mini: d.mini, ink: d.ink, owner: d.owner }; };
@@ -24,6 +29,8 @@ function room(): Said[] {
     state.said.push(line("juniper", "Morning everybody. Who's got the coffee on?", 64), line("tuck", "Already on my third cup.", 61, { marks: { laugh: [3, false] } }), line("maple_jo", "Tyrone, is it a two-cup day or a three-cup day?", 58));
     const q = state.said[2];
     state.said.push(line(null, "Three, partner. I don't drink it and I can tell. Your spoon's been in the same mug since sunrise, Maple Jo.", 57, { re: { id: q.id, name: "Maple Jo", body: q.body }, marks: { laugh: [4, false], fire: [1, false] } }), line("wren", "Hatched an Aurora Moth last night. I'm never being humble again.", 22, { marks: { wow: [2, false], moon: [2, false] } }), line("bayou", "@wren screenshot or it didn't happen", 20));
+    state.said.push(line(null, "Wren has a Little Moon. My sensors are still arguing about it.", 18, { event: { kind: "legendary", u: "wren", name: "Wren", what: "Little Moon" } }));
+    state.said.push(line("maple_jo", "", 12, { poll: { id: "p1", question: "What are we playing on Friday?", options: [{ text: "Fortnite", votes: 4, mine: false }, { text: "Minecraft", votes: 6, mine: false }, { text: "Cards, like civilised people", votes: 3, mine: false }], voters: 13, many: false, secret: false, endsAt: new Date(Date.now() + 5 * 36e5).toISOString(), over: false } }));
   }
   return state.said;
 }
@@ -48,23 +55,42 @@ export const pretend = {
     const rows = all.map((x, i): BoardRow => ({ key: x.u, name: x.name, value: x.value, rank: all.findIndex((y) => y.value === x.value) + 1, movement: category === "points" ? [2, 0, -1, 1, 0, -2, 0][i % 7] || null : null, me: x.me, u: x.u, mini: x.mini, face: x.face }));
     return { period, category, label: "", people: rows.length, updatedAt: new Date().toISOString(), rows, me: rows.find((r) => r.me) ?? null };
   },
-  fire: (): Fire => ({ said: room().map((s) => ({ ...s })), rev: Date.now(), here: { n: 4, faces: ["juniper", "wren", "bayou"].map(someone) } }),
-  async onFire(b: { do: string; id?: number; text?: string; to?: number | null; mark?: Mark; on?: boolean }): Promise<Reply> {
+  fire: (): Fire => ({ pinned: room().find((s) => s.pinned && !s.gone) ?? null, said: room().map((s) => ({ ...s })), rev: Date.now(), here: { n: 4, faces: ["juniper", "wren", "bayou"].map(someone) } }),
+  async onFire(b: { do: string; id?: number | string; text?: string; to?: number | null; mark?: Mark; on?: boolean; media?: string; sticker?: string; name?: string; pick?: number; [k: string]: unknown }): Promise<Reply> {
     const k = stage.read();
     if (!k) return { ok: false, error: "guest" };
     const all = room();
     const at = all.find((s) => s.id === b.id);
     if (b.do === "say") {
       const body = readFire(b.text);
-      if (!body) return { ok: false, error: "text" };
+      const st = state.stickers.find((s) => s.id === b.sticker);
+      if (!body && !b.media && !st) return { ok: false, error: "text" };
       const re = all.find((s) => s.id === b.to);
       const last = all.at(-1);
       const me = { u: k.username, name: k.profile.callName, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, ink: k.look.ink, owner: Boolean(k.owner) };
-      const s = line(null, body, 0, { mine: true, from: me, re: re ? { id: re.id, name: re.from?.name ?? "Tyrone", body: re.body } : null });
+      const s = line(null, body, 0, { mine: true, from: me, re: re ? { id: re.id, name: re.from?.name ?? "Tyrone", body: re.body } : null, ...(b.media && { media: { id: b.media, kind: b.media.startsWith("voice") ? "voice" as const : "photo" as const, w: 0, h: 0, seconds: 0 } }), ...(st && { sticker: { id: st.id, media: st.media, name: st.name } }) });
       all.push(s);
-      return { ok: true, id: s.id, woke: summons(body, { toTyrone: Boolean(re && !re.from), talking: Boolean(last && !last.from) }) };
+      return { ok: true, id: s.id, woke: Boolean(body) && summons(body, { toTyrone: Boolean(re && !re.from), talking: Boolean(last && !last.from) }) };
     }
+    if (b.do === "poll") {
+      const p = readPoll(b);
+      if (!p) return { ok: false, error: "poll" };
+      all.push(line(null, "", 0, { mine: true, from: { u: k.username, name: k.profile.callName, mini: k.look.mini, ink: k.look.ink, owner: Boolean(k.owner) }, poll: { id: `p${Date.now()}`, question: p.question, options: p.options.map((text) => ({ text, votes: 0, mine: false })), voters: 0, many: p.many, secret: p.secret, endsAt: new Date(Date.now() + p.minutes * 60_000).toISOString(), over: false } }));
+      return { ok: true };
+    }
+    const poll = all.find((s) => s.poll?.id === b.id)?.poll;
+    if (poll && b.do === "endpoll") { poll.over = true; return { ok: true }; }
+    if (poll && b.do === "vote") {
+      const had = poll.options.some((o) => o.mine);
+      poll.options.forEach((o, i) => { const want = i === b.pick ? !o.mine : poll.many && o.mine; if (o.mine !== want) { o.votes += want ? 1 : -1; o.mine = want; } });
+      poll.voters += Number(poll.options.some((o) => o.mine)) - Number(had);
+      return { ok: true };
+    }
+    if (b.do === "sticker") { state.stickers.unshift({ id: `s${Date.now()}`, media: String(b.id), name: String(b.name), by: k.profile.callName, mine: true }); return { ok: true }; }
+    if (b.do === "unsticker") { state.stickers = state.stickers.filter((s) => s.id !== b.id); return { ok: true }; }
     if (!at) return { ok: false, error: "nobody" };
+    if (b.do === "edit") Object.assign(at, { body: readFire(b.text), edited: true });
+    if (b.do === "pin") all.forEach((s) => { s.pinned = s === at && b.on !== false; });
     if (b.do === "wake") {
       const s = line(null, "", 0, { thinking: true, re: { id: at.id, name: at.from?.name ?? "", body: at.body } });
       all.push(s);
@@ -77,6 +103,81 @@ export const pretend = {
       const next = n + (b.on === mine ? 0 : b.on ? 1 : -1);
       if (next > 0) at.marks[b.mark!] = [next, Boolean(b.on)];
       else delete at.marks[b.mark!];
+    }
+    return { ok: true };
+  },
+  stickers: () => state.stickers,
+  media: (id: string) => state.files.get(id) ?? "",
+  keepMedia(b: Blob) { const id = `${b.type.startsWith("audio") ? "voice" : "pic"}${Date.now()}`; state.files.set(id, URL.createObjectURL(b)); return id; },
+  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [] }),
+  calendar(): Happening[] {
+    const day = (n: number, h = 12) => { const d = new Date(Date.now() + n * 864e5); d.setHours(h, 0, 0, 0); return d.toISOString(); };
+    const who = (u: string, n: number): Happening => { const d = someone(u); return { id: `b:${u}`, kind: "birthday", title: d.name, about: "", link: "", at: day(n), going: 0, mine: false, u, mini: d.mini }; };
+    if (!state.events.length) state.events = [{ id: "e1", kind: "event", title: "New Year's Eve LIVE", about: "Countdown on the porch. Bring a snack.", link: "", at: day(4, 21), going: 12, mine: false }, { id: "e2", kind: "event", title: "Bingo ball draw", about: "Official draw for the hoodie.", link: "", at: day(9, 20), going: 7, mine: true }];
+    return [...state.events, who("wren", 1), who("bayou", 6), who("luz", 17)].sort((a, b) => a.at.localeCompare(b.at));
+  },
+  async onCalendar(b: Record<string, unknown>): Promise<Reply> {
+    const e = state.events.find((x) => x.id === b.id);
+    if (b.do === "going" && e) { e.mine = Boolean(b.on); e.going += b.on ? 1 : -1; }
+    if (b.do === "drop") state.events = state.events.filter((x) => x.id !== b.id);
+    if (b.do === "event") state.events.push({ id: `e${Date.now()}`, kind: "event", title: String(b.title), about: String(b.about), link: String(b.link), at: String(b.at), going: 0, mine: false });
+    return { ok: true };
+  },
+  rooms(): { brent: RoomRow[]; squad: RoomRow[]; watch: Watch } {
+    const row = (id: string, u: string, days: number, on: boolean, k: number): RoomRow => { const d = someone(u); return { id, u, host: u, name: u === "practice_brent" ? "Brent" : d.name, mini: d.mini, on, startedAt: new Date(Date.now() - days * 864e5 - 7e6).toISOString(), endedAt: on ? null : new Date(Date.now() - days * 864e5).toISOString(), viewers: on ? 38 * k : 0, peak: 61 * k, likes: 4200 * k, comments: 310 * k, shares: 22 * k, follows: 9 * k, gifts: 47 * k, coins: 1830 * k, people: 74 * k, mine: false }; };
+    return { brent: [row("tt_1", "practice_brent", 1, false, 3), row("tt_2", "practice_brent", 3, false, 2)], squad: [row("tt_3", "maple_jo", 0, true, 1), row("tt_4", "tuck", 2, false, 1)], watch: { on: state.watch, proven: false, host: stage.read()?.profile.tiktok ?? "", code: "PR4C71", able: true, state: state.watch ? "listening" : "off" } };
+  },
+  async onRoom(b: Record<string, unknown>): Promise<Reply> { if (typeof b.watch === "boolean") state.watch = b.watch; return { ok: true }; },
+  receipt(id: string, q: { find?: string; kind?: string }): Receipt | null {
+    const all = pretend.rooms();
+    const r = [...all.brent, ...all.squad].find((x) => x.id === id);
+    if (!r) return null;
+    const GIFTS: [string, number][] = [["Rose", 1], ["Heart Me", 1], ["Finger Heart", 5], ["Doughnut", 30], ["Hat and Mustache", 99], ["Corgi", 299], ["Money Gun", 500], ["Galaxy", 1000]];
+    const TALK = ["Evening all", "The moon looks unreal tonight", "Tyrone's the best part of this", "I just hatched a wolverine", "Coffee number four", "Say hi to Georgie for me", "How long are you on for?", "First time here, love this", "That laugh", "Goodnight squad"];
+    const people = MADE_UP.slice(1, 13).map((m) => someone(m.dot.u));
+    const at = (i: number) => new Date(Date.parse(r.startedAt) + i * 97_000).toISOString();
+    const moments = Array.from({ length: 60 }, (_, i) => { const p = people[(i * 7) % 12]; const g = i % 4 === 2 ? GIFTS[(i * 5) % 8] : null; const f = i % 15 === 7; return { id: `${i}`, kind: (g ? "g" : f ? "f" : i % 17 === 3 ? "s" : "c") as "c" | "g" | "f" | "s", name: p.name, u: p.u, mini: p.mini, host: false, body: g ? g[0] : f || i % 17 === 3 ? "" : TALK[(i * 3) % 10], coins: g ? g[1] * (1 + (i % 3)) : 0, many: g ? 1 + (i % 3) : 1, at: at(i) }; }).reverse();
+    const tot = (n: string) => moments.filter((m) => m.kind === "g" && m.body === n).reduce((s, m) => s + m.many, 0);
+    return { room: r, crowd: Array.from({ length: 58 }, (_, i) => [i * 2, Math.round(r.peak * (0.35 + 0.6 * Math.sin(i / 19) + 0.08 * Math.sin(i * 1.7)))] as [number, number]).map(([a, b]) => [a, Math.max(3, Math.min(r.peak, b))]), guests: people.map((p, i) => ({ key: p.u, name: p.name, u: p.u, mini: p.mini, comments: 41 - i * 3, likes: 900 - i * 62, shares: i % 3, follows: i % 5 === 4 ? 1 : 0, gifts: Math.max(0, 9 - i), coins: Math.max(0, 1400 - i * i * 24), me: false })), gifts: GIFTS.map(([name, c]) => ({ name, many: tot(name), coins: tot(name) * c })).filter((g) => g.many).sort((a, b) => b.coins - a.coins), moments: moments.filter((m) => (!q.kind || m.kind === q.kind) && (!q.find || `${m.name} ${m.body}`.toLowerCase().includes(q.find.toLowerCase()))), more: false };
+  },
+  memory(): { memory: string; pages: Page1[] } { const d = stage.read()?.docs ?? []; return { memory: d[0]?.body ?? BLANK_MEMORY.replace("campfire\n", "campfire\n- Always has the coffee on\n").replace("us\n", "us\n- This is the practice copy, so nobody's really writing this down\n"), pages: d }; },
+  soul: () => ({ soul: state.soul, first: SOUL_MD }),
+  async onDoc(b: Record<string, unknown>): Promise<Reply> {
+    const k = stage.read();
+    if (typeof b.soul === "string") state.soul = b.soul;
+    if (k && typeof b.memory === "string") stage.write({ ...k, docs: [{ id: String(Date.now()), body: b.memory, by: "me" as const, at: new Date().toISOString() }, ...(k.docs ?? [])].slice(0, 20) });
+    if (k && b.forget) stage.write({ ...k, docs: [] });
+    return { ok: true };
+  },
+  draws() {
+    if (!state.draws.length) state.draws.push({ draw: { id: "d1", u: "practice_brent", host: "Brent", title: "Christmas loveaway", about: "500 coins or more in one LIVE gets you in.", prize: "A Moon Squad hoodie", style: "balls", knockout: false, winners: 1, official: true, rule: { min: 500, gift: "", each: true }, openedAt: ago(4000), closedAt: null, result: null, mine: true }, typed: [], live: [["Juniper", 9], ["Tuck", 4], ["Maple Jo", 7], ["Wren", 3], ["Bayou", 1], ["Heather", 2]].map(([name, tickets]) => ({ name: String(name), tickets: Number(tickets) })) });
+    return { draws: state.draws.map((d) => d.draw), gifts: ["Rose", "Heart Me", "Money Gun", "Galaxy"] };
+  },
+  draw: (id: string) => { const d = state.draws.find((x) => x.draw.id === id); return d ? structuredClone(d) : null; },
+  async onDraw(b: Record<string, unknown>): Promise<Reply> {
+    const k = stage.read();
+    if (b.do === "new") {
+      const r = readDraw(b);
+      if (!r || !k) return { ok: false, error: "check" };
+      const id = `d${Date.now()}`;
+      state.draws.unshift({ draw: { id, u: k.username, host: k.profile.callName, ...r, official: r.official && Boolean(k.owner), openedAt: ago(0), closedAt: null, result: null, mine: true }, typed: [], live: [] });
+      return { ok: true, id };
+    }
+    const d = state.draws.find((x) => x.draw.id === b.id);
+    if (!d) return { ok: false, error: "nobody" };
+    if (b.do === "add") { const l = readEntries(b.text); if (!l.length) return { ok: false, error: "check" }; d.typed.push(...l.map((e, i) => ({ ...e, id: `${Date.now()}${i}` }))); }
+    if (b.do === "entry") d.typed = Number(b.tickets) > 0 ? d.typed.map((e) => (e.id === b.entry ? { ...e, tickets: Number(b.tickets) } : e)) : d.typed.filter((e) => e.id !== b.entry);
+    if (b.do === "edit") Object.assign(d.draw, readDraw({ ...d.draw, ...b }));
+    if (b.do === "drop") state.draws = state.draws.filter((x) => x !== d);
+    if (b.do === "run") {
+      const r = run(d.draw, tidyEntries([...d.typed, ...d.live]), (n) => Math.floor(Math.random() * n), String(Math.random()));
+      if (typeof r === "string") return { ok: false, error: r };
+      Object.assign(d.draw, { result: r, closedAt: r.at });
+      return { ok: true, draw: d.draw };
+    }
+    if (b.do === "tell") {
+      const r = d.draw.result;
+      if (r && d.draw.official) room().push(line(null, `${d.draw.title}: the winner is ${r.winners.join(", ")}!`, 0, { event: { kind: "draw", name: r.winners.join(", "), what: d.draw.title, more: d.draw.prize } }));
     }
     return { ok: true };
   },

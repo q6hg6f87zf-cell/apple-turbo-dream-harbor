@@ -1,0 +1,284 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { POLL_TIMES, type Cheer, type Poll, type Said, type Sticker } from "../lib/home/fire";
+import { fire, getStickers, mediaUrl, sendMedia } from "./api";
+import { Icon, num } from "./bits";
+import { Box, Drop, Lever } from "./fields";
+import { cutOut, openPhoto } from "./framing";
+
+/** Everything you can put on the campfire that isn't words, and how each one looks once it's there. */
+const lang = () => document.documentElement.lang || "en";
+export const WHY: Record<string, string> = { "slow down": "That's plenty for today, partner. Try again tomorrow.", file: "That file didn't work. Try a JPEG, PNG or GIF.", big: "That GIF is over 2.9 MB. Try a smaller one.", unavailable: "That didn't send. Try again." };
+
+/** Smaller, and stripped of where and when it was taken. GIFs go as they are, so they keep moving. */
+export async function shrink(f: File, most = 1280): Promise<{ blob: Blob; w: number; h: number } | string> {
+  if (f.type === "image/gif") {
+    if (f.size > 2_900_000) return "big";
+    const img = await createImageBitmap(f).catch(() => null);
+    return img ? { blob: f, w: img.width, h: img.height } : "file";
+  }
+  const p = await openPhoto(f).catch(() => null);
+  if (!p) return "file";
+  const k = Math.min(1, most / Math.max(p.width, p.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(p.width * k);
+  c.height = Math.round(p.height * k);
+  const x = c.getContext("2d")!;
+  x.fillStyle = "#170612";
+  x.fillRect(0, 0, c.width, c.height);
+  x.imageSmoothingQuality = "high";
+  x.drawImage(p, 0, 0, c.width, c.height);
+  for (const q of [0.86, 0.72, 0.55]) { const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", q)); if (blob && blob.size < 2_800_000) return { blob, w: c.width, h: c.height }; }
+  return "file";
+}
+
+function Sheet({ title, close, children }: { title: string; close(): void; children: ReactNode }) {
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => { box.current?.showModal(); }, []);
+  return <dialog ref={box} className="lore sheet" aria-label={title} onClose={close} onClick={(e) => e.target === e.currentTarget && box.current?.close()}><header><h2>{title}</h2><button aria-label="Close" onClick={() => box.current?.close()}><Icon d="M5 5l14 14M19 5L5 19" /></button></header>{children}</dialog>;
+}
+/** The squad's stickers, and a little workbench for making one. */
+export function StickerSheet({ owner, close, send }: { owner: boolean; close(): void; send(id: string): void }) {
+  const [all, setAll] = useState<Sticker[] | null>(null);
+  const [pic, setPic] = useState<HTMLCanvasElement | null>(null);
+  const [cut, setCut] = useState<HTMLCanvasElement | null>(null);
+  const [lifted, setLifted] = useState(false);
+  const [gif, setGif] = useState<File | null>(null);
+  const [name, setName] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [tidy, setTidy] = useState(false);
+  const view = useRef<HTMLCanvasElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const load = useCallback(async () => setAll(await getStickers()), []);
+  useEffect(() => void load(), [load]);
+  /** A white edge round the shape, like one off a sheet. */
+  const paint = useCallback((c: HTMLCanvasElement) => {
+    const src = lifted && cut ? cut : pic;
+    if (!src) return;
+    c.width = c.height = 400;
+    const x = c.getContext("2d")!;
+    const k = 348 / Math.max(src.width, src.height);
+    const [w, h] = [src.width * k, src.height * k];
+    const [l, t] = [(400 - w) / 2, (400 - h) / 2];
+    if (!lifted) { x.beginPath(); x.roundRect(l, t, w, h, 40); x.fillStyle = "#fff"; x.lineWidth = 20; x.strokeStyle = "#fff"; x.lineJoin = "round"; x.fill(); x.stroke(); x.clip(); return void x.drawImage(src, l, t, w, h); }
+    const m = document.createElement("canvas");
+    m.width = m.height = 400;
+    const y = m.getContext("2d")!;
+    y.drawImage(src, l, t, w, h);
+    y.globalCompositeOperation = "source-in";
+    y.fillStyle = "#fff";
+    y.fillRect(0, 0, 400, 400);
+    for (let i = 0; i < 36; i += 1) x.drawImage(m, Math.cos((i / 36) * Math.PI * 2) * 11, Math.sin((i / 36) * Math.PI * 2) * 11);
+    x.drawImage(src, l, t, w, h);
+  }, [pic, cut, lifted]);
+  useEffect(() => { if (view.current) paint(view.current); }, [paint]);
+  const lift = async (on: boolean) => {
+    if (!on || cut || !pic) return setLifted(on);
+    setBusy(true);
+    setNote("Cutting it out. The first time takes a few seconds.");
+    const c = await cutOut(pic).catch(() => undefined);
+    setBusy(false);
+    setNote(c ? "" : "I can only cut out people, and I couldn't find one there. It still works as it is.");
+    if (c) { setCut(c); setLifted(true); }
+  };
+  const save = async () => {
+    setBusy(true);
+    let blob: Blob | null = gif;
+    if (!gif) { const c = document.createElement("canvas"); paint(c); blob = await new Promise((ok) => c.toBlob(ok, "image/webp", 0.88)); if (blob?.type !== "image/webp") blob = await new Promise((ok) => c.toBlob(ok, "image/png")); }
+    const up = blob ? await sendMedia(blob, { w: 400, h: 400 }) : null;
+    const r = up?.ok ? await fire({ do: "sticker", id: up.id, name }) : up;
+    setBusy(false);
+    if (!r?.ok) return setNote(r?.error === "name" ? "Give it a name first, a couple of letters at least." : WHY[r?.error ?? ""] ?? WHY.unavailable);
+    setPic(null); setCut(null); setGif(null); setLifted(false); setName(""); setNote("");
+    await load();
+  };
+  const choose = async (f?: File) => {
+    if (!f) return;
+    setNote("");
+    if (f.type === "image/gif") return f.size > 1_500_000 ? setNote("That GIF is a bit big for a sticker. Under 1.5 MB, please.") : setGif(f);
+    const p = await openPhoto(f).catch(() => null);
+    if (!p) return setNote(WHY.file);
+    setPic(p);
+  };
+  const making = pic || gif;
+  return (
+    <Sheet title={making ? "New sticker" : "Stickers"} close={close}>
+      <input ref={file} type="file" accept="image/*" hidden onChange={(e: { target: HTMLInputElement }) => { void choose(e.target.files?.[0]); e.target.value = ""; }} />
+      {making ? (
+        <div className="rows">
+          <div className="stk-new">{gif ? <img src={URL.createObjectURL(gif)} alt="" /> : <canvas ref={view} />}</div>
+          {!gif && <Lever on={lifted} flip={(on) => !busy && void lift(on)}>Cut out the person</Lever>}
+          <Box label="Name it" value={name} onChange={setName} maxLength={30} autoComplete="off" />
+          {note && <p className="fine" role="status">{note}</p>}
+          <div className="row2"><button className="b sec" onClick={() => { setPic(null); setGif(null); setCut(null); setLifted(false); setNote(""); }}>Back</button><button className="b pri" disabled={busy || !name.trim()} onClick={() => void save()}>{busy ? "Peeling it off" : "Add it for everybody"}</button></div>
+        </div>
+      ) : (
+        <>
+          {!all ? <p role="status">Opening the drawer.</p> : all.length ? <div className="stks">{all.map((s) => <button key={s.id} aria-label={s.name} onClick={async () => { if (!tidy) return send(s.id); await fire({ do: "unsticker", id: s.id }); await load(); }} className={tidy ? (s.mine || owner ? "tidy" : "nope") : undefined} disabled={tidy && !s.mine && !owner}><img src={mediaUrl(s.media)} alt="" loading="lazy" /><small translate="no">{s.name}</small></button>)}</div> : <p>No stickers yet. Yours can be the first.</p>}
+          {note && <p className="fine" role="status">{note}</p>}
+          <div className="row2"><button className="b pri" onClick={() => file.current?.click()}>Make one</button>{all?.some((s) => s.mine || owner) && <button className="b sec" onClick={() => setTidy(!tidy)}>{tidy ? "Done" : "Take some down"}</button>}</div>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+const span = (m: number) => { const f = (n: number, unit: string) => new Intl.NumberFormat(lang(), { style: "unit", unit, unitDisplay: "long" }).format(n); return m < 60 ? f(m, "minute") : m < 1440 ? f(m / 60, "hour") : f(m / 1440, "day"); };
+export function PollSheet({ close, done }: { close(): void; done(): void }) {
+  const [q, setQ] = useState("");
+  const [o, setO] = useState(["", ""]);
+  const [minutes, setMinutes] = useState(60);
+  const [many, setMany] = useState(false);
+  const [secret, setSecret] = useState(false);
+  const [bad, setBad] = useState("");
+  return (
+    <Sheet title="New poll" close={close}>
+      <form className="rows" onSubmit={async (e) => {
+        e.preventDefault();
+        const options = [...new Set(o.map((x) => x.trim()).filter(Boolean))];
+        if (!q.trim() || options.length < 2) return setBad("It needs a question and at least two different answers.");
+        const r = await fire({ do: "poll", question: q, options, minutes, many, secret });
+        if (!r.ok) return setBad(WHY[r.error] ?? WHY.unavailable);
+        done();
+      }}>
+        <Box label="Ask the squad" value={q} onChange={(v) => { setQ(v); setBad(""); }} maxLength={200} autoComplete="off" />
+        <div className="opts">{o.map((v, i) => <Box key={i} label={`Answer ${i + 1}`} value={v} onChange={(x) => { setO(o.map((y, k) => (k === i ? x : y))); setBad(""); }} maxLength={80} autoComplete="off" />)}</div>
+        {o.length < 6 && <button type="button" className="b sec" onClick={() => setO([...o, ""])}>Add an answer</button>}
+        <Drop label="Runs for" blank={null} value={String(minutes)} options={POLL_TIMES.map((m) => [String(m), span(m)])} onPick={(v) => setMinutes(Number(v))} />
+        <Lever on={many} flip={setMany}>People can pick more than one</Lever>
+        <Lever on={secret} flip={setSecret}>Hide the votes until it ends</Lever>
+        {bad && <p className="trouble" role="alert">{bad}</p>}
+        <button className="b pri">Start the poll</button>
+      </form>
+    </Sheet>
+  );
+}
+
+/** Hold the mic open, up to a minute. Shows the level as you talk, and nothing's sent until you say so. */
+export function Recorder({ close, send }: { close(): void; send(b: Blob, seconds: number): Promise<void> }) {
+  const [state, setState] = useState<"ask" | "on" | "done" | "no">("ask");
+  const [secs, setSecs] = useState(0);
+  const [clip, setClip] = useState<{ blob: Blob; url: string; seconds: number } | null>(null);
+  const [bars, setBars] = useState<number[]>(() => Array(28).fill(0.06));
+  const [busy, setBusy] = useState(false);
+  const rec = useRef<MediaRecorder | null>(null);
+  const stop = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    let dead = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let line: MediaStream | null = null;
+    let ears: AudioContext | null = null;
+    const quit = () => { clearInterval(timer); line?.getTracks().forEach((t) => t.stop()); void ears?.close().catch(() => undefined); ears = null; };
+    void (async () => {
+      try {
+        line = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        if (dead) return quit();
+        const type = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported(t));
+        const r = new MediaRecorder(line, { ...(type && { mimeType: type }), audioBitsPerSecond: 48_000 });
+        rec.current = r;
+        const bits: Blob[] = [];
+        const t0 = Date.now();
+        r.ondataavailable = (e) => { if (e.data.size) bits.push(e.data); };
+        r.onstop = () => { quit(); if (dead) return; const blob = new Blob(bits, { type: r.mimeType || type }); setClip({ blob, url: URL.createObjectURL(blob), seconds: Math.max(1, Math.min(60, Math.round((Date.now() - t0) / 1000))) }); setState("done"); };
+        ears = new AudioContext();
+        const an = ears.createAnalyser();
+        an.fftSize = 512;
+        ears.createMediaStreamSource(line).connect(an);
+        const buf = new Uint8Array(an.fftSize);
+        r.start(500);
+        setState("on");
+        stop.current = () => { if (r.state !== "inactive") r.stop(); };
+        timer = setInterval(() => {
+          an.getByteTimeDomainData(buf);
+          let m = 0;
+          for (const v of buf) m = Math.max(m, Math.abs(v - 128) / 128);
+          setBars((b) => [...b.slice(1), Math.max(0.06, Math.min(1, m * 1.8))]);
+          const s = (Date.now() - t0) / 1000;
+          setSecs(Math.floor(s));
+          if (s >= 60) stop.current();
+        }, 90);
+      } catch { if (!dead) setState("no"); }
+    })();
+    return () => { dead = true; stop.current(); quit(); };
+  }, []);
+  return (
+    <div className="rec" role="group" aria-label="Voice message">
+      <button type="button" className="round" aria-label="Throw it away" onClick={close}><Icon d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7" /></button>
+      {state === "no" ? <p>Your microphone's off for this site. Allow it in your browser settings.</p> : state === "ask" ? <p role="status">Asking for your microphone.</p> : clip ? <Voice url={clip.url} seconds={clip.seconds} seed={clip.blob.size} /> : <><span className="wave live" aria-hidden="true">{bars.map((b, i) => <i key={i} style={{ height: `${b * 100}%` }} />)}</span><time translate="no">0:{String(secs).padStart(2, "0")}</time></>}
+      {state === "on" && <button type="button" className="go2 hot" aria-label="Stop recording" onClick={() => stop.current()}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg></button>}
+      {clip && <button type="button" className="go2" aria-label="Send" disabled={busy} onClick={async () => { setBusy(true); await send(clip.blob, clip.seconds); setBusy(false); }}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>}
+    </div>
+  );
+}
+let playing: HTMLAudioElement | null = null;
+/** One plays at a time. */
+export function Voice({ url, seconds, seed }: { url: string; seconds: number; seed: number }) {
+  const el = useRef<HTMLAudioElement>(null);
+  const [at, setAt] = useState(0);
+  const [on, setOn] = useState(false);
+  const [bad, setBad] = useState(false);
+  const bars = Array.from({ length: 26 }, (_, i) => 0.25 + 0.75 * Math.abs(Math.sin(i * 1.7 + seed) * Math.sin(i * 0.6 + seed * 0.3)));
+  const s = Math.max(1, seconds);
+  return (
+    <span className="voice">
+      <button type="button" className="round" aria-label={on ? "Pause" : "Play voice message"} onClick={() => { const a = el.current!; if (on) return a.pause(); if (playing && playing !== a) playing.pause(); playing = a; void a.play().catch(() => setBad(true)); }}><Icon d={on ? "M8.5 5.5v13M15.5 5.5v13" : "M8 5.5l11 6.5-11 6.5z"} /></button>
+      <span className="wave" aria-hidden="true">{bars.map((b, i) => <i key={i} className={i / bars.length < at / s ? "past" : undefined} style={{ height: `${b * 100}%` }} />)}</span>
+      <time translate={bad ? undefined : "no"}>{bad ? "Won't play here" : `${Math.floor((on || at ? at : s) / 60)}:${String(Math.floor(on || at ? at : s) % 60).padStart(2, "0")}`}</time>
+      <audio ref={el} src={url} preload="none" onPlay={() => setOn(true)} onPause={() => setOn(false)} onEnded={() => { setOn(false); setAt(0); }} onTimeUpdate={(e: { currentTarget: HTMLAudioElement }) => setAt(e.currentTarget.currentTime)} onError={() => setBad(true)} />
+    </span>
+  );
+}
+export function Pic({ m, name }: { m: NonNullable<Said["media"]>; name: string }) {
+  const [big, setBig] = useState(false);
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => { if (big) box.current?.showModal(); }, [big]);
+  return (
+    <>
+      <button className="pic" aria-label={`Open ${name}'s photo`} onClick={() => setBig(true)}><img src={mediaUrl(m.id)} alt="" loading="lazy" style={m.w && m.h ? { aspectRatio: `${m.w}/${m.h}` } : undefined} /></button>
+      {big && <dialog ref={box} className="bigpic" aria-label="Photo" onClose={() => setBig(false)} onClick={() => box.current?.close()}><img src={mediaUrl(m.id)} alt="" /></dialog>}
+    </>
+  );
+}
+export function PollCard({ p, mine, again }: { p: Poll; mine: boolean; again(): void }) {
+  const [busy, setBusy] = useState(false);
+  const [sure, setSure] = useState(false);
+  const total = p.options.reduce((n, o) => n + o.votes, 0);
+  const voted = p.options.some((o) => o.mine);
+  const hush = p.secret && !p.over;
+  const show = (voted || p.over) && !hush;
+  const best = Math.max(...p.options.map((o) => o.votes));
+  const left = Math.max(1, Math.ceil((Date.parse(p.endsAt) - Date.now()) / 60_000));
+  return (
+    <div className="poll">
+      <b translate="no">{p.question}</b>
+      <div role="group" aria-label={p.question}>{p.options.map((o, i) => (
+        <button key={i} disabled={p.over || busy} aria-pressed={o.mine} className={p.over && o.votes === best && best > 0 ? "best" : undefined} onClick={async () => { setBusy(true); await fire({ do: "vote", id: p.id, pick: i }); setBusy(false); again(); }}>
+          {show && <u style={{ width: `${total ? (o.votes / total) * 100 : 0}%` }} />}<span translate="no">{o.text}</span>{o.mine && <Icon d="M5 12.5l4.5 4.5L19 7.5" />}{show && <small translate="no">{total ? Math.round((o.votes / total) * 100) : 0}%</small>}
+        </button>
+      ))}</div>
+      <p><span translate="no">{num(p.voters)}</span> <span>{p.voters === 1 ? "vote" : "votes"}</span>{p.over ? <>, <span>final</span></> : <>, <span>ends in</span> <span translate="no">{span(left < 60 ? left : left < 1440 ? Math.round(left / 60) * 60 : Math.round(left / 1440) * 1440)}</span></>}{p.many && !p.over && <>. <span>Pick as many as you like</span></>}{hush && <>. <span>Votes show at the end</span></>}</p>
+      {mine && !p.over && <button className="link" onClick={async () => { if (!sure) return setSure(true); await fire({ do: "endpoll", id: p.id }); again(); }}>{sure ? "End it now?" : "End it early"}</button>}
+    </div>
+  );
+}
+const CHEER: Record<Cheer["kind"], string> = { club: "/icons/board.webp", lives: "/icons/live.webp", streak: "/icons/fire.webp", critters: "/critters/face/alley-fox.webp", legendary: "/critters/face/little-moon.webp", birthday: "", event: "/icons/calendar.webp", soon: "/icons/calendar.webp", draw: "/icons/draws.webp", poll: "", welcome: "/icons/squad.webp" };
+/** Tyrone making a fuss. Worded here, so everybody reads it in their own language. */
+export function CheerCard({ e, body, go }: { e: Cheer; body: string; go(p: string): void }) {
+  const who = <b translate="no">{e.name}</b>;
+  const n = <b translate="no">{num(e.n ?? 0)}</b>;
+  const what = <b translate="no">{e.what}</b>;
+  const line: Partial<Record<Cheer["kind"], ReactNode>> = {
+    club: <><span>Moon Points milestone</span> {who} <span>just reached</span> {n}</>, lives: <>{who} <span>has turned up for this many LIVEs:</span> {n}</>, streak: <>{who} <span>has come by this many days in a row:</span> {n}</>, critters: <>{who} <span>found every critter in Moon Club</span></>,
+    legendary: <>{who} <span>found a legendary:</span> {what}</>, birthday: <><span>Happy birthday,</span> {who}</>, event: <><span>Starting now:</span> {what}</>, soon: <><span>{e.n === 1 ? "Within the hour:" : "Coming up in the next day:"}</span> {what}</>,
+    draw: <>{who} <span>won</span> {what}</>, poll: <><span>The votes are in:</span> {who}</>,
+  };
+  const art = CHEER[e.kind];
+  return (
+    <button className={`cheer c-${e.kind}`} onClick={() => go(e.u ? `@${e.u}` : e.kind === "draw" ? "draws" : e.kind === "event" || e.kind === "soon" ? "calendar" : "fire")}>
+      {art ? <img src={art} alt="" loading="lazy" /> : <i aria-hidden="true">{e.kind === "birthday" ? "🎂" : "🗳️"}</i>}
+      <span className="cl">{line[e.kind] ?? body}</span>
+      {e.more && <span className="more" translate="no">{e.more}</span>}
+      {e.kind === "poll" && <span className="more" translate="no">{e.what}</span>}
+    </button>
+  );
+}

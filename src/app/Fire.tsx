@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MARKS, MOST_SAID, type Fire as Room, type Mark, type Said } from "../lib/home/fire";
-import { fire, getFire } from "./api";
+import { findFire, fire, getFire, mediaUrl, sendMedia } from "./api";
 import { Face, Icon } from "./bits";
 import type { Engine } from "./engine";
+import { draft } from "./now";
+import { CheerCard, Pic, PollCard, PollSheet, Recorder, shrink, StickerSheet, Voice, WHY } from "./share";
 
 const MARK: Record<Mark, string> = { heart: "❤️", laugh: "😂", moon: "🌙", fire: "🔥", wow: "😮" };
 const MARK_NAME: Record<Mark, string> = { heart: "Love", laugh: "Ha", moon: "Moon", fire: "Fire", wow: "Wow" };
@@ -20,19 +22,30 @@ function Text({ body, go }: { body: string; go(p: string): void }) {
     at = i + m[0].length;
   }
   out.push(body.slice(at));
-  return <p>{out}</p>;
+  return <p translate="no">{out}</p>;
 }
-const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-const day = (iso: string) => { const d = new Date(iso); const n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5); return n === 0 ? "Today" : n === 1 ? "Yesterday" : d.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }); };
+const clock = (iso: string) => new Date(iso).toLocaleTimeString(document.documentElement.lang || [], { hour: "numeric", minute: "2-digit" });
+const day = (iso: string) => { const d = new Date(iso); const n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5); if (n === 0 || n === 1) { const w = new Intl.RelativeTimeFormat(document.documentElement.lang || "en", { numeric: "auto" }).format(-n, "day"); return w.charAt(0).toUpperCase() + w.slice(1); } return d.toLocaleDateString(document.documentElement.lang || [], { weekday: "long", month: "long", day: "numeric" }); };
 
 /** Everybody round one fire. Say Tyrone's name and he pulls up a chair. */
-export function Fire({ owner, go, say, onSeen }: { owner: boolean; go(p: string): void; say: Engine["say"]; onSeen(id: number): void }) {
+export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: string; go(p: string): void; say: Engine["say"]; onSeen(id: number): void }) {
   const [said, setSaid] = useState<Said[] | null>(null);
   const [here, setHere] = useState<Room["here"] | null>(null);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => draft.get("fire"));
+  const [tray, setTray] = useState<"" | "more" | "stickers" | "poll" | "voice">("");
+  const [find, setFind] = useState<string | null>(null);
+  const [hits, setHits] = useState<Said[] | null>(null);
+  const [pinned, setPinned] = useState<Said | null>(null);
+  const [change, setChange] = useState<Said | null>(null);
+  const [glow, setGlow] = useState(0);
+  /** Looking at an older stretch, with a gap between it and now. */
+  const [away, setAway] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
   const [to, setTo] = useState<Said | null>(null);
   const [pick, setPick] = useState(0);
   const [note, setNote] = useState("");
+  useEffect(() => { if (!change) draft.set("fire", text); }, [text, change]);
+  useEffect(() => { if (!find?.trim()) return setHits(null); let old = false; const t = setTimeout(() => void findFire(find.trim()).then((h) => !old && setHits(h)), 300); return () => { old = true; clearTimeout(t); }; }, [find]);
   const [lost, setLost] = useState(false);
   const [more, setMore] = useState(true);
   const [below, setBelow] = useState(0);
@@ -60,6 +73,7 @@ export function Fire({ owner, go, say, onSeen }: { owner: boolean; go(p: string)
         lull = fresh ? 0 : lull + 1;
         rev.current = r.rev;
         setHere(r.here);
+        setPinned(r.pinned);
         if (first && r.said.length < 50) setMore(false);
         merge(r.said);
       }
@@ -104,9 +118,64 @@ export function Fire({ owner, go, say, onSeen }: { owner: boolean; go(p: string)
     merge(r.said);
     requestAnimationFrame(() => { el.scrollTop = el.scrollHeight - tall; setBelow(0); });
   };
+  /** Back to the newest words, dropping the older stretch. */
+  const newest = async () => {
+    if (away) { rev.current = null; stuck.current = true; setSaid([]); setMore(true); setAway(false); quick.current(); return; }
+    stuck.current = true;
+    const el = list.current;
+    if (el) el.scrollTop = el.scrollHeight;
+    setBelow(0);
+  };
+  /** To one message, however long ago it was. */
+  const jump = async (id: number) => {
+    setFind(null);
+    stuck.current = false;
+    if (!said?.some((s) => s.id === id)) {
+      const r = await getFire({ around: id });
+      if (!r?.said.length) return setNote("That one's been taken down.");
+      setSaid(r.said);
+      setMore(true);
+      setAway(true);
+    }
+    setGlow(id);
+    setTimeout(() => document.getElementById(`s${id}`)?.scrollIntoView({ block: "center" }), 60);
+    setTimeout(() => setGlow(0), 2600);
+  };
+  const put = async (extra: { media?: string; sticker?: string }) => {
+    const re = to;
+    setTo(null);
+    setTray("");
+    if (away) await newest();
+    stuck.current = true;
+    const words = extra.media ? text.trim() : "";
+    const r = await fire({ do: "say", text: words, to: re?.id ?? null, ...extra });
+    if (!r.ok) return setNote(r.error === "slow down" ? "Easy, partner. Give it a few seconds." : WHY.unavailable);
+    if (words) setText("");
+    setNote("");
+    if (r.woke) void fire({ do: "wake", id: Number(r.id) }).then(() => quick.current());
+    quick.current();
+  };
+  const photo = async (f?: File) => {
+    if (!f) return;
+    setTray("");
+    setNote("Sending your photo.");
+    const p = await shrink(f);
+    if (typeof p === "string") return setNote(WHY[p]);
+    const up = await sendMedia(p.blob, { w: p.w, h: p.h });
+    if (!up.ok) return setNote(WHY[up.error] ?? WHY.unavailable);
+    await put({ media: up.id });
+  };
   const send = async () => {
     const body = text.trim();
     if (!body || busy.current) return;
+    if (change) {
+      const r = await fire({ do: "edit", id: change.id, text: body });
+      if (!r.ok) return setNote("You can only fix a message in its first hour.");
+      setChange(null);
+      setText("");
+      return quick.current();
+    }
+    if (away) await newest();
     busy.current = true;
     const re = to;
     setText("");
@@ -123,7 +192,7 @@ export function Fire({ owner, go, say, onSeen }: { owner: boolean; go(p: string)
     if (r.woke) { void fire({ do: "wake", id: Number(r.id) }).then(() => quick.current()); setTimeout(() => quick.current(), 350); }
     quick.current();
   };
-  const act = async (s: Said, body: { do: "drop" | "flag" }, line: string) => { setPick(0); const r = await fire({ ...body, id: s.id }); if (r.ok) say(line, "nod"); quick.current(); };
+  const act = async (s: Said, body: { do: "drop" | "flag" } | { do: "pin"; on: boolean }, line: string) => { setPick(0); const r = await fire({ ...body, id: s.id }); if (r.ok) say(line, "nod"); quick.current(); };
   const mark = (s: Said, m: Mark) => {
     const [n, mine] = s.marks[m] ?? [0, false];
     const next = { ...s.marks, [m]: [n + (mine ? -1 : 1), !mine] as [number, boolean] };
@@ -133,9 +202,26 @@ export function Fire({ owner, go, say, onSeen }: { owner: boolean; go(p: string)
     void fire({ do: "mark", id: s.id, mark: m, on: !mine }).then(() => quick.current());
   };
   const reply = (s: Said) => { setTo(s); setPick(0); box.current?.focus(); };
+  // Names to finish for them, from whoever's about.
+  const half = /(?:^|\s)@([a-z0-9_]{0,20})$/i.exec(text)?.[1]?.toLowerCase();
+  const names = half === undefined ? [] : [...new Map([...(here?.faces ?? []), ...(said ?? []).flatMap((s) => (s.from ? [s.from] : []))].map((p) => [p.u, p])).values()].filter((p) => p.u !== me && (p.u.startsWith(half) || p.name.toLowerCase().startsWith(half))).slice(0, 5);
   const shown = (said ?? []).filter((s) => !s.gone || s.re || s.mine);
   return (
     <div className="fire">
+      <div className="firebar">
+        {find === null ? (
+          <>
+            {pinned ? <button className="pinned2" onClick={() => void jump(pinned.id)}><Icon d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" /><span><b translate="no">{pinned.from?.name ?? "Tyrone"}</b> <span translate="no">{pinned.body || pinned.poll?.question || "\u2026"}</span></span></button> : <span />}
+            <button className="round" aria-label="Search the campfire" onClick={() => setFind("")}><Icon d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.2 16.2L21 21" /></button>
+          </>
+        ) : (
+          <>
+            <input type="search" autoFocus value={find} aria-label="Search the campfire" placeholder="Find a word" onChange={(e: { target: { value: string } }) => setFind(e.target.value)} />
+            <button className="round" aria-label="Close the search" onClick={() => setFind(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button>
+          </>
+        )}
+      </div>
+      {hits && <ul className="hits">{hits.map((h) => <li key={h.id}><button onClick={() => void jump(h.id)}><Face u={h.from?.u ?? "tyrone"} face={h.from?.face} mini={h.from?.mini} /><span><b translate="no">{h.from?.name ?? "Tyrone"}</b> <small translate="no">{day(h.at)}, {clock(h.at)}</small><span translate="no">{h.body}</span></span></button></li>)}{!hits.length && <li className="soft">Nobody's said that yet.</li>}</ul>}
       <div className="said2" ref={list} role="log" aria-live="polite" aria-label="Campfire messages" tabIndex={0} onScroll={(e: { currentTarget: HTMLElement }) => { const el = e.currentTarget; stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; if (stuck.current) setBelow(0); }}>
         <div className="hearth">
           <div className="seats">{here?.faces.slice(0, 6).map((f) => <button key={f.u} onClick={() => go(`@${f.u}`)} aria-label={f.name}><Face u={f.u} face={f.face} mini={f.mini} /></button>)}</div>
@@ -148,22 +234,31 @@ export function Fire({ owner, go, say, onSeen }: { owner: boolean; go(p: string)
           const run = !newDay && !s.re && b4 && !b4.gone && (b4.from?.u ?? "") === (s.from?.u ?? "") && Date.parse(s.at) - Date.parse(b4.at) < 300_000;
           const marks = MARKS.filter((m) => s.marks[m]);
           return (
-            <div key={s.id} className="wrap">
-              {newDay && <h3 className="day">{day(s.at)}</h3>}
-              <article className={`msg${s.mine ? " own" : ""}${run ? " run" : ""}${s.from ? "" : " tyrone"}`}>
+            <div key={s.id} id={`s${s.id}`} className={`wrap${glow === s.id ? " glow" : ""}`}>
+              {newDay && <h3 className="day" translate="no">{day(s.at)}</h3>}
+              {s.event && !s.gone ? <article className="msg event"><CheerCard e={s.event} body={s.body} go={go} /><button className="tap2" aria-label="React" aria-expanded={pick === s.id} onClick={() => setPick(pick === s.id ? 0 : s.id)}>{marks.length ? null : <Icon d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4c0 5.2-7 9.6-7 9.6z" />}</button>{marks.length > 0 && <div className="marks">{marks.map((m) => <button key={m} aria-pressed={s.marks[m]![1]} aria-label={`${MARK_NAME[m]}, ${s.marks[m]![0]}`} onClick={() => mark(s, m)}>{MARK[m]} {s.marks[m]![0]}</button>)}</div>}</article> : (
+              <article className={`msg${s.sticker && !s.gone ? " stick" : ""}${s.mine ? " own" : ""}${run ? " run" : ""}${s.from ? "" : " tyrone"}`}>
                 {!s.mine && <button className="who" tabIndex={run ? -1 : 0} onClick={() => go(`@${s.from?.u ?? "tyrone"}`)} aria-label={s.from?.name ?? "Tyrone"}>{!run && <Face u={s.from?.u ?? "tyrone"} face={s.from?.face} mini={s.from?.mini} />}</button>}
                 <div className="bub">
-                  {!run && !s.mine && <header><b className={s.from ? `k-${s.from.ink}` : "k-mint"}>{s.from?.name ?? "Tyrone"}</b>{s.from?.owner && <em>Brent</em>}{!s.from && <em>Steward</em>}<time>{clock(s.at)}</time></header>}
-                  {s.re && <p className="re"><b>{s.re.name}</b> {s.re.body || "(taken down)"}</p>}
+                  {!run && !s.mine && <header><b translate="no" className={s.from ? `k-${s.from.ink}` : "k-mint"}>{s.from?.name ?? "Tyrone"}</b>{s.from?.owner && <em>Brent</em>}{!s.from && <em>Steward</em>}<time translate="no">{clock(s.at)}</time></header>}
+                  {s.re && <button className="re" onClick={() => void jump(s.re!.id)}><b translate="no">{s.re.name}</b> <span translate="no">{s.re.body || "\u2026"}</span></button>}
                   {s.gone ? <p className="soft">Taken down.</p> : s.thinking ? <div className="wait" aria-label="Tyrone is thinking"><i /><i /><i /></div> : <button className="tap" aria-label="Reply, react or report" aria-expanded={pick === s.id} onClick={() => setPick(pick === s.id ? 0 : s.id)} />}
-                  {!s.gone && !s.thinking && <Text body={s.body} go={go} />}
+                  {!s.gone && s.media?.kind === "photo" && <Pic m={s.media} name={s.from?.name ?? "Tyrone"} />}
+                  {!s.gone && s.media?.kind === "voice" && <Voice url={mediaUrl(s.media.id)} seconds={s.media.seconds} seed={s.id} />}
+                  {!s.gone && s.sticker && <img className="stk" src={mediaUrl(s.sticker.media)} alt={s.sticker.name} loading="lazy" />}
+                  {!s.gone && s.poll && <PollCard p={s.poll} mine={s.mine || owner} again={() => quick.current()} />}
+                  {!s.gone && !s.thinking && s.body && <Text body={s.body} go={go} />}
+                  {s.edited && !s.gone && <small className="fixed">Edited</small>}
                   {marks.length > 0 && <div className="marks">{marks.map((m) => <button key={m} aria-pressed={s.marks[m]![1]} aria-label={`${MARK_NAME[m]}, ${s.marks[m]![0]}`} onClick={() => mark(s, m)}>{MARK[m]} {s.marks[m]![0]}</button>)}</div>}
                 </div>
-              </article>
+              </article>)}
               {pick === s.id && !s.gone && (
                 <div className={`menu${s.mine ? " own" : ""}`}>
                   <span>{MARKS.map((m) => <button key={m} aria-label={MARK_NAME[m]} onClick={() => mark(s, m)}>{MARK[m]}</button>)}</span>
                   <button onClick={() => reply(s)}>Reply</button>
+                  {s.body && <button onClick={() => { void navigator.clipboard?.writeText(s.body); setPick(0); }}>Copy</button>}
+                  {s.mine && s.body && Date.now() - Date.parse(s.at) < 3_600_000 && <button onClick={() => { setChange(s); setTo(null); setText(s.body); setPick(0); box.current?.focus(); }}>Fix it</button>}
+                  {owner && <button onClick={() => void act(s, { do: "pin", on: !s.pinned }, s.pinned ? "Unpinned, boss." : "Pinned it up, boss.")}>{s.pinned ? "Unpin" : "Pin it"}</button>}
                   {(s.mine || owner) && <button onClick={() => void act(s, { do: "drop" }, "Off the record, partner.")}>Take down</button>}
                   {!s.mine && s.from && <button onClick={() => void act(s, { do: "flag" }, "Brent will have a look, partner.")}>Report</button>}
                 </div>
@@ -173,17 +268,32 @@ export function Fire({ owner, go, say, onSeen }: { owner: boolean; go(p: string)
         })}
         {said && !shown.length && <p className="soft mid">Nobody's said a word yet. You go first.</p>}
       </div>
-      {below > 0 && <button className="b pri newer" onClick={() => { stuck.current = true; const el = list.current; if (el) el.scrollTop = el.scrollHeight; setBelow(0); }}>New messages</button>}
+      {(below > 0 || away) && <button className="b pri newer" onClick={() => void newest()}>{away ? "Back to now" : "New messages"}</button>}
       <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {(note || lost) && <p className="fine" role="status">{note || "Lost the campfire for a moment. Trying again."}</p>}
-        {to && <div className="to"><span>Replying to <b>{to.from?.name ?? "Tyrone"}</b></span><button type="button" aria-label="Don't reply" onClick={() => setTo(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button></div>}
+        {to && <div className="to"><span>Replying to <b translate="no">{to.from?.name ?? "Tyrone"}</b></span><button type="button" aria-label="Don't reply" onClick={() => setTo(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button></div>}
+        {change && <div className="to"><span>Fixing your message</span><button type="button" aria-label="Leave it as it was" onClick={() => { setChange(null); setText(""); }}><Icon d="M5 5l14 14M19 5L5 19" /></button></div>}
+        {names.length > 0 && <div className="names">{names.map((p) => <button type="button" key={p.u} translate="no" onClick={() => { setText(text.replace(/@[a-z0-9_]*$/i, `@${p.u} `)); box.current?.focus(); }}><Face u={p.u} face={p.face} mini={p.mini} />{p.name}</button>)}</div>}
+        {tray === "more" && (
+          <div className="bring">
+            <button type="button" onClick={() => file.current?.click()}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5h.01" />Photo or GIF</button>
+            <button type="button" onClick={() => setTray("stickers")}><Icon d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6zM20 13h-4a3 3 0 0 0-3 3v4M9 9.5h.01M14.5 9.5h.01" />Sticker</button>
+            <button type="button" onClick={() => setTray("voice")}><Icon d="M12 4a2.6 2.6 0 0 1 2.6 2.6v5a2.6 2.6 0 0 1-5.2 0v-5A2.6 2.6 0 0 1 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V21" />Voice</button>
+            <button type="button" onClick={() => setTray("poll")}><Icon d="M5 20V11M12 20V4M19 20v-6" />Poll</button>
+          </div>
+        )}
+        <input ref={file} type="file" accept="image/*" hidden onChange={(e: { target: HTMLInputElement }) => { void photo(e.target.files?.[0]); e.target.value = ""; }} />
+        {tray === "voice" ? <Recorder close={() => setTray("")} send={async (b, seconds) => { const up = await sendMedia(b, { seconds }); if (!up.ok) return setNote(WHY[up.error] ?? WHY.unavailable); await put({ media: up.id }); }} /> :
         <div className="line">
+          <button type="button" className="plus2" aria-label="Add something" aria-expanded={tray === "more"} onClick={() => setTray(tray ? "" : "more")}><Icon d="M12 5v14M5 12h14" /></button>
           <button type="button" className="call" aria-label="Call Tyrone over" onClick={() => { setText((t) => (/tyrone/i.test(t) ? t : `Tyrone, ${t}`)); box.current?.focus(); }}><img src="/icons/tyrone.webp" alt="" /></button>
           <textarea ref={box} rows={1} value={text} maxLength={MOST_SAID} aria-label="Say something to everybody" placeholder="Say something" enterKeyHint="send" onChange={(e: { target: { value: string } }) => { setText(e.target.value); setNote(""); }}
             onKeyDown={(e: { key: string; shiftKey: boolean; nativeEvent: { isComposing?: boolean }; preventDefault(): void }) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
           <button className="go2" aria-label="Send" disabled={!text.trim()}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
-        </div>
+        </div>}
       </form>
+      {tray === "stickers" && <StickerSheet owner={owner} close={() => setTray("")} send={(id) => void put({ sticker: id })} />}
+      {tray === "poll" && <PollSheet close={() => setTray("")} done={() => { setTray(""); stuck.current = true; quick.current(); }} />}
     </div>
   );
 }

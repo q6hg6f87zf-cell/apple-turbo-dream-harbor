@@ -1,62 +1,75 @@
 import type { Sql } from "@/lib/db";
 import { faceFor, type Account } from "./accounts.server";
-import { readFire, summons, type Fire, type Mark, type Said } from "./fire";
+import { readFire, readPoll, summons, type Cheer, type Fire, type Mark, type Poll, type Said, type Sticker } from "./fire";
 import { readLook, readProfile, type Turn } from "./shape";
 
 /** The campfire: one room where every member talks, and Tyrone joins in when somebody says his name. */
-type Row = { id: string; rev: string; at: string; body: string; gone: boolean; thinking: boolean; mine: boolean; username: string | null; owner: boolean | null; profile: unknown; page: unknown; face: string | null; re: string | null; re_body: string | null; re_name: string | null; re_gone: boolean | null; marks: Record<string, [number, boolean]> | null };
+type Row = { id: string; rev: string; at: string; body: string; gone: boolean; thinking: boolean; mine: boolean; username: string | null; owner: boolean | null; profile: unknown; page: unknown; face: string | null; re: string | null; re_body: string | null; re_name: string | null; re_gone: boolean | null; marks: Record<string, [number, boolean]> | null; edited: boolean; pinned: boolean; event: Cheer | null; media: Said["media"] | null; sticker: Said["sticker"] | null; poll: Poll | null };
 const SELECT = `select s.id::text, s.rev::text, s.at::text, s.body, s.gone, (s.thinking and s.at > now() - interval '110 seconds') as thinking, coalesce(s.account_id = $1, false) as mine,
     a.username, a.is_owner as owner, a.profile, a.page, (select f.stamp from squad_face f where f.account_id = a.id) as face,
     r.id::text as re, left(r.body, 140) as re_body, r.gone as re_gone, case when r.account_id is null and r.id is not null then 'Tyrone' else ra.profile ->> 'callName' end as re_name,
-    (select jsonb_object_agg(m.mark, jsonb_build_array(m.n, m.me)) from (select mark, count(*) as n, bool_or(account_id = $1) as me from squad_say_mark where say_id = s.id group by mark) m) as marks
+    (select jsonb_object_agg(m.mark, jsonb_build_array(m.n, m.me)) from (select mark, count(*) as n, bool_or(account_id = $1) as me from squad_say_mark where say_id = s.id group by mark) m) as marks,
+    s.edited, s.pinned_at is not null as pinned, s.event,
+    (select jsonb_build_object('id', x.id, 'kind', case when x.mime like 'audio/%' then 'voice' else 'photo' end, 'w', x.w, 'h', x.h, 'seconds', x.seconds) from squad_media x where x.id = s.media_id) as media,
+    (select jsonb_build_object('id', k.id, 'media', k.media_id, 'name', k.name) from squad_sticker k where k.id = s.sticker_id and not k.gone) as sticker,
+    (select jsonb_build_object('id', p.id, 'question', p.question, 'many', p.many, 'secret', p.secret, 'endsAt', to_char(p.ends_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'over', p.ends_at <= now(),
+        'voters', (select count(distinct account_id) from squad_vote v where v.poll_id = p.id),
+        'options', (select jsonb_agg(jsonb_build_object('text', o.text, 'votes', (select count(*) from squad_vote v where v.poll_id = p.id and v.pick = o.i - 1), 'mine', exists (select 1 from squad_vote v where v.poll_id = p.id and v.pick = o.i - 1 and v.account_id = $1)) order by o.i) from jsonb_array_elements_text(p.options) with ordinality as o (text, i))) from squad_poll p where p.id = s.poll_id) as poll
   from squad_say s left join squad_account a on a.id = s.account_id left join squad_say r on r.id = s.reply_to left join squad_account ra on ra.id = r.account_id
   where (a.id is null or not a.banned)`;
 const said = (r: Row): Said => {
   const look = readLook(r.page);
   return {
-    id: Number(r.id), at: new Date(r.at).toISOString(), body: r.gone ? "" : r.body, gone: r.gone || (!r.username && !r.body && !r.thinking), thinking: r.thinking, mine: r.mine,
+    id: Number(r.id), at: new Date(r.at).toISOString(), body: r.gone ? "" : r.body, gone: r.gone || (!r.username && !r.body && !r.thinking && !r.event), thinking: r.thinking, mine: r.mine,
     from: r.username ? { u: r.username, name: readProfile(r.profile).callName, mini: look.mini, face: faceFor(look, r.face), ink: look.ink, owner: Boolean(r.owner) } : null,
     re: r.re ? { id: Number(r.re), name: r.re_name ?? "", body: r.re_gone ? "" : (r.re_body ?? "") } : null,
+    ...(r.edited && !r.gone && { edited: true }), ...(r.pinned && !r.gone && { pinned: true }), ...(r.event && { event: r.event }),
+    ...(!r.gone && r.media && { media: r.media }), ...(!r.gone && r.sticker && { sticker: r.sticker }), ...(!r.gone && r.poll && { poll: r.poll }),
     marks: (r.gone ? {} : (r.marks ?? {})) as Said["marks"],
   };
 };
 /** `after` is the last `rev` they've seen; none means the latest page. `before` reads further back. */
-export async function listen(sql: Sql, me: Account, { after = null, before = null }: { after?: number | null; before?: number | null } = {}): Promise<Fire> {
-  const rows = after !== null
+export async function listen(sql: Sql, me: Account, { after = null, before = null, around = null }: { after?: number | null; before?: number | null; around?: number | null } = {}): Promise<Fire> {
+  const rows = around !== null
+    ? await sql.query<Row>(`${SELECT} and s.id between $2::bigint - 25 and $2::bigint + 25 order by s.id`, [me.id, around])
+    : after !== null
     // A little overlap, so one that was still being written when they last looked isn't missed. The page sorts it out by id.
     ? await sql.query<Row>(`${SELECT} and s.rev > $2 - 12 order by s.rev desc limit 150`, [me.id, after])
     : await sql.query<Row>(`${SELECT} and ($2::bigint is null or s.id < $2::bigint) order by s.id desc limit 50`, [me.id, before]);
   if (before === null) await sql.query("update squad_account set fire_at = now() where id = $1 and (fire_at is null or fire_at < now() - interval '15 seconds')", [me.id]);
   const here = before === null ? await sql.query<{ username: string; profile: unknown; page: unknown; face: string | null; n: unknown }>(
     `select a.username, a.profile, a.page, (select f.stamp from squad_face f where f.account_id = a.id) as face, count(*) over () as n from squad_account a where a.fire_at > now() - interval '50 seconds' and not a.banned and a.id <> $1 order by a.fire_at desc limit 8`, [me.id]) : [];
+  const pin = before === null ? (await sql.query<Row>(`${SELECT} and s.pinned_at is not null and not s.gone order by s.pinned_at desc limit 1`, [me.id]))[0] : undefined;
   return {
+    pinned: pin ? said(pin) : null,
     said: rows.map(said).sort((a, b) => a.id - b.id),
     rev: Math.max(after ?? 0, ...rows.map((r) => Number(r.rev))),
     here: { n: Number(here[0]?.n ?? 0) + 1, faces: here.map((h) => { const look = readLook(h.page); return { u: h.username, name: readProfile(h.profile).callName, mini: look.mini, face: faceFor(look, h.face) }; }) },
   };
 }
 /** Adds a message. `woke` is true when Tyrone should answer it. */
-export async function speak(sql: Sql, me: Account, raw: unknown, to: unknown): Promise<{ id: number; woke: boolean } | null> {
+export async function speak(sql: Sql, me: Account, raw: unknown, to: unknown, more: { media?: string | null; sticker?: string | null } = {}): Promise<{ id: number; woke: boolean } | null> {
   const body = readFire(raw);
-  if (!body) return null;
+  const media = more.media ? ((await sql.query<{ id: string }>("select id from squad_media where id = $1 and account_id = $2", [more.media, me.id]))[0]?.id ?? null) : null;
+  const sticker = more.sticker ? ((await sql.query<{ id: string }>("update squad_sticker set used = used + 1 where id = $1 and not gone returning id", [more.sticker]))[0]?.id ?? null) : null;
+  if (!body && !(typeof raw === "string" && !raw.trim() && (media || sticker))) return null;
   const re = typeof to === "number" && Number.isInteger(to) ? (await sql.query<{ id: string; tyrone: boolean }>("select id::text, account_id is null as tyrone from squad_say where id = $1 and not gone", [to]))[0] : undefined;
   // He keeps listening to whoever he just answered, as long as nobody else has spoken since.
   const last = (await sql.query<{ tyrone: boolean; to: string | null; fresh: boolean }>(
     "select s.account_id is null as tyrone, (select q.account_id::text from squad_say q where q.id = s.answers) as to, s.at > now() - interval '3 minutes' as fresh from squad_say s where not s.gone order by s.id desc limit 1"))[0];
   const talking = Boolean(last?.tyrone && last.fresh && last.to === me.id && !re);
-  const row = (await sql.query<{ id: string }>("insert into squad_say (account_id, body, reply_to) values ($1, $2, $3) returning id::text", [me.id, body, re ? Number(re.id) : null]))[0];
-  if (Math.random() < 0.01) await sql.query("delete from squad_say where id < (select max(id) - 5000 from squad_say)");
-  return { id: Number(row.id), woke: summons(body, { toTyrone: Boolean(re?.tyrone), talking }) };
+  const row = (await sql.query<{ id: string }>("insert into squad_say (account_id, body, reply_to, media_id, sticker_id) values ($1, $2, $3, $4, $5) returning id::text", [me.id, body, re ? Number(re.id) : null, media, sticker]))[0];
+  return { id: Number(row.id), woke: Boolean(body) && summons(body, { toTyrone: Boolean(re?.tyrone), talking }) };
 }
 /** Saves him a seat. Null if that message isn't theirs, is old, or he's already on it. */
-export async function seat(sql: Sql, me: Account, id: number): Promise<{ id: number; asked: string; before: { name: string; tyrone: boolean; body: string }[] } | null> {
-  const q = (await sql.query<{ body: string }>("select body from squad_say where id = $1 and account_id = $2 and not gone and at > now() - interval '2 minutes'", [id, me.id]))[0];
+export async function seat(sql: Sql, me: Account, id: number): Promise<{ id: number; asked: string; photo: string | null; before: { name: string; tyrone: boolean; body: string }[] } | null> {
+  const q = (await sql.query<{ body: string; photo: string | null }>("select body, media_id::text as photo from squad_say where id = $1 and account_id = $2 and not gone and at > now() - interval '2 minutes'", [id, me.id]))[0];
   if (!q) return null;
   const row = (await sql.query<{ id: string }>("insert into squad_say (account_id, reply_to, answers, thinking) values (null, $1, $1, true) on conflict do nothing returning id::text", [id]))[0];
   if (!row) return null;
   const before = await sql.query<{ name: string | null; body: string }>(
     "select a.profile ->> 'callName' as name, s.body from squad_say s left join squad_account a on a.id = s.account_id where s.id < $1 and not s.gone and s.body <> '' and (a.id is null or not a.banned) order by s.id desc limit 18", [id]);
-  return { id: Number(row.id), asked: q.body, before: before.reverse().map((b) => ({ name: b.name ?? "Tyrone", tyrone: b.name === null, body: b.body })) };
+  return { id: Number(row.id), asked: q.body, photo: q.photo, before: before.reverse().map((b) => ({ name: b.name ?? "Tyrone", tyrone: b.name === null, body: b.body })) };
 }
 /** The room as he hears it: his own words are his, everyone else's come with a name on. */
 export function hear(before: { name: string; tyrone: boolean; body: string }[], asker: string, asked: string): Turn[] {
@@ -89,3 +102,62 @@ export async function report(sql: Sql, id: number) {
   await sql.query("update squad_say set flagged = true where id = $1 and not gone", [id]);
 }
 export const newest = async (sql: Sql) => Number((await sql.query<{ n: unknown }>("select max(id) as n from squad_say where not gone"))[0]?.n ?? 0);
+
+// ---- more than words ----
+/** Fixing a typo. The time limit keeps people from rewriting what others already answered. */
+export async function amend(sql: Sql, me: Account, id: number, raw: unknown) {
+  const body = readFire(raw);
+  return Boolean(body) && (await sql.query("update squad_say set body = $3, edited = true, rev = nextval('squad_say_rev') where id = $1 and account_id = $2 and not gone and at > now() - interval '1 hour' returning id", [id, me.id, body])).length > 0;
+}
+/** One thing at a time stays pinned to the top. Brent's call. */
+export async function pin(sql: Sql, id: number, on: boolean) {
+  await sql.query("update squad_say set pinned_at = null, rev = nextval('squad_say_rev') where pinned_at is not null");
+  if (on) await sql.query("update squad_say set pinned_at = now(), rev = nextval('squad_say_rev') where id = $1 and not gone", [id]);
+}
+export async function newPoll(sql: Sql, me: Account, raw: Record<string, unknown>): Promise<number | null> {
+  const p = readPoll(raw);
+  if (!p) return null;
+  const poll = (await sql.query<{ id: string }>("insert into squad_poll (account_id, question, options, many, secret, ends_at) values ($1, $2, $3::jsonb, $4, $5, now() + make_interval(mins => $6::int)) returning id", [me.id, p.question, JSON.stringify(p.options), p.many, p.secret, p.minutes]))[0];
+  return Number((await sql.query<{ id: string }>("insert into squad_say (account_id, body, poll_id) values ($1, '', $2) returning id::text", [me.id, poll.id]))[0].id);
+}
+/** Voting again changes your mind. Picking the same thing twice takes it back. */
+export async function vote(sql: Sql, me: Account, poll: string, pick: unknown) {
+  const p = (await sql.query<{ many: boolean; n: number }>("select many, jsonb_array_length(options) as n from squad_poll where id = $1 and ends_at > now()", [poll]))[0];
+  if (!p || typeof pick !== "number" || !Number.isInteger(pick) || pick < 0 || pick >= p.n) return false;
+  const had = await sql.query("delete from squad_vote where poll_id = $1 and account_id = $2 and pick = $3 returning pick", [poll, me.id, pick]);
+  if (!had.length) {
+    if (!p.many) await sql.query("delete from squad_vote where poll_id = $1 and account_id = $2", [poll, me.id]);
+    await sql.query("insert into squad_vote (poll_id, account_id, pick) values ($1, $2, $3) on conflict do nothing", [poll, me.id, pick]);
+  }
+  await sql.query("update squad_say set rev = nextval('squad_say_rev') where poll_id = $1", [poll]);
+  return true;
+}
+export async function endPoll(sql: Sql, me: Account, poll: string) {
+  const done = await sql.query("update squad_poll set ends_at = now() where id = $1 and (account_id = $2 or $3) and ends_at > now() returning id", [poll, me.id, me.owner]);
+  if (done.length) await sql.query("update squad_say set rev = nextval('squad_say_rev') where poll_id = $1", [poll]);
+  return done.length > 0;
+}
+export async function stickers(sql: Sql, me: Account): Promise<Sticker[]> {
+  return sql.query<Sticker>(`select s.id, s.media_id as media, s.name, coalesce(a.profile ->> 'callName', 'The squad') as by, coalesce(s.account_id = $1, false) as mine from squad_sticker s left join squad_account a on a.id = s.account_id where not s.gone order by s.used desc, s.at desc limit 300`, [me.id]);
+}
+export async function newSticker(sql: Sql, me: Account, media: string, name: unknown) {
+  const n = typeof name === "string" ? readFire(name).replace(/\s+/g, " ").slice(0, 30) : "";
+  if (!n) return false;
+  return (await sql.query("insert into squad_sticker (account_id, media_id, name) select $1, id, $3 from squad_media where id = $2 and account_id = $1 and mime like 'image/%' returning id", [me.id, media, n])).length > 0;
+}
+export async function dropSticker(sql: Sql, me: Account, id: string) {
+  const did = await sql.query("update squad_sticker set gone = true where id = $1 and (account_id = $2 or $3) returning id", [id, me.id, me.owner]);
+  if (did.length) await sql.query("update squad_say set rev = nextval('squad_say_rev') where sticker_id = $1", [id]);
+  return did.length > 0;
+}
+export async function search(sql: Sql, me: Account, words: string): Promise<Said[]> {
+  const q = words.replace(/[%_\\]/g, "").trim().slice(0, 60);
+  if (!q) return [];
+  return (await sql.query<Row>(`${SELECT} and not s.gone and (s.body ilike '%' || $2 || '%' or a.profile ->> 'callName' ilike $2 || '%' or a.username ilike $2 || '%' or exists (select 1 from squad_poll p where p.id = s.poll_id and p.question ilike '%' || $2 || '%')) order by s.id desc limit 40`, [me.id, q])).map(said);
+}
+/** Tyrone celebrating something. `key` makes sure it only ever happens once. */
+export async function cheer(sql: Sql, key: string, event: Cheer, body: string): Promise<boolean> {
+  if (!(await sql.query("insert into squad_cheer (key) values ($1) on conflict do nothing returning key", [key])).length) return false;
+  await sql.query("insert into squad_say (account_id, body, event) values (null, $1, $2::jsonb)", [body, JSON.stringify(event)]);
+  return true;
+}

@@ -1,0 +1,245 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Guest, Moment, Receipt, RoomRow } from "../lib/home/receipts.server";
+import type { Home } from "../lib/home/shape";
+import type { Pulse } from "../lib/squad/contract";
+import { alerts, getReceipt, getRooms, isPractice, room as roomDo, type Watch } from "./api";
+import { ago, Face, Figures, Icon, num, Pick } from "./bits";
+import { TIKTOK } from "./content";
+import type { Engine } from "./engine";
+import { Box, Lever } from "./fields";
+import { Stories } from "./sections";
+import { Page } from "./Win";
+
+type Say = Engine["say"];
+type Go = (place: string) => void;
+const lang = () => document.documentElement.lang || "en";
+const long = (r: RoomRow) => { const m = Math.max(1, Math.round((Date.parse(r.endedAt ?? new Date().toISOString()) - Date.parse(r.startedAt)) / 60_000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+const dated = (iso: string) => new Date(iso).toLocaleDateString(lang(), { weekday: "short", month: "short", day: "numeric" });
+
+/** What's on, everything that really happened, and your own LIVE. */
+export function Live({ pulse, home, eggs, claim, say, go }: { pulse: Pulse | null; home: Extract<Home, { state: "in" }>; /** LIVEs you were counted in and haven't claimed for. */ eggs: number; claim(): Promise<void>; say: Say; go: Go }) {
+  const live = pulse?.live;
+  const week = pulse?.week;
+  const drop = pulse?.drop;
+  const [tab, setTab] = useState<"now" | "past" | "mine">("now");
+  const [open, setOpen] = useState("");
+  const [rooms, setRooms] = useState<{ brent: RoomRow[]; squad: RoomRow[]; watch: Watch } | null | undefined>(undefined);
+  const load = useCallback(async () => setRooms(await getRooms()), []);
+  useEffect(() => { void load(); const t = setInterval(() => { if (!document.hidden) void load(); }, 20_000); return () => clearInterval(t); }, [load]);
+  if (open) return <OneRoom id={open} owner={home.owner} back={() => { setOpen(""); void load(); }} go={go} say={say} />;
+  const on = [...(rooms?.brent ?? []), ...(rooms?.squad ?? [])].filter((r) => r.on);
+  return (
+    <Page className="live">
+      <Pick label="LIVE" value={tab} options={[["now", "Now"], ["past", "Receipts"], ["mine", "My LIVE"]]} onPick={setTab} />
+      {tab === "past" ? <Past rooms={rooms} open={setOpen} /> : tab === "mine" ? <Mine watch={rooms?.watch} rooms={rooms?.squad.filter((r) => r.mine) ?? []} open={setOpen} load={load} say={say} go={go} /> : (<>
+      <div className={`air${live ? " on" : ""}`}>
+        <img src="/icons/live.webp" alt="" />
+        <h3>{live ? "Brent is LIVE" : "Nobody's on the air"}</h3>
+        <p>{live ? `Started ${ago(live.startedAt)}. Come say hi.` : "The porch light's off. Flip the switch below and you'll know the second it's on."}</p>
+        {live && (live.counted ? <Figures items={[["watching", live.viewers], ["likes", live.likes], ["comments", live.comments]]} /> : <p>Nobody's counting this one, so just come hang out.</p>)}
+        <a className={live ? "b on-air" : "b sec"} href={live ? `${TIKTOK}/live` : TIKTOK} target="_blank" rel="noopener noreferrer">{live ? <><i />Watch on TikTok</> : "Brent on TikTok"}</a>
+      </div>
+      {on.length > 0 && <><h3>On right now</h3><ul className="rooms">{on.map((r) => <Row key={r.id} r={r} open={setOpen} />)}</ul></>}
+      {(drop || eggs > 0) && <div className="stack"><button className="b pri" onClick={() => void (eggs && !drop ? claim() : go("club"))}>{drop ? "An egg drop is open" : `Claim ${eggs === 1 ? "an egg" : `${eggs} eggs`} for showing up`}</button></div>}
+      <h3>Know when he's LIVE</h3>
+      <Alerts say={say} />
+      {home.claim ? (
+        <>
+          <h3>Make your LIVEs count</h3>
+          <p>Type this in the chat next time Brent's LIVE. It proves that TikTok is yours, and your points land here.</p>
+          <p className="readout key"><span>moon {home.claim}</span></p>
+          <p className="fine">It works once, so keep it to yourself until then.</p>
+        </>
+      ) : null}
+      {week && week.people > 0 && <><h3>This week</h3><Figures items={[["people", week.people], ["comments", week.comments], [week.lives === 1 ? "LIVE" : "LIVEs", week.lives]]} /></>}
+      <h3>Showing up pays</h3>
+      <dl className="facts tall"><div><dt>An egg and 10 dust</dt><dd>For every LIVE you say something in.</dd></div><div><dt>Egg drops</dt><dd>20 minutes in, then every hour he's on.</dd></div><div><dt>Moon Points</dt><dd>They move you up the Standings and unlock the best paint.</dd></div></dl>
+      <h3>Stories</h3>
+      <Stories />
+      </>)}
+    </Page>
+  );
+}
+
+
+function Row({ r, open }: { r: RoomRow; open(id: string): void }) {
+  return (
+    <li><button onClick={() => open(r.id)}>
+      <span className={`who${r.on ? " on" : ""}`}>{r.mini ? <Face u={r.u ?? ""} face={r.face} mini={r.mini} /> : <img className="mug" src="/icons/live.webp" alt="" />}</span>
+      <span className="txt"><b><span translate="no">{r.name}</span>{r.on && <em>LIVE</em>}</b><span translate="no">{dated(r.startedAt)}, {long(r)}</span></span>
+      <span className="sums"><b translate="no">{num(r.people)}</b><small>people</small></span><span className="sums"><b translate="no">{num(r.coins)}</b><small>coins</small></span>
+    </button></li>
+  );
+}
+function Past({ rooms, open }: { rooms: { brent: RoomRow[]; squad: RoomRow[] } | null | undefined; open(id: string): void }) {
+  if (rooms === undefined) return <p className="soft" role="status">Digging out the receipts.</p>;
+  if (!rooms) return <p className="soft">Couldn't reach the receipts. Try again in a moment.</p>;
+  return (
+    <>
+      <p>Every LIVE Tyrone watched: who came, what they said and what they sent. Tap one.</p>
+      <h3>Brent's LIVEs</h3>
+      {rooms.brent.length ? <ul className="rooms">{rooms.brent.map((r) => <Row key={r.id} r={r} open={open} />)}</ul> : <p className="soft">The first one lands here next time he's LIVE.</p>}
+      <h3>The squad's LIVEs</h3>
+      {rooms.squad.length ? <ul className="rooms">{rooms.squad.map((r) => <Row key={r.id} r={r} open={open} />)}</ul> : <p className="soft">Nobody's switched theirs on yet. Yours could be first, under My LIVE.</p>}
+    </>
+  );
+}
+const EARS: Record<string, string> = { nokey: "", new: "Ready. He'll look for your LIVE within a few minutes.", listening: "You're LIVE and he's watching.", next: "You're LIVE and he's watching.", shift: "You're LIVE and he's watching.", relieved: "You're LIVE and he's watching.", off: "Ready and waiting. You weren't LIVE last time he looked.", ended: "Your last LIVE is saved below.", badkey: "TikTok's turning him away right now. Brent can fix that.", busy: "He's watching as many LIVEs as he can right now.", lost: "The line to TikTok dropped. He'll try again shortly.", claim: "He can see you, but he needs that code first." };
+function Mine({ watch, rooms, open, load, say, go }: { watch?: Watch; rooms: RoomRow[]; open(id: string): void; load(): Promise<void>; say: Say; go: Go }) {
+  const [note, setNote] = useState("");
+  if (!watch) return <p className="soft" role="status">Warming up the antenna.</p>;
+  const state = !watch.proven && ["listening", "next", "shift", "relieved"].includes(watch.state) ? "claim" : watch.state;
+  const flip = async (on: boolean) => {
+    const r = await roomDo({ watch: on });
+    setNote(r.ok ? "" : ({ nokey: "Brent hasn't plugged in the TikTok connector yet, so this can't start.", tiktok: "Add your TikTok handle first, under You.", full: "Tyrone's watching as many LIVEs as he can right now. Try again later." }[r.error] ?? "That didn't take. Try again in a moment."));
+    if (r.ok) say(on ? "I'll keep an eye on it, partner." : "Eyes off, partner.", "nod");
+    await load();
+  };
+  return (
+    <>
+      <h3>Have Tyrone watch your LIVE</h3>
+      <p>Same as he does for Brent: real comments, gifts, viewers and who showed up. It doesn't add to the Moon Standings.</p>
+      <Lever on={watch.on} flip={(on) => void flip(on)}>Watch my LIVEs{watch.host && <> <span translate="no">(@{watch.host})</span></>}</Lever>
+      {note && <p className="trouble" role="alert">{note}</p>}
+      {!watch.host && <div className="stack"><button className="b sec" onClick={() => go("you")}>Add my TikTok</button></div>}
+      {watch.on && !watch.proven && watch.code && (
+        <>
+          <p>The first time, prove it's you: type this in your own chat while you're LIVE.</p>
+          <p className="readout key" translate="no"><span>moon {watch.code}</span></p>
+          <p className="fine">Nothing's kept until he sees it. After that you're set for good.</p>
+        </>
+      )}
+      {watch.on && EARS[state] && <p className="fine" role="status">{EARS[state]}</p>}
+      {watch.on && <p className="fine">Everybody in the squad can see its receipts. Tell your viewers Tyrone's in the room. You can delete any LIVE afterwards.</p>}
+      <p className="fine">Running a loveaway? Start one in <button className="link" onClick={() => go("draws")}>Draws</button> and gifts from your LIVE can fill the list by themselves.</p>
+      {rooms.length > 0 && <><h3>Your LIVEs so far</h3><ul className="rooms">{rooms.map((r) => <Row key={r.id} r={r} open={open} />)}</ul></>}
+    </>
+  );
+}
+
+/** One LIVE, start to finish. While it's on, it fills itself in. */
+function OneRoom({ id, owner, back, go, say }: { id: string; owner: boolean; back(): void; go: Go; say: Say }) {
+  const [d, setD] = useState<Receipt | null | undefined>(undefined);
+  const [kind, setKind] = useState<"" | "c" | "g" | "f" | "s">("");
+  const [find, setFind] = useState("");
+  const [by, setBy] = useState<"coins" | "comments" | "likes">("coins");
+  const [all, setAll] = useState(false);
+  const [older, setOlder] = useState<Moment[]>([]);
+  const [more, setMore] = useState(false);
+  const [sure, setSure] = useState(false);
+  const want = useRef("");
+  want.current = `${kind}|${find}`;
+  const live = d?.room.on ?? false;
+  const load = useCallback(async () => {
+    const mine = `${kind}|${find}`;
+    const r = await getReceipt(id, { kind, find });
+    if (want.current !== mine) return;
+    setD((was) => r ?? was ?? null);
+    if (r) setMore(r.more);
+  }, [id, kind, find]);
+  useEffect(() => { setOlder([]); const t = setTimeout(() => void load(), find ? 300 : 0); return () => clearTimeout(t); }, [load, find]);
+  useEffect(() => { if (!live) return; const t = setInterval(() => { if (!document.hidden) void load(); }, 6000); return () => clearInterval(t); }, [live, load]);
+  const Back = <button className="b sec backto" onClick={back}><Icon d="M15 5l-7 7 7 7" />All LIVEs</button>;
+  if (d === undefined) return <Page className="live">{Back}<p className="soft" role="status">Unrolling the receipt.</p></Page>;
+  if (!d) return <Page className="live">{Back}<p className="soft">That one isn't here any more.</p></Page>;
+  const r = d.room;
+  const seen = new Set(d.moments.map((m) => m.id));
+  const feed = [...d.moments, ...older.filter((m) => !seen.has(m.id))];
+  const guests = [...d.guests].sort((a, b) => b[by] - a[by] || b.comments - a.comments);
+  const next = async () => { const last = feed.at(-1); if (!last) return; const g = await getReceipt(id, { kind, find, before: last.at }); if (!g) return; setOlder([...older, ...g.moments]); setMore(g.more); };
+  return (
+    <Page className="live receipt">
+      {Back}
+      <header className="rhead"><span className={`who${r.on ? " on" : ""}`}>{r.mini ? <Face u={r.u ?? ""} face={r.face} mini={r.mini} /> : <img className="mug" src="/icons/live.webp" alt="" />}</span><div><h3 translate="no">{r.name}</h3><p translate="no">{dated(r.startedAt)}, {long(r)}</p></div>{r.on && <em>LIVE</em>}</header>
+      <Figures items={[...(r.on ? [["watching now", r.viewers] as [string, number]] : []), ["most at once", r.peak], ["people", r.people], ["comments", r.comments], ["likes", r.likes], ["gifts", r.gifts], ["coins", r.coins], ["new follows", r.follows], ["shares", r.shares]]} />
+      {d.crowd.length > 2 && <Crowd points={d.crowd} />}
+      <h3>Who showed up</h3>
+      <Pick label="Sort by" value={by} options={[["coins", "Gifts"], ["comments", "Comments"], ["likes", "Likes"]]} onPick={setBy} />
+      <ol className="guests">{guests.slice(0, all ? 500 : 10).map((g, i) => <One key={g.key} g={g} n={i + 1} go={go} />)}</ol>
+      {guests.length > 10 && <button className="b sec wide-b" onClick={() => setAll(!all)}>{all ? "Just the top ten" : "Show everybody"}</button>}
+      {d.gifts.length > 0 && <><h3>What was sent</h3><ul className="gifts">{d.gifts.map((g) => <li key={g.name}><b translate="no">{g.name}</b><span translate="no">×{num(g.many)}</span><small><span translate="no">{num(g.coins)}</span> coins</small></li>)}</ul></>}
+      <h3>As it happened</h3>
+      <Box label="Find a word or a name" value={find} onChange={setFind} type="search" autoComplete="off" />
+      <div className="kinds"><Pick label="Show" value={kind} options={[["", "All"], ["c", "Comments"], ["g", "Gifts"], ["f", "Follows"], ["s", "Shares"]]} onPick={setKind} /></div>
+      {feed.length ? <ul className="tape">{feed.map((m) => (
+        <li key={m.id} className={`m-${m.kind}`}>
+          <time translate="no">{new Date(m.at).toLocaleTimeString(lang(), { hour: "numeric", minute: "2-digit" })}</time>
+          <p>{m.u ? <button className="link" translate="no" onClick={() => go(`@${m.u}`)}>{m.name}</button> : <b translate="no">{m.name}</b>}{m.host && <em>Host</em>} {m.kind === "c" ? <span translate="no">{m.body}</span> : m.kind === "g" ? <><span>sent</span> <b translate="no">{m.body}{m.many > 1 ? ` ×${num(m.many)}` : ""}</b> <small translate="no">{num(m.coins)}</small></> : m.kind === "f" ? <span>followed</span> : <span>shared it</span>}</p>
+        </li>
+      ))}</ul> : <p className="soft">Nothing like that in this one.</p>}
+      {more && <button className="b sec wide-b" onClick={() => void next()}>Earlier</button>}
+      <p className="fine">Straight from TikTok as it happened. If the line dropped for a moment, those seconds are missing.</p>
+      {(r.mine || (owner && r.name === "Brent")) && !r.on && <div className="stack"><button className="b sec bad" onClick={async () => { if (!sure) return setSure(true); await roomDo({ drop: r.id }); say("Shredded, partner.", "nod"); back(); }}>{sure ? "Delete this receipt, for good?" : "Delete this receipt"}</button></div>}
+    </Page>
+  );
+}
+function One({ g, n, go }: { g: Guest; n: number; go: Go }) {
+  const what = [[g.coins, g.coins === 1 ? "coin" : "coins"], [g.comments, g.comments === 1 ? "comment" : "comments"], [g.likes, g.likes === 1 ? "like" : "likes"], [g.shares, g.shares === 1 ? "share" : "shares"]].filter(([v]) => v) as [number, string][];
+  return (
+    <li className={g.me ? "me" : undefined}><button disabled={!g.u} onClick={() => go(`@${g.u}`)}>
+      <span className="rank" translate="no">{n}</span>{g.mini ? <Face u={g.u!} face={g.face} mini={g.mini} /> : <i className="mug star" />}
+      <span className="txt"><b translate="no">{g.name}</b><span>{what.map(([v, w], i) => <span key={w}>{i > 0 && ", "}<span translate="no">{num(v)}</span> <span>{w}</span></span>)}{g.follows > 0 && <span>{what.length > 0 && ", "}<span>followed</span></span>}</span></span>
+    </button></li>
+  );
+}
+/** How many were watching, minute by minute. */
+function Crowd({ points }: { points: [number, number][] }) {
+  const [at, setAt] = useState<number | null>(null);
+  const end = Math.max(1, points.at(-1)![0]);
+  const most = Math.max(1, ...points.map((p) => p[1]));
+  const x = (m: number) => (m / end) * 100;
+  const y = (v: number) => 38 - (v / most) * 34;
+  const line = points.map(([m, v], i) => `${i ? "L" : "M"}${x(m).toFixed(2)} ${y(v).toFixed(2)}`).join("");
+  const p = at === null ? null : points[at];
+  const see = (e: { clientX: number; currentTarget: HTMLElement }) => { const b = e.currentTarget.getBoundingClientRect(); const m = ((e.clientX - b.left) / b.width) * end; let best = 0; points.forEach((q, i) => { if (Math.abs(q[0] - m) < Math.abs(points[best][0] - m)) best = i; }); setAt(best); };
+  return (
+    <figure className="crowd">
+      <figcaption>{p ? <><b translate="no">{num(p[1])}</b> <span>watching</span>, <span translate="no">{p[0]} min</span></> : <>People watching. The most at once was <b translate="no">{num(most)}</b>.</>}</figcaption>
+      <div role="img" aria-label="People watching over time" onPointerMove={see} onPointerDown={see} onPointerLeave={() => setAt(null)}>
+        <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d={`${line}L100 40L0 40Z`} className="fill" /><path d={line} className="line" vectorEffect="non-scaling-stroke" />{p && <path d={`M${x(p[0])} 0V40`} className="now" vectorEffect="non-scaling-stroke" />}</svg>
+      </div>
+      <div className="ax" translate="no"><span>0 min</span><span>{end} min</span></div>
+    </figure>
+  );
+}
+
+/** "Brent's LIVE", on this phone or computer. */
+function Alerts({ say }: { say: Say }) {
+  const [on, setOn] = useState<boolean | null>(null);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    void navigator.serviceWorker?.getRegistration("/holler.js").then(async (r) => setOn(Boolean(await r?.pushManager?.getSubscription()))).catch(() => setOn(false));
+  }, []);
+  const flip = async (want: boolean) => {
+    setNote("");
+    const apple = /iPhone|iPad/.test(navigator.userAgent);
+    if (!("serviceWorker" in navigator) || !("PushManager" in window))
+      return setNote(apple ? "On iPhone and iPad, add this site to your Home Screen first (Share, then Add to Home Screen). Open it from there and flip this again." : "This browser can't take alerts, partner. Try Chrome, Edge, Firefox or Safari.");
+    if (isPractice()) return setNote("Alerts need the real site. This is the practice copy.");
+    try {
+      const reg = await navigator.serviceWorker.register("/holler.js");
+      await navigator.serviceWorker.ready;
+      const had = await reg.pushManager.getSubscription();
+      if (!want) {
+        if (had) {
+          await alerts({ off: had.endpoint });
+          await had.unsubscribe();
+        }
+        return setOn(false);
+      }
+      if ((await Notification.requestPermission()) !== "granted") return setNote("Your browser has alerts blocked for this site. Allow them in its settings, then try again.");
+      const k = await alerts();
+      if (!k.ok) throw new Error(k.error);
+      const raw = atob(String(k.key).replace(/-/g, "+").replace(/_/g, "/"));
+      const sub = had ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, (c) => c.charCodeAt(0)) }));
+      const r = await alerts({ on: sub.toJSON() });
+      if (!r.ok) throw new Error(r.error);
+      setOn(true);
+      say("I'll holler, partner. Loud.", "cheer");
+    } catch {
+      setNote("That didn't take. Try again in a moment.");
+    }
+  };
+  return <><Lever on={on === true} flip={(w) => void flip(w)}>Holler at me when Brent goes LIVE</Lever>{note && <p className="fine" role="status">{note}</p>}</>;
+}
+

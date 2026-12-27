@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Thread, Turn } from "../lib/home/shape";
 import type { Move } from "../scene/world.js";
-import { ask, forgetThread, getThread, getThreads, isPractice } from "./api";
+import { ask, findTalk, forgetThread, getThread, getThreads, isPractice, mediaUrl, sendMedia } from "./api";
 import { ago, Icon } from "./bits";
+import { Box } from "./fields";
 import { STARTERS, TRICKS } from "./content";
 import type { Engine } from "./engine";
+import { draft } from "./now";
+import { shrink, WHY } from "./share";
 import { MOON, pick } from "./voice";
 
 type Line = Turn & { /** A trick or a hello: said out loud, not part of the conversation. */ aside?: boolean };
@@ -15,9 +18,16 @@ type Ear = { start(): void; stop(): void; lang: string; interimResults: boolean;
 const earMaker = () => (typeof window === "undefined" ? undefined : ((window as unknown as Record<string, unknown>).SpeechRecognition ?? (window as unknown as Record<string, unknown>).webkitSpeechRecognition)) as (new () => Ear) | undefined;
 
 /** Talking to Tyrone. The whole screen is his: he's right there above the words, and he moves while he talks. */
-export function Chat({ name, act, mumble, go }: { name: string; act: Engine["say"]; mumble(seconds: number): void; go(p: string): void }) {
+export function Chat({ name, act, mumble, go, first, onFirst }: { name: string; /** Something to ask him the moment this opens. */ first: string; onFirst(): void; act: Engine["say"]; mumble(seconds: number): void; go(p: string): void }) {
   const [lines, setLines] = useState<Line[]>(desk.lines);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => draft.get("chat"));
+  useEffect(() => { draft.set("chat", text); }, [text]);
+  const [photo, setPhoto] = useState<{ id: string; url: string } | null>(null);
+  const [note, setNote] = useState("");
+  const [find, setFind] = useState("");
+  const [hits, setHits] = useState<Awaited<ReturnType<typeof findTalk>> | null>(null);
+  useEffect(() => { if (!find.trim()) return setHits(null); let old = false; const t = setTimeout(() => void findTalk(find.trim()).then((h) => !old && setHits(h)), 300); return () => { old = true; clearTimeout(t); }; }, [find]);
+  const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [awake, setAwake] = useState(true);
   const [threads, setThreads] = useState<Thread[]>([]);
@@ -71,14 +81,17 @@ export function Chat({ name, act, mumble, go }: { name: string; act: Engine["say
   }, [text]);
 
   const send = async (said: string) => {
-    const mine = said.trim();
+    const pic = photo;
+    const mine = said.trim() || (pic ? "What do you make of this?" : "");
     if (!mine || busy) return;
+    setPhoto(null);
+    setNote("");
     ear.current?.stop();
     stuck.current = true;
     setText("");
     setShelf("");
     setBusy(true);
-    setLines((l) => [...l, { who: "me", text: mine }]);
+    setLines((l) => [...l, { who: "me", text: mine, photo: pic?.id }]);
     act("", "nod");
     const ctrl = new AbortController();
     stop.current = ctrl;
@@ -89,7 +102,8 @@ export function Chat({ name, act, mumble, go }: { name: string; act: Engine["say
       put(next);
       got = next;
       mumble(0.5);
-    }, ctrl.signal);
+    }, ctrl.signal, pic?.id);
+    if (r.noted) setNote("Tyrone wrote something in your memory.");
     stop.current = null;
     const line = { "enough for today": MOON.enough, asleep: MOON.asleep, practice: MOON.practice }[r.error ?? ""] ?? (r.error ? MOON.asleep : null);
     if (line && !got) {
@@ -101,6 +115,19 @@ export function Chat({ name, act, mumble, go }: { name: string; act: Engine["say
     done.current = Date.now();
     desk.id = r.id;
     void past();
+  };
+  const once = useRef(false);
+  useEffect(() => { if (!first || once.current) return; once.current = true; onFirst(); desk.id = null; setLines([]); void send(first); }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
+  const attach = async (f?: File) => {
+    if (!f) return;
+    setNote("Opening your photo.");
+    const p = await shrink(f);
+    if (typeof p === "string") return setNote(WHY[p]);
+    const up = await sendMedia(p.blob, { w: p.w, h: p.h });
+    if (!up.ok) return setNote(WHY[up.error] ?? WHY.unavailable);
+    setNote("");
+    setPhoto({ id: up.id, url: URL.createObjectURL(p.blob) });
+    box.current?.focus();
   };
   const fresh = () => {
     stop.current?.abort();
@@ -165,34 +192,39 @@ export function Chat({ name, act, mumble, go }: { name: string; act: Engine["say
         <i className="room" />
         {!real && (
           <div className="hello">
-            <h3>{hour()}, {name}.</h3>
+            <h3><span>{hour()}</span>, <span translate="no">{name}</span>.</h3>
             <p>{awake || isPractice() ? "What's on your mind?" : "My thinking's switched off till Brent plugs it in, but I've still got my tricks."}</p>
             <div className="chips">{STARTERS.map((s) => <button key={s} onClick={() => void send(s)}>{s}</button>)}</div>
           </div>
         )}
         {lines.map((l, i) => (
           <div key={i} className={`${l.who}${l.aside ? " aside" : ""}`}>
-            {l.who === "me" ? <p>{l.text}</p> : <Words text={l.text} />}
+            {l.photo && <img className="mypic" src={mediaUrl(l.photo)} alt="Your photo" loading="lazy" />}{l.who === "me" ? <p translate="no">{l.text}</p> : <div className="words" translate={l.aside ? undefined : "no"}><Words text={l.text} /></div>}
             {l.who === "tyrone" && !l.aside && !(busy && i === lines.length - 1) && <button className="copy" aria-label="Copy what he said" onClick={() => void navigator.clipboard?.writeText(l.text).then(() => { setCopied(i); setTimeout(() => setCopied(-1), 1600); })}>{copied === i ? "Copied" : <Icon d="M9 9h10v10H9zM5 15V5h10" />}</button>}
           </div>
         ))}
         {busy && lines[lines.length - 1]?.who === "me" && <div className="tyrone wait" aria-label="Tyrone is thinking"><i /><i /><i /></div>}
       </div>
+      {(note || photo) && <div className="chatnote">{photo && <span className="held2"><img src={photo.url} alt="Photo ready to send" /><button type="button" aria-label="Take the photo off" onClick={() => setPhoto(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button></span>}{note && (note.startsWith("Tyrone wrote") ? <button className="link" onClick={() => go("memory")}>{note}</button> : <p role="status">{note}</p>)}</div>}
+      <input ref={file} type="file" accept="image/*" hidden onChange={(e: { target: HTMLInputElement }) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
       {shelf === "tricks" && <div className="tricks">{TRICKS.map((t) => <button key={t.name} onClick={() => trick(t)}>{t.icon}<span>{t.name}</span></button>)}</div>}
       <form onSubmit={(e: { preventDefault(): void }) => { e.preventDefault(); void send(text); }}>
         <button type="button" className="plus" aria-label="Tricks" aria-expanded={shelf === "tricks"} onClick={() => setShelf(shelf === "tricks" ? "" : "tricks")}><Icon d="M12 3l2.2 5.6L20 9.4l-4.4 3.8L17 19l-5-3.3L7 19l1.4-5.8L4 9.4l5.8-.8z" /></button>
+        <button type="button" className="plus" aria-label="Show him a photo" onClick={() => file.current?.click()}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5h.01" /></button>
         <textarea ref={box} rows={1} value={text} maxLength={2000} aria-label="Say something to Tyrone" placeholder={hearing ? "I'm listening, partner" : "Talk to Tyrone"} enterKeyHint="send"
           onChange={(e: { target: { value: string } }) => setText(e.target.value)}
           onKeyDown={(e: { key: string; shiftKey: boolean; nativeEvent: { isComposing?: boolean }; preventDefault(): void }) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text); } }} />
         {busy ? <button type="button" className="go2" aria-label="Stop him" onClick={() => stop.current?.abort()}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg></button>
-          : text.trim() || !earMaker() ? <button className="go2" aria-label="Send" disabled={!text.trim()}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
+          : text.trim() || photo || !earMaker() ? <button className="go2" aria-label="Send" disabled={!text.trim() && !photo}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
           : <button type="button" className={`go2${hearing ? " hot" : ""}`} aria-label={hearing ? "Stop listening" : "Speak instead of typing"} onClick={dictate}><Icon d="M12 4a2.6 2.6 0 0 1 2.6 2.6v5a2.6 2.6 0 0 1-5.2 0v-5A2.6 2.6 0 0 1 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V21" /></button>}
       </form>
       {shelf === "past" && (
         <div className="past" role="dialog" aria-label="Past conversations">
           <button className="b pri" onClick={fresh}>New conversation</button>
-          {threads.length ? <ul>{threads.map((t) => <li key={t.id} className={t.id === desk.id ? "here" : undefined}><button onClick={() => void open(t.id)}><b>{t.title}</b><small>{ago(t.at)}</small></button><button className={sure === t.id ? "sure" : undefined} aria-label={`Forget "${t.title}"`} onClick={() => void forget(t.id)}>{sure === t.id ? "Sure?" : <Icon d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7" />}</button></li>)}</ul> : <p className="soft">{isPractice() ? "Conversations are kept on the real site, not here." : "Nothing here yet. Say something and I'll remember it."}</p>}
+          {threads.length > 0 && <Box label="Search what you've said" type="search" value={find} onChange={setFind} autoComplete="off" />}
+          {hits ? <ul>{hits.map((h, i) => <li key={i}><button onClick={() => { setFind(""); void open(h.id); }}><b translate="no">{h.text}</b><small translate="no">{h.title}</small></button></li>)}{!hits.length && <li><p className="soft">Nothing about that yet.</p></li>}</ul> : threads.length ? <ul>{threads.map((t) => <li key={t.id} className={t.id === desk.id ? "here" : undefined}><button onClick={() => void open(t.id)}><b translate="no">{t.title}</b><small>{ago(t.at)}</small></button><button className={sure === t.id ? "sure" : undefined} aria-label={`Forget "${t.title}"`} onClick={() => void forget(t.id)}>{sure === t.id ? "Sure?" : <Icon d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7" />}</button></li>)}</ul> : <p className="soft">{isPractice() ? "Conversations are kept on the real site, not here." : "Nothing here yet. Say something and I'll remember it."}</p>}
           {threads.length > 1 && <button className="b sec" onClick={() => void forget("all")}>{sure === "all" ? "Tap again to forget them all" : "Forget every conversation"}</button>}
+          <button className="b sec" onClick={() => go("memory")}>What he remembers about me</button>
           <button className="b sec" onClick={() => go("@tyrone")}>About Tyrone</button>
           <p className="fine">He's a robot and can be wrong. Your conversations are saved with your account so he can pick up where you left off. Other members can't see them.</p>
         </div>

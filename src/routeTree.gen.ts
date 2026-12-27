@@ -25,6 +25,12 @@ import { Route as ApiHomeDoorRouteImport } from './routes/api/home/door'
 import { Route as ApiHomeMeRouteImport } from './routes/api/home/me'
 import { Route as ApiHomePageRouteImport } from './routes/api/home/page'
 import { Route as ApiHomeTalkRouteImport } from './routes/api/home/talk'
+import { Route as ApiHomeBackupRouteImport } from './routes/api/home/backup'
+import { Route as ApiHomeDrawRouteImport } from './routes/api/home/draw'
+import { Route as ApiHomeMediaRouteImport } from './routes/api/home/media'
+import { Route as ApiHomeRoomRouteImport } from './routes/api/home/room'
+import { Route as ApiHomeDocRouteImport } from './routes/api/home/doc'
+import { Route as ApiHomeNowRouteImport } from './routes/api/home/now'
 import { Route as ApiHomeRingRouteImport } from './routes/api/home/ring'
 import { Route as ApiHomeFireRouteImport } from './routes/api/home/fire'
 import { Route as ApiHomeClubRouteImport } from './routes/api/home/club'
@@ -117,6 +123,36 @@ const ApiHomeTalkRoute = ApiHomeTalkRouteImport.update({
   path: '/api/home/talk',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHomeBackupRoute = ApiHomeBackupRouteImport.update({
+  id: '/api/home/backup',
+  path: '/api/home/backup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeDrawRoute = ApiHomeDrawRouteImport.update({
+  id: '/api/home/draw',
+  path: '/api/home/draw',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeMediaRoute = ApiHomeMediaRouteImport.update({
+  id: '/api/home/media',
+  path: '/api/home/media',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeRoomRoute = ApiHomeRoomRouteImport.update({
+  id: '/api/home/room',
+  path: '/api/home/room',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeDocRoute = ApiHomeDocRouteImport.update({
+  id: '/api/home/doc',
+  path: '/api/home/doc',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeNowRoute = ApiHomeNowRouteImport.update({
+  id: '/api/home/now',
+  path: '/api/home/now',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHomeRingRoute = ApiHomeRingRouteImport.update({
   id: '/api/home/ring',
   path: '/api/home/ring',
@@ -190,6 +226,12 @@ export interface FileRoutesByFullPath {
   '/api/home/me': typeof ApiHomeMeRoute
   '/api/home/page': typeof ApiHomePageRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
+  '/api/home/backup': typeof ApiHomeBackupRoute
+  '/api/home/draw': typeof ApiHomeDrawRoute
+  '/api/home/media': typeof ApiHomeMediaRoute
+  '/api/home/room': typeof ApiHomeRoomRoute
+  '/api/home/doc': typeof ApiHomeDocRoute
+  '/api/home/now': typeof ApiHomeNowRoute
   '/api/home/ring': typeof ApiHomeRingRoute
   '/api/home/fire': typeof ApiHomeFireRoute
   '/api/home/club': typeof ApiHomeClubRoute
@@ -219,6 +261,12 @@ export interface FileRoutesByTo {
   '/api/home/me': typeof ApiHomeMeRoute
   '/api/home/page': typeof ApiHomePageRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
+  '/api/home/backup': typeof ApiHomeBackupRoute
+  '/api/home/draw': typeof ApiHomeDrawRoute
+  '/api/home/media': typeof ApiHomeMediaRoute
+  '/api/home/room': typeof ApiHomeRoomRoute
+  '/api/home/doc': typeof ApiHomeDocRoute
+  '/api/home/now': typeof ApiHomeNowRoute
   '/api/home/ring': typeof ApiHomeRingRoute
   '/api/home/fire': typeof ApiHomeFireRoute
   '/api/home/club': typeof ApiHomeClubRoute
@@ -249,6 +297,12 @@ export interface FileRoutesById {
   '/api/home/me': typeof ApiHomeMeRoute
   '/api/home/page': typeof ApiHomePageRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
+  '/api/home/backup': typeof ApiHomeBackupRoute
+  '/api/home/draw': typeof ApiHomeDrawRoute
+  '/api/home/media': typeof ApiHomeMediaRoute
+  '/api/home/room': typeof ApiHomeRoomRoute
+  '/api/home/doc': typeof ApiHomeDocRoute
+  '/api/home/now': typeof ApiHomeNowRoute
   '/api/home/ring': typeof ApiHomeRingRoute
   '/api/home/fire': typeof ApiHomeFireRoute
   '/api/home/club': typeof ApiHomeClubRoute
@@ -280,6 +334,12 @@ export interface FileRouteTypes {
     | '/api/home/me'
     | '/api/home/page'
     | '/api/home/talk'
+    | '/api/home/backup'
+    | '/api/home/draw'
+    | '/api/home/media'
+    | '/api/home/room'
+    | '/api/home/doc'
+    | '/api/home/now'
     | '/api/home/ring'
     | '/api/home/fire'
     | '/api/home/club'
@@ -309,6 +369,12 @@ export interface FileRouteTypes {
     | '/api/home/me'
     | '/api/home/page'
     | '/api/home/talk'
+    | '/api/home/backup'
+    | '/api/home/draw'
+    | '/api/home/media'
+    | '/api/home/room'
+    | '/api/home/doc'
+    | '/api/home/now'
     | '/api/home/ring'
     | '/api/home/fire'
     | '/api/home/club'
@@ -338,6 +404,12 @@ export interface FileRouteTypes {
     | '/api/home/me'
     | '/api/home/page'
     | '/api/home/talk'
+    | '/api/home/backup'
+    | '/api/home/draw'
+    | '/api/home/media'
+    | '/api/home/room'
+    | '/api/home/doc'
+    | '/api/home/now'
     | '/api/home/ring'
     | '/api/home/fire'
     | '/api/home/club'
@@ -368,6 +440,12 @@ export interface RootRouteChildren {
   ApiHomeMeRoute: typeof ApiHomeMeRoute
   ApiHomePageRoute: typeof ApiHomePageRoute
   ApiHomeTalkRoute: typeof ApiHomeTalkRoute
+  ApiHomeBackupRoute: typeof ApiHomeBackupRoute
+  ApiHomeDrawRoute: typeof ApiHomeDrawRoute
+  ApiHomeMediaRoute: typeof ApiHomeMediaRoute
+  ApiHomeRoomRoute: typeof ApiHomeRoomRoute
+  ApiHomeDocRoute: typeof ApiHomeDocRoute
+  ApiHomeNowRoute: typeof ApiHomeNowRoute
   ApiHomeRingRoute: typeof ApiHomeRingRoute
   ApiHomeFireRoute: typeof ApiHomeFireRoute
   ApiHomeClubRoute: typeof ApiHomeClubRoute
@@ -495,6 +573,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHomeTalkRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/home/backup': {
+      id: '/api/home/backup'
+      path: '/api/home/backup'
+      fullPath: '/api/home/backup'
+      preLoaderRoute: typeof ApiHomeBackupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/draw': {
+      id: '/api/home/draw'
+      path: '/api/home/draw'
+      fullPath: '/api/home/draw'
+      preLoaderRoute: typeof ApiHomeDrawRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/media': {
+      id: '/api/home/media'
+      path: '/api/home/media'
+      fullPath: '/api/home/media'
+      preLoaderRoute: typeof ApiHomeMediaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/room': {
+      id: '/api/home/room'
+      path: '/api/home/room'
+      fullPath: '/api/home/room'
+      preLoaderRoute: typeof ApiHomeRoomRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/doc': {
+      id: '/api/home/doc'
+      path: '/api/home/doc'
+      fullPath: '/api/home/doc'
+      preLoaderRoute: typeof ApiHomeDocRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/now': {
+      id: '/api/home/now'
+      path: '/api/home/now'
+      fullPath: '/api/home/now'
+      preLoaderRoute: typeof ApiHomeNowRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/home/ring': {
       id: '/api/home/ring'
       path: '/api/home/ring'
@@ -592,6 +712,12 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHomeMeRoute: ApiHomeMeRoute,
   ApiHomePageRoute: ApiHomePageRoute,
   ApiHomeTalkRoute: ApiHomeTalkRoute,
+  ApiHomeBackupRoute: ApiHomeBackupRoute,
+  ApiHomeDrawRoute: ApiHomeDrawRoute,
+  ApiHomeMediaRoute: ApiHomeMediaRoute,
+  ApiHomeRoomRoute: ApiHomeRoomRoute,
+  ApiHomeDocRoute: ApiHomeDocRoute,
+  ApiHomeNowRoute: ApiHomeNowRoute,
   ApiHomeRingRoute: ApiHomeRingRoute,
   ApiHomeFireRoute: ApiHomeFireRoute,
   ApiHomeClubRoute: ApiHomeClubRoute,

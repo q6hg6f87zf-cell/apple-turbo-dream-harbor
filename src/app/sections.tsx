@@ -1,54 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Stats } from "../lib/home/goods";
+import { SOUL_MD } from "../lib/home/soul";
 import { countryName, REGIONS } from "../lib/home/places";
 import type { Home, Profile } from "../lib/home/shape";
-import type { Pulse } from "../lib/squad/contract";
-import { alerts, change, desk, door, isPractice, listen } from "./api";
-import { ago, Face, Figures, num, Pick } from "./bits";
+import { backup, change, desk, doc, getSoul, isPractice, listen } from "./api";
+import { ago, Face, Icon, num, Pick } from "./bits";
 import { Flow, FoilCard } from "./cards";
-import { DISCORD_INVITE, STORIES, TIKTOK, WORKS } from "./content";
+import { STORIES, TIKTOK, WORKS } from "./content";
 import type { Engine } from "./engine";
 import { Box, countryOptions, Games, Lever, Socials, toggle, Wheel } from "./fields";
-import { Decorate } from "./Porch";
+import { Decorate, Scene } from "./Porch";
 import { Page } from "./Win";
-import { MOON, pick } from "./voice";
 
 type Say = Engine["say"];
 type Go = (place: string) => void;
-
-/** What's on, what's coming, and what turning up is worth. */
-export function Live({ pulse, home, eggs, claim, say, go }: { pulse: Pulse | null; home: Extract<Home, { state: "in" }>; /** LIVEs you were counted in and haven't claimed for. */ eggs: number; claim(): Promise<void>; say: Say; go: Go }) {
-  const live = pulse?.live;
-  const week = pulse?.week;
-  const drop = pulse?.drop;
-  return (
-    <Page className="live">
-      <div className={`air${live ? " on" : ""}`}>
-        <img src="/icons/live.webp" alt="" />
-        <h3>{live ? "Brent is LIVE" : "Nobody's on the air"}</h3>
-        <p>{live ? `Started ${ago(live.startedAt)}. Come say hi.` : "The porch light's off. Flip the switch below and you'll know the second it's on."}</p>
-        {live && (live.counted ? <Figures items={[["watching", live.viewers], ["likes", live.likes], ["comments", live.comments]]} /> : <p>Nobody's counting this one, so just come hang out.</p>)}
-        <a className={live ? "b on-air" : "b sec"} href={live ? `${TIKTOK}/live` : TIKTOK} target="_blank" rel="noopener noreferrer">{live ? <><i />Watch on TikTok</> : "Brent on TikTok"}</a>
-      </div>
-      {(drop || eggs > 0) && <div className="stack"><button className="b pri" onClick={() => void (eggs && !drop ? claim() : go("club"))}>{drop ? "An egg drop is open" : `Claim ${eggs === 1 ? "an egg" : `${eggs} eggs`} for showing up`}</button></div>}
-      <h3>Know when he's LIVE</h3>
-      <Alerts say={say} />
-      {home.claim ? (
-        <>
-          <h3>Make your LIVEs count</h3>
-          <p>Type this in the chat next time Brent's LIVE. It proves that TikTok is yours, and your points land here.</p>
-          <p className="readout key"><span>moon {home.claim}</span></p>
-          <p className="fine">It works once, so keep it to yourself until then.</p>
-        </>
-      ) : null}
-      {week && week.people > 0 && <><h3>This week</h3><Figures items={[["people", week.people], ["comments", week.comments], [week.lives === 1 ? "LIVE" : "LIVEs", week.lives]]} /></>}
-      <h3>Showing up pays</h3>
-      <dl className="facts tall"><div><dt>An egg and 10 dust</dt><dd>For every LIVE you say something in.</dd></div><div><dt>Egg drops</dt><dd>20 minutes in, then every hour he's on.</dd></div><div><dt>Moon Points</dt><dd>They move you up the Standings and unlock the best paint.</dd></div></dl>
-      <h3>Stories</h3>
-      <Stories />
-    </Page>
-  );
-}
 
 /** On Tyrone's own page, under his porch. */
 export function AboutTyrone() {
@@ -96,7 +61,7 @@ export function Stories() {
 
 export function You({ home, stats, refresh, say, go, live }: { home: Extract<Home, { state: "in" }>; stats: Stats; refresh(): Promise<void>; say: Say; go: Go; live: boolean }) {
   const [trouble, setTrouble] = useState("");
-  const [sure, setSure] = useState("");
+  const [deco, setDeco] = useState(false);
   const name = home.profile.callName;
   const save = async (body: object, line: string) => {
     setTrouble("");
@@ -110,60 +75,27 @@ export function You({ home, stats, refresh, say, go, live }: { home: Extract<Hom
   return (
     <Page className="you">
       <div className="faceplate">
-        <button onClick={() => go(home.look.show === "photo" ? "rings" : "mini")} aria-label={home.look.show === "photo" ? "Change your picture" : "Change your mini"}><Face u={home.username} face={home.look.show === "photo" ? home.face : undefined} mini={home.look.mini} /></button>
+        <button onClick={() => go(home.look.show === "photo" ? "rings" : "mini")} aria-label={home.look.show === "photo" ? "Change your picture" : "Change your Georgie"}><Face u={home.username} face={home.look.show === "photo" ? home.face : undefined} mini={home.look.mini} /></button>
         <div>
           <b>{name}</b><span className="soft">@{home.username}</span>
           <div className="row2"><button className="b pri" onClick={() => go(`@${home.username}`)}>See my porch</button></div>
         </div>
       </div>
-      {home.face && <><Pick label="What people see next to your name" value={home.look.show} options={[["mini", "Show my mini"], ["photo", "Show my picture"]]} onPick={(show) => void save({ look: { ...home.look, show } }, show === "mini" ? "Mini it is, partner." : "Picture it is, partner.")} /></>}
+      {home.face && <><Pick label="What people see next to your name" value={home.look.show} options={[["mini", "Show my Georgie"], ["photo", "Show my picture"]]} onPick={(show) => void save({ look: { ...home.look, show } }, show === "mini" ? "Mini it is, partner." : "Picture it is, partner.")} /></>}
       <h3>Your porch</h3>
-      <Decorate look={home.look} stats={stats} name={name} say={say} onSaved={saved} onSky={quiet} />
-
-      <h3>Your light on the map</h3>
-      <Lever on={home.profile.map === "on"} flip={(on) => void save({ profile: { map: on ? "on" : "off" } }, on ? pick("light", MOON.light) : "Lights out, partner. You're off the map.")}>Show me on the world map</Lever>
-      <p className="fine">Your light sits near {home.profile.show.includes("city") && home.profile.city ? "your town" : home.profile.show.includes("region") && home.profile.region ? home.profile.region : countryName(home.profile.country)}, never on your street.</p>
+      {deco ? <><Decorate look={home.look} stats={stats} name={name} say={say} onSaved={saved} onSky={quiet} /><button className="b pri wide-b" onClick={() => setDeco(false)}>Done</button></>
+        : <><Scene look={home.look} name={name} /><button className="b sec wide-b" onClick={() => setDeco(true)}><Icon d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" />Edit my porch</button></>}
 
       <h3>What you told Tyrone</h3>
       <Answers profile={home.profile} username={home.username} save={save} />
-
-      <h3>Your name on the board</h3>
-      <Pick label="Your name on the board" value={home.hidden ? "off" : "on"} options={[["on", "Members see it"], ["off", "Hide me"]]} onPick={(v: string) => void save({ hidden: v === "off" }, v === "off" ? pick("hide", MOON.hide) : pick("show", MOON.show))} />
-      <p className="fine">{home.hidden ? "You keep your place, but others see \u201cA quiet star\u201d." : "Only people who are logged in ever see names here."}</p>
-
-      {home.memories.length > 0 && (
-        <>
-          <h3>What Tyrone remembers</h3>
-          <div className="mem">
-            {home.memories.map((m) => (
-              <div key={m.id}>
-                <span>{m.claim}</span>
-                <button className={sure === m.id ? "sure" : undefined} onClick={() => {
-                  if (sure !== m.id) return setSure(m.id);
-                  setSure("");
-                  void save({ forget: m.id }, pick("forget", MOON.forget));
-                }}>{sure === m.id ? "Forget for good?" : "Forget"}</button>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
+      <div className="doors">
+        <button onClick={() => go("stars")}><img src="/icons/stars.webp" alt="" /><span><b>Birthday and stars</b><small>{home.stars ? home.stars.sun : "Not added yet"}</small></span></button>
+        <button onClick={() => go("memory")}><img src="/icons/memory.webp" alt="" /><span><b>What Tyrone remembers</b><small>Read it, fix it, wipe it</small></span></button>
+        <button onClick={() => go("settings")}><img src="/icons/settings.webp" alt="" /><span><b>Settings</b><small>Language, home screen, account</small></span></button>
+      </div>
       {trouble && <p className="trouble" role="alert">{trouble}</p>}
 
       {home.owner && <Desk live={live} say={say} go={go} />}
-      <h3>Account</h3>
-      {isPractice() && <div className="practice"><p>Practice copy. See it the way you will as the owner: the desk, the ring uploader and egg drops.</p><Lever on={home.owner} flip={(on) => void save({ owner: on }, on ? "Evenin', boss." : "Back to being one of the crowd, partner.")}>Try it as Brent</Lever></div>}
-      <div className="stack">
-        {DISCORD_INVITE && <a className="b sec" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer">The old Discord</a>}
-        {!home.discord && !isPractice() && <a className="b sec" href="/api/discord/start">Link my Discord</a>}
-        <button className="b sec" onClick={async () => { await door({ do: "leave" }); location.replace("/"); }}>Log out</button>
-        <button className="b sec bad" onClick={async () => {
-          if (sure !== "leave") return setSure("leave");
-          await change({ leave: "for good" });
-          await door({ do: "leave" });
-          location.replace("/");
-        }}>{sure === "leave" ? "Delete everything, for good?" : "Delete my account"}</button>
-      </div>
       {!home.owner && !isPractice() && <OwnerCode refresh={refresh} />}
     </Page>
   );
@@ -195,46 +127,6 @@ function Answers({ profile, username, save }: { profile: Profile; username: stri
       <button className="b pri">Save my answers</button>
     </form>
   );
-}
-
-/** "Brent's LIVE", on this phone or computer. */
-function Alerts({ say }: { say: Say }) {
-  const [on, setOn] = useState<boolean | null>(null);
-  const [note, setNote] = useState("");
-  useEffect(() => {
-    void navigator.serviceWorker?.getRegistration("/holler.js").then(async (r) => setOn(Boolean(await r?.pushManager?.getSubscription()))).catch(() => setOn(false));
-  }, []);
-  const flip = async (want: boolean) => {
-    setNote("");
-    const apple = /iPhone|iPad/.test(navigator.userAgent);
-    if (!("serviceWorker" in navigator) || !("PushManager" in window))
-      return setNote(apple ? "On iPhone and iPad, add this site to your Home Screen first (Share, then Add to Home Screen). Open it from there and flip this again." : "This browser can't take alerts, partner. Try Chrome, Edge, Firefox or Safari.");
-    if (isPractice()) return setNote("Alerts need the real site. This is the practice copy.");
-    try {
-      const reg = await navigator.serviceWorker.register("/holler.js");
-      await navigator.serviceWorker.ready;
-      const had = await reg.pushManager.getSubscription();
-      if (!want) {
-        if (had) {
-          await alerts({ off: had.endpoint });
-          await had.unsubscribe();
-        }
-        return setOn(false);
-      }
-      if ((await Notification.requestPermission()) !== "granted") return setNote("Your browser has alerts blocked for this site. Allow them in its settings, then try again.");
-      const k = await alerts();
-      if (!k.ok) throw new Error(k.error);
-      const raw = atob(String(k.key).replace(/-/g, "+").replace(/_/g, "/"));
-      const sub = had ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, (c) => c.charCodeAt(0)) }));
-      const r = await alerts({ on: sub.toJSON() });
-      if (!r.ok) throw new Error(r.error);
-      setOn(true);
-      say("I'll holler, partner. Loud.", "cheer");
-    } catch {
-      setNote("That didn't take. Try again in a moment.");
-    }
-  };
-  return <><Lever on={on === true} flip={(w) => void flip(w)}>Holler at me when Brent goes LIVE</Lever>{note && <p className="fine" role="status">{note}</p>}</>;
 }
 
 type DeskData = { ear: { on: boolean; state: string; triedAt: string | null; host: string }; faces: { username: string; stamp: string }[]; live: boolean; alerts: number; people: { username: string; met: boolean; banned: boolean; joined: string; profile: Profile }[]; flagged: { id: string; body: string; from: string; to: string }[]; said: { id: number; body: string; from: string }[] };
@@ -282,6 +174,13 @@ function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
       <h3>Profile rings</h3>
       <p>Add, describe and put away rings in the Rings app.</p>
       <div className="stack"><button className="b sec" onClick={() => go("rings")}>Open Rings</button></div>
+      <h3>Events and draws</h3>
+      <p>Add events in the Calendar. In Draws, switch on Official and the winner goes to the campfire.</p>
+      <div className="row2"><button className="b sec" onClick={() => go("calendar")}>Open Calendar</button><button className="b sec" onClick={() => go("draws")}>Open Draws</button></div>
+      <h3>Tyrone's soul</h3>
+      <Soul say={say} />
+      <h3>Keep a copy of everything</h3>
+      <Backup />
       <h3>Counting your LIVEs</h3>
       <p>{EAR[d.ear.state] ?? EAR.new} {d.ear.state !== "nokey" && <>Watching @{d.ear.host}{d.ear.triedAt && d.ear.triedAt > "2000" ? `, last looked ${ago(d.ear.triedAt)}` : ""}.</>}</p>
       {d.ear.state !== "nokey" && !d.ear.on && <div className="stack"><button className="b sec" onClick={async () => { await listen(true); say("Ear to the ground, boss.", "nod"); setTimeout(() => void load(), 6000); }}>Listen now</button></div>}
@@ -314,5 +213,41 @@ function OwnerCode({ refresh }: { refresh(): Promise<void> }) {
       <form className="pin" onSubmit={async (e) => { e.preventDefault(); const r = await change({ owner: code }); setBad(!r.ok); await refresh(); }}><Box label="Owner code" type="password" value={code} onChange={setCode} autoComplete="off" /><button className="b sec" disabled={!code}>Prove it</button></form>
       {bad && <p className="trouble" role="alert">That's not it, partner.</p>}
     </details>
+  );
+}
+/** soul.md: who he is, everywhere he talks. */
+function Soul({ say }: { say: Say }) {
+  const [text, setText] = useState<string | null>(null);
+  const [was, setWas] = useState("");
+  const [bad, setBad] = useState(false);
+  if (text === null) return <><p>One page that says who he is. He reads it before every word, at the campfire and in private.</p><div className="stack"><button className="b sec" onClick={async () => { const r = await getSoul(); if (r) { setText(r.soul); setWas(r.soul); } }}>Read his soul.md</button></div></>;
+  return (
+    <>
+      <label className="paper"><b>soul.md</b><span>Change it and he changes everywhere, from his next sentence.</span><textarea translate="no" rows={16} value={text} onChange={(e: { target: { value: string } }) => setText(e.target.value)} /></label>
+      {bad && <p className="trouble" role="alert">That didn't save. Try again in a moment.</p>}
+      <div className="row2"><button className="b pri" disabled={text === was || !text.trim()} onClick={async () => { const r = await doc({ soul: text }); setBad(!r.ok); if (r.ok) { setWas(text); say("I feel different, boss. Good different.", "nod"); } }}>Save his soul</button><button className="b sec" disabled={text === SOUL_MD} onClick={() => setText(SOUL_MD)}>Bring back the first one</button></div>
+    </>
+  );
+}
+function Backup() {
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <p>Everything lives in the database, not in the website, so updating the site never touches it. This saves your own copy as well.</p>
+      <div className="stack"><button className="b sec" disabled={busy} onClick={async () => {
+        setBusy(true);
+        const b = await backup(setNote);
+        setBusy(false);
+        if (!b) return setNote("That didn't finish. Try again in a moment.");
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(b);
+        a.download = `moon-squad-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+        setNote("Saved. Keep it somewhere private: it has everybody's details in it.");
+      }}>{busy ? "Packing it up" : "Save a backup"}</button></div>
+      {note && <p className="fine" role="status">{note}</p>}
+    </>
   );
 }

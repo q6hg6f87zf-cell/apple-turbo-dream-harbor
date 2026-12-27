@@ -33,7 +33,7 @@ export function MiniStage({ mini, still = false, onStage }: { mini: Mini; still?
   }, []);
   useEffect(() => { first.current = mini; void stage.current?.wear(mini); }, [mini]);
   useEffect(() => { stage.current?.setStill(still); }, [still]);
-  return flat ? <div className="turntable"><img src="/icons/you.webp" alt="" /></div> : <canvas ref={c} className="turntable" role="img" aria-label="Your mini Tyrone. Drag to turn him, tap and he moves." />;
+  return flat ? <div className="turntable"><img src="/icons/you.webp" alt="" /></div> : <canvas ref={c} className="turntable" role="img" aria-label="Your Georgie. Drag to turn him, tap and he moves." />;
 }
 /** Any colour they like, always free. */
 export function Tints({ mini, set, only = TINTS }: { mini: Mini; set(c: Partial<Mini>): void; only?: readonly (typeof TINTS)[number][] }) {
@@ -114,7 +114,7 @@ export function Workshop({ look, stats, dust, buy, onSaved, say, still }: { look
       </div>
       <div className="till">
         {last ? <Price g={item(last)!} stats={stats} dust={dust} busy={busy} buy={async (id) => { setBusy(true); if (await buy(id)) stage.current?.act("spin"); setBusy(false); }} />
-          : <button className="b pri" disabled={same || busy} onClick={() => void save()}>{busy ? "Tightening bolts" : same ? "Looking sharp" : "Save my mini"}</button>}
+          : <button className="b pri" disabled={same || busy} onClick={() => void save()}>{busy ? "Tightening bolts" : same ? "Looking sharp" : "Save my Georgie"}</button>}
         {stuck && <p className="trouble" role="alert">That didn't save. Try again in a moment.</p>}
       </div>
     </div>

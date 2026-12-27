@@ -4,13 +4,15 @@
  */
 import { CARD_SLOTS, CRITTERS, inSlot, MINI_SLOTS, owns, type CardSlot, type MiniSlot, type Stats } from "./goods";
 import { COUNTRIES, REGIONS } from "./places";
+import { START_SETTINGS, type Settings } from "./settings";
+import { chart, NO_BIRTH, readBirth, type Birth, type Chart } from "./stars";
 
-export const SOCIALS = ["tiktok", "snapchat", "instagram", "x"] as const;
+export const SOCIALS = ["tiktok", "snapchat", "instagram", "x", "youtube", "twitch"] as const;
 export const GAMES = ["epic", "nintendo", "psn", "xbox", "steam", "roblox"] as const;
 export type Social = (typeof SOCIALS)[number];
 export type Game = (typeof GAMES)[number];
 /** Things a member can choose to show. Everything else is for Brent and Tyrone only. */
-export const SHOWABLE = [...SOCIALS, ...GAMES, "region", "city"] as const;
+export const SHOWABLE = [...SOCIALS, ...GAMES, "region", "city", "birthday", "stars"] as const;
 export type Showable = (typeof SHOWABLE)[number];
 
 export type Profile = {
@@ -23,15 +25,19 @@ export type Profile = {
   snapchat: string;
   instagram: string;
   x: string;
+  youtube: string;
+  twitch: string;
   games: Partial<Record<Game, string>>;
   country: string;
   region: string;
   city: string;
+  /** Only ever shown as a day and a month, or as signs. The year stays with them. */
+  birth: Birth;
   show: Showable[];
   /** A light on the world map. Empty until they say. */
   map: "" | "on" | "off";
 };
-export const EMPTY_PROFILE: Profile = { callName: "", adult: false, rules: false, tiktok: "", noTiktok: false, snapchat: "", instagram: "", x: "", games: {}, country: "", region: "", city: "", show: ["tiktok", "region"], map: "" };
+export const EMPTY_PROFILE: Profile = { callName: "", adult: false, rules: false, tiktok: "", noTiktok: false, snapchat: "", instagram: "", x: "", youtube: "", twitch: "", games: {}, country: "", region: "", city: "", birth: NO_BIRTH, show: ["tiktok", "region", "birthday", "stars"], map: "" };
 
 export const SKIES = ["aurora", "ember", "violet", "neon", "frost", "dawn", "deep", "storm"] as const;
 export type Sky = (typeof SKIES)[number];
@@ -40,6 +46,9 @@ export type Ink = (typeof INKS)[number];
 /** Critters are found, not picked (see goods.ts). One can follow you home, and any you've found can sit on your porch. */
 export const PETS = CRITTERS.map((c) => c.id);
 export type Pet = string;
+/** Lettering for the name on a porch and a card. All of it stays readable at a glance. */
+export const FONTS = ["moon", "pacifico", "dancing", "kaushan", "caveat", "lobster", "playfair", "righteous", "grandstander", "bungee", "elite"] as const;
+export type Font = (typeof FONTS)[number];
 export const PROPS = ["brass-lantern", "field-chest", "rain-barrel", "porch-chair", "brass-gear", "old-key", "moon-glass", "night-tonic", "field-gauge", "old-world-circuit", "copper-wire", "porch-door"] as const;
 export type Prop = (typeof PROPS)[number];
 /** x and y are percent of the porch, s is size, r is degrees. */
@@ -50,8 +59,8 @@ export const EMPTY_MINI: Mini = { paint: "#ff4f7a", trim: "#ffc93a", metal: "#d9
 export const TINTS = ["paint", "trim", "metal", "glow"] as const;
 export type Card = Record<CardSlot, string>;
 export const EMPTY_CARD: Card = { frame: "silver", scene: "moon", foil: "soft", title: "none" };
-export type Look = { sky: Sky; ink: Ink; pet: Pet | ""; motto: string; about: string; song: string; stickers: Sticker[]; mini: Mini; card: Card; /** Which one everybody sees next to your name. */ show: "mini" | "photo" };
-export const EMPTY_LOOK: Look = { sky: "aurora", ink: "ivory", pet: "", motto: "", about: "", song: "", stickers: [], mini: EMPTY_MINI, card: EMPTY_CARD, show: "mini" };
+export type Look = { sky: Sky; ink: Ink; font: Font; pet: Pet | ""; motto: string; about: string; song: string; stickers: Sticker[]; mini: Mini; card: Card; /** Which one everybody sees next to your name. */ show: "mini" | "photo" };
+export const EMPTY_LOOK: Look = { sky: "aurora", ink: "ivory", font: "moon", pet: "", motto: "", about: "", song: "", stickers: [], mini: EMPTY_MINI, card: EMPTY_CARD, show: "mini" };
 export const MAX_STICKERS = 14;
 
 export type Standing = { points: number; lives: number; rank: number | null; squadRank: number; week: { points: number; rank: number } | null };
@@ -72,7 +81,10 @@ export type Home =
       starKey: string | null;
       standing: Standing | null;
       memories: { id: string; claim: string }[];
+      settings: Settings;
+      stars: Chart | null;
     };
+export type { Birth, Chart };
 export type Note = { id: string; from: string; name: string; mini: Mini; face?: string; body: string; at: string; mine: boolean };
 /** Somebody's page, with only what they chose to show. */
 export type Page = {
@@ -86,6 +98,8 @@ export type Page = {
   links: Partial<Record<Social | Game, string>>;
   standing: Standing | null;
   starKey: string | null;
+  birthday: { month: number; day: number } | null;
+  stars: Chart | null;
   fives: number;
   fived: boolean;
   notes: Note[];
@@ -107,7 +121,7 @@ export type Tie = {
   /** True until each of you has proved a TikTok, so LIVEs can't be compared yet. */
   unlinked: "you" | "them" | null;
 };
-export type Turn = { who: "me" | "tyrone"; text: string };
+export type Turn = { who: "me" | "tyrone"; text: string; /** A photo they sent, by id. */ photo?: string | null; /** The same photo, on its way to him. */ image?: string };
 export type Thread = { id: string; title: string; at: string };
 export type Folk = { username: string; face?: string; name: string; country: string; mini: Mini; sky: Sky; ink: Ink; owner: boolean };
 
@@ -117,7 +131,7 @@ export const tidy = (v: unknown, max: number) => (typeof v === "string" ? [...v.
 /** Takes "@name", "name" or a pasted profile link. Returns "" if it can't be a handle. */
 export function handle(v: unknown, kind: Social) {
   const s = tidy(v, 200).replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/^.*\//, "").replace(/^@+/, "");
-  const ok = { tiktok: /^[\w.]{2,24}$/, snapchat: /^[A-Za-z][\w.-]{2,14}$/, instagram: /^[\w.]{1,30}$/, x: /^\w{1,15}$/ }[kind];
+  const ok = { tiktok: /^[\w.]{2,24}$/, snapchat: /^[A-Za-z][\w.-]{2,14}$/, instagram: /^[\w.]{1,30}$/, x: /^\w{1,15}$/, youtube: /^[\w.-]{3,30}$/, twitch: /^\w{4,25}$/ }[kind];
   return ok.test(s) ? s : "";
 }
 export const LINKS: Record<Social, (h: string) => string> = {
@@ -125,8 +139,16 @@ export const LINKS: Record<Social, (h: string) => string> = {
   snapchat: (h) => `https://www.snapchat.com/add/${encodeURIComponent(h)}`,
   instagram: (h) => `https://www.instagram.com/${encodeURIComponent(h)}/`,
   x: (h) => `https://x.com/${encodeURIComponent(h)}`,
+  youtube: (h) => `https://www.youtube.com/@${encodeURIComponent(h)}`,
+  twitch: (h) => `https://www.twitch.tv/${encodeURIComponent(h)}`,
 };
 
+/** Where a gamertag can be looked up. The rest have no public pages, so tapping them copies the name. */
+export const GAME_LINKS: Partial<Record<Game, (h: string) => string>> = {
+  xbox: (h) => `https://www.xbox.com/play/user/${encodeURIComponent(h)}`,
+  steam: (h) => `https://steamcommunity.com/search/users/#text=${encodeURIComponent(h)}`,
+  roblox: (h) => `https://www.roblox.com/search/users?keyword=${encodeURIComponent(h)}`,
+};
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const oneOf = <T extends string>(v: unknown, all: readonly T[]) => all.find((a) => a === v);
 
@@ -167,10 +189,14 @@ export function editProfile(was: Profile, change: unknown): { ok: true; value: P
     p.region = r;
   }
   if ("city" in c) p.city = tidy(c.city, 60);
+  if ("birth" in c) p.birth = readBirth(c.birth);
   if ("map" in c) p.map = c.map === "on" || c.map === "off" ? c.map : "";
   if ("show" in c) p.show = Array.isArray(c.show) ? SHOWABLE.filter((s) => (c.show as unknown[]).includes(s)) : [];
   return { ok: true, value: p };
 }
+/** Only what they chose to show. */
+export const shownBirth = (p: Profile) => ({ birthday: p.show.includes("birthday") && p.birth.month ? { month: p.birth.month, day: p.birth.day } : null, stars: p.show.includes("stars") ? chart(p.birth) : null });
+export const START = START_SETTINGS;
 /** Everything Tyrone has to know before the gate opens. */
 export function missing(p: Profile): string | null {
   if (!p.adult) return "adult";
@@ -218,6 +244,7 @@ export function readLook(v: unknown): Look {
   return {
     sky: oneOf(c.sky, SKIES) ?? EMPTY_LOOK.sky,
     ink: oneOf(c.ink, INKS) ?? EMPTY_LOOK.ink,
+    font: oneOf(c.font, FONTS) ?? "moon",
     pet: oneOf(c.pet, PETS) ?? "",
     motto: tidy(c.motto, 60),
     about: tidy(c.about, 280),

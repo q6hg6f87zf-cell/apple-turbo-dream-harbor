@@ -2,10 +2,16 @@ import { countryName } from "../lib/home/places";
 import { MADE_UP, madeUpTie } from "./made-up";
 import { pretend, STANDING } from "./pretend";
 import type { Act, Bag, Facts, Gave } from "../lib/home/bag";
-import type { Fire, Mark } from "../lib/home/fire";
+import type { Fire, Mark, Said } from "../lib/home/fire";
+import type { Sticker } from "../lib/home/fire";
+import type { Draw, Entry } from "../lib/home/draws";
+import type { Receipt, RoomRow } from "../lib/home/receipts.server";
+import type { Happening, Now } from "../lib/home/town.server";
+import { START_SETTINGS, readSettings } from "../lib/home/settings";
+import { chart } from "../lib/home/stars";
 import { PART, type Ring } from "../lib/home/rings";
 import type { Board, Category, Period } from "../lib/squad/contract";
-import { dress, EMPTY_LOOK, EMPTY_MINI, EMPTY_PROFILE, editProfile, missing, readDoor, readLook, readNote, readProfile, type Folk, type Home, type Look, type Note, type Page, type Profile, type Thread, type Tie, type Turn, type World } from "../lib/home/shape";
+import { dress, EMPTY_LOOK, EMPTY_MINI, EMPTY_PROFILE, editProfile, GAMES, SOCIALS, missing, readDoor, readLook, readNote, readProfile, shownBirth, type Folk, type Home, type Look, type Note, type Page, type Profile, type Thread, type Tie, type Turn, type World } from "../lib/home/shape";
 
 /**
  * How the page talks to the site. On a preview build there are no accounts to talk to, so the same calls
@@ -88,12 +94,75 @@ export async function getBoard(period: Period, category: Category, signal: Abort
 }
 
 // ---- the campfire ----
-export async function getFire(q: { after?: number; before?: number } = {}): Promise<Fire | null> {
+export async function getFire(q: { after?: number; before?: number; around?: number } = {}): Promise<Fire | null> {
   if (practice) return pretend.fire();
-  const r = await call(`fire?${q.after !== undefined ? `after=${q.after}` : q.before !== undefined ? `before=${q.before}` : ""}`);
+  const r = await call(`fire?${q.after !== undefined ? `after=${q.after}` : q.before !== undefined ? `before=${q.before}` : q.around !== undefined ? `around=${q.around}` : ""}`);
   return r.ok ? (r as unknown as Fire) : null;
 }
-export const fire = (body: { do: "say"; text: string; to: number | null } | { do: "wake" | "drop" | "flag"; id: number } | { do: "mark"; id: number; mark: Mark; on: boolean }): Promise<Reply> => (practice ? pretend.onFire(body) : call("fire", body));
+export async function findFire(words: string): Promise<Said[]> {
+  if (practice) return pretend.fire().said.filter((s) => s.body.toLowerCase().includes(words.toLowerCase())).reverse();
+  const r = await call(`fire?find=${encodeURIComponent(words)}`);
+  return r.ok ? (r.said as Said[]) : [];
+}
+export async function getStickers(): Promise<Sticker[]> {
+  if (practice) return pretend.stickers();
+  const r = await call("fire?stickers=1");
+  return r.ok ? (r.stickers as Sticker[]) : [];
+}
+export type FireAct = { do: "say"; text: string; to: number | null; media?: string; sticker?: string } | { do: "wake" | "drop" | "flag"; id: number } | { do: "mark"; id: number; mark: Mark; on: boolean } | { do: "edit"; id: number; text: string } | { do: "pin"; id: number; on: boolean }
+  | { do: "poll"; question: string; options: string[]; minutes: number; many: boolean; secret: boolean } | { do: "vote"; id: string; pick: number } | { do: "endpoll" | "unsticker"; id: string } | { do: "sticker"; id: string; name: string };
+export const fire = (body: FireAct): Promise<Reply> => (practice ? pretend.onFire(body) : call("fire", body));
+
+// ---- photos, stickers and voice ----
+export const mediaUrl = (id: string) => (practice ? pretend.media(id) : `/api/home/media?id=${id}`);
+export async function sendMedia(b: Blob, size: { w?: number; h?: number; seconds?: number } = {}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  if (practice) return { ok: true, id: pretend.keepMedia(b) };
+  const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => no(r.error); r.readAsDataURL(b); });
+  return call("media", { data, ...size }) as Promise<{ ok: true; id: string } | { ok: false; error: string }>;
+}
+
+// ---- what's on ----
+export const getNow = async (): Promise<Now | null> => { if (practice) return pretend.now(); const r = await call("now"); return r.ok ? (r as unknown as Now) : null; };
+export const getCalendar = async (): Promise<Happening[] | null> => { if (practice) return pretend.calendar(); const r = await call("now?calendar=1"); return r.ok ? (r.all as Happening[]) : null; };
+export const calendar = (body: { do: "going"; id: string; on: boolean } | { do: "drop"; id: string } | { do: "event"; title: string; about: string; link: string; at: string }): Promise<Reply> => (practice ? pretend.onCalendar(body) : call("now", body));
+
+// ---- receipts ----
+export type Watch = { on: boolean; proven: boolean; host: string; code: string; able: boolean; state: string };
+export const getRooms = async (): Promise<{ brent: RoomRow[]; squad: RoomRow[]; watch: Watch } | null> => { if (practice) return pretend.rooms(); const r = await call("room"); return r.ok ? (r as unknown as { brent: RoomRow[]; squad: RoomRow[]; watch: Watch }) : null; };
+export const getReceipt = async (id: string, q: { before?: string; find?: string; kind?: string } = {}): Promise<Receipt | null> => { if (practice) return pretend.receipt(id, q); const r = await call(`room?${new URLSearchParams({ id, ...(Object.fromEntries(Object.entries(q).filter(([, v]) => v)) as Record<string, string>) })}`); return r.ok ? (r as unknown as Receipt) : null; };
+export const room = (body: { watch: boolean } | { drop: string }): Promise<Reply> => (practice ? pretend.onRoom(body) : call("room", body));
+
+// ---- memory and soul ----
+export type Page1 = { id: string; body: string; by: "me" | "tyrone"; at: string };
+export const getMemory = async (): Promise<{ memory: string; pages: Page1[] } | null> => { if (practice) return pretend.memory(); const r = await call("doc"); return r.ok ? (r as unknown as { memory: string; pages: Page1[] }) : null; };
+export const getSoul = async (): Promise<{ soul: string; first: string } | null> => { if (practice) return pretend.soul(); const r = await call("doc?soul=1"); return r.ok ? (r as unknown as { soul: string; first: string }) : null; };
+export const doc = (body: { memory: string } | { soul: string } | { forget: true }): Promise<Reply> => (practice ? pretend.onDoc(body) : call("doc", body));
+
+// ---- draws ----
+export type Typed = Entry & { id: string };
+export type OneDraw = { draw: Draw; typed: Typed[]; live: Entry[] };
+export const getDraws = async (): Promise<{ draws: Draw[]; gifts: string[] } | null> => { if (practice) return pretend.draws(); const r = await call("draw"); return r.ok ? (r as unknown as { draws: Draw[]; gifts: string[] }) : null; };
+export const getDraw = async (id: string): Promise<OneDraw | null> => { if (practice) return pretend.draw(id); const r = await call(`draw?id=${id}`); return r.ok ? (r as unknown as OneDraw) : null; };
+export const drawing = (body: Record<string, unknown>): Promise<Reply> => (practice ? pretend.onDraw(body) : call("draw", body));
+
+/** Every table, one after another, as one file. Brent only. */
+export async function backup(onStep: (t: string) => void): Promise<Blob | null> {
+  if (practice) return new Blob([JSON.stringify(stage.read())], { type: "application/json" });
+  const list = await call("backup");
+  if (!list.ok) return null;
+  const all: Record<string, unknown[]> = {};
+  for (const t of list.tables as string[]) {
+    onStep(t);
+    all[t] = [];
+    for (let from: number | null = 0; from !== null; ) {
+      const r: Reply = await call(`backup?table=${t}&from=${from}`);
+      if (!r.ok) return null;
+      all[t].push(...(r.rows as unknown[]));
+      from = r.next as number | null;
+    }
+  }
+  return new Blob([JSON.stringify({ made: new Date().toISOString(), ...all })], { type: "application/json" });
+}
 
 // ---- rings ----
 export async function getRings(): Promise<Ring[] | null> {
@@ -136,14 +205,20 @@ export async function getThread(id: string): Promise<Turn[] | null> {
   const r = await call(`talk?id=${id}`);
   return r.ok ? (r.turns as Turn[]) : null;
 }
+export async function findTalk(words: string): Promise<{ id: string; title: string; text: string; at: string }[]> {
+  if (practice) return [];
+  const r = await call(`talk?find=${encodeURIComponent(words)}`);
+  return r.ok ? (r.hits as { id: string; title: string; text: string; at: string }[]) : [];
+}
 export const forgetThread = (id: string | "all") => (practice ? Promise.resolve({ ok: true } as Reply) : call("talk", { forget: id }));
 /** Says something to him. `onWords` runs as his answer comes in. */
-export async function ask(text: string, id: string | null, onWords: (t: string) => void, signal: AbortSignal): Promise<{ id: string | null; error?: string }> {
+export async function ask(text: string, id: string | null, onWords: (t: string) => void, signal: AbortSignal, photo?: string): Promise<{ id: string | null; error?: string; /** Things he wrote in your memory. */ noted?: number }> {
   if (practice) return { id: null, error: "practice" };
+  let noted = 0;
   let kept: string | null = id;
   let error: string | undefined;
   try {
-    const r = await fetch("/api/home/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, id }), signal });
+    const r = await fetch("/api/home/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, id, photo }), signal });
     if (!r.ok || !r.body) return { id, error: String(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "unavailable") };
     const reader = r.body.getReader();
     const utf = new TextDecoder();
@@ -155,23 +230,24 @@ export async function ask(text: string, id: string | null, onWords: (t: string) 
       const lines = rest.split("\n");
       rest = lines.pop() ?? "";
       for (const l of lines) {
-        const m = JSON.parse(l) as { t?: string; id?: string | null; error?: string };
+        const m = JSON.parse(l) as { t?: string; id?: string | null; error?: string; kept?: number };
         if (m.t) onWords(m.t);
         if (m.id !== undefined) kept = m.id;
+        if (m.kept) noted = m.kept;
         if (m.error) error = m.error;
       }
     }
   } catch {
     if (!signal.aborted) error = "unavailable";
   }
-  return { id: kept, error };
+  return { id: kept, error, noted };
 }
 export const alerts = (body?: object): Promise<Reply> => (practice ? Promise.resolve({ ok: false, error: "practice" }) : call("alerts", body));
 export const desk = (body?: object): Promise<Reply> => (practice ? pretend.desk(body as Record<string, unknown> | undefined) : call("desk", body));
 
 /** Tyrone keeps a page too. It doubles as an example of what a page can be. */
 export const TYRONE: Page = {
-  username: "tyrone", name: "Tyrone", owner: false, me: false, from: { country: "", region: "The porch", city: "" }, links: {}, standing: null, starKey: "tyrone-t0888", fives: 0, fived: true, notes: [], since: "2026-04-01T00:00:00.000Z",
+  username: "tyrone", name: "Tyrone", owner: false, me: false, from: { country: "", region: "The porch", city: "" }, links: {}, standing: null, starKey: "tyrone-t0888", birthday: { month: 4, day: 1 }, stars: null, fives: 0, fived: true, notes: [], since: "2026-04-01T00:00:00.000Z",
   look: {
     ...EMPTY_LOOK,
     sky: "ember", ink: "gold", pet: "alley-fox", motto: "Bolted to one wheel. Doing fine.", song: "Guy Clark, on anything that spins",
@@ -185,7 +261,7 @@ export const TYRONE: Page = {
 
 /** Near enough for a practice run. The real map works it out on the server. */
 const HOMES: Record<string, [number, number]> = { CA: [54.6, -115.4], US: [39.2, -96.6], GB: [52.9, -1.4], IE: [53.2, -7.9], AU: [-27.2, 133.4], BR: [-14.4, -51.9], NZ: [-39.8, 175.2], ZA: [-29.4, 24.7], DE: [50.9, 10.1], PH: [13.7, 122.4] };
-export type Kept = { owner?: boolean; bag?: unknown; username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[]; face?: string };
+export type Kept = { settings?: unknown; docs?: Page1[]; owner?: boolean; bag?: unknown; username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[]; face?: string };
 export const stage = {
   read(): Kept | null {
     try {
@@ -206,7 +282,7 @@ export const stage = {
   home(): Home {
     const k = stage.read();
     if (!k?.in) return { state: "guest", practice: true };
-    return k.met ? { state: "in", username: k.username, owner: Boolean(k.owner), profile: k.profile, look: k.look, hidden: k.hidden, discord: false, face: k.face, claim: "PR4C71", starKey: `practice-${k.username}`, standing: STANDING, memories: [] } : { state: "new", username: k.username, profile: k.profile };
+    return k.met ? { state: "in", username: k.username, owner: Boolean(k.owner), profile: k.profile, look: k.look, hidden: k.hidden, discord: false, face: k.face, claim: "PR4C71", starKey: `practice-${k.username}`, standing: STANDING, memories: [], settings: readSettings(k.settings), stars: chart(k.profile.birth) } : { state: "new", username: k.username, profile: k.profile };
   },
   async door(b: { do: string; email?: string; username?: string; password?: string }): Promise<Reply> {
     const d = readDoor(b);
@@ -237,6 +313,7 @@ export const stage = {
       if (gap) return { ok: false, error: "check", field: gap };
       stage.write({ ...k, met: true });
     } else if ("look" in b) stage.write({ ...k, look: dress(readLook(b.look), pretend.stats()) });
+    else if ("settings" in b) stage.write({ ...k, settings: { ...START_SETTINGS, ...(k.settings as object), ...(b.settings as object) } });
     else if ("owner" in b) stage.write({ ...k, owner: Boolean(b.owner) });
     else if (typeof b.hidden === "boolean") stage.write({ ...k, hidden: b.hidden });
     else return { ok: false, error: "practice" };
@@ -245,15 +322,13 @@ export const stage = {
   page(who: string): Page | null {
     const k = stage.read();
     const m = MADE_UP.find((x) => x.dot.u === who)?.dot;
-    if (m) return { username: m.u, name: m.name, owner: m.owner, me: false, look: { ...EMPTY_LOOK, ink: m.ink, mini: m.mini, about: "Made up, so you can see what a porch looks like." }, from: { country: "", region: m.where, city: "" }, links: {}, standing: { ...STANDING, points: 640 }, starKey: m.u, fives: 3, fived: false, notes: [], since: "2026-12-01T00:00:00.000Z" };
+    if (m) return { username: m.u, name: m.name, owner: m.owner, me: false, look: { ...EMPTY_LOOK, ink: m.ink, mini: m.mini, about: "Made up, so you can see what a porch looks like." }, from: { country: "", region: m.where, city: "" }, links: {}, standing: { ...STANDING, points: 640 }, starKey: m.u, birthday: null, stars: null, fives: 3, fived: false, notes: [], since: "2026-12-01T00:00:00.000Z" };
     if (!k?.met || k.username !== who) return null;
     const p = k.profile;
     const links: Page["links"] = {};
-    for (const s of p.show) {
-      const v = s === "tiktok" || s === "snapchat" || s === "instagram" || s === "x" ? p[s] : s === "region" || s === "city" ? "" : p.games[s];
-      if (v && s !== "region" && s !== "city") links[s] = v;
-    }
-    return { username: k.username, name: p.callName, owner: Boolean(k.owner), me: true, face: k.look.show === "photo" ? k.face : undefined, look: k.look, from: { country: p.country, region: p.show.includes("region") ? p.region : "", city: p.show.includes("city") ? p.city : "" }, links, standing: STANDING, starKey: `practice-${k.username}`, fives: 0, fived: false, notes: k.notes, since: new Date().toISOString() };
+    for (const s of SOCIALS) if (p.show.includes(s) && p[s]) links[s] = p[s];
+    for (const g of GAMES) if (p.show.includes(g) && p.games[g]) links[g] = p.games[g];
+    return { username: k.username, name: p.callName, owner: Boolean(k.owner), me: true, face: k.look.show === "photo" ? k.face : undefined, look: k.look, from: { country: p.country, region: p.show.includes("region") ? p.region : "", city: p.show.includes("city") ? p.city : "" }, links, standing: STANDING, starKey: `practice-${k.username}`, ...shownBirth(p), fives: 0, fived: false, notes: k.notes, since: new Date().toISOString() };
   },
   async face(face: string): Promise<Reply> {
     const k = stage.read();

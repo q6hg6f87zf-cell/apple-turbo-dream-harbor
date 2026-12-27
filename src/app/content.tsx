@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { Layout } from "../lib/home/settings";
 import type { Move } from "../scene/world.js";
 
 /** Every word and link on the site that isn't live data. Change copy here. */
@@ -12,14 +13,15 @@ const Svg = ({ children }: { children: ReactNode }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
 );
 
-/** Every app on the home screen. The first eight are icons, the last four sit in the dock. */
+/** Every app. Where each one sits on the home screen is up to whoever's holding it. */
 export const APPS = {
-  live: "Live", club: "Moon Club", board: "Standings", cards: "Cards", arcade: "Arcade", mini: "My Mini", rings: "Rings", folks: "Folks",
+  live: "Live", club: "Moon Club", board: "Standings", cards: "Cards", arcade: "Arcade", mini: "Georgie", rings: "Rings", folks: "Folks",
+  draws: "Draws", calendar: "Calendar", stars: "Stars", memory: "Memory", settings: "Settings",
   world: "World", fire: "Campfire", tyrone: "Tyrone", you: "You",
 } as const;
 export type App = keyof typeof APPS;
-export const ICONS: App[] = ["live", "club", "board", "cards", "arcade", "mini", "rings", "folks"];
-export const DOCK: App[] = ["world", "fire", "tyrone", "you"];
+export const ALL = Object.keys(APPS) as App[];
+export const START_LAYOUT: Layout = { dock: ["world", "fire", "tyrone", "you"], pages: [["live", "club", "board", "draws", "calendar", "arcade", "mini", "folks"], ["cards", "rings", "stars", "memory", "settings"]], widgets: ["today", "fire", "next"] };
 /** Old addresses, so links people saved still land somewhere sensible. */
 export const MOVED: Record<string, App> = { squad: "folks", stories: "live", join: "fire" };
 

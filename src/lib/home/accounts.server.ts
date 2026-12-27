@@ -1,7 +1,9 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { readPurse } from "./purse.server";
-import { dress, editProfile, missing, readLook, readProfile, SOCIALS, GAMES, type Folk, type Home, type Look, type Note, type Page, type Profile, type Standing } from "./shape";
+import { readSettings, type Settings } from "./settings";
+import { chart } from "./stars";
+import { shownBirth, dress, editProfile, missing, readLook, readProfile, SOCIALS, GAMES, type Folk, type Home, type Look, type Note, type Page, type Profile, type Standing } from "./shape";
 
 /** Accounts, sessions and pages: every query for them, in one place. Takes `sql` so the tests can run it on a real database. */
 
@@ -71,14 +73,14 @@ export async function closeSession(sql: Sql, token: string) {
   if (token) await sql.query("delete from squad_session where token_hash = $1", [sha(token)]);
 }
 
-export type Account = { id: string; username: string; owner: boolean; hidden: boolean; discordId: string | null; personKey: string | null; profile: Profile; look: Look; met: boolean; face?: string; claim: string };
-type Row = { id: string; username: string; is_owner: boolean; hidden: boolean; discord_id: string | null; person_key: string | null; profile: unknown; page: unknown; met: boolean; face: string | null; claim: string };
-export const COLS = "a.id, a.username, a.is_owner, a.hidden, a.discord_id, coalesce(a.person_key, m.person_key) as person_key, a.profile, a.page, a.met_at is not null as met, a.claim, (select f.stamp from squad_face f where f.account_id = a.id) as face";
+export type Account = { id: string; username: string; owner: boolean; hidden: boolean; discordId: string | null; personKey: string | null; profile: Profile; look: Look; met: boolean; face?: string; claim: string; settings: Settings; proven: string };
+type Row = { id: string; username: string; is_owner: boolean; hidden: boolean; discord_id: string | null; person_key: string | null; profile: unknown; page: unknown; met: boolean; face: string | null; claim: string; settings: unknown; proven: string };
+export const COLS = "a.id, a.username, a.is_owner, a.hidden, a.discord_id, coalesce(a.person_key, m.person_key) as person_key, a.profile, a.page, a.met_at is not null as met, a.claim, a.settings, a.proven, (select f.stamp from squad_face f where f.account_id = a.id) as face";
 export const FROM = "squad_account a left join squad_member m on m.discord_id = a.discord_id and m.active";
 export type { Row };
 /** What to show next to a name: their photo if they chose it, else their mini. */
 export const faceFor = (look: Look, face: string | null | undefined) => (look.show === "photo" && face ? face : undefined);
-export const account = (r: Row): Account => ({ id: r.id, username: r.username, owner: r.is_owner, hidden: r.hidden, discordId: r.discord_id, personKey: r.person_key, profile: readProfile(r.profile), look: readLook(r.page), met: r.met, face: r.face ?? undefined, claim: r.person_key ? "" : r.claim });
+export const account = (r: Row): Account => ({ id: r.id, username: r.username, owner: r.is_owner, hidden: r.hidden, discordId: r.discord_id, personKey: r.person_key, profile: readProfile(r.profile), look: readLook(r.page), met: r.met, face: r.face ?? undefined, claim: r.person_key ? "" : r.claim, settings: readSettings(r.settings), proven: r.proven });
 
 export async function whoIs(sql: Sql, token: string): Promise<Account | null> {
   if (!token) return null;
@@ -139,6 +141,12 @@ export async function setHidden(sql: Sql, a: Account, hidden: boolean) {
   await sql.query("update squad_account set hidden = $2 where id = $1", [a.id, hidden]);
   if (a.discordId) await sql.query("update squad_member set hidden = $2, updated_at = now() where discord_id = $1", [a.discordId, hidden]);
 }
+/** Changes only what's named, so two tabs saving different things don't undo each other. */
+export async function saveSettings(sql: Sql, a: Account, c: unknown) {
+  const next = readSettings({ ...a.settings, ...(c && typeof c === "object" ? c : {}) });
+  await sql.query("update squad_account set settings = $2::jsonb where id = $1", [a.id, JSON.stringify(next)]);
+  return next;
+}
 /** `discordId` must come from Discord's own login, never from the browser. */
 export async function linkDiscord(sql: Sql, id: string, discordId: string) {
   const rows = await sql.query("update squad_account set discord_id = $2 where id = $1 and not exists (select 1 from squad_account where discord_id = $2 and id <> $1) returning id", [id, discordId]);
@@ -173,7 +181,7 @@ export async function readHome(sql: Sql, a: Account): Promise<Home> {
     standingOf(sql, a.personKey),
     a.discordId ? sql.query<{ id: string; claim: string }>("select id, claim from hollow_tyrone_memory where discord_id = $1 order by created_at desc limit 50", [a.discordId]) : Promise.resolve([]),
   ]);
-  return { state: "in", username: a.username, owner: a.owner, profile: a.profile, look: a.look, hidden: a.hidden, discord: Boolean(a.discordId), face: a.face, claim: a.claim, starKey: a.personKey ?? sha(a.id).slice(0, 18), standing, memories };
+  return { state: "in", username: a.username, owner: a.owner, profile: a.profile, look: a.look, hidden: a.hidden, discord: Boolean(a.discordId), face: a.face, claim: a.claim, starKey: a.personKey ?? sha(a.id).slice(0, 18), standing, memories, settings: a.settings, stars: chart(a.profile.birth) };
 }
 
 // ---- pages ----
@@ -197,7 +205,7 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
   return {
     username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, face: faceFor(a.look, a.face), look: a.look,
     from: { country: a.profile.country, region: show.has("region") ? a.profile.region : "", city: show.has("city") ? a.profile.city : "" },
-    links, standing, starKey: a.personKey ?? sha(a.id).slice(0, 18), fives: num(fives[0]?.n), fived: Boolean(fives[0]?.mine),
+    links, standing, starKey: a.personKey ?? sha(a.id).slice(0, 18), ...shownBirth(a.profile), fives: num(fives[0]?.n), fived: Boolean(fives[0]?.mine),
     notes: notes.map((n): Note => ({ id: n.id, from: n.username, name: readProfile(n.profile).callName, mini: readLook(n.page).mini, face: faceFor(readLook(n.page), n.face), body: n.body, at: new Date(n.at).toISOString(), mine: n.mine || viewer.owner })),
     since: new Date(rows[0].since).toISOString(),
   };

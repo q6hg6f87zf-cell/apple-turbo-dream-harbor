@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { countryName, COUNTRIES, flagOf } from "../lib/home/places";
 import type { Game, Profile, Showable, Social } from "../lib/home/shape";
+import { NO_BIRTH, type Birth } from "../lib/home/stars";
 
 /** The parts Tyrone's questions are made of. The account page uses the same ones. */
 
@@ -81,14 +82,14 @@ export function countryOptions(): [string, string][] {
   return [...near, ...rest].map((c) => [c, `${flagOf(c)}  ${countryName(c)}`]);
 }
 
-export const SOCIAL_NAME: Record<Social, string> = { tiktok: "TikTok", snapchat: "Snapchat", instagram: "Instagram", x: "X" };
+export const SOCIAL_NAME: Record<Social, string> = { tiktok: "TikTok", snapchat: "Snapchat", instagram: "Instagram", x: "X", youtube: "YouTube", twitch: "Twitch" };
 export const GAME_NAME: Record<Game, string> = { epic: "Fortnite", nintendo: "Nintendo", psn: "PlayStation", xbox: "Xbox", steam: "Steam", roblox: "Roblox" };
 export const GAME_HINT: Record<Game, string> = { epic: "Epic username", nintendo: "Friend code", psn: "PSN ID", xbox: "Gamertag", steam: "Steam name", roblox: "Roblox name" };
 
 export function Socials({ p, set }: { p: Profile; set(c: Partial<Profile>): void }) {
   return (
     <div className="rows">
-      {(["snapchat", "instagram", "x"] as const).map((k) => (
+      {(["snapchat", "instagram", "x", "youtube", "twitch"] as const).map((k) => (
         <div key={k}>
           <Box label={SOCIAL_NAME[k]} prefix="@" value={p[k]} onChange={(v) => set({ [k]: v, show: v && !p[k] ? toggle(p.show, k, true) : p.show })} autoCapitalize="none" autoComplete="off" spellCheck={false} />
           {p[k] && <Lever on={p.show.includes(k)} flip={(on) => set({ show: toggle(p.show, k, on) })}>Show it on my page</Lever>}
@@ -119,5 +120,24 @@ export function Games({ p, set }: { p: Profile; set(c: Partial<Profile>): void }
         ))}
       </div>
     </>
+  );
+}
+
+export const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1));
+const monthName = (i: number) => MONTHS[i].toLocaleDateString(document.documentElement.lang || "en", { month: "long" });
+/** A month and a day. That's all a birthday needs. */
+export function BirthDay({ birth, set }: { birth: Birth; set(b: Birth): void }) {
+  const days = birth.month ? new Date(2000, birth.month, 0).getDate() : 31;
+  return (
+    <div className="bday">
+      <Drop label="Month" value={String(birth.month || "")} options={MONTHS.map((_, i) => [String(i + 1), monthName(i)])} onPick={(v) => { const month = Number(v); set(month ? { ...birth, month, day: Math.min(birth.day || 1, new Date(2000, month, 0).getDate()) } : NO_BIRTH); }} />
+      <Drop label="Day" value={String(birth.day || "")} options={Array.from({ length: days }, (_, i) => [String(i + 1), String(i + 1)])} onPick={(v) => set({ ...birth, month: birth.month || 1, day: Number(v) || 1 })} />
+    </div>
+  );
+}
+/** The device's own picker inside our box: on a phone that's the familiar spinner. */
+export function Drop({ label, value, options, onPick, blank = "Choose" }: { label: string; value: string; options: [string, string][]; onPick(v: string): void; blank?: string | null }) {
+  return (
+    <label className="box drop"><span>{label}</span><div><select value={value} onChange={(e: { target: { value: string } }) => onPick(e.target.value)}>{blank !== null && <option value="">{blank}</option>}{options.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></div></label>
   );
 }

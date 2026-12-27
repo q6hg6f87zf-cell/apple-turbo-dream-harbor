@@ -97,3 +97,5 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 Copyright 2025 The National Park Project Authors (https://github.com/benhoepner/National-Park)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
+
+Also bundled, all free to use and share: Pacifico, Dancing Script, Caveat, Kaushan Script, Lobster Two, Bungee, Righteous, Grandstander and Playfair Display (SIL Open Font License 1.1), and Special Elite (Apache License 2.0). From github.com/google/fonts.

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CARD_SLOTS, inSlot, item, owns, SLOT_NAME, toGet, type CardSlot, type Stats } from "../lib/home/goods";
-import type { Card, Look, Standing } from "../lib/home/shape";
+import type { Card, Chart, Look, Standing } from "../lib/home/shape";
 import { change } from "./api";
 import { Pick } from "./bits";
 import { Flow, PhaseCard, SquadCard } from "./cards";
@@ -11,7 +11,7 @@ import { Page } from "./Win";
 import { Price } from "./Workshop";
 
 /** Your squad card, and everything you can put on it. */
-export function Studio({ look, name, seed, standing, stats, dust, buy, onSaved, say, go }: { look: Look; name: string; seed: string; standing: Standing | null; stats: Stats; dust: number; buy(id: string): Promise<boolean>; onSaved(): Promise<void>; say: Engine["say"]; go(p: string): void }) {
+export function Studio({ look, name, birthday, stars, seed, standing, stats, dust, buy, onSaved, say, go }: { look: Look; name: string; birthday: { month: number; day: number } | null; stars: Chart | null; seed: string; standing: Standing | null; stats: Stats; dust: number; buy(id: string): Promise<boolean>; onSaved(): Promise<void>; say: Engine["say"]; go(p: string): void }) {
   const [card, setCard] = useState<Card>(look.card);
   const [tab, setTab] = useState<CardSlot>("frame");
   const [busy, setBusy] = useState(false);
@@ -30,7 +30,7 @@ export function Studio({ look, name, seed, standing, stats, dust, buy, onSaved, 
   return (
     <Page className="cards">
       <div className="bench">
-        <div className="mine"><SquadCard spin name={name} look={{ ...look, card }} standing={standing} seed={seed} /></div>
+        <div className="mine"><SquadCard spin name={name} look={{ ...look, card }} standing={standing} seed={seed} birthday={birthday} stars={stars} /></div>
         <div>
           <Pick label="Part of the card" value={tab} options={CARD_SLOTS.map((s) => [s, SLOT_NAME[s]])} onPick={setTab} />
           <div className={`racks s-${tab}`}>
@@ -49,7 +49,7 @@ export function Studio({ look, name, seed, standing, stats, dust, buy, onSaved, 
           </div>
           {locked ? <Price g={item(locked)!} stats={stats} dust={dust} busy={busy} buy={async (id) => { setBusy(true); await buy(id); setBusy(false); }} /> : <button className="b pri wide-b" disabled={same || busy} onClick={() => void save()}>{busy ? "Pressing it" : same ? "This is your card" : "Save my card"}</button>}
           {stuck && <p className="trouble" role="alert">That didn't save. Try again in a moment.</p>}
-          <div className="row2"><button className="b sec" onClick={() => go("mini")}>Change my mini</button><button className="b sec" onClick={() => go("club")}>Pick a companion</button></div>
+          <div className="row2"><button className="b sec" onClick={() => go("mini")}>Dress up my Georgie</button><button className="b sec" onClick={() => go("club")}>Pick a companion</button></div>
         </div>
       </div>
       <h3>Five kinds of card</h3>

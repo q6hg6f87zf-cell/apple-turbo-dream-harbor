@@ -59,7 +59,7 @@ export function Portrait({ has, rings, first, mini, onDone, onClose }: { has: bo
     }
   };
   const useMini = async () => {
-    setNote("Asking your mini to hold still.");
+    setNote("Asking Georgie to hold still.");
     try {
       const img = new Image();
       img.src = await snap(mini, "face", 1200);
@@ -74,7 +74,7 @@ export function Portrait({ has, rings, first, mini, onDone, onClose }: { has: bo
       if (back === "void") setBack("aurora");
       setNote("");
     } catch {
-      setNote("Your mini wouldn't sit for it. Try a photo instead.");
+      setNote("Georgie wouldn't sit for it. Try a photo instead.");
     }
   };
   const lift = async (on: boolean) => {
@@ -151,7 +151,7 @@ export function Portrait({ has, rings, first, mini, onDone, onClose }: { has: bo
         <canvas ref={view} role="img" aria-label={photo ? "Your picture. Drag to move it, pinch to zoom, twist to turn." : "An empty ring"} className={photo ? "live" : undefined}
           onPointerDown={(e: PointerEvent<HTMLCanvasElement>) => { if (!photo) return; fingers.current.set(e.pointerId, [e.clientX, e.clientY]); was.current = null; e.currentTarget.setPointerCapture(e.pointerId); }}
           onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={(e: { deltaY: number }) => nudge({ zoom: frame.zoom * Math.exp(-e.deltaY * 0.0015) })} />
-        {!photo && <div className="add"><button className="b pri" onClick={() => file.current?.click()}>Pick a photo</button><button className="b sec" onClick={() => void useMini()}>Use my mini</button></div>}
+        {!photo && <div className="add"><button className="b pri" onClick={() => file.current?.click()}>Pick a photo</button><button className="b sec" onClick={() => void useMini()}>Use my Georgie</button></div>}
         <input ref={file} type="file" accept="image/*" hidden onChange={(e: { target: HTMLInputElement }) => { void choose(e.target.files?.[0]); e.target.value = ""; }} />
       </div>
       <p className="fine mid" role="status">{note || (photo ? "Drag to move, pinch to zoom, twist to turn." : "It stays on your device until you say use it.")}</p>
@@ -180,7 +180,7 @@ export function Portrait({ has, rings, first, mini, onDone, onClose }: { has: bo
           <label><span>Glass</span><input type="range" min={0} max={1} step={0.01} value={glass} onChange={(e: { target: { value: string } }) => setGlass(Number(e.target.value))} /></label>
           <div className="stack">
             {photo && <button className="b sec" onClick={() => file.current?.click()}>Pick a different photo</button>}
-            {has && <button className="b sec" disabled={busy} onClick={async () => { setBusy(true); const r = await dropFace(); setBusy(false); if (r.ok) onDone("Down it comes, partner. Back to your mini.", "mini"); }}>Take my picture down</button>}
+            {has && <button className="b sec" disabled={busy} onClick={async () => { setBusy(true); const r = await dropFace(); setBusy(false); if (r.ok) onDone("Down it comes, partner. Back to Georgie.", "mini"); }}>Take my picture down</button>}
           </div>
         </div>
       )}

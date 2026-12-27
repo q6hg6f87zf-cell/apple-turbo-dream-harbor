@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { countryName, flagOf } from "../lib/home/places";
-import { GAMES, INKS, LINKS, MAX_STICKERS, PETS, PROPS, SKIES, SOCIALS, type Folk, type Look, type Page, type Sky, type Social, type Sticker } from "../lib/home/shape";
+import { FONTS, GAME_LINKS, GAMES, INKS, LINKS, MAX_STICKERS, PETS, PROPS, SKIES, SOCIALS, type Folk, type Font, type Game, type Look, type Page, type Sky, type Social, type Sticker } from "../lib/home/shape";
 import type { Move } from "../scene/world.js";
 import { change, flagFace, getFolks, getPage, onPage } from "./api";
 import { ago, Face, Icon, MiniPic, num } from "./bits";
 import { critter, type Stats } from "../lib/home/goods";
 import { SquadCard } from "./cards";
 import { Box, GAME_NAME, SOCIAL_NAME } from "./fields";
+import { Signs } from "./Stars";
 import { MOON, pick } from "./voice";
 
 type Say = (line: string, move?: Move | "go" | null) => void;
@@ -14,15 +15,16 @@ const isPet = (k: string) => (PETS as readonly string[]).includes(k);
 export const artOf = (k: string) => (isPet(k) ? `/critters/${k}.webp` : `/things/${k}.webp`);
 const petName = (k: string) => critter(k)?.name ?? "";
 const SKY_NAME: Record<Sky, string> = { aurora: "Aurora", ember: "Ember", violet: "Violet", neon: "Neon", frost: "Frost", dawn: "Dawn", deep: "Deep water", storm: "Storm" };
+export const FONT_NAME: Record<Font, string> = { moon: "Moon", pacifico: "Surf", dancing: "Ribbon", kaushan: "Brush", caveat: "Handwritten", lobster: "Diner", playfair: "Classic", righteous: "Neon", grandstander: "Bubble", bungee: "Marquee", elite: "Typewriter" };
 const THING_NAME: Record<string, string> = { "brass-lantern": "Lantern", "field-chest": "Chest", "rain-barrel": "Barrel", "porch-chair": "Chair", "brass-gear": "Gear", "old-key": "Old key", "moon-glass": "Moon glass", "night-tonic": "Night tonic", "field-gauge": "Gauge", "old-world-circuit": "Circuit", "copper-wire": "Copper wire", "porch-door": "Door" };
 
 /** The porch itself: a night sky, boards to stand on, their name in lights, and whatever they've hung up. */
-function Scene({ look, name, children }: { look: Look; name: string; children?: ReactNode }) {
+export function Scene({ look, name, children }: { look: Look; name: string; children?: ReactNode }) {
   return (
     <div className="porch" data-sky={look.sky}>
       <i className="hills" /><i className="boards" />
       {children ?? look.stickers.map((s, i) => <img key={i} src={artOf(s.k)} alt="" style={place(s)} draggable={false} />)}
-      <div className={`sign k-${look.ink}`}><strong style={{ "--n": Math.max(6, name.length) } as CSSProperties}>{name}</strong>{look.motto && <span>{look.motto}</span>}</div>
+      <div className={`sign f-${look.font} k-${look.ink}`}><strong translate="no" style={{ "--n": Math.max(6, name.length) } as CSSProperties}>{name}</strong>{look.motto && <span translate="no">{look.motto}</span>}</div>
     </div>
   );
 }
@@ -57,28 +59,30 @@ export function PorchPage({ who, say, go, onSky, children }: { who: string; /** 
       {page.username !== "tyrone" && <MiniPic mini={look.mini} kind="full" px={420} className="host" />}
       <div className="under">
         {page.username !== "tyrone" && <Face u={page.username} face={page.face} mini={look.mini} />}
-        <p><b>@{page.username}</b>{where && <> {page.from.country && <span aria-hidden="true">{flagOf(page.from.country)}</span>} {where}</>}</p>
+        <p><b translate="no">@{page.username}</b>{where && <> {page.from.country && <span aria-hidden="true">{flagOf(page.from.country)}</span>} {where}</>}</p>
         {page.me ? <button className="b sec" onClick={() => go("you")}>Decorate</button> : page.username !== "tyrone" && <button className="b pri" disabled={page.fived} onClick={() => void act({ do: "five", who }, pick("five", MOON.five), "wave")}>{page.fived ? "High five given" : "High five"}</button>}
       </div>
-      {look.about && <p className="about">{look.about}</p>}
+      {look.about && <p className="about" translate="no">{look.about}</p>}
       <div className="facets">
         {look.pet && <div><img src={artOf(look.pet)} alt="" /><p>Keeps a<b>{petName(look.pet)}</b></p></div>}
-        {look.song && <div><i><Icon d="M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3zM20 16a3 3 0 1 1-3-3 3 3 0 0 1 3 3z" /></i><p>On the radio<b>{look.song}</b></p></div>}
+        {look.song && <div><i><Icon d="M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3zM20 16a3 3 0 1 1-3-3 3 3 0 0 1 3 3z" /></i><p>On the radio<b translate="no">{look.song}</b></p></div>}
         {page.username !== "tyrone" && <div><i><Icon d="M7 13V7.5a1.5 1.5 0 0 1 3 0V11M10 11V5.5a1.5 1.5 0 0 1 3 0V11M13 11V7a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-6 6c-2.4 0-3.6-1-4.8-3L3.6 14a1.4 1.4 0 0 1 2.3-1.5L7 14" /></i><p>High fives<b>{num(page.fives)}</b></p></div>}
+        {page.birthday && <div><i className="cake">🎂</i><p>Birthday<b translate="no">{new Date(2000, page.birthday.month - 1, page.birthday.day).toLocaleDateString(document.documentElement.lang || "en", { month: "long", day: "numeric" })}</b></p></div>}
       </div>
+      {page.stars && <Signs c={page.stars} />}
       {Object.keys(page.links).length > 0 && (
         <>
           <h3>Find {page.me ? "me" : page.name}</h3>
           <ul className="links">
-            {SOCIALS.map((s) => page.links[s] && <li key={s}><a href={LINKS[s as Social](page.links[s]!)} target="_blank" rel="noopener noreferrer nofollow"><b>{SOCIAL_NAME[s]}</b><span>@{page.links[s]}</span></a></li>)}
-            {GAMES.map((g) => page.links[g] && <li key={g}><div><b>{GAME_NAME[g]}</b><span>{page.links[g]}</span></div></li>)}
+            {SOCIALS.map((s) => page.links[s] && <li key={s}><a href={LINKS[s as Social](page.links[s]!)} rel="noopener nofollow"><b translate="no">{SOCIAL_NAME[s]}</b><span translate="no">@{page.links[s]}</span></a></li>)}
+            {GAMES.map((g) => page.links[g] && <li key={g}><Tag g={g} name={page.links[g]!} /></li>)}
           </ul>
         </>
       )}
       {page.username !== "tyrone" && (
         <>
           <h3>Squad card</h3>
-          <div className="mine"><SquadCard spin name={page.name} look={look} standing={page.standing} seed={page.starKey ?? page.username} since={page.since} /></div>
+          <div className="mine"><SquadCard spin name={page.name} look={look} standing={page.standing} seed={page.starKey ?? page.username} since={page.since} birthday={page.birthday} stars={page.stars} /></div>
           <h3>Notes on the post</h3>
           <form className="pin" onSubmit={async (e) => { e.preventDefault(); if (text.trim() && (await act({ do: "note", who, text }, pick("note", MOON.note), "nod"))) setText(""); }}>
             <Box label={page.me ? "Leave a note for visitors" : `Leave ${page.name} a note`} value={text} onChange={setText} maxLength={200} autoComplete="off" />
@@ -89,7 +93,7 @@ export function PorchPage({ who, say, go, onSky, children }: { who: string; /** 
             {page.notes.map((n) => (
               <li key={n.id}>
                 <Face u={n.from} face={n.face} mini={n.mini} />
-                <div><p>{n.body}</p><small><button onClick={() => go(`@${n.from}`)}>{n.name}</button> {ago(n.at)}</small></div>
+                <div><p translate="no">{n.body}</p><small><button translate="no" onClick={() => go(`@${n.from}`)}>{n.name}</button> {ago(n.at)}</small></div>
                 {n.mine ? <button aria-label={`Take down the note from ${n.name}`} onClick={() => void act({ do: "drop", id: n.id }, "Down it comes, partner.", "nod")}><Icon d="M5 5l14 14M19 5L5 19" /></button>
                   : <button className="flag" disabled={flagged === n.id} onClick={() => { setFlagged(n.id); void onPage({ do: "flag", id: n.id }); }}>{flagged === n.id ? "Reported" : "Report"}</button>}
               </li>
@@ -179,7 +183,8 @@ export function Decorate({ look: first, stats, name, say, onSaved, onSky }: { lo
         <>
           <div className="swatches">{SKIES.map((k) => <button key={k} data-sky={k} aria-pressed={look.sky === k} onClick={() => set({ sky: k })}><i /><span>{SKY_NAME[k]}</span></button>)}</div>
           <h3>Your name in lights</h3>
-          <div className="inks">{INKS.map((k) => <button key={k} className={`k-${k}`} aria-label={`${k} lettering`} aria-pressed={look.ink === k} onClick={() => set({ ink: k })}><strong>Aa</strong></button>)}</div>
+          <div className="fonts">{FONTS.map((k) => <button key={k} className={`f-${k}`} aria-label={FONT_NAME[k]} aria-pressed={look.font === k} onClick={() => set({ font: k })}><strong translate="no">{name}</strong><small>{FONT_NAME[k]}</small></button>)}</div>
+          <div className="inks">{INKS.map((k) => <button key={k} className={`k-${k}`} aria-label={`${k} lettering`} aria-pressed={look.ink === k} onClick={() => set({ ink: k })}><strong className={`f-${look.font}`} translate="no">Aa</strong></button>)}</div>
         </>
       )}
       {tool === "Words" && (
@@ -194,6 +199,13 @@ export function Decorate({ look: first, stats, name, say, onSaved, onSky }: { lo
   );
 }
 
+/** A gamertag: opens the app where there's a page for it, and copies the name where there isn't. */
+function Tag({ g, name }: { g: Game; name: string }) {
+  const [copied, setCopied] = useState(false);
+  const link = GAME_LINKS[g];
+  if (link) return <a href={link(name)} rel="noopener nofollow"><b translate="no">{GAME_NAME[g]}</b><span translate="no">{name}</span></a>;
+  return <button onClick={() => void navigator.clipboard?.writeText(name).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); })}><b translate="no">{GAME_NAME[g]}</b><span translate={copied ? undefined : "no"}>{copied ? "Copied" : name}</span></button>;
+}
 /** Everybody on the porch. Tap one to visit. */
 export function Folks({ go }: { go(place: string): void }) {
   const [find, setFind] = useState("");
@@ -211,7 +223,7 @@ export function Folks({ go }: { go(place: string): void }) {
           {folks.map((f) => (
             <li key={f.username}><button data-sky={f.sky} onClick={() => go(`@${f.username}`)}>
               <Face u={f.username} face={f.face} mini={f.mini} />
-              <b className={`k-${f.ink}`}>{f.name}</b><span>{f.owner ? "Runs the place" : f.country ? `${flagOf(f.country)} ${countryName(f.country)}` : f.username === "tyrone" ? "The steward" : "Squad"}</span>
+              <b className={`k-${f.ink}`} translate="no">{f.name}</b><span>{f.owner ? "Runs the place" : f.country ? `${flagOf(f.country)} ${countryName(f.country)}` : f.username === "tyrone" ? "The steward" : "Squad"}</span>
             </button></li>
           ))}
         </ul>

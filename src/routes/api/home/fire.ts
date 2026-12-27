@@ -2,11 +2,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
 import { allow } from "@/lib/home/accounts.server";
 import { MARKS } from "@/lib/home/fire";
-import { hear, hush, listen, mark, report, seat, settle, speak } from "@/lib/home/fire.server";
+import { splitNotes } from "@/lib/home/docs";
+import { jotDown } from "@/lib/home/docs.server";
+import { amend, dropSticker, endPoll, hear, hush, listen, mark, newPoll, newSticker, pin, report, search, seat, settle, speak, stickers, vote } from "@/lib/home/fire.server";
+import { loadMedia } from "@/lib/home/media.server";
 import { members } from "@/lib/home/guard.server";
-import { CAMPFIRE, EVERYONE_PER_DAY, facts, think } from "@/lib/home/talk.server";
+import { brief, EVERYONE_PER_DAY, think } from "@/lib/home/talk.server";
 
 const id = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null);
+const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? v : null);
 const num = (v: string | null) => (v !== null && /^\d{1,15}$/.test(v) ? Number(v) : null);
 const AWAY = "Radio's on the fritz, partner. Holler at me again in a minute.";
 
@@ -16,16 +20,36 @@ export const Route = createFileRoute("/api/home/fire")({
     handlers: {
       GET: members("fire", async ({ request, sql, me }) => {
         const q = new URL(request.url).searchParams;
-        return json(await listen(sql, me, { after: num(q.get("after")), before: num(q.get("before")) }));
+        if (q.has("stickers")) return json({ stickers: await stickers(sql, me) });
+        if (q.get("find")) return json({ said: await search(sql, me, String(q.get("find"))) });
+        return json(await listen(sql, me, { after: num(q.get("after")), before: num(q.get("before")), around: num(q.get("around")) }));
       }),
       POST: members("fire", async ({ sql, me, body }) => {
         const at = id(body.id);
         if (body.do === "say") {
           if (!me.owner && (!(await allow(sql, `fire:${me.id}`, 15, 1)) || !(await allow(sql, `fire-day:${me.id}`, 600, 1440)))) return json({ error: "slow down" }, 429);
-          const r = await speak(sql, me, body.text, body.to);
+          const r = await speak(sql, me, body.text, body.to, { media: uuid(body.media), sticker: uuid(body.sticker) });
           return r ? json({ ok: true, ...r }) : json({ error: "text" }, 422);
         }
+        if (body.do === "poll") {
+          if (!(await allow(sql, `poll:${me.id}`, 10, 1440))) return json({ error: "slow down" }, 429);
+          const made = await newPoll(sql, me, body);
+          return made ? json({ ok: true, id: made }) : json({ error: "poll" }, 422);
+        }
+        const it = uuid(body.id);
+        if (it && body.do === "vote") return (await vote(sql, me, it, body.pick)) ? json({ ok: true }) : json({ error: "closed" }, 409);
+        if (it && body.do === "endpoll") return (await endPoll(sql, me, it)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
+        if (it && body.do === "sticker") {
+          if (!me.owner && !(await allow(sql, `sticker:${me.id}`, 20, 1440))) return json({ error: "slow down" }, 429);
+          return (await newSticker(sql, me, it, body.name)) ? json({ ok: true }) : json({ error: "name" }, 422);
+        }
+        if (it && body.do === "unsticker") return (await dropSticker(sql, me, it)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
         if (!at) return json({ error: "nothing to do" }, 400);
+        if (body.do === "edit") return (await amend(sql, me, at, body.text)) ? json({ ok: true }) : json({ error: "text" }, 422);
+        if (body.do === "pin" && me.owner) {
+          await pin(sql, at, body.on !== false);
+          return json({ ok: true });
+        }
         if (body.do === "wake") {
           // The browser that said his name keeps this open while he thinks. Everybody else sees his seat fill up.
           const s = await seat(sql, me, at);
@@ -35,8 +59,14 @@ export const Route = createFileRoute("/api/home/fire")({
             if (!process.env.XAI_API_KEY?.trim()) throw new Error("no key");
             if ((!me.owner && !(await allow(sql, `fire-tyrone:${me.id}`, 80, 1440))) || !(await allow(sql, "talk:everyone", EVERYONE_PER_DAY, 1440))) words = "That's plenty out of me for one day, partner. I'll be here tomorrow.";
             else {
-              const known = await facts(sql, me, [...s.before.slice(-4).map((b) => b.body), s.asked].join("\n"));
-              for await (const w of think(hear(s.before, me.profile.callName, s.asked), known, fetch, CAMPFIRE)) words += w;
+              const system = await brief(sql, me, [...s.before.slice(-4).map((b) => b.body), s.asked].join("\n"), "fire");
+              const pic = s.photo ? await loadMedia(sql, s.photo, me.id) : null;
+              const turns = hear(s.before, me.profile.callName, s.asked);
+              if (pic?.mime.startsWith("image/") && pic.mime !== "image/gif") turns[turns.length - 1].image = `data:${pic.mime};base64,${pic.body.toString("base64")}`;
+              for await (const w of think(turns, system)) words += w;
+              const { said, notes } = splitNotes(words);
+              words = said;
+              if (me.settings.remember) await jotDown(sql, me.id, notes, "open");
             }
           } catch (error) {
             console.error("[fire]", error instanceof Error ? error.message : "failed");
