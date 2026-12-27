@@ -1,0 +1,90 @@
+/**
+ * Everything a member can wear, hang on their card, or keep, and what it takes to get it.
+ * The browser and the server share this file, so the shop window and the till always agree.
+ */
+export type Rarity = "common" | "uncommon" | "rare" | "legendary";
+type Critter = { id: string; name: string; rarity: Rarity; /** Moon Dust you get when you already have one. */ dust: number; weight: number; way: Way; hint: string; miss: string; line: string };
+export type Way = "quiet" | "bait" | "wait";
+export const WAYS: { id: Way; name: string }[] = [{ id: "quiet", name: "Move quietly" }, { id: "bait", name: "Offer something" }, { id: "wait", name: "Hold still" }];
+const c = (id: string, name: string, rarity: Rarity, dust: number, weight: number, way: Way, hint: string, miss: string, line: string): Critter => ({ id, name, rarity, dust, weight, way, hint, miss, line });
+/** Tyrone's own critters, words and odds, from tyrone-bot src/utils/moonFunData.js. */
+export const CRITTERS: Critter[] = [
+  c("porch-cat", "Porch Cat", "common", 3, 24, "bait", "It keeps looking at your hands, then the pantry door.", "The cat judges your technique and leaves without breaking eye contact.", "It has ignored three perfectly good chairs and chosen the warm router."),
+  c("snowshoe-hare", "Snowshoe Hare", "common", 3, 20, "wait", "Fresh tracks stop at the brush. Anything sudden will send it over the ridge.", "White tail. Two bounds. Gone.", "Fast, suspicious, and already regretting the group chat."),
+  c("static-raven", "Static Raven", "common", 4, 18, "bait", "It is staring at the metal in your pocket instead of at you.", "The raven takes one look at your plan and files a complaint with the sky.", "It stole something shiny from the antenna and refuses to discuss it."),
+  c("creek-minnow", "Creek Minnow", "common", 2, 18, "quiet", "Silver flicker under the surface. Stillness is the whole trick.", "The flash is gone before the hand moves.", "A brief silver argument with the current."),
+  c("whiskey-jack", "Whiskey-Jack", "common", 3, 16, "bait", "It already has the crust from someone's sandwich.", "The jay takes the offering and vanishes into the spruce.", "Gray, bold, and already negotiating for better terms."),
+  c("porcupine", "Porcupine", "common", 4, 14, "wait", "Every quill is a boundary. Rushing is how you learn.", "It turns and the lesson ends there.", "Slow, certain, and not interested in your schedule."),
+  c("alley-fox", "Alley Fox", "uncommon", 7, 12, "quiet", "It knows you're here. The question is whether you can stop sounding like furniture falling down stairs.", "The fox is a red blur between the sheds.", "Walked in like it owns the lease. Honestly, convincing."),
+  c("creek-otter", "Creek Otter", "uncommon", 7, 10, "wait", "Ripples. Bubbles. Then nothing. Patience is probably the whole game.", "A splash answers for it. Rude.", "Wet footprints. Zero apology. Excellent morale."),
+  c("pine-marten", "Pine Marten", "uncommon", 7, 9, "quiet", "It uses the fence line like a hallway.", "The marten is already three posts ahead.", "Low, fast, and treating the yard as infrastructure."),
+  c("aurora-moth", "Aurora Moth", "uncommon", 8, 8, "quiet", "The wings pulse when the room goes still.", "The glow folds into the dark and Tyrone mutters something unprintable.", "Green shimmer on the wings. Tyrone is pretending the sensors are not impressed."),
+  c("river-otter", "River Otter", "uncommon", 8, 8, "bait", "Bolder than the creek one. It will come closer if you stay still and look generous.", "Splash. Laughter. Gone.", "It stands up, decides the offer is acceptable, and still leaves."),
+  c("great-horned-owl", "Great Horned Owl", "uncommon", 9, 7, "wait", "The branch didn't move. The eyes did.", "Wings open once. Then only the branch.", "It has been watching longer than the porch light has been on."),
+  c("lynx-kit", "Lynx Kit", "uncommon", 8, 6, "quiet", "Too curious for its own good, not curious enough to trust you.", "It freezes, then melts into the brush.", "Spots, big feet, and a stare that has not decided yet."),
+  c("ridge-goat", "Ridge Goat", "rare", 14, 4, "wait", "It already has the high ground and knows it. Chasing would be embarrassing for everyone.", "The goat moves six feet higher and somehow makes it look condescending.", "Standing somewhere unreasonable purely to prove it can."),
+  c("black-wolf", "Black Wolf", "rare", 16, 3, "quiet", "One set of tracks. No wasted movement. If you rush this, you will only see the tail end.", "A branch shifts in the treeline. Whatever chance you had just left with it.", "One look from the treeline. Then nothing but tracks."),
+  c("bull-moose", "Bull Moose", "rare", 18, 3, "wait", "It has decided the trail belongs to it today.", "The ground shakes once. That is the whole conversation.", "Antlers, silence, and absolute right of way."),
+  c("wolverine", "Wolverine", "rare", 16, 2, "quiet", "Low, certain, and uninterested in negotiation.", "It does not run. It simply is no longer there.", "It looks at you the way weather looks at a fence."),
+  c("northern-lights-fox", "Northern Lights Fox", "rare", 20, 2, "quiet", "The coat catches colors that shouldn't be there.", "The shimmer folds and the fox is just a fox that left.", "Aurora in the fur. Tyrone's sensors are having a quiet argument."),
+  c("bone-hare", "Bone Hare", "rare", 15, 2, "wait", "The tracks stop. The shape does not. It is already watching.", "The white outline thins and is gone.", "Not a living hare. Tyrone's sensors refuse to classify it and the yard stays colder for a minute."),
+  c("antenna-wisp", "Antenna Wisp", "legendary", 28, 1, "wait", "Not an animal. Tyrone's sensors file it under unresolved.", "The glow thins to a thread and snaps.", "It hovers near the mast and does not acknowledge the house."),
+  c("little-moon", "Little Moon", "legendary", 30, 1, "wait", "Tyrone's sensors disagree with each other. Doing less may be smarter than doing more.", "The little light folds in on itself and simply isn't there anymore.", "That is not an animal. Tyrone checked twice. Catch it anyway."),
+];
+export const critter = (id: string) => CRITTERS.find((x) => x.id === id);
+export const RARITIES: Rarity[] = ["common", "uncommon", "rare", "legendary"];
+const ALL = CRITTERS.reduce((n, x) => n + x.weight, 0);
+/** The real chance of each kind from an egg, in percent. Shown to everyone. */
+export const ODDS = Object.fromEntries(RARITIES.map((r) => [r, Math.round((CRITTERS.filter((x) => x.rarity === r).reduce((n, x) => n + x.weight, 0) / ALL) * 1000) / 10])) as Record<Rarity, number>;
+
+// ---- what it takes ----
+/** One of these per item. `points` is lifetime Moon Points; `run` and `trail` are best scores in the arcade. */
+export type Need = { free?: true; dust?: number; points?: number; critters?: number; critter?: string; streak?: number; lives?: number; run?: number; trail?: number };
+export type Stats = { points: number; lives: number; streak: number; critters: string[]; run: number; trail: number; got: string[]; owner: boolean };
+export type Item = { id: string; slot: Slot; name: string; need: Need };
+export const MINI_SLOTS = ["finish", "eyes", "top", "hat", "back", "wheel", "aura"] as const;
+export const CARD_SLOTS = ["frame", "scene", "foil", "title"] as const;
+export type MiniSlot = (typeof MINI_SLOTS)[number];
+export type CardSlot = (typeof CARD_SLOTS)[number];
+export type Slot = MiniSlot | CardSlot;
+export const SLOT_NAME: Record<Slot, string> = { finish: "Paint", eyes: "Eyes", top: "Antenna", hat: "Hat", back: "Back", wheel: "Wheel", aura: "Aura", frame: "Frame", scene: "Scene", foil: "Foil", title: "Title" };
+const free: Need = { free: true };
+const row = (slot: Slot, list: [string, string, Need][]): Item[] => list.map(([id, name, need]) => ({ id: `${slot}:${id}`, slot, name, need }));
+/** The first of each slot is what everybody starts with. */
+export const GOODS: Item[] = [
+  ...row("finish", [["candy", "Candy", free], ["matte", "Matte", free], ["pearl", "Pearl", { dust: 60 }], ["stripes", "Racing stripes", { dust: 60 }], ["camo", "Bush camo", { dust: 80 }], ["steel", "Brushed steel", { points: 500 }], ["carbon", "Carbon", { run: 300 }], ["ice", "Glacier", { critters: 8 }], ["stars", "Night sky", { points: 2000 }], ["obsidian", "Obsidian", { critters: 15 }], ["aurora", "Living aurora", { points: 5000 }], ["gold", "Solid gold", { points: 10000 }], ["lava", "Molten", { points: 20000 }]]),
+  ...row("eyes", [["dots", "Bright", free], ["happy", "Happy", free], ["sleepy", "Sleepy", free], ["wink", "Wink", { dust: 30 }], ["hearts", "Hearts", { dust: 40 }], ["stars", "Starstruck", { dust: 60 }], ["pulse", "Heartbeat", { lives: 10 }], ["glitch", "Glitch", { trail: 10 }], ["moons", "Moons", { points: 1000 }]]),
+  ...row("top", [["ball", "Ball", free], ["star", "Star", { dust: 40 }], ["heart", "Heart", { dust: 40 }], ["lantern", "Lantern", { critters: 3 }], ["bolt", "Lightning", { run: 150 }], ["moon", "Crescent", { points: 1000 }], ["flame", "Flame", { points: 5000 }]]),
+  ...row("hat", [["none", "Bare", free], ["party", "Party hat", { dust: 30 }], ["toque", "Toque", { dust: 50 }], ["cowboy", "Cowboy hat", { points: 100 }], ["phones", "Headphones", { lives: 5 }], ["propeller", "Propeller cap", { trail: 8 }], ["fox", "Fox ears", { critter: "alley-fox" }], ["tophat", "Top hat", { dust: 90 }], ["wizard", "Wizard hat", { dust: 120 }], ["antlers", "Moose antlers", { critter: "bull-moose" }], ["halo", "Halo", { dust: 200 }], ["crown", "Crown", { points: 20000 }]]),
+  ...row("back", [["none", "Nothing", free], ["cape", "Cape", { dust: 100 }], ["balloon", "Moon balloon", { streak: 7 }], ["moth", "Moth wings", { critter: "aurora-moth" }], ["guitar", "Guitar", { lives: 20 }], ["jets", "Jetpack", { run: 500 }], ["wings", "Golden wings", { points: 10000 }]]),
+  ...row("wheel", [["rubber", "Rubber", free], ["whitewall", "Whitewall", { dust: 40 }], ["neon", "Neon", { dust: 90 }], ["gold", "Gold rim", { points: 2000 }], ["moon", "Moon wheel", { points: 5000 }]]),
+  ...row("aura", [["none", "None", free], ["dust", "Moon dust", { dust: 50 }], ["snow", "Snowfall", { dust: 60 }], ["bubbles", "Creek bubbles", { critters: 5 }], ["fireflies", "Fireflies", { streak: 14 }], ["embers", "Embers", { points: 1000 }], ["orbit", "Little moons", { critter: "little-moon" }], ["aurora", "Northern lights", { points: 10000 }]]),
+  ...row("frame", [["silver", "Silver", free], ["copper", "Copper", { dust: 40 }], ["brass", "Brass", { points: 100 }], ["rose", "Rose gold", { dust: 80 }], ["frost", "Frost", { dust: 80 }], ["emerald", "Emerald", { critters: 6 }], ["neon", "Neon", { trail: 12 }], ["gold", "Gold", { points: 2000 }], ["obsidian", "Obsidian", { points: 10000 }], ["prism", "Prism", { points: 50000 }]]),
+  ...row("scene", [["moon", "My moon", free], ["peaks", "Mountains", { dust: 40 }], ["campfire", "Campfire", { dust: 60 }], ["aurora", "Aurora", { points: 500 }], ["creek", "The creek", { critter: "creek-otter" }], ["sunrise", "Sunrise", { lives: 10 }], ["storm", "Storm", { streak: 14 }], ["nebula", "Nebula", { points: 5000 }]]),
+  ...row("foil", [["soft", "Soft", free], ["waves", "Waves", { dust: 50 }], ["stars", "Starfield", { dust: 90 }], ["cracked", "Cracked ice", { points: 1000 }], ["prism", "Full prism", { points: 20000 }]]),
+  ...row("title", [["none", "No title", free], ["regular", "Trail Regular", { critters: 5 }], ["streak", "Hot Streak", { streak: 3 }], ["runner", "Moon Runner", { run: 400 }], ["ears", "Good Ears", { trail: 9 }], ["porch", "Porch Regular", { lives: 10 }], ["tracker", "Night Tracker", { critter: "black-wolf" }], ["halfmoon", "Half Moon", { points: 500 }], ["journal", "Full Field Journal", { critters: 21 }], ["legend", "Moon Legend", { points: 50000 }]]),
+];
+export const item = (id: string) => GOODS.find((g) => g.id === id);
+export const inSlot = (slot: Slot) => GOODS.filter((g) => g.slot === slot);
+
+export function owns(id: string, s: Stats): boolean {
+  const g = item(id);
+  if (!g) return false;
+  if (s.owner || g.need.free || s.got.includes(id)) return true;
+  const n = g.need;
+  return n.dust === undefined && (n.points ?? 0) <= s.points && (n.lives ?? 0) <= s.lives && (n.streak ?? 0) <= s.streak && (n.critters ?? 0) <= s.critters.length && (!n.critter || s.critters.includes(n.critter)) && (n.run ?? 0) <= s.run && (n.trail ?? 0) <= s.trail;
+}
+/** How far along they are, 0 to 1, and what to do, in words. */
+export function toGet(g: Item, s: Stats): { how: string; done: number } {
+  const n = g.need;
+  const of = (have: number, want: number, how: string) => ({ how, done: Math.min(1, have / want) });
+  if (n.free) return { how: "Yours", done: 1 };
+  if (n.dust !== undefined) return { how: `${n.dust} Moon Dust`, done: 0 };
+  if (n.points) return of(s.points, n.points, `Reach ${n.points.toLocaleString("en-CA")} Moon Points`);
+  if (n.lives) return of(s.lives, n.lives, `Come to ${n.lives} LIVEs`);
+  if (n.streak) return of(s.streak, n.streak, `Drop by ${n.streak} days in a row`);
+  if (n.critters) return of(s.critters.length, n.critters, n.critters >= CRITTERS.length ? "Find every critter" : `Find ${n.critters} different critters`);
+  if (n.critter) return { how: `Find the ${critter(n.critter)?.name}`, done: 0 };
+  if (n.run) return of(s.run, n.run, `Ride ${n.run} m in Moon Run`);
+  return of(s.trail, n.trail ?? 1, `Follow ${n.trail} stars in Star Trail`);
+}

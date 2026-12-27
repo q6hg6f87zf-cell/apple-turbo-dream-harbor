@@ -1,4 +1,7 @@
 import type { Sql } from "@/lib/db";
+import { faceFor } from "@/lib/home/accounts.server";
+import { readDrop } from "@/lib/home/purse.server";
+import { readLook } from "@/lib/home/shape";
 import { readSwitch } from "@/lib/home/push.server";
 import { readEar } from "@/lib/live/ear.server";
 import type { Board, BoardRow, Category, Period, Pulse, SyncPayload } from "./contract";
@@ -29,7 +32,7 @@ export async function applySync(sql: Sql, payload: SyncPayload) {
 }
 
 export async function readPulse(sql: Sql): Promise<Pulse> {
-  const [live, week, source, flipped, ear] = await Promise.all([
+  const [live, week, source, flipped, ear, drop] = await Promise.all([
     // (the last one asks whether anybody is listening to TikTok, and whether somebody should)
     sql.query<Record<string, unknown>>(
       `select started_at::text as started_at, viewers, peak_viewers, likes, comments, shares from squad_live
@@ -39,6 +42,7 @@ export async function readPulse(sql: Sql): Promise<Pulse> {
     sql.query<{ at: string }>("select max(at)::text as at from (select received_at as at from squad_source union all select max(observed_at) from squad_live) x"),
     readSwitch(sql),
     readEar(sql),
+    readDrop(sql),
   ]);
   const l = live[0];
   const w = week[0];
@@ -48,6 +52,7 @@ export async function readPulse(sql: Sql): Promise<Pulse> {
     week: w ? { people: num(w.people), comments: num(w.comments), likes: num(w.likes), lives: num(w.lives) } : null,
     updatedAt: source[0]?.at ? iso(source[0].at) : null,
     knock: ear.knock,
+    drop,
   };
 }
 
@@ -63,9 +68,10 @@ export async function readBoard(sql: Sql, personKey: string | null, period: Peri
     await sql.query("select live_boards()");
     return readBoard(sql, personKey, period, category);
   }
-  const rows = await sql.query<{ person_key: string; name: string; hidden: boolean; value: unknown; rank: unknown; movement: number | null }>(
+  const rows = await sql.query<{ person_key: string; name: string; hidden: boolean; value: unknown; rank: unknown; movement: number | null; u: string | null; page: unknown; face: string | null }>(
     `select * from (
        select r.person_key, p.name, (coalesce(m.hidden, false) or coalesce(a.hidden, false)) as hidden, r.${col} as value, r.movement,
+         case when a.met_at is not null and not a.banned then a.username end as u, a.page, (select x.stamp from squad_face x where x.account_id = a.id) as face,
          rank() over (order by r.${col} desc) as rank
        from squad_board_row r
        join squad_person p on p.person_key = r.person_key
@@ -78,7 +84,9 @@ export async function readBoard(sql: Sql, personKey: string | null, period: Peri
   );
   const out = rows.map((r): BoardRow => {
     const me = r.person_key === personKey;
-    return { key: r.person_key, name: r.hidden && !me ? null : r.name, value: num(r.value), rank: num(r.rank), movement: category === "points" ? r.movement : null, me };
+    const shown = me || !r.hidden;
+    const look = r.u && shown ? readLook(r.page) : null;
+    return { key: r.person_key, name: shown ? r.name : null, value: num(r.value), rank: num(r.rank), movement: category === "points" ? r.movement : null, me, ...(look && { u: r.u!, mini: look.mini, face: faceFor(look, r.face) }) };
   });
   return { period, category, label: meta[0].label, people: num(meta[0].people), updatedAt: iso(meta[0].at), rows: out.filter((r) => r.rank <= 100), me: out.find((r) => r.me) ?? null };
 }

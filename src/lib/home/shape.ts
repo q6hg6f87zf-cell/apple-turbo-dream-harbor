@@ -2,6 +2,7 @@
  * What a member's account holds, and the only way anything gets into it.
  * The browser and the server share this file, so a form and the check behind it can't disagree.
  */
+import { CARD_SLOTS, CRITTERS, inSlot, MINI_SLOTS, owns, type CardSlot, type MiniSlot, type Stats } from "./goods";
 import { COUNTRIES, REGIONS } from "./places";
 
 export const SOCIALS = ["tiktok", "snapchat", "instagram", "x"] as const;
@@ -36,14 +37,21 @@ export const SKIES = ["aurora", "ember", "violet", "neon", "frost", "dawn", "dee
 export type Sky = (typeof SKIES)[number];
 export const INKS = ["ivory", "gold", "mint", "rose", "ice", "lava"] as const;
 export type Ink = (typeof INKS)[number];
-export const PETS = ["alley-fox", "porcupine", "creek-minnow", "aurora-moth", "great-horned-owl", "lynx-kit", "bull-moose", "black-wolf", "antenna-wisp", "little-moon"] as const;
-export type Pet = (typeof PETS)[number];
+/** Critters are found, not picked (see goods.ts). One can follow you home, and any you've found can sit on your porch. */
+export const PETS = CRITTERS.map((c) => c.id);
+export type Pet = string;
 export const PROPS = ["brass-lantern", "field-chest", "rain-barrel", "porch-chair", "brass-gear", "old-key", "moon-glass", "night-tonic", "field-gauge", "old-world-circuit", "copper-wire", "porch-door"] as const;
 export type Prop = (typeof PROPS)[number];
 /** x and y are percent of the porch, s is size, r is degrees. */
 export type Sticker = { k: Pet | Prop; x: number; y: number; s: number; r: number; f: boolean };
-export type Look = { sky: Sky; ink: Ink; pet: Pet | ""; motto: string; about: string; song: string; stickers: Sticker[] };
-export const EMPTY_LOOK: Look = { sky: "aurora", ink: "ivory", pet: "", motto: "", about: "", song: "", stickers: [] };
+/** Your own mini Tyrone. Colours are always free; the rest is earned (see goods.ts). */
+export type Mini = { paint: string; trim: string; metal: string; glow: string } & Record<MiniSlot, string>;
+export const EMPTY_MINI: Mini = { paint: "#ff4f7a", trim: "#ffc93a", metal: "#d9a34a", glow: "#5cff9a", finish: "candy", eyes: "dots", top: "ball", hat: "none", back: "none", wheel: "rubber", aura: "none" };
+export const TINTS = ["paint", "trim", "metal", "glow"] as const;
+export type Card = Record<CardSlot, string>;
+export const EMPTY_CARD: Card = { frame: "silver", scene: "moon", foil: "soft", title: "none" };
+export type Look = { sky: Sky; ink: Ink; pet: Pet | ""; motto: string; about: string; song: string; stickers: Sticker[]; mini: Mini; card: Card; /** Which one everybody sees next to your name. */ show: "mini" | "photo" };
+export const EMPTY_LOOK: Look = { sky: "aurora", ink: "ivory", pet: "", motto: "", about: "", song: "", stickers: [], mini: EMPTY_MINI, card: EMPTY_CARD, show: "mini" };
 export const MAX_STICKERS = 14;
 
 export type Standing = { points: number; lives: number; rank: number | null; squadRank: number; week: { points: number; rank: number } | null };
@@ -65,7 +73,7 @@ export type Home =
       standing: Standing | null;
       memories: { id: string; claim: string }[];
     };
-export type Note = { id: string; from: string; name: string; pet: Pet | ""; face?: string; body: string; at: string; mine: boolean };
+export type Note = { id: string; from: string; name: string; mini: Mini; face?: string; body: string; at: string; mine: boolean };
 /** Somebody's page, with only what they chose to show. */
 export type Page = {
   username: string;
@@ -84,7 +92,7 @@ export type Page = {
   since: string;
 };
 /** Someone's light on the map. `me` marks yours. */
-export type Dot = { u: string; name: string; lat: number; lon: number; where: string; ink: Ink; pet: Pet | ""; face?: string; owner: boolean; me: boolean };
+export type Dot = { u: string; name: string; lat: number; lon: number; where: string; ink: Ink; mini: Mini; face?: string; owner: boolean; me: boolean };
 export type World = { dots: Dot[]; /** Pairs by place in `dots`, and how strong (0 to 1). */ ties: [number, number, number][]; /** Members who'd rather not be on it. */ off: number };
 /** Everything counted between two people. Nothing here is a guess about how they feel. */
 export type Between = { lives: number; last: string | null; mentions: number; gifts: number; notes: number; fives: number };
@@ -95,13 +103,13 @@ export type Tie = {
   same: string[];
   km: number | null;
   /** Members you've both crossed paths with. */
-  both: { u: string; name: string; face?: string; pet: Pet | "" }[];
+  both: { u: string; name: string; face?: string; mini: Mini }[];
   /** True until each of you has proved a TikTok, so LIVEs can't be compared yet. */
   unlinked: "you" | "them" | null;
 };
 export type Turn = { who: "me" | "tyrone"; text: string };
 export type Thread = { id: string; title: string; at: string };
-export type Folk = { username: string; face?: string; name: string; country: string; pet: Pet | ""; sky: Sky; ink: Ink; owner: boolean };
+export type Folk = { username: string; face?: string; name: string; country: string; mini: Mini; sky: Sky; ink: Ink; owner: boolean };
 
 // eslint-disable-next-line no-control-regex
 const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g;
@@ -186,9 +194,27 @@ export const readProfile = (v: unknown): Profile => {
 };
 
 const near = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 10) / 10 : d);
+const hex = (v: unknown, d: string) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d);
+export function readMini(v: unknown): Mini {
+  const c = obj(v);
+  const m = { ...EMPTY_MINI };
+  for (const k of TINTS) m[k] = hex(c[k], EMPTY_MINI[k]);
+  for (const k of MINI_SLOTS) m[k] = inSlot(k).some((g) => g.id === `${k}:${c[k]}`) ? String(c[k]) : EMPTY_MINI[k];
+  return m;
+}
+/** Takes off anything they haven't earned. The server runs this on every save. */
+export function dress(look: Look, s: Stats): Look {
+  const mini = { ...look.mini };
+  const card = { ...look.card };
+  for (const k of MINI_SLOTS) if (!owns(`${k}:${mini[k]}`, s)) mini[k] = EMPTY_MINI[k];
+  for (const k of CARD_SLOTS) if (!owns(`${k}:${card[k]}`, s)) card[k] = EMPTY_CARD[k];
+  const found = (id: string) => s.owner || s.critters.includes(id);
+  return { ...look, mini, card, pet: look.pet && found(look.pet) ? look.pet : "", stickers: look.stickers.filter((x) => (PROPS as readonly string[]).includes(x.k) || found(x.k)) };
+}
 export function readLook(v: unknown): Look {
   const c = obj(v);
-  const things = [...PETS, ...PROPS] as const;
+  const card = obj(c.card);
+  const things: string[] = [...PETS, ...PROPS];
   return {
     sky: oneOf(c.sky, SKIES) ?? EMPTY_LOOK.sky,
     ink: oneOf(c.ink, INKS) ?? EMPTY_LOOK.ink,
@@ -196,6 +222,9 @@ export function readLook(v: unknown): Look {
     motto: tidy(c.motto, 60),
     about: tidy(c.about, 280),
     song: tidy(c.song, 80),
+    mini: readMini(c.mini),
+    card: Object.fromEntries(CARD_SLOTS.map((k) => [k, inSlot(k).some((g) => g.id === `${k}:${card[k]}`) ? card[k] : EMPTY_CARD[k]])) as Card,
+    show: c.show === "photo" ? "photo" : "mini",
     stickers: (Array.isArray(c.stickers) ? c.stickers : []).slice(0, MAX_STICKERS).flatMap((raw): Sticker[] => {
       const s = obj(raw);
       const k = oneOf(s.k, things);
@@ -218,6 +247,8 @@ export function readDoor(v: unknown) {
     email: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? email : "",
     username: /^[a-z0-9_]{3,20}$/.test(username) ? username : "",
     password: password.length >= 8 && password.length <= 200 ? password : "",
+    /** "Keep me signed in". Off means this visit only. */
+    keep: c.keep !== false,
     key: tidy(c.key, 60).toUpperCase().replace(/[^A-Z0-9]/g, ""),
   };
 }

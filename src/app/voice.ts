@@ -64,6 +64,11 @@ export const MOON = {
   show: ["There you are. Stand up straight.", "I'll be damned, it's got a name."],
   saved: ["Now that's a porch.", "I'll be damned. You've got taste.", "Nailed it down myself, partner."],
   face: ["I'll be damned, you clean up nice.", "Now that's a face for the wall, partner.", "Hung it level. First try."],
+  mini: ["I'll be damned, he's better looking than me.", "Bolted, buffed and ready to roll.", "Now that's a robot with opinions, partner."],
+  claim: ["Swept that up myself, partner.", "Moon's a little lighter tonight.", "Regular as sunrise. I respect it."],
+  card: ["That one's going in the front window.", "Pressed, framed and signed off, partner."],
+  bought: ["Sold. No refunds, partner. I don't know how.", "Good eye. That one's been waiting on somebody."],
+  toopoor: ["You're a little light on dust, partner."],
   world: ["That's all of us, partner. Tap a light.", "Big place. Small porch.", "I've been round it once. Mostly downhill."],
   light: ["There you are. Porch light's on.", "Lit. I'd know that corner anywhere, partner."],
   five: ["That's neighbourly.", "Right in the palm, partner."],
@@ -72,14 +77,3 @@ export const MOON = {
   practice: ["This here's the practice porch, partner, so my thinking cap's not plugged in. On the real site I'll talk your ear off.", "Practice run. I can nod, spin and look handsome, but the real talking waits for the real site."],
   enough: ["That's plenty of talk for one day, partner. My valves need to cool.", "Same time tomorrow, partner."],
 } as const;
-
-/** What he says on each tab. */
-export const ARRIVALS: Record<string, string[]> = {
-  world: ["That's all of us, partner. Tap a light."],
-  join: ["Porch light's on, partner."],
-  squad: ["That's the crew up there, partner.", "Every one of those lights is somebody.", "Good folks. Suspicious snacks."],
-  tyrone: ["Well now. You've got my full attention, partner.", "I'll be damned, a visitor. Push something.", "Chill? Partner, I'm bolted to one wheel. This is it."],
-  stories: ["I'm in most of these. You're welcome.", "Half of it's even true, partner."],
-  you: ["Your porch, partner. I just sweep it.", "Hang something up. It's your wall."],
-  page: ["Wipe your boots, partner. This is somebody's porch.", "Nice place. I've seen worse. I've built worse."],
-};

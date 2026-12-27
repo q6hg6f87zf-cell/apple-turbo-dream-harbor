@@ -1,0 +1,259 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import { join as path } from "node:path";
+import { after, before, beforeEach, test } from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import type { Sql } from "../db";
+import { join, meet, openSession, readPage, renewSession, saveLook, saveProfile, sessionCookie, setBanned, whoIs } from "./accounts.server";
+import { dayOf, EGG_PRICE, fromEgg, PITY, play, readBag, START_BAG, tracksFor, type Bag, type Facts } from "./bag";
+import { dropNow } from "./drops";
+import { readFire, summons } from "./fire";
+import { hear, hush, listen, mark, report, seat, settle, speak } from "./fire.server";
+import { CRITTERS, GOODS, inSlot, MINI_SLOTS, CARD_SLOTS, ODDS, owns, toGet, WAYS } from "./goods";
+import { doIt, endGame, readPurse, startGame } from "./purse.server";
+import { addPart, dropRing, editRing, finishRing, newRing, part, rings } from "./rings.server";
+import { PART, readRing } from "./rings";
+import { dress, EMPTY_LOOK, EMPTY_MINI, readLook, readMini } from "./shape";
+
+const pg = new PGlite();
+const sql = { query: async (text: string, params: unknown[] = []) => (await pg.query(text, params)).rows } as unknown as Sql;
+const DAY = 86_400_000;
+const NOW = Date.parse("2026-12-27T20:00:00Z");
+const F: Facts = { points: 0, lives: 0, sessions: [], drop: null, owner: false, seed: "jess" };
+const NOBODY = { points: 0, lives: 0, streak: 0, critters: [], run: 0, trail: 0, got: [], owner: false };
+
+before(async () => {
+  await pg.waitReady;
+  const dir = path(import.meta.dirname, "../../../migrations");
+  for (const f of (await readdir(dir)).filter((x) => x.endsWith(".sql")).sort((a, b) => a.localeCompare(b))) await pg.exec(await readFile(path(dir, f), "utf8"));
+});
+beforeEach(() => pg.exec("truncate squad_account, squad_try, squad_setting, squad_person, squad_say, squad_live cascade"));
+after(() => pg.close());
+async function rider(username: string) {
+  const made = await join(sql, { email: `${username}@example.com`, username, password: "campfire coffee" });
+  assert.ok(typeof made === "object");
+  const token = await openSession(sql, made.id);
+  const me = async () => (await whoIs(sql, token))!;
+  assert.ok((await saveProfile(sql, await me(), { callName: username, adult: true, rules: true, tiktok: username, country: "US", region: "Texas", map: "off" })).ok);
+  await meet(sql, await me());
+  return { token, id: made.id, me };
+}
+const did = (r: ReturnType<typeof play>) => { assert.ok(r.ok, JSON.stringify(r)); return r; };
+
+test("every item has one way to get it, and every slot starts with something free", () => {
+  assert.equal(new Set(GOODS.map((g) => g.id)).size, GOODS.length);
+  for (const s of [...MINI_SLOTS, ...CARD_SLOTS]) assert.ok(inSlot(s)[0].need.free, s);
+  for (const g of GOODS) {
+    assert.equal(Object.keys(g.need).length, 1, g.id);
+    if (g.need.critter) assert.ok(CRITTERS.some((c) => c.id === g.need.critter), g.id);
+    assert.equal(owns(g.id, NOBODY), Boolean(g.need.free), g.id);
+    assert.ok(toGet(g, NOBODY).how);
+  }
+  assert.equal(Math.round(Object.values(ODDS).reduce((a, b) => a + b, 0)), 100);
+});
+
+test("the daily claim grows with the streak, pays an egg on the seventh day, and starts over after a miss", () => {
+  let b: Bag = START_BAG;
+  for (let d = 0; d < 7; d += 1) b = did(play(b, { do: "daily" }, F, NOW + d * DAY, 0)).bag;
+  assert.equal(b.streak, 7);
+  assert.equal(b.eggs, START_BAG.eggs + 1);
+  assert.deepEqual(play(b, { do: "daily" }, F, NOW + 6 * DAY, 0), { ok: false, error: "already" });
+  b = did(play(b, { do: "daily" }, F, NOW + 9 * DAY, 0)).bag;
+  assert.equal(b.streak, 1);
+  assert.equal(b.longest, 7);
+  // Midnight is Brent's midnight, not London's.
+  assert.equal(dayOf(Date.parse("2026-12-28T05:30:00Z")), "2026-12-27");
+  assert.equal(dayOf(Date.parse("2026-12-28T07:30:00Z")), "2026-12-28");
+});
+
+test("tracks: the right move catches it, a wrong one doesn't, and there's one try a day", () => {
+  const x = tracksFor(F.seed, dayOf(NOW));
+  assert.notEqual(x.rarity, "legendary");
+  const got = did(play(START_BAG, { do: "track", way: x.way }, F, NOW, 0));
+  assert.deepEqual([got.gave.critter, got.gave.caught, got.gave.fresh], [x.id, true, true]);
+  const miss = did(play(START_BAG, { do: "track", way: WAYS.find((w) => w.id !== x.way)!.id }, F, NOW, 0));
+  assert.equal(miss.gave.caught, false);
+  assert.equal(Object.keys(miss.bag.critters).length, 0);
+  assert.equal(play(got.bag, { do: "track", way: x.way }, F, NOW, 0).ok, false);
+});
+
+test("eggs: odds match what's shown, a dry spell ends, and a second one turns into dust", () => {
+  const seen: Record<string, number> = {};
+  for (let i = 0; i < 20_000; i += 1) { const r = fromEgg(i / 20_000, 0).rarity; seen[r] = (seen[r] ?? 0) + 1; }
+  for (const [r, p] of Object.entries(ODDS)) assert.ok(Math.abs((seen[r] ?? 0) / 200 - p) < 0.2, `${r} ${seen[r]} ${p}`);
+  assert.ok(["rare", "legendary"].includes(fromEgg(0, PITY - 1).rarity));
+  assert.ok(fromEgg(1, 0) && fromEgg(0, 0));
+  let b = did(play({ ...START_BAG, eggs: 2 }, { do: "hatch" }, F, NOW, 0)).bag;
+  const again = did(play(b, { do: "hatch" }, F, NOW, 0));
+  assert.equal(again.gave.fresh, false);
+  assert.equal(again.bag.dust, START_BAG.dust + 3);
+  b = again.bag;
+  assert.deepEqual(play(b, { do: "hatch" }, F, NOW, 0), { ok: false, error: "eggs" });
+  assert.deepEqual(play({ ...b, dust: EGG_PRICE - 1 }, { do: "egg" }, F, NOW, 0), { ok: false, error: "dust" });
+});
+
+test("LIVEs, drops and points each pay once", () => {
+  const f = { ...F, points: 4000, sessions: ["a", "b"], drop: "d1" };
+  let r = did(play(START_BAG, { do: "live" }, f, NOW, 0));
+  assert.equal(r.gave.eggs, 2);
+  assert.equal(play(r.bag, { do: "live" }, f, NOW, 0).ok, false);
+  r = did(play(r.bag, { do: "drop" }, f, NOW, 0));
+  assert.equal(play(r.bag, { do: "drop" }, f, NOW, 0).ok, false);
+  r = did(play(r.bag, { do: "points" }, f, NOW, 0));
+  assert.equal(r.gave.dust, 300); // A welcome, not a windfall.
+  assert.equal(play(r.bag, { do: "points" }, f, NOW, 0).ok, false);
+  assert.equal(did(play(r.bag, { do: "points" }, { ...f, points: 4025 }, NOW, 0)).gave.dust, 25);
+});
+
+test("the till: dust only buys what's for sale, once, and the arcade has a daily limit", () => {
+  const rich = { ...START_BAG, dust: 500 };
+  const r = did(play(rich, { do: "buy", item: "finish:pearl" }, F, NOW, 0));
+  assert.equal(r.bag.dust, 440);
+  assert.deepEqual(play(r.bag, { do: "buy", item: "finish:pearl" }, F, NOW, 0), { ok: false, error: "already" });
+  assert.deepEqual(play(rich, { do: "buy", item: "finish:gold" }, F, NOW, 0), { ok: false, error: "locked" });
+  assert.deepEqual(play(rich, { do: "buy", item: "nope" }, F, NOW, 0), { ok: false, error: "locked" });
+  let b: Bag = START_BAG;
+  for (let i = 0; i < 5; i += 1) b = did(play(b, { do: "game", game: "run", score: 900 }, F, NOW, 0)).bag;
+  assert.equal(b.dust, START_BAG.dust + 60);
+  assert.equal(b.run, 900);
+});
+
+test("a purse from the database can't bring in nonsense", () => {
+  const b = readBag({ dust: -5, eggs: "9", got: ["finish:pearl", "nope", 4], critters: { "alley-fox": 2, dragon: 9 }, lives: "x", turned: "no" });
+  assert.deepEqual([b.dust, b.eggs, b.got, b.critters, b.lives, b.turned], [0, 0, ["finish:pearl"], { "alley-fox": 2 }, [], -1]);
+});
+
+test("the server takes off what they haven't earned", async () => {
+  const r = await rider("jess");
+  const want = { ...EMPTY_LOOK, mini: { ...EMPTY_MINI, paint: "#112233", finish: "gold", hat: "fox" }, card: { frame: "prism", scene: "moon", foil: "waves", title: "none" }, pet: "alley-fox", stickers: [{ k: "alley-fox", x: 1, y: 1, s: 1, r: 0, f: false }, { k: "old-key", x: 1, y: 1, s: 1, r: 0, f: false }] };
+  let look = await saveLook(sql, await r.me(), want);
+  assert.deepEqual([look.mini.paint, look.mini.finish, look.mini.hat, look.card.frame, look.card.foil, look.pet, look.stickers.length], ["#112233", "candy", "none", "silver", "soft", "", 1]);
+  await sql.query("insert into squad_purse (account_id, bag) values ($1, $2::jsonb)", [r.id, JSON.stringify({ critters: { "alley-fox": 1 }, got: ["foil:waves"] })]);
+  look = await saveLook(sql, await r.me(), want);
+  assert.deepEqual([look.mini.finish, look.mini.hat, look.card.foil, look.pet, look.stickers.length], ["candy", "fox", "waves", "alley-fox", 2]);
+  assert.equal(readMini({ paint: "red;}", hat: "<b>" }).paint, EMPTY_MINI.paint);
+  assert.equal(dress(readLook(want), { ...NOBODY, owner: true }).mini.finish, "gold");
+  assert.equal((await readPage(sql, await r.me(), "jess"))?.look.mini.hat, "fox");
+});
+
+test("two taps at once can't spend the same dust", async () => {
+  const r = await rider("jess");
+  const me = await r.me();
+  await sql.query("insert into squad_purse (account_id, bag) values ($1, $2::jsonb)", [r.id, JSON.stringify({ dust: 45, eggs: 0 })]);
+  const all = await Promise.all([1, 2, 3].map(() => doIt(sql, me, { do: "egg" })));
+  assert.equal(all.filter((x) => x.ok).length, 1);
+  const { bag } = await readPurse(sql, me);
+  assert.deepEqual([bag.dust, bag.eggs], [5, 1]);
+});
+
+test("a score needs a game that was started here, and enough time to get it", async () => {
+  const me = await (await rider("jess")).me();
+  assert.deepEqual(await endGame(sql, me, "run", 10), { ok: false, error: "too quick" });
+  await startGame(sql, me, "run");
+  assert.equal((await endGame(sql, me, "run", 5000)).ok, false);
+  await startGame(sql, me, "run");
+  await sql.query("update squad_purse set game_at = now() - interval '30 seconds'");
+  assert.equal((await endGame(sql, me, "trail", 3)).ok, false); // Not the game they started.
+  const r = await endGame(sql, me, "run", 400);
+  assert.ok(r.ok && r.gave.dust === 25);
+  assert.equal((await endGame(sql, me, "run", 400)).ok, false); // Once.
+});
+
+test("egg drops open on the hour while he's LIVE, or when Brent says so", () => {
+  const live = { id: "s1", at: NOW };
+  const at = (m: number) => dropNow(null, live, NOW + m * 60_000)?.id ?? null;
+  assert.deepEqual([at(5), at(21), at(36), at(80), at(94), at(96)], [null, "s1:0", null, "s1:1", "s1:1", null]);
+  assert.equal(dropNow({ id: "b", until: NOW + 1 }, live, NOW)?.id, "b");
+  assert.equal(dropNow({ id: "b", until: NOW - 1 }, null, NOW), null);
+});
+
+test("Tyrone comes when he's called, keeps up with whoever he's talking to, and stays out of the rest", async () => {
+  for (const t of ["Tyrone, tell us a joke", "hey tyrone", "is that true @tyrone?", "TYRONE!!", "ask TyroneBot"]) assert.ok(summons(t), t);
+  for (const t of ["tyrones cousin", "morning everyone", "styrone"]) assert.ok(!summons(t), t);
+  assert.ok(summons("and then what?", { talking: true }));
+  assert.ok(!summons("thanks tyrone".replace(" tyrone", ""), { talking: true }));
+  assert.ok(!summons("@jess and then what?", { talking: true }));
+
+  const [a, b] = [await (await rider("ann")).me(), await (await rider("bob")).me()];
+  assert.equal((await speak(sql, a, "morning all", null))?.woke, false);
+  const called = (await speak(sql, a, "Tyrone, you up?", null))!;
+  assert.ok(called.woke);
+  assert.equal(await seat(sql, b, called.id), null); // Not Bob's to answer for.
+  const s = (await seat(sql, a, called.id))!;
+  assert.equal(await seat(sql, a, called.id), null); // Once.
+  assert.deepEqual(hear(s.before, "ann", s.asked), [{ who: "me", text: "ann: morning all\nann: Tyrone, you up?" }]);
+  let f = await listen(sql, b);
+  assert.equal(f.said.at(-1)?.thinking, true);
+  await settle(sql, s.id, "Always, partner.");
+  f = await listen(sql, b, { after: f.rev });
+  assert.equal(f.said.find((x) => x.id === s.id)?.body, "Always, partner.");
+  assert.equal((await speak(sql, b, "same here", null))?.woke, false);
+  assert.equal((await speak(sql, a, "so what's new", null))?.woke, false); // Bob spoke in between.
+  assert.ok((await speak(sql, b, "good one", s.id))?.woke); // A reply to him counts.
+});
+
+test("the campfire: marks, taking down, reporting, and removed people go quiet", async () => {
+  const [A, B] = [await rider("ann"), await rider("bob")];
+  const [a, b] = [await A.me(), await B.me()];
+  const m = (await speak(sql, a, "look at this moon", null))!;
+  const first = await listen(sql, b);
+  assert.deepEqual([first.here.n, first.said[0].from?.u, first.said[0].mine], [1, "ann", false]);
+  await listen(sql, a);
+  await mark(sql, b, m.id, "moon", true);
+  await mark(sql, b, m.id, "moon", true);
+  let now = await listen(sql, b, { after: first.rev });
+  assert.deepEqual(now.said[0].marks, { moon: [1, true] });
+  assert.equal(now.here.n, 2);
+  assert.equal(await hush(sql, b, m.id), false);
+  await report(sql, m.id);
+  assert.equal(await hush(sql, a, m.id), true);
+  now = await listen(sql, b, { after: now.rev });
+  assert.deepEqual([now.said[0].gone, now.said[0].body], [true, ""]);
+  await speak(sql, a, "still here", null);
+  await setBanned(sql, "ann", true);
+  assert.ok(!(await listen(sql, b)).said.some((x) => x.from?.u === "ann"));
+  assert.equal(readFire("free followers at http://bad.ru/x"), "");
+  assert.equal(readFire("watch https://www.tiktok.com/@fancybannock_/live"), "watch https://www.tiktok.com/@fancybannock_/live");
+  assert.equal(readFire("  \u202ehi\u0007 \n\n\n\nthere "), "hi \n\nthere");
+});
+
+test("a ring comes back exactly as it went in, or not at all", async () => {
+  const file = randomBytes(PART + 12_345);
+  const sha = createHash("sha256").update(file).digest("hex");
+  const ring = { name: " Winter  Solstice ", about: "For the long night.", shelf: "Christmas 2026", mime: "image/png", side: 2048, bytes: file.length, sha, open: 31.4, reach: 46 };
+  const id = (await newRing(sql, ring, Buffer.from("thumb")))!;
+  assert.ok(id);
+  assert.equal((await rings(sql)).length, 2); // Only the two that ship with the site, until it's all here.
+  assert.ok(await addPart(sql, id, 0, file.subarray(0, PART)));
+  assert.equal(await finishRing(sql, id), false);
+  await addPart(sql, id, 1, Buffer.concat([file.subarray(PART, -1), Buffer.from([file.at(-1)! ^ 1])]));
+  assert.equal(await finishRing(sql, id), false); // One wrong bit.
+  await addPart(sql, id, 1, file.subarray(PART));
+  assert.equal(await finishRing(sql, id), true);
+  assert.equal(await addPart(sql, id, 0, Buffer.from("x")), false); // Closed for good.
+  const back = Buffer.concat([(await part(sql, id, 0))!, (await part(sql, id, 1))!]);
+  assert.ok(back.equals(file));
+  assert.deepEqual((({ name, about, shelf }) => ({ name, about, shelf }))((await rings(sql))[0]), { name: "Winter Solstice", about: "For the long night.", shelf: "Christmas 2026" });
+  assert.ok(await editRing(sql, id, { about: "New words.", retired: true }));
+  assert.equal((await rings(sql)).length, 2);
+  assert.equal((await rings(sql, true))[0].about, "New words.");
+  assert.ok(await dropRing(sql, id));
+  assert.equal(await dropRing(sql, "harvest-moon"), false);
+  assert.equal(readRing({ ...ring, mime: "image/svg+xml" }), null);
+  assert.equal(readRing({ ...ring, open: 3 }), null);
+});
+
+test("keep me signed in: a long cookie that renews, or one that ends with the visit", async () => {
+  assert.match(sessionCookie("t", true, true), /Max-Age=7776000/);
+  assert.ok(!sessionCookie("t", true, false).includes("Max-Age"));
+  assert.match(sessionCookie("", true, false), /Max-Age=0/);
+  const r = await rider("jess");
+  const left = async (t: string) => Number((await sql.query<{ d: unknown }>("select extract(epoch from expires_at - now()) / 86400 as d from squad_session where token_hash = $1", [createHash("sha256").update(t).digest("hex")]))[0].d);
+  assert.equal(await renewSession(sql, r.token), null); // Fresh enough already.
+  await sql.query("update squad_session set expires_at = now() + interval '40 days'");
+  assert.equal(await renewSession(sql, r.token), true);
+  assert.ok((await left(r.token)) > 89);
+  const brief = await openSession(sql, r.id, false);
+  assert.ok((await left(brief)) <= 1);
+});

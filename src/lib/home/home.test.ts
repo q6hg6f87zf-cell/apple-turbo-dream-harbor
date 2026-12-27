@@ -133,7 +133,7 @@ test("a page shows only what its owner chose, and never the email", async () => 
 
 test("decorating is saved, bounded and cleaned", async () => {
   const a = await rider("jess");
-  const look = await saveLook(sql, a.id, { sky: "ember", ink: "gold", pet: "alley-fox", motto: " Ride\u202e easy ", about: "x".repeat(999), stickers: [...Array(40)].map(() => ({ k: "brass-lantern", x: 900, y: -5, s: 99, r: 0, f: 1 })).concat([{ k: "../../etc", x: 1, y: 1, s: 1, r: 1, f: 0 }]) });
+  const look = await saveLook(sql, await a.me(), { sky: "ember", ink: "gold", pet: "alley-fox", motto: " Ride\u202e easy ", about: "x".repeat(999), stickers: [...Array(40)].map(() => ({ k: "brass-lantern", x: 900, y: -5, s: 99, r: 0, f: 1 })).concat([{ k: "../../etc", x: 1, y: 1, s: 1, r: 1, f: 0 }]) });
   assert.equal(look.stickers.length, MAX_STICKERS);
   assert.deepEqual(look.stickers[0], { k: "brass-lantern", x: 100, y: 0, s: 2.4, r: 0, f: false });
   assert.equal(look.about.length, 280);

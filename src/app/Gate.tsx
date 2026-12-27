@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { countryName, REGIONS } from "../lib/home/places";
-import { PETS, type Home, type Pet, type Profile } from "../lib/home/shape";
+import { EMPTY_LOOK, EMPTY_MINI, type Home, type Mini, type Profile } from "../lib/home/shape";
 import type { Move } from "../scene/world.js";
 import { change, door, isPractice } from "./api";
 import { Icon, Wordmark } from "./bits";
-import { CRITTERS } from "./content";
 import { Box, countryOptions, Games, Lever, Socials, toggle, Wheel } from "./fields";
 import { Trail } from "./trail";
 import { ERRORS, NOPE } from "./voice";
+import { MiniStage, shuffle, Tints } from "./Workshop";
 
 /** The way in: a ride through the woods, a login, and Tyrone getting to know you. The woods stay put through all of it. */
 export function Gate({ home, onIn }: { home: Exclude<Home, { state: "in" }>; onIn(fresh: boolean): Promise<void> }) {
@@ -53,6 +53,7 @@ function Door({ onOpen }: { onOpen(fresh: boolean, key: string, username: string
   const [way, setWay] = useState<"join" | "enter" | "recover">("enter");
   const [f, setF] = useState({ email: "", username: "", password: "", key: "" });
   const [see, setSee] = useState(false);
+  const [keep, setKeep] = useState(true);
   const [trouble, setTrouble] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -68,7 +69,7 @@ function Door({ onOpen }: { onOpen(fresh: boolean, key: string, username: string
     if (busy) return;
     setBusy(true);
     setTrouble("");
-    const r = await door({ do: way, ...f });
+    const r = await door({ do: way, ...f, keep });
     setBusy(false);
     if (!r.ok) return setTrouble(ERRORS[r.error] ?? ERRORS.unavailable);
     try {
@@ -88,7 +89,8 @@ function Door({ onOpen }: { onOpen(fresh: boolean, key: string, username: string
       {way === "join" && <Box label="Username" prefix="@" value={f.username} onChange={set("username")} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={21} required />}
       {way === "recover" && <Box label="Spare key" value={f.key} onChange={set("key")} autoComplete="off" autoCapitalize="characters" placeholder="ABCD-EFGH-JKLM-NPQR" required />}
       <Box label={way === "recover" ? "New password" : "Password"} type={see ? "text" : "password"} value={f.password} onChange={set("password")} autoComplete={way === "enter" ? "current-password" : "new-password"} minLength={8} required />
-      <Lever on={see} flip={setSee}>Show my password</Lever>
+      <div className="twin"><Lever on={keep} flip={setKeep}>Keep me signed in</Lever><Lever on={see} flip={setSee}>Show my password</Lever></div>
+      {!keep && <p className="fine">You'll be logged out when you close your browser. Good for a shared computer.</p>}
       {trouble && <p className="trouble" role="alert">{trouble}</p>}
       <button className="b pri" disabled={busy}>{busy ? "One moment" : { join: "Make my account", enter: "Log in", recover: "Change my password" }[way]}</button>
       <div className="ways">
@@ -120,7 +122,7 @@ type Step = { id: string; say: string; body: ReactNode; next?: string; skip?: bo
 /** Tyrone asks, you answer, he rides on. Every answer is saved as it's given, so nobody starts over. */
 function Meeting({ home, ride, onDone, onOut }: { home: Extract<Home, { state: "new" }>; ride(m?: Move): void; onDone(): Promise<void>; onOut(): void }) {
   const [p, setP] = useState<Profile>(home.profile);
-  const [pet, setPet] = useState<Pet | "">("");
+  const [mini, setMini] = useState<Mini>(() => ({ ...EMPTY_MINI, ...shuffle(null) }));
   const [young, setYoung] = useState(false);
   const [trouble, setTrouble] = useState("");
   const [busy, setBusy] = useState(false);
@@ -145,8 +147,8 @@ function Meeting({ home, ride, onDone, onOut }: { home: Extract<Home, { state: "
     { id: "socials", say: "Anywhere else folks can find you? Only what you feel like sharing.", skip: !p.snapchat && !p.instagram && !p.x, ready: true, save: { snapchat: p.snapchat, instagram: p.instagram, x: p.x, show: p.show }, move: "dance", body: <Socials p={p} set={set} /> },
     { id: "games", say: "You play anything? I'm unbeatable at standing still, and I can't even do that.", skip: !Object.values(p.games).some(Boolean), ready: true, save: { games: p.games, show: p.show }, move: "juggle", body: <Games p={p} set={set} /> },
     {
-      id: "pet", say: `Everybody out here has something that follows 'em home, ${n}. Pick yours.`, ready: Boolean(pet), save: {}, move: "jets",
-      body: <div className="pets">{PETS.map((k) => { const c = CRITTERS.find((x) => x.id === k)!; return <button type="button" key={k} aria-pressed={pet === k} onClick={() => setPet(k)}><img src={`/critters/${k}.webp`} alt="" loading="lazy" /><span>{c.name}</span></button>; })}</div>,
+      id: "mini", say: `Everybody here gets one of these, ${n}. Runs on dust and opinions. Paint it how you like.`, next: "That's my mini", ready: true, save: {}, move: "jets",
+      body: <><div className="booth small"><MiniStage mini={mini} /><div className="acts"><button type="button" onClick={() => setMini({ ...EMPTY_MINI, ...shuffle(null) })}>Surprise me</button></div></div><Tints mini={mini} set={(c) => setMini((m) => ({ ...m, ...c }))} only={["paint", "trim", "glow"]} /><p className="fine">Hats, wings and wilder paint are earned once you're in.</p></>,
     },
     {
       id: "map", say: `There's a map of the whole squad, ${n}. Want a light on it?`, next: "Light me up", ready: true, save: { map: "on" }, move: "cheer",
@@ -169,9 +171,9 @@ function Meeting({ home, ride, onDone, onOut }: { home: Extract<Home, { state: "
   const next = async (e?: FormEvent, save = s.save) => {
     e?.preventDefault();
     if (busy) return;
-    if (!s.ready) return setTrouble(s.id === "pet" ? "They're all waiting on you, partner. Pick one." : (NOPE[s.id] ?? NOPE.callName));
+    if (!s.ready) return setTrouble(NOPE[s.id] ?? NOPE.callName);
     setBusy(true);
-    const r = s.id === "pet" ? await change({ look: { pet, sky: "aurora" } }) : await change({ profile: save });
+    const r = s.id === "mini" ? await change({ look: { ...EMPTY_LOOK, mini } }) : await change({ profile: save });
     if (!r.ok) {
       setBusy(false);
       return setTrouble(r.error === "check" ? (NOPE[r.field ?? ""] ?? ERRORS.unavailable) : (ERRORS[r.error] ?? ERRORS.unavailable));

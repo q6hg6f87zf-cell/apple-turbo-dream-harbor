@@ -59,7 +59,7 @@ beforeEach(() => {
 after(() => pg.close());
 
 test("before Tyrone's first message the site says nothing, not zero", async () => {
-  assert.deepEqual(await readPulse(sql), { live: null, week: null, updatedAt: null, knock: false });
+  assert.deepEqual(await readPulse(sql), { live: null, week: null, updatedAt: null, knock: false, drop: null });
 });
 
 test("the public numbers are totals and never contain a person", async () => {

@@ -3,8 +3,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { json } from "@/lib/bridge/auth.server";
 import { getSql } from "@/lib/db";
 import { env } from "@/lib/env.server";
-import { readRiderSession } from "@/lib/auth/discord-native.server";
-import { allow, leaveForGood, linkDiscord, makeOwner, meet, readHome, saveLook, saveProfile, setHidden, tokenOf, whoIs } from "@/lib/home/accounts.server";
+import { readRiderSession, requestIsSecure } from "@/lib/auth/discord-native.server";
+import { allow, leaveForGood, linkDiscord, makeOwner, meet, readHome, renewSession, saveLook, sessionCookie, saveProfile, setHidden, tokenOf, whoIs } from "@/lib/home/accounts.server";
 import { isPreview, members } from "@/lib/home/guard.server";
 import type { Home } from "@/lib/home/shape";
 import { forgetMemory } from "@/lib/squad/store";
@@ -22,7 +22,11 @@ export const Route = createFileRoute("/api/home/me")({
           if (!token) return json({ state: "guest" } satisfies Home);
           const sql = await getSql();
           const me = await whoIs(sql, token);
-          return json(me ? await readHome(sql, me) : ({ state: "guest" } satisfies Home));
+          if (!me) return json({ state: "guest" } satisfies Home);
+          const [home, keep] = await Promise.all([readHome(sql, me), renewSession(sql, token)]);
+          const res = json(home);
+          if (keep !== null) res.headers.append("Set-Cookie", sessionCookie(token, requestIsSecure(request), keep));
+          return res;
         } catch (error) {
           console.error("[home me]", error instanceof Error ? error.message : "failed");
           return json({ error: "unavailable" }, 503);
@@ -41,7 +45,7 @@ export const Route = createFileRoute("/api/home/me")({
           await leaveForGood(sql, me.id);
           return json({ ok: true });
         }
-        if ("look" in body) return json({ ok: true, look: await saveLook(sql, me.id, body.look) });
+        if ("look" in body) return json({ ok: true, look: await saveLook(sql, me, body.look) });
         if (!me.met) return json({ error: "new" }, 403);
         if (typeof body.hidden === "boolean") {
           await setHidden(sql, me, body.hidden);

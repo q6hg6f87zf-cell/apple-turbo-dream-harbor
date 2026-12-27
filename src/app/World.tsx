@@ -11,7 +11,7 @@ type Group = { key: string; lat: number; lon: number; who: number[] };
 const INK = { ivory: "#ffe9c4", gold: "#ffb93a", mint: "#4dffab", rose: "#ff6f9c", ice: "#7cc8ff", lava: "#ff7a3a" } as const;
 
 /** Everyone on a real Earth. Tap a light to see how you know them, and who else you both know. */
-export function WorldMap({ still, live, say, go, onTop, refresh }: { still: boolean; live: boolean; say: Engine["say"]; go(p: string): void; onTop(on: boolean): void; refresh(): Promise<void> }) {
+export function WorldMap({ still, live, say, go, refresh }: { still: boolean; live: boolean; say: Engine["say"]; go(p: string): void; refresh(): Promise<void> }) {
   const sky = useRef<HTMLCanvasElement>(null);
   const pins = useRef<HTMLDivElement>(null);
   const names = useRef<HTMLDivElement>(null);
@@ -109,8 +109,6 @@ export function WorldMap({ still, live, say, go, onTop, refresh }: { still: bool
     addEventListener("resize", size);
     return () => { dead = true; cancelAnimationFrame(raf); removeEventListener("resize", size); globe.current?.dispose(); globe.current = null; };
   }, []);
-  // Tell the page this scene is up, so Tyrone's can rest.
-  useEffect(() => { onTop(ready === "yes"); return () => onTop(false); }, [ready, onTop]);
   useEffect(() => { globe.current?.setStill(still); }, [still, ready]);
   useEffect(() => { globe.current?.setLive(live); }, [live, ready]);
   // Start on your own side of the world.
@@ -190,7 +188,7 @@ export function WorldMap({ still, live, say, go, onTop, refresh }: { still: bool
           return d && (
             <button key={g.key} className={`${g.who.length > 1 ? "many" : ""}${d.u === sel ? " sel" : ""}${d.me && g.who.length === 1 ? " mine" : ""}`} style={{ "--ink": INK[d.ink] } as CSSProperties} onClick={() => open(g)}
               aria-label={g.who.length > 1 ? `${g.who.length} people near ${d.where}` : `${d.me ? "You" : d.name}, ${d.where}`}>
-              <Face u={d.u} face={d.face} pet={d.pet} />
+              <Face u={d.u} face={d.face} mini={d.mini} />
               {g.who.length > 1 && <em>{g.who.length}</em>}
               <span>{g.who.length > 1 ? "" : d.me ? "You" : d.name}</span>
             </button>
@@ -198,7 +196,6 @@ export function WorldMap({ still, live, say, go, onTop, refresh }: { still: bool
         })}
       </div>
       <div className="wtop">
-        <h2 tabIndex={-1} id="wt">World</h2>
         <p>{world === undefined || !ready ? "Finding everybody." : world === null ? "Couldn't reach the map. Try again in a moment." : ready === "flat" ? "This device can't draw the globe, but here's everyone." : `${num(dots.length)} ${dots.length === 1 ? "light" : "lights"} on${world.off ? `, ${num(world.off)} keeping quiet` : ""}`}</p>
         {isPractice() && <p className="note2">Made-up people, so you can try it.</p>}
       </div>
@@ -214,7 +211,7 @@ export function WorldMap({ still, live, say, go, onTop, refresh }: { still: bool
         {them ? (
           <article aria-live="polite">
             <header>
-              <Face u={them.u} face={them.face} pet={them.pet} />
+              <Face u={them.u} face={them.face} mini={them.mini} />
               <div><h3 className={`k-${them.ink}`}>{them.me ? "You" : them.name}</h3><p>{them.where}</p></div>
               <button aria-label="Close" onClick={() => setSel(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button>
             </header>
@@ -222,7 +219,7 @@ export function WorldMap({ still, live, say, go, onTop, refresh }: { still: bool
               <>
                 {between && <Facts title={`You and ${them.name}`} b={tie.you} more={[...tie.same, ...(tie.km !== null && tie.km > 30 ? [`${num(tie.km)} km apart`] : [])]} none={tie.unlinked === "you" ? "Link your TikTok under You, and I can count the LIVEs you've shared." : "Nothing between you yet. Leave a note, or catch the same LIVE."} />}
                 {between && !them.owner && tie.brent && <Facts title={`${them.name} and Brent`} b={tie.brent} more={[]} none="" />}
-                {tie.both.length > 0 && <div className="both"><h4>{between ? "You both know" : "People you know"}</h4><ul>{tie.both.map((f) => { const i = dots.findIndex((d) => d.u === f.u); return <li key={f.u}><button onClick={() => (i >= 0 ? choose(i) : go(`@${f.u}`))}><Face u={f.u} face={f.face} pet={f.pet} /><span>{f.name}</span></button></li>; })}</ul></div>}
+                {tie.both.length > 0 && <div className="both"><h4>{between ? "You both know" : "People you know"}</h4><ul>{tie.both.map((f) => { const i = dots.findIndex((d) => d.u === f.u); return <li key={f.u}><button onClick={() => (i >= 0 ? choose(i) : go(`@${f.u}`))}><Face u={f.u} face={f.face} mini={f.mini} /><span>{f.name}</span></button></li>; })}</ul></div>}
               </>
             )}
             <footer>
@@ -233,7 +230,7 @@ export function WorldMap({ still, live, say, go, onTop, refresh }: { still: bool
         ) : crowd ? (
           <article>
             <header><div><h3>{crowd.length} right here</h3></div><button aria-label="Close" onClick={() => setCrowd(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button></header>
-            <ul className="crowd">{crowd.map((i) => dots[i] && <li key={dots[i].u}><button onClick={() => choose(i)}><Face u={dots[i].u} face={dots[i].face} pet={dots[i].pet} /><span>{dots[i].me ? "You" : dots[i].name}</span></button></li>)}</ul>
+            <ul className="crowd">{crowd.map((i) => dots[i] && <li key={dots[i].u}><button onClick={() => choose(i)}><Face u={dots[i].u} face={dots[i].face} mini={dots[i].mini} /><span>{dots[i].me ? "You" : dots[i].name}</span></button></li>)}</ul>
           </article>
         ) : world && !mine ? (
           <article><p>You're not on the map, partner. Your light would sit near your part of the world, never on your street.</p><footer><button className="b pri" onClick={() => void light()}>Light me up</button></footer></article>

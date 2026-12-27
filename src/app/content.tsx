@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Move, SceneView } from "../scene/world.js";
+import type { Move } from "../scene/world.js";
 
 /** Every word and link on the site that isn't live data. Change copy here. */
 
@@ -12,44 +12,16 @@ const Svg = ({ children }: { children: ReactNode }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
 );
 
-export type View = SceneView;
-export const TABS: { id: View; name: string }[] = [
-  { id: "home", name: "Home" },
-  { id: "world", name: "World" },
-  { id: "tyrone", name: "Tyrone" },
-  { id: "squad", name: "Squad" },
-  { id: "you", name: "You" },
-];
-/** The icons on the home screen. `spot` is where on the page to land. */
-export const TILES: { id: string; name: string; view: View; spot?: string }[] = [
-  { id: "board", name: "Standings", view: "squad", spot: "board" },
-  { id: "films", name: "Stories", view: "stories" },
-  { id: "club", name: "Moon Club", view: "squad", spot: "club" },
-  { id: "live", name: "LIVE", view: "home" },
-];
-export const TITLES: Record<View, string> = { home: "Moon Squad", world: "World", page: "On the porch", squad: "The squad", tyrone: "Tyrone", stories: "Stories", you: "Your porch" };
-/** What he does when a tab opens. What he says is in voice.ts. */
-export const ENTRANCE: Record<Exclude<View, "home">, Move | null> = { world: null, page: "wave", squad: null, tyrone: "nod", stories: "spin", you: null };
-
-export const ACTIVITIES: { id: string; name: string; text: string; icon: ReactNode }[] = [
-  { id: "birthday", name: "Birthdays", text: "Your day gets its own card and a message from Tyrone, and everyone can leave a wish.", icon: <Svg><path d="M4 20h16M5 20v-6h14v6M5 16.5c2.3 1.6 4.7 1.6 7 0s4.7-1.6 7 0M12 14v-4M12 7.2c1-1 .9-2 0-3.2-.9 1.2-1 2.2 0 3.2z" /></Svg> },
-  { id: "stars", name: "Horoscopes", text: "All twelve signs, every morning. Just for fun.", icon: <Svg><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4" /></Svg> },
-  { id: "arcade", name: "Arcade", text: "Quick games with Tyrone in Discord: words, trivia, scrambles and slots.", icon: <Svg><rect x="3" y="8" width="18" height="10" rx="5" /><path d="M8 11v4M6 13h4M15.5 12h.01M17.5 14.5h.01" /></Svg> },
-];
-
-/** From Tyrone's own Moon Club, in tyrone-bot src/utils/moonFunData.js. The line is his. */
-export const CRITTERS: { id: string; name: string; kind: "common" | "uncommon" | "rare" | "legendary"; line: string }[] = [
-  { id: "little-moon", name: "Little Moon", kind: "legendary", line: "That is not an animal. Tyrone checked twice. Catch it anyway." },
-  { id: "alley-fox", name: "Alley Fox", kind: "uncommon", line: "Walked in like it owns the lease. Honestly, convincing." },
-  { id: "aurora-moth", name: "Aurora Moth", kind: "uncommon", line: "Green shimmer on the wings. Tyrone is pretending the sensors are not impressed." },
-  { id: "bull-moose", name: "Bull Moose", kind: "rare", line: "Antlers, silence, and absolute right of way." },
-  { id: "porcupine", name: "Porcupine", kind: "common", line: "Slow, certain, and not interested in your schedule." },
-  { id: "antenna-wisp", name: "Antenna Wisp", kind: "legendary", line: "It hovers near the mast and does not acknowledge the house." },
-  { id: "great-horned-owl", name: "Great Horned Owl", kind: "uncommon", line: "It has been watching longer than the porch light has been on." },
-  { id: "black-wolf", name: "Black Wolf", kind: "rare", line: "One look from the treeline. Then nothing but tracks." },
-  { id: "lynx-kit", name: "Lynx Kit", kind: "uncommon", line: "Spots, big feet, and a stare that has not decided yet." },
-  { id: "creek-minnow", name: "Creek Minnow", kind: "common", line: "A brief silver argument with the current." },
-];
+/** Every app on the home screen. The first eight are icons, the last four sit in the dock. */
+export const APPS = {
+  live: "Live", club: "Moon Club", board: "Standings", cards: "Cards", arcade: "Arcade", mini: "My Mini", rings: "Rings", folks: "Folks",
+  world: "World", fire: "Campfire", tyrone: "Tyrone", you: "You",
+} as const;
+export type App = keyof typeof APPS;
+export const ICONS: App[] = ["live", "club", "board", "cards", "arcade", "mini", "rings", "folks"];
+export const DOCK: App[] = ["world", "fire", "tyrone", "you"];
+/** Old addresses, so links people saved still land somewhere sensible. */
+export const MOVED: Record<string, App> = { squad: "folks", stories: "live", join: "fire" };
 
 /** Matches live_points() in migrations/0023_live_and_world.sql. Change both together. */
 export const POINTS: [string, string][] = [

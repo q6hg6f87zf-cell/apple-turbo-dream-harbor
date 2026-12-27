@@ -25,6 +25,9 @@ import { Route as ApiHomeDoorRouteImport } from './routes/api/home/door'
 import { Route as ApiHomeMeRouteImport } from './routes/api/home/me'
 import { Route as ApiHomePageRouteImport } from './routes/api/home/page'
 import { Route as ApiHomeTalkRouteImport } from './routes/api/home/talk'
+import { Route as ApiHomeRingRouteImport } from './routes/api/home/ring'
+import { Route as ApiHomeFireRouteImport } from './routes/api/home/fire'
+import { Route as ApiHomeClubRouteImport } from './routes/api/home/club'
 import { Route as ApiLiveHookRouteImport } from './routes/api/live/hook'
 import { Route as ApiLiveListenRouteImport } from './routes/api/live/listen'
 import { Route as ApiHomeFaceRouteImport } from './routes/api/home/face'
@@ -114,6 +117,21 @@ const ApiHomeTalkRoute = ApiHomeTalkRouteImport.update({
   path: '/api/home/talk',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHomeRingRoute = ApiHomeRingRouteImport.update({
+  id: '/api/home/ring',
+  path: '/api/home/ring',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeFireRoute = ApiHomeFireRouteImport.update({
+  id: '/api/home/fire',
+  path: '/api/home/fire',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeClubRoute = ApiHomeClubRouteImport.update({
+  id: '/api/home/club',
+  path: '/api/home/club',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiLiveHookRoute = ApiLiveHookRouteImport.update({
   id: '/api/live/hook',
   path: '/api/live/hook',
@@ -172,6 +190,9 @@ export interface FileRoutesByFullPath {
   '/api/home/me': typeof ApiHomeMeRoute
   '/api/home/page': typeof ApiHomePageRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
+  '/api/home/ring': typeof ApiHomeRingRoute
+  '/api/home/fire': typeof ApiHomeFireRoute
+  '/api/home/club': typeof ApiHomeClubRoute
   '/api/live/hook': typeof ApiLiveHookRoute
   '/api/live/listen': typeof ApiLiveListenRoute
   '/api/home/face': typeof ApiHomeFaceRoute
@@ -198,6 +219,9 @@ export interface FileRoutesByTo {
   '/api/home/me': typeof ApiHomeMeRoute
   '/api/home/page': typeof ApiHomePageRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
+  '/api/home/ring': typeof ApiHomeRingRoute
+  '/api/home/fire': typeof ApiHomeFireRoute
+  '/api/home/club': typeof ApiHomeClubRoute
   '/api/live/hook': typeof ApiLiveHookRoute
   '/api/live/listen': typeof ApiLiveListenRoute
   '/api/home/face': typeof ApiHomeFaceRoute
@@ -225,6 +249,9 @@ export interface FileRoutesById {
   '/api/home/me': typeof ApiHomeMeRoute
   '/api/home/page': typeof ApiHomePageRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
+  '/api/home/ring': typeof ApiHomeRingRoute
+  '/api/home/fire': typeof ApiHomeFireRoute
+  '/api/home/club': typeof ApiHomeClubRoute
   '/api/live/hook': typeof ApiLiveHookRoute
   '/api/live/listen': typeof ApiLiveListenRoute
   '/api/home/face': typeof ApiHomeFaceRoute
@@ -253,6 +280,9 @@ export interface FileRouteTypes {
     | '/api/home/me'
     | '/api/home/page'
     | '/api/home/talk'
+    | '/api/home/ring'
+    | '/api/home/fire'
+    | '/api/home/club'
     | '/api/live/hook'
     | '/api/live/listen'
     | '/api/home/face'
@@ -279,6 +309,9 @@ export interface FileRouteTypes {
     | '/api/home/me'
     | '/api/home/page'
     | '/api/home/talk'
+    | '/api/home/ring'
+    | '/api/home/fire'
+    | '/api/home/club'
     | '/api/live/hook'
     | '/api/live/listen'
     | '/api/home/face'
@@ -305,6 +338,9 @@ export interface FileRouteTypes {
     | '/api/home/me'
     | '/api/home/page'
     | '/api/home/talk'
+    | '/api/home/ring'
+    | '/api/home/fire'
+    | '/api/home/club'
     | '/api/live/hook'
     | '/api/live/listen'
     | '/api/home/face'
@@ -332,6 +368,9 @@ export interface RootRouteChildren {
   ApiHomeMeRoute: typeof ApiHomeMeRoute
   ApiHomePageRoute: typeof ApiHomePageRoute
   ApiHomeTalkRoute: typeof ApiHomeTalkRoute
+  ApiHomeRingRoute: typeof ApiHomeRingRoute
+  ApiHomeFireRoute: typeof ApiHomeFireRoute
+  ApiHomeClubRoute: typeof ApiHomeClubRoute
   ApiLiveHookRoute: typeof ApiLiveHookRoute
   ApiLiveListenRoute: typeof ApiLiveListenRoute
   ApiHomeFaceRoute: typeof ApiHomeFaceRoute
@@ -456,6 +495,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHomeTalkRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/home/ring': {
+      id: '/api/home/ring'
+      path: '/api/home/ring'
+      fullPath: '/api/home/ring'
+      preLoaderRoute: typeof ApiHomeRingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/fire': {
+      id: '/api/home/fire'
+      path: '/api/home/fire'
+      fullPath: '/api/home/fire'
+      preLoaderRoute: typeof ApiHomeFireRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/club': {
+      id: '/api/home/club'
+      path: '/api/home/club'
+      fullPath: '/api/home/club'
+      preLoaderRoute: typeof ApiHomeClubRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/live/hook': {
       id: '/api/live/hook'
       path: '/api/live/hook'
@@ -532,6 +592,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHomeMeRoute: ApiHomeMeRoute,
   ApiHomePageRoute: ApiHomePageRoute,
   ApiHomeTalkRoute: ApiHomeTalkRoute,
+  ApiHomeRingRoute: ApiHomeRingRoute,
+  ApiHomeFireRoute: ApiHomeFireRoute,
+  ApiHomeClubRoute: ApiHomeClubRoute,
   ApiLiveHookRoute: ApiLiveHookRoute,
   ApiLiveListenRoute: ApiLiveListenRoute,
   ApiHomeFaceRoute: ApiHomeFaceRoute,

@@ -2,7 +2,10 @@
 
 This is a live community site, not a scaffold. Read `docs/ARCHITECTURE.md` first.
 
-- Tyrone's screen only ever shows the heartbeat line. No face, no eyes, no expressions.
+- Tyrone's screen only ever shows the heartbeat line. No face, no eyes, no expressions. The minis are the exception: Brent's model has eyes.
+- Rings come from Brent only. Never add one, and never resize, convert or re-save one.
+- Dust, eggs and items are never sold for money. What somebody owns is decided on the server.
+- Earning rules live in `src/lib/home/bag.ts` and `goods.ts`. Don't work anything out twice.
 - No names, handles or photos on anything a logged-out visitor can load. The door and the totals are all they get.
 - New member endpoints go through `members()` in `src/lib/home/guard.server.ts`. Never check the login by hand.
 - Tyrone talks like a dry, kind cowboy: "partner", "I'll be damned". Never mean, never creepy, no made-up facts about people.
@@ -16,7 +19,8 @@ This is a live community site, not a scaffold. Read `docs/ARCHITECTURE.md` first
 
 ## The look
 
-- Every tab is its own place. Its colours live in two spots that must agree: `MOODS` in `src/scene/world.js` (sky, aurora, light) and `[data-view=...]` in `src/styles.css` (card, keys, dock).
+- Every app is its own place, with its own colours: `[data-app=...]` in `src/styles.css`.
+- Apps open full screen from their icon, with the title and Home always at the top. No jump links, no half sheets.
 - Things you press are solid and go down when pressed. Metal rims on anything that holds something.
 - Lettering is Boldonse for names, headings and numbers, National Park for everything you read. Nothing smaller than 13px.
 - MOON SQUAD is real 3D (`src/scene/title.js`), pinned over the flat SVG in the `h1`. The SVG is what shows if the scene can't load.
@@ -28,7 +32,7 @@ This is a live community site, not a scaffold. Read `docs/ARCHITECTURE.md` first
 - One spacing scale: 2 4 8 12 16 24 32 48 64 for page layout. Small optical nudges inside a key, icon or card are fine.
 - `--edge` (16 on phones, 24 from 600 wide) is the one side margin. The title, buttons, menu and card contents all line up to it.
 - Related things sit 8 to 12 apart, groups 32 apart. Space does the separating, not lines.
-- Layout follows the room available, never the device: under 840 wide is one column with a bottom menu and a card that slides up. From 840, or a phone on its side, it's a menu rail on the left, Tyrone in the middle and a card on the right.
+- Layout follows the room available, never the device: under 840 wide the home screen is one column. From 840, or a phone on its side, the title and icons sit left and Tyrone right. Apps are full screen everywhere, with their contents centred.
 - Every button is at least 44 by 44.
 - Text sizes use `calc(N * var(--u))` so they grow with the reader's own text setting. Check at 200%.
-- The scene has a pause button and Back closes an open card. Keep both.
+- The scene has a pause button and Back closes an open app. Keep both.

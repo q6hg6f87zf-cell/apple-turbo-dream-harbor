@@ -1,6 +1,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import type { Sql } from "@/lib/db";
-import { editProfile, missing, readLook, readProfile, SOCIALS, GAMES, type Folk, type Home, type Look, type Note, type Page, type Profile, type Standing } from "./shape";
+import { readPurse } from "./purse.server";
+import { dress, editProfile, missing, readLook, readProfile, SOCIALS, GAMES, type Folk, type Home, type Look, type Note, type Page, type Profile, type Standing } from "./shape";
 
 /** Accounts, sessions and pages: every query for them, in one place. Takes `sql` so the tests can run it on a real database. */
 
@@ -47,14 +48,24 @@ export async function allow(sql: Sql, key: string, max: number, minutes: number)
 }
 
 // ---- sessions ----
-export async function openSession(sql: Sql, accountId: string) {
+/** `keep` is "Keep me signed in": 90 days that start over whenever they come back. Without it, the browser forgets them when it closes. */
+export async function openSession(sql: Sql, accountId: string, keep = true) {
   const token = randomBytes(32).toString("base64url");
-  await sql.query(`insert into squad_session (token_hash, account_id, expires_at) values ($1, $2, now() + interval '${DAYS} days')`, [sha(token), accountId]);
+  await sql.query("insert into squad_session (token_hash, account_id, expires_at, keep) values ($1, $2, now() + make_interval(days => $3::int), $4)", [sha(token), accountId, keep ? DAYS : 1, keep]);
   await sql.query("delete from squad_session where expires_at < now()");
   return token;
 }
-export const sessionCookie = (token: string, secure = true) =>
-  `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? DAYS * 86400 : 0}${secure ? "; Secure" : ""}`;
+/** They came back, so the clock starts over. Returns `keep` when the cookie is due for a fresh date too. */
+export async function renewSession(sql: Sql, token: string): Promise<boolean | null> {
+  const rows = await sql.query<{ keep: boolean }>(
+    `update squad_session set expires_at = now() + case when keep then interval '${DAYS} days' else interval '1 day' end
+     where token_hash = $1 and expires_at < now() + case when keep then interval '${DAYS - 1} days' else interval '20 hours' end returning keep`,
+    [sha(token)],
+  );
+  return rows[0]?.keep ?? null;
+}
+export const sessionCookie = (token: string, secure = true, keep = true) =>
+  `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax${!token ? "; Max-Age=0" : keep ? `; Max-Age=${DAYS * 86400}` : ""}${secure ? "; Secure" : ""}`;
 export const tokenOf = (request: Request) => /(?:^|;\s*)ms_home=([\w-]{43})(?:;|$)/.exec(request.headers.get("cookie") ?? "")?.[1] ?? "";
 export async function closeSession(sql: Sql, token: string) {
   if (token) await sql.query("delete from squad_session where token_hash = $1", [sha(token)]);
@@ -65,6 +76,8 @@ type Row = { id: string; username: string; is_owner: boolean; hidden: boolean; d
 export const COLS = "a.id, a.username, a.is_owner, a.hidden, a.discord_id, coalesce(a.person_key, m.person_key) as person_key, a.profile, a.page, a.met_at is not null as met, a.claim, (select f.stamp from squad_face f where f.account_id = a.id) as face";
 export const FROM = "squad_account a left join squad_member m on m.discord_id = a.discord_id and m.active";
 export type { Row };
+/** What to show next to a name: their photo if they chose it, else their mini. */
+export const faceFor = (look: Look, face: string | null | undefined) => (look.show === "photo" && face ? face : undefined);
 export const account = (r: Row): Account => ({ id: r.id, username: r.username, owner: r.is_owner, hidden: r.hidden, discordId: r.discord_id, personKey: r.person_key, profile: readProfile(r.profile), look: readLook(r.page), met: r.met, face: r.face ?? undefined, claim: r.person_key ? "" : r.claim });
 
 export async function whoIs(sql: Sql, token: string): Promise<Account | null> {
@@ -117,9 +130,9 @@ export async function meet(sql: Sql, a: Account): Promise<string | null> {
   if (!gap) await sql.query("update squad_account set met_at = coalesce(met_at, now()) where id = $1", [a.id]);
   return gap;
 }
-export async function saveLook(sql: Sql, id: string, look: unknown) {
-  const v = readLook(look);
-  await sql.query("update squad_account set page = $2::jsonb where id = $1", [id, JSON.stringify(v)]);
+export async function saveLook(sql: Sql, a: Account, look: unknown) {
+  const v = dress(readLook(look), (await readPurse(sql, a)).stats);
+  await sql.query("update squad_account set page = $2::jsonb where id = $1", [a.id, JSON.stringify(v)]);
   return v;
 }
 export async function setHidden(sql: Sql, a: Account, hidden: boolean) {
@@ -182,10 +195,10 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
   for (const k of SOCIALS) if (show.has(k) && a.profile[k]) links[k] = a.profile[k];
   for (const k of GAMES) if (show.has(k) && a.profile.games[k]) links[k] = a.profile.games[k];
   return {
-    username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, face: a.face, look: a.look,
+    username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, face: faceFor(a.look, a.face), look: a.look,
     from: { country: a.profile.country, region: show.has("region") ? a.profile.region : "", city: show.has("city") ? a.profile.city : "" },
     links, standing, starKey: a.personKey ?? sha(a.id).slice(0, 18), fives: num(fives[0]?.n), fived: Boolean(fives[0]?.mine),
-    notes: notes.map((n): Note => ({ id: n.id, from: n.username, name: readProfile(n.profile).callName, pet: readLook(n.page).pet, face: n.face ?? undefined, body: n.body, at: new Date(n.at).toISOString(), mine: n.mine || viewer.owner })),
+    notes: notes.map((n): Note => ({ id: n.id, from: n.username, name: readProfile(n.profile).callName, mini: readLook(n.page).mini, face: faceFor(readLook(n.page), n.face), body: n.body, at: new Date(n.at).toISOString(), mine: n.mine || viewer.owner })),
     since: new Date(rows[0].since).toISOString(),
   };
 }
@@ -196,7 +209,7 @@ export async function readFolks(sql: Sql, find = ""): Promise<Folk[]> {
      order by a.is_owner desc, a.seen_at desc limit 120`,
     [find.toLowerCase().replace(/[%_\\]/g, "")],
   );
-  return rows.map(account).map((a) => ({ username: a.username, face: a.face, name: a.profile.callName, country: a.profile.country, pet: a.look.pet, sky: a.look.sky, ink: a.look.ink, owner: a.owner }));
+  return rows.map(account).map((a) => ({ username: a.username, face: faceFor(a.look, a.face), name: a.profile.callName, country: a.profile.country, mini: a.look.mini, sky: a.look.sky, ink: a.look.ink, owner: a.owner }));
 }
 const idOf = async (sql: Sql, username: string) => (await sql.query<{ id: string }>("select id from squad_account where username = $1 and met_at is not null and not banned", [username]))[0]?.id ?? null;
 export async function giveFive(sql: Sql, from: Account, username: string) {
@@ -221,14 +234,16 @@ export async function flagNote(sql: Sql, id: string) {
 
 // ---- Brent's desk ----
 export async function readDesk(sql: Sql) {
-  const [people, flagged, alerts, faces] = await Promise.all([
+  const [people, flagged, alerts, faces, said] = await Promise.all([
     sql.query<{ username: string; profile: unknown; met: boolean; banned: boolean; joined: string }>("select username, profile, met_at is not null as met, banned, created_at::text as joined from squad_account order by created_at desc limit 500"),
     sql.query<{ id: string; body: string; from: string; to: string }>(`select n.id, n.body, f.username as "from", t.username as "to" from squad_note n join squad_account f on f.id = n.from_id join squad_account t on t.id = n.to_id where n.flagged order by n.created_at desc limit 50`),
     sql.query<{ n: unknown }>("select count(distinct account_id) as n from squad_push"),
     sql.query<{ username: string; stamp: string }>("select a.username, f.stamp from squad_face f join squad_account a on a.id = f.account_id where f.flagged limit 50"),
+    sql.query<{ id: string; body: string; from: string | null }>(`select s.id::text, s.body, a.username as "from" from squad_say s left join squad_account a on a.id = s.account_id where s.flagged and not s.gone order by s.id desc limit 50`),
   ]);
   return {
     people: people.map((p) => ({ username: p.username, met: p.met, banned: p.banned, joined: new Date(p.joined).toISOString(), profile: readProfile(p.profile) })),
+    said: said.map((s) => ({ id: Number(s.id), body: s.body, from: s.from ?? "tyrone" })),
     flagged, faces, alerts: num(alerts[0]?.n),
   };
 }

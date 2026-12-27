@@ -1,0 +1,41 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { json } from "@/lib/bridge/auth.server";
+import { allow } from "@/lib/home/accounts.server";
+import type { Act, Bag } from "@/lib/home/bag";
+import { newest } from "@/lib/home/fire.server";
+import { WAYS } from "@/lib/home/goods";
+import { members } from "@/lib/home/guard.server";
+import { doIt, endGame, readPurse, startGame } from "@/lib/home/purse.server";
+
+const PLAIN = ["daily", "live", "drop", "points", "egg", "hatch"] as const;
+function readAct(b: Record<string, unknown>): Act | null {
+  const plain = PLAIN.find((p) => p === b.do);
+  if (plain) return { do: plain };
+  const way = WAYS.find((w) => w.id === b.way)?.id;
+  if (b.do === "track" && way) return { do: "track", way };
+  if (b.do === "buy" && typeof b.item === "string") return { do: "buy", item: b.item };
+  return null;
+}
+/** Moon Club: what you're carrying, and every way to get more. */
+export const Route = createFileRoute("/api/home/club")({
+  server: {
+    handlers: {
+      GET: members("club", async ({ sql, me }) => {
+        const [{ bag, facts }, said] = await Promise.all([readPurse(sql, me), newest(sql)]);
+        return json({ bag, facts, said });
+      }),
+      POST: members("club", async ({ sql, me, body }) => {
+        const game = body.game === "run" || body.game === "trail" ? body.game : null;
+        const back = async (r: { ok: true; bag: Bag; gave: object } | { ok: false; error: string }) => (r.ok ? json({ ok: true, bag: r.bag, gave: r.gave }) : json({ error: r.error }, 409));
+        if (!(await allow(sql, `club:${me.id}`, 240, 60))) return json({ error: "slow down" }, 429);
+        if (game && body.do === "start") {
+          await startGame(sql, me, game);
+          return json({ ok: true });
+        }
+        if (game && body.do === "end" && typeof body.score === "number" && Number.isInteger(body.score) && body.score >= 0) return back(await endGame(sql, me, game, body.score));
+        const act = readAct(body);
+        return act ? back(await doIt(sql, me, act)) : json({ error: "nothing to do" }, 400);
+      }),
+    },
+  },
+});

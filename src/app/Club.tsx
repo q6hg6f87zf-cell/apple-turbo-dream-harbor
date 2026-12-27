@@ -1,0 +1,183 @@
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { DAILY, EGG_PRICE, PITY, tracksFor, dayOf, waiting, type Act, type Gave } from "../lib/home/bag";
+import { critter, CRITTERS, ODDS, RARITIES, WAYS, type Rarity, type Way } from "../lib/home/goods";
+import type { Look } from "../lib/home/shape";
+import type { Club as Purse } from "./api";
+import { Count, num, Pick } from "./bits";
+import { FoilCard } from "./cards";
+import type { Engine } from "./engine";
+import { MOON, pick } from "./voice";
+import { Page } from "./Win";
+
+export type Do = (a: Act) => Promise<Gave | null>;
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+const FOIL: Record<Rarity, number> = { common: 0, uncommon: 0.35, rare: 0.65, legendary: 1 };
+const longest = (s: string) => Math.max(...s.split(" ").map((w) => w.length));
+/** Dust, eggs and streak, always in the same order. */
+export function PurseBar({ purse }: { purse: Purse }) {
+  const { bag } = purse;
+  return (
+    <dl className="purse">
+      <div><img src="/icons/dust.webp" alt="" /><dd><Count to={bag.dust} /></dd><dt>dust</dt></div>
+      <div><img src="/icons/egg.webp" alt="" /><dd><Count to={bag.eggs} /></dd><dt>{bag.eggs === 1 ? "egg" : "eggs"}</dt></div>
+      <div><img src="/icons/fire.webp" alt="" /><dd><Count to={bag.streak} /></dd><dt>{bag.streak === 1 ? "day" : "days"}</dt></div>
+    </dl>
+  );
+}
+
+/** The sanctuary: everything you've found, and every way to find more. */
+export function MoonClub({ purse, act, look, onPet, say, go, start }: { purse: Purse; act: Do; look: Look; onPet(id: string): Promise<void>; say: Engine["say"]; go(p: string): void; start: "mine" | "more" }) {
+  const [tab, setTab] = useState(start);
+  const [open, setOpen] = useState<string | null>(null);
+  const [kind, setKind] = useState<Rarity | "all">("all");
+  const mine = purse.bag.critters;
+  const found = Object.keys(mine).length;
+  const list = CRITTERS.filter((c) => kind === "all" || c.rarity === kind);
+  return (
+    <Page className="club">
+      <PurseBar purse={purse} />
+      <Pick label="Moon Club" value={tab} options={[["mine", "My Collection"], ["more", "Acquire / Hatch"]]} onPick={setTab} />
+      <div className="duo" data-tab={tab}>
+        <div className="mine-side">
+          <div className="tally"><h3>{found === CRITTERS.length ? "Every last one" : `${found} of ${CRITTERS.length} found`}</h3><i className="meter"><u style={{ width: `${Math.max(3, (found / CRITTERS.length) * 100)}%` }} /></i></div>
+          <Pick label="Rarity" value={kind} options={[["all", "All"], ...RARITIES.map((r): [Rarity, string] => [r, cap(r)])]} onPick={setKind} />
+          <ul className="pens">
+            {list.map((c) => (
+              <li key={c.id}><button className={`pen t-${c.rarity}${mine[c.id] ? "" : " dark"}`} onClick={() => setOpen(c.id)} aria-label={mine[c.id] ? `${c.name}, ${c.rarity}, you have ${mine[c.id]}` : `Not found yet: ${c.name}, ${c.rarity}`}>
+                <img src={`/critters/face/${c.id}.webp`} alt="" loading="lazy" />
+                <b>{c.name}</b><small>{cap(c.rarity)}</small>
+                {mine[c.id] > 1 && <em>{mine[c.id]}</em>}
+              </button></li>
+            ))}
+          </ul>
+          {!found && <p className="soft">Nobody's moved in yet. Your first egg is waiting under Acquire / Hatch.</p>}
+        </div>
+        <div className="more-side"><Acquire purse={purse} act={act} say={say} go={go} show={(id) => { setTab("mine"); setOpen(id); }} /></div>
+      </div>
+      {open && <Lore id={open} count={mine[open] ?? 0} follows={look.pet === open} onPet={onPet} onClose={() => setOpen(null)} hunt={() => { setOpen(null); setTab("more"); }} />}
+    </Page>
+  );
+}
+
+/** One critter up close: the card, what Tyrone wrote about it, and how to get one. */
+function Lore({ id, count, follows, onPet, onClose, hunt }: { id: string; count: number; follows: boolean; onPet(id: string): Promise<void>; onClose(): void; hunt(): void }) {
+  const box = useRef<HTMLDialogElement>(null);
+  const c = critter(id)!;
+  const same = CRITTERS.filter((x) => x.rarity === c.rarity).length;
+  const all = CRITTERS.reduce((n, x) => n + x.weight, 0);
+  useEffect(() => { box.current?.showModal(); }, []);
+  return (
+    <dialog className="lore" ref={box} aria-labelledby="lt" onClose={onClose} onClick={(e) => e.target === e.currentTarget && box.current?.close()}>
+      <div className={`mine${count ? "" : " dark"}`}>
+        <FoilCard label={c.name} tone={c.rarity} foil={count ? FOIL[c.rarity] : 0} spin art={null} pop={<img src={`/critters/${id}.webp`} alt="" />}
+          front={<><strong style={{ "--n": Math.max(8, longest(c.name)) } as CSSProperties}>{c.name}</strong><span>{cap(c.rarity)}</span></>}
+          back={<><p className="quote">{count ? c.line : c.hint}</p><span>Tyrone, on the {c.name.toLowerCase()}</span></>} />
+      </div>
+      <h2 id="lt">{c.name}</h2>
+      <p>{count ? c.line : c.hint}</p>
+      <dl className="facts">
+        <div><dt>Rarity</dt><dd>{cap(c.rarity)}, one of {same}</dd></div>
+        <div><dt>Chance from an egg</dt><dd>{Math.round((c.weight / all) * 1000) / 10}%</dd></div>
+        <div><dt>Leaves tracks</dt><dd>{c.rarity === "legendary" ? "Never. Eggs only" : `Yes. ${WAYS.find((w) => w.id === c.way)!.name}`}</dd></div>
+        <div><dt>You have</dt><dd>{count || "None yet"}</dd></div>
+      </dl>
+      <div className="stack">
+        {count > 0 ? <button className="b pri" onClick={() => void onPet(follows ? "" : id)}>{follows ? "Let it stay in the club" : "Have it follow me home"}</button> : <button className="b pri" onClick={hunt}>How to find one</button>}
+        <button className="b sec" onClick={() => box.current?.close()}>Close</button>
+      </div>
+    </dialog>
+  );
+}
+
+type Stage = "egg" | "shake" | "open";
+function Acquire({ purse, act, say, go, show }: { purse: Purse; act: Do; say: Engine["say"]; go(p: string): void; show(id: string): void }) {
+  const { bag, facts } = purse;
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 20_000); return () => clearInterval(t); }, []);
+  const left = waiting(bag, facts, now);
+  const [stage, setStage] = useState<Stage>("egg");
+  const [got, setGot] = useState<Gave | null>(null);
+  const [busy, setBusy] = useState(false);
+  const hatch = async () => {
+    if (busy || (stage === "egg" && !bag.eggs)) return;
+    if (stage === "open") { setStage("egg"); return setGot(null); }
+    setBusy(true);
+    setStage("shake");
+    const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+    const [r] = await Promise.all([act({ do: "hatch" }), new Promise((ok) => setTimeout(ok, calm ? 200 : 1300))]);
+    setGot(r);
+    setStage(r ? "open" : "egg");
+    setBusy(false);
+  };
+  const claim = async (a: Act, line: string) => {
+    setBusy(true);
+    const r = await act(a);
+    setBusy(false);
+    if (r) say(line, "cheer");
+  };
+  const c = got?.critter ? critter(got.critter) : null;
+  const step = left.daily ? bag.streak % 7 : ((bag.streak - 1) % 7) + 1;
+  return (
+    <>
+      <div className={`nest ${stage}${c ? ` t-${c.rarity}` : ""}`}>
+        <button onClick={() => void hatch()} disabled={busy || (stage === "egg" && !bag.eggs)} aria-label={stage === "open" ? "Clear the nest" : bag.eggs ? "Hatch an egg" : "No eggs to hatch"}>
+          <i className="burst" />
+          {stage !== "open" ? <img className="whole" src="/icons/egg.webp" alt="" /> : <><img className="half b" src="/icons/egg-b.webp" alt="" /><img className="born" src={`/critters/${c!.id}.webp`} alt="" /><img className="half a" src="/icons/egg-a.webp" alt="" /></>}
+        </button>
+        <div aria-live="polite">
+          {c ? <><h3>{c.name}</h3><p><b>{cap(c.rarity)}.</b> {got!.fresh ? got!.line : `You already had one, so it left you ${got!.dust} Moon Dust.`}</p></>
+            : stage === "shake" ? <><h3>Something's moving</h3><p>Stand back a little.</p></>
+            : bag.eggs ? <><h3>{bag.eggs === 1 ? "One egg, still warm" : `${num(bag.eggs)} eggs, still warm`}</h3><p>Tap it. Nobody knows what's inside, Tyrone included.</p></>
+            : <><h3>The nest is empty</h3><p>Trade {EGG_PRICE} Moon Dust for an egg, or earn one below.</p></>}
+          <div className="row2">
+            {c ? <><button className="b pri" onClick={() => void hatch()}>{bag.eggs ? "Next egg" : "Done"}</button><button className="b sec" onClick={() => show(c.id)}>See its card</button></>
+              : <>{bag.eggs > 0 && <button className="b pri" disabled={busy} onClick={() => void hatch()}>Hatch it</button>}<button className="b sec" disabled={busy || bag.dust < EGG_PRICE} onClick={() => void claim({ do: "egg" }, "One egg, handle with care, partner.")}>Egg for {EGG_PRICE} dust</button></>}
+          </div>
+        </div>
+      </div>
+
+      <h3>Ways to earn</h3>
+      <ul className="ways2">
+        {left.drop && <Way icon="egg" name="Egg drop" text="It's open right now. One egg each." hot act={<button className="b pri" disabled={busy} onClick={() => void claim({ do: "drop" }, "Got one, partner. Don't sit on it.")}>Grab it</button>} />}
+        <Way icon="dust" name="Daily claim" hot={left.daily} text={left.daily ? `${DAILY(bag.day && bag.streak ? bag.streak + 1 : 1)} Moon Dust today. An egg every seventh day in a row.` : `Done for today. Day ${bag.streak}, and tomorrow pays more.`}
+          act={<button className="b pri" disabled={!left.daily || busy} onClick={() => void claim({ do: "daily" }, pick("claim", MOON.claim))}>{left.daily ? "Claim" : "Claimed"}</button>}>
+          <ol className="week" aria-label={`Day ${step} of 7`}>{Array.from({ length: 7 }, (_, i) => <li key={i} className={i < step ? "on" : undefined}>{i === 6 ? <img src="/icons/egg.webp" alt="egg" /> : i + 1}</li>)}</ol>
+        </Way>
+        <Tracks purse={purse} act={act} open={left.tracks} now={now} show={show} />
+        <Way icon="live" name="Come to a LIVE" hot={left.live > 0} text={left.live ? `You were counted in ${left.live === 1 ? "one" : left.live}. That's an egg and 10 dust each.` : "Say something in the chat. One egg and 10 dust for every LIVE."}
+          act={left.live ? <button className="b pri" disabled={busy} onClick={() => void claim({ do: "live" }, "Attendance noted, partner. In egg form.")}>Claim</button> : <button className="b sec" onClick={() => go("live")}>Live</button>} />
+        {!left.drop && <Way icon="egg" name="Egg drops" text="20 minutes into every LIVE, then every hour, one egg each for anyone on the site. Brent can also start one any time." />}
+        <Way icon="board" name="Moon Points" hot={left.points > 0} text={left.points ? `Your points have earned you ${left.points} dust.` : "Every point you earn in a LIVE is a dust here too, and you keep the point."}
+          act={left.points ? <button className="b pri" disabled={busy} onClick={() => void claim({ do: "points" }, "Paid in full, partner.")}>Collect</button> : <button className="b sec" onClick={() => go("board")}>Points</button>} />
+        <Way icon="arcade" name="The arcade" text="Up to 60 dust a day for playing." act={<button className="b sec" onClick={() => go("arcade")}>Play</button>} />
+      </ul>
+
+      <h3>What's in an egg</h3>
+      <dl className="facts">{RARITIES.map((r) => <div key={r}><dt>{cap(r)}</dt><dd>{ODDS[r]}%</dd></div>)}</dl>
+      <p className="fine">Go {PITY - 1} eggs without a rare one and the next is rare for sure. A critter you already have turns into dust. Nothing here can be bought with real money.</p>
+    </>
+  );
+}
+export function Way({ icon, name, text, act, hot, children }: { icon: string; name: string; text: string; act?: ReactNode; hot?: boolean; children?: ReactNode }) {
+  return <li className={hot ? "hot" : undefined}><img src={`/icons/${icon}.webp`} alt="" /><div><b>{name}</b><p>{text}</p></div>{act}{children}</li>;
+}
+/** Something went through the yard last night. One try to meet it. */
+function Tracks({ purse, act, open, now, show }: { purse: Purse; act: Do; open: boolean; now: number; show(id: string): void }) {
+  const c = tracksFor(purse.facts.seed, dayOf(now));
+  const [end, setEnd] = useState<Gave | null>(null);
+  const [busy, setBusy] = useState(false);
+  const go = async (way: Way) => {
+    setBusy(true);
+    setEnd(await act({ do: "track", way }));
+    setBusy(false);
+  };
+  return (
+    <li className={`tracks${open ? " hot" : ""}`}>
+      <img src={end?.caught ? `/critters/face/${end.critter}.webp` : "/icons/world.webp"} className={open || end?.caught ? undefined : "off"} alt="" />
+      <div><b>{end?.caught ? critter(end.critter!)!.name : "Tracks in the yard"}</b><p>{end ? end.line : open ? c.hint : "You've been out already today. Something new tomorrow."}</p></div>
+      {end?.caught && <button className="b sec" onClick={() => show(end.critter!)}>Its card</button>}
+      {end && !end.caught && <p className="fine">It dropped {end.dust} dust on the way out.</p>}
+      {open && !end && <div className="three" role="group" aria-label="How do you go about it?">{WAYS.map((w) => <button key={w.id} disabled={busy} onClick={() => void go(w.id)}>{w.name}</button>)}</div>}
+    </li>
+  );
+}

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Board, Category, Period, Pulse } from "../lib/squad/contract";
+import { getBoard, isPractice } from "./api";
+import { pretend } from "./pretend";
 
 const FAST = 6_000;
 const SLOW = 45_000;
@@ -15,7 +17,7 @@ export function usePulse(): Pulse | null {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const next = () => {
       clearTimeout(timer);
-      if (!stop && !document.hidden) timer = setTimeout(load, live || soon > 0 ? FAST : SLOW);
+      if (!stop && !document.hidden) timer = setTimeout(load, live || soon > 0 || isPractice() ? FAST : SLOW);
     };
     const load = async () => {
       try {
@@ -24,7 +26,7 @@ export function usePulse(): Pulse | null {
           const p = (await r.json()) as Pulse;
           live = Boolean(p.live);
           soon = p.knock ? 4 : soon - 1;
-          if (!stop) setPulse(p);
+          if (!stop) setPulse(isPractice() ? { ...p, drop: pretend.drop() } : p);
         }
       } catch {
         // Offline: keep showing the last numbers and try again.
@@ -47,12 +49,8 @@ export function useBoard(period: Period, category: Category, stamp: string | nul
   const [state, setState] = useState<{ board: Board | null; ready: boolean; failed: boolean }>({ board: null, ready: false, failed: false });
   useEffect(() => {
     const ctrl = new AbortController();
-    fetch(`/api/squad/board?period=${period}&category=${category}`, { signal: ctrl.signal })
-      .then(async (r) => {
-        if (!r.ok) throw new Error(String(r.status));
-        const { board } = (await r.json()) as { board: Board | null };
-        setState({ board, ready: true, failed: false });
-      })
+    getBoard(period, category, ctrl.signal)
+      .then((board) => { if (!ctrl.signal.aborted) setState({ board, ready: true, failed: false }); })
       .catch(() => {
         if (!ctrl.signal.aborted) setState((s) => ({ ...s, ready: true, failed: true }));
       });

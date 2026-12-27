@@ -207,7 +207,7 @@ test("a picture has to really be a picture", async () => {
 test("Tyrone: streams, remembers the thread, and knows only what pages show", async () => {
   const jess = await member("jess");
   const bo = await member("bob", { country: "CA", region: "Alberta", city: "Secretville", show: [], snapchat: "bo_snaps" });
-  await saveLook(sql, (await bo()).id, { about: "I fix trucks" });
+  await saveLook(sql, await bo(), { about: "I fix trucks" });
   const known = await facts(sql, await jess(), "what do you know about Bob?");
   assert.match(known, /bob \(@bob\), from Canada/);
   assert.match(known, /I fix trucks/);

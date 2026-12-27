@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
-import { dropNote, readDesk, rename, setBanned } from "@/lib/home/accounts.server";
+import { dropNote, putSetting, readDesk, rename, setBanned } from "@/lib/home/accounts.server";
+import { DROP_MINUTES, type Drop } from "@/lib/home/drops";
+import { hush } from "@/lib/home/fire.server";
 import { members } from "@/lib/home/guard.server";
 import { readSwitch, setSwitch } from "@/lib/home/push.server";
 import { readDoor } from "@/lib/home/shape";
@@ -15,6 +17,12 @@ export const Route = createFileRoute("/api/home/desk")({
       POST: members("desk", async ({ sql, me, body }) => {
         const who = readDoor({ username: body.who }).username;
         if (typeof body.live === "boolean") return json({ ok: true, told: await setSwitch(sql, body.live) });
+        if (body.eggs === true) {
+          const now = Date.now();
+          await putSetting(sql, "egg-drop", { id: `brent:${now}`, until: now + DROP_MINUTES * 60_000 } satisfies Drop);
+          return json({ ok: true });
+        }
+        if (typeof body.hush === "number") return (await hush(sql, me, body.hush)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
         if (typeof body.ban === "boolean" && who) return (await setBanned(sql, who, body.ban)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
         if (typeof body.rename === "string") {
           const name = readDoor({ username: body.rename }).username;

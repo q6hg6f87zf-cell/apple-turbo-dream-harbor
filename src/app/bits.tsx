@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { Mini } from "../lib/home/shape";
 import { faceOf } from "./api";
 import { LETTERS, TITLE_H } from "../scene/title-letters";
 
@@ -20,11 +21,46 @@ export const Icon = ({ d }: { d: string }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
 
-/** Somebody's picture. Their critter stands in until they make one. */
-export function Face({ u, face, pet }: { u: string; face?: string; pet?: string }) {
+type Shot = { pic: Promise<string>; wants: number };
+const shots = new Map<string, Shot>();
+function shot(mini: Mini, kind: "face" | "full", px: number): Shot {
+  const key = `${kind}${px}${JSON.stringify(mini)}`;
+  let s = shots.get(key);
+  if (!s) {
+    const made: Shot = { wants: 0, pic: Promise.resolve("") };
+    // Anything nobody's waiting for by the time its turn comes is skipped, so flicking through hats never builds a queue.
+    made.pic = import("../scene/mini.js").then((m) => m.shoot(mini, kind, px, () => made.wants > 0));
+    made.pic.catch(() => shots.delete(key));
+    shots.set(key, made);
+    s = made;
+  }
+  s.wants += 1;
+  return s;
+}
+/** A picture of a mini, taken once and kept for as long as the page is open. */
+export const snap = (mini: Mini, kind: "face" | "full" = "face", px = 176) => shot(mini, kind, px).pic;
+/** Somebody's mini Tyrone, dressed the way they dressed him. Waits until it's nearly on screen before it's drawn. */
+export function MiniPic({ mini, kind = "face", px = 176, className = "" }: { mini: Mini; kind?: "face" | "full"; px?: number; className?: string }) {
+  const el = useRef<HTMLImageElement>(null);
+  const [src, setSrc] = useState("");
+  const key = JSON.stringify(mini);
+  useEffect(() => {
+    let old = false;
+    let mine: Shot | null = null;
+    const take = () => { mine = shot(JSON.parse(key) as Mini, kind, px); mine.pic.then((u) => !old && setSrc(u), () => !old && setSrc("/icons/you.webp")); };
+    const see = new IntersectionObserver(([hit]) => { if (hit.isIntersecting) { see.disconnect(); take(); } }, { rootMargin: "200px" });
+    if (el.current) see.observe(el.current);
+    return () => { old = true; if (mine) mine.wants -= 1; see.disconnect(); };
+  }, [key, kind, px]);
+  return <img ref={el} className={`mini ${className}${src ? "" : " soon"}`} src={src || BLANK} alt="" draggable={false} />;
+}
+const BLANK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'/%3E";
+/** Somebody's picture: their mini, or their photo if that's what they chose to show. */
+export function Face({ u, face, mini }: { u: string; face?: string; mini?: Mini }) {
   const [bad, setBad] = useState(false);
-  const url = !bad && faceOf(u, face);
-  return <img className={url ? "mug" : "mug pet"} src={url || (u === "tyrone" ? "/icons/tyrone.webp" : pet ? `/critters/face/${pet}.webp` : "/icons/you.webp")} alt="" loading="lazy" draggable={false} onError={() => url && setBad(true)} />;
+  const url = u === "tyrone" ? "/icons/tyrone.webp" : bad ? "" : faceOf(u, face);
+  if (!url && mini) return <MiniPic mini={mini} className="mug" />;
+  return <img className="mug" src={url || "/icons/you.webp"} alt="" loading="lazy" draggable={false} onError={() => !bad && setBad(true)} />;
 }
 
 /** A number that rolls to its next value instead of jumping. */
@@ -64,7 +100,7 @@ export function Figures({ items }: { items: [string, number][] }) {
   );
 }
 
-export function Pick<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick(v: T): void }) {
+export function Pick<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: [NoInfer<T>, string][]; onPick(v: NoInfer<T>): void }) {
   return (
     <div className="pick" role="group" aria-label={label} data-nodrag="">
       {options.map(([v, name]) => (

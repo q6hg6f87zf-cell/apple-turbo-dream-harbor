@@ -1,10 +1,12 @@
 /**
  * The one message Tyrone sends the site, and the shapes the site hands out.
- * No imports, so the browser, the server and the tests can all share it.
+ * Nothing to run in the import below, so the browser, the server and the tests can all share this file.
  *
  * Fields are copied one by one. Anything extra in a payload (a TikTok handle, a
  * gift total) is dropped here and never reaches the database.
  */
+
+import type { Mini } from "../home/shape";
 
 export const PERIODS = ["live", "today", "week", "month", "all"] as const;
 export type Period = (typeof PERIODS)[number];
@@ -57,8 +59,10 @@ export type Pulse = {
   updatedAt: string | null;
   /** Nobody is listening to TikTok and it's time somebody looked. A member's browser answers this. */
   knock?: boolean;
+  /** An egg drop is open. Everybody here can pick one up. */
+  drop?: { id: string; until: number } | null;
 };
-export type BoardRow = { key: string; name: string | null; value: number; rank: number; movement: number | null; me: boolean };
+export type BoardRow = { key: string; name: string | null; value: number; rank: number; movement: number | null; me: boolean; /** Set when they have an account here and aren't hiding. */ u?: string; mini?: Mini; face?: string };
 export type Board = { period: Period; category: Category; label: string; people: number; updatedAt: string; rows: BoardRow[]; me: BoardRow | null };
 const LIMIT = { boards: 5, rows: 500, members: 5000 };
 const MAX = Number.MAX_SAFE_INTEGER;

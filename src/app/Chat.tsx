@@ -158,7 +158,7 @@ export function Chat({ name, act, mumble, go }: { name: string; act: Engine["say
     <section id="chat" aria-label="Talk to Tyrone" className={real ? "on" : undefined}>
       <header>
         <button aria-label="Past conversations" aria-expanded={shelf === "past"} onClick={() => setShelf(shelf === "past" ? "" : "past")}><Icon d="M4 7h16M4 12h10M4 17h13" /></button>
-        <h2 tabIndex={-1} id="ct">Tyrone</h2>
+        <span />
         <button aria-label="New conversation" disabled={!lines.length} onClick={fresh}><Icon d="M12 5v14M5 12h14" /></button>
       </header>
       <div className="said" ref={list} role="log" aria-live="polite" aria-busy={busy} tabIndex={0} onScroll={(e: { currentTarget: HTMLElement }) => { const el = e.currentTarget; stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; }}>

@@ -1,17 +1,10 @@
+import type { Ring } from "../lib/home/rings";
+import { ringFile } from "./api";
+
 /**
  * The portrait engine, brought over from Tyrone's Studio: frame a photo, lift the person off the background, put them
  * behind glass inside a Moon Squad ring. All of it happens on the member's own device. Only the finished picture is sent.
  */
-export type Ring = { id: string; name: string; /** Clear circle in the middle, as a percent of the side. */ open: number; /** How far out the lettering goes, same units. */ reach: number };
-export const RINGS: Ring[] = [
-  { id: "northern-lights", name: "Northern Lights", open: 31.2, reach: 43.5 },
-  { id: "old-brass", name: "Old Brass", open: 31.2, reach: 43.5 },
-  { id: "campfire", name: "Campfire", open: 31.2, reach: 43.5 },
-  { id: "moonrise", name: "Moonrise", open: 31.2, reach: 43.5 },
-  { id: "first-snow", name: "First Snow", open: 31.2, reach: 43.5 },
-  { id: "harvest-moon", name: "Harvest Moon", open: 31, reach: 47 },
-  { id: "ravens-midnight", name: "Raven's Midnight", open: 31, reach: 44.5 },
-];
 export const BACKDROPS: Record<string, { name: string; a: string; b: string; c: string; dot: string }> = {
   void: { name: "Night", a: "#05070d", b: "#0c1220", c: "#1a2740", dot: "#5ce1ff" },
   ember: { name: "Ember", a: "#140804", b: "#4a1a0c", c: "#c2571c", dot: "#ffd08a" },
@@ -22,6 +15,8 @@ export const BACKDROPS: Record<string, { name: string; a: string; b: string; c: 
 };
 export type Frame = { zoom: number; x: number; y: number; turn: number };
 export type Shot = { photo: CanvasImageSource & { width: number; height: number }; cut: HTMLCanvasElement | null; frame: Frame; ring: Ring | null; art: HTMLImageElement | null; back: string; glass: number };
+/** Everything that sits around the photo, before there is one. */
+type Empty = Omit<Shot, "photo" | "cut" | "frame"> & { photo: null };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
 export const START: Frame = { zoom: 1, x: 0, y: 0, turn: 0 };
@@ -32,13 +27,14 @@ export const tame = (f: Frame, w: number, h: number): Frame => ({
 /** Snaps to straight when it's nearly straight. */
 export const settle = (deg: number) => { const q = Math.round(deg / 90) * 90; return Math.abs(deg - q) < 4 ? q : deg; };
 
-/** Radius of the opening, as a share of the side. Shrunk a little so TikTok's round crop never cuts the lettering. */
+/** Radius of the opening, as a share of the side. There's a little air around the ring so TikTok's round crop never cuts the lettering. */
 export const opening = (ring: Ring | null) => (ring ? ((ring.open + 0.6) / 100) * safe(ring) : 0.5);
 const safe = (ring: Ring) => Math.min(1, 46 / Math.max(ring.open + 0.6, ring.reach));
 
-export function draw(c: CanvasRenderingContext2D, size: number, s: Shot | { photo: null; ring: Ring | null; art: HTMLImageElement | null; back: string; glass: number }) {
+/** `side` is how many pixels wide the ring is drawn. Left out, it fits the picture. */
+export function draw(c: CanvasRenderingContext2D, size: number, s: Shot | Empty, side = s.ring ? size * safe(s.ring) : size) {
   const mid = size / 2;
-  const r = opening(s.ring) * size;
+  const r = s.ring ? ((s.ring.open + 0.6) / 100) * side : size / 2;
   const bg = BACKDROPS[s.back] ?? BACKDROPS.void;
   c.clearRect(0, 0, size, size);
   c.imageSmoothingQuality = "high";
@@ -74,8 +70,10 @@ export function draw(c: CanvasRenderingContext2D, size: number, s: Shot | { phot
   }
   dome(c, mid, r, s.glass);
   if (s.ring && s.art) {
-    const side = size * safe(s.ring);
+    // At its own size it's copied dot for dot, with no smoothing to soften it.
+    c.imageSmoothingEnabled = side !== s.art.naturalWidth;
     c.drawImage(s.art, mid - side / 2, mid - side / 2, side, side);
+    c.imageSmoothingEnabled = true;
   }
 }
 /** The glass: a bright rim, a soft light up left, a warm bounce below. */
@@ -129,11 +127,87 @@ export async function openPhoto(file: File) {
     URL.revokeObjectURL(url);
   }
 }
-export async function openArt(id: string) {
+export async function openArt(ring: Ring) {
+  const url = URL.createObjectURL(await ringFile(ring));
   const img = new Image();
-  img.src = `/rings/${id}.webp`;
+  img.src = url;
   await img.decode();
   return img;
+}
+/** How big to make the picture so the ring is never resized: its own width, plus room for TikTok's round crop where a phone can hold it. */
+export function fullSize(ring: Ring | null) {
+  if (!ring) return 1440;
+  const roomy = Math.ceil(ring.side / safe(ring));
+  const n = roomy <= 4096 ? roomy : ring.side;
+  return n + ((n - ring.side) % 2); // Even gaps, so the ring lands exactly on the grid.
+}
+/** The finished picture at full quality, as a PNG. The ring in it is the ring Brent uploaded, untouched. */
+export function finishFull(s: Shot): Promise<Blob> {
+  const c = document.createElement("canvas");
+  const size = fullSize(s.ring);
+  c.width = c.height = size;
+  draw(c.getContext("2d")!, size, s, s.ring ? s.ring.side : undefined);
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("blank"))), "image/png"));
+}
+/** Hands somebody a file. On a phone that's the share sheet, which has Save Image in it. */
+export async function giveFile(blob: Blob, name: string): Promise<"shared" | "saved" | ""> {
+  const file = new File([blob], name, { type: blob.type });
+  if (matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return "shared";
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return "";
+    }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  return "saved";
+}
+/** Reads a ring Brent picked: is it square, is the middle see-through, and how big is the hole? */
+export async function measure(file: File): Promise<{ side: number; open: number; reach: number; thumb: string; img: HTMLImageElement } | "type" | "square" | "small" | "large" | "solid"> {
+  if (!["image/png", "image/webp"].includes(file.type)) return "type";
+  if (file.size > 40 * 1024 * 1024) return "large";
+  const img = new Image();
+  img.src = URL.createObjectURL(file);
+  try { await img.decode(); } catch { return "type"; }
+  const side = img.naturalWidth;
+  if (side !== img.naturalHeight) return "square";
+  if (side < 512) return "small";
+  if (side > 4096) return "large";
+  const N = 512;
+  const c = document.createElement("canvas");
+  c.width = c.height = N;
+  const x = c.getContext("2d", { willReadFrequently: true })!;
+  x.imageSmoothingQuality = "high";
+  x.drawImage(img, 0, 0, N, N);
+  const px = x.getImageData(0, 0, N, N).data;
+  const solid = (a: number, r: number) => px[(Math.min(N - 1, Math.max(0, Math.round(N / 2 + Math.sin(a) * r))) * N + Math.min(N - 1, Math.max(0, Math.round(N / 2 + Math.cos(a) * r)))) * 4 + 3] > 127;
+  const [hole, edge]: number[][] = [[], []];
+  for (let i = 0; i < 360; i += 1) {
+    const a = (i * Math.PI) / 180;
+    let r = 0;
+    while (r < N / 2 && !solid(a, r)) r += 0.5;
+    hole.push(r);
+    let e = N / 2;
+    while (e > r && !solid(a, e - 1)) e -= 0.5;
+    edge.push(e);
+  }
+  hole.sort((a, b) => a - b);
+  // The nearest art to the middle, ignoring a stray sparkle or two.
+  const open = (hole[11] / N) * 100;
+  if (open < 8 || open > 49) return "solid";
+  const t = document.createElement("canvas");
+  t.width = t.height = 256;
+  const tx = t.getContext("2d")!;
+  tx.imageSmoothingQuality = "high";
+  tx.drawImage(c, 0, 0, 256, 256);
+  const webp = t.toDataURL("image/webp", 0.86);
+  const thumb = webp.startsWith("data:image/webp") ? webp : t.toDataURL("image/png");
+  return { side, open: Math.round(open * 100) / 100, reach: Math.round((Math.max(...edge) / N) * 10000) / 100, thumb, img };
 }
 
 // ---- lifting somebody off the background ----
@@ -188,12 +262,15 @@ export async function cutOut(photo: HTMLCanvasElement): Promise<HTMLCanvasElemen
   return out;
 }
 
-/** The finished picture, ready to keep. Safari can't write WebP, so it may come back as a JPEG. */
-export function finish(s: Shot, size: number, type = "image/webp", q = 0.86) {
+/** The small copy the site shows next to your name. Safari can't write WebP, so it may come back as a JPEG. */
+export function finish(s: Shot, size = 720) {
   const c = document.createElement("canvas");
   c.width = c.height = size;
   draw(c.getContext("2d")!, size, s);
-  if (type === "image/png") return c.toDataURL(type);
-  const url = c.toDataURL(type, q);
-  return url.startsWith(`data:${type}`) ? url : c.toDataURL("image/jpeg", q);
+  for (const q of [0.92, 0.84, 0.74]) {
+    const webp = c.toDataURL("image/webp", q);
+    const url = webp.startsWith("data:image/webp") ? webp : c.toDataURL("image/jpeg", q);
+    if (url.length < 520_000) return url;
+  }
+  return c.toDataURL("image/jpeg", 0.6);
 }

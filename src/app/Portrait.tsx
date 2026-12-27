@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
-import { dropFace, saveFace } from "./api";
-import { Icon } from "./bits";
+import type { Ring } from "../lib/home/rings";
+import type { Mini } from "../lib/home/shape";
+import { dropFace, ringThumb, saveFace } from "./api";
+import { Icon, snap } from "./bits";
 import { Lever } from "./fields";
-import { BACKDROPS, cutOut, draw, finish, openArt, openPhoto, RINGS, settle, START, tame, type Frame, type Ring } from "./framing";
+import { BACKDROPS, cutOut, draw, finish, finishFull, giveFile, openArt, openPhoto, settle, START, tame, type Frame } from "./framing";
 import { MOON, pick } from "./voice";
 
 const TOOLS = ["Rings", "Backdrop", "Finish"] as const;
 /** Make your picture: pick a photo, frame it with your fingers, choose a ring. */
-export function Portrait({ has, onDone, onClose }: { has: boolean; onDone(line: string): void; onClose(): void }) {
+export function Portrait({ has, rings, first, mini, onDone, onClose }: { has: boolean; rings: Ring[]; /** The ring they tapped. */ first?: Ring | null; mini: Mini; onDone(line: string, show: "photo" | "mini"): void; onClose(): void }) {
   const box = useRef<HTMLDialogElement>(null);
   const view = useRef<HTMLCanvasElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -15,7 +17,7 @@ export function Portrait({ has, onDone, onClose }: { has: boolean; onDone(line: 
   const [cut, setCut] = useState<HTMLCanvasElement | null>(null);
   const [lifted, setLifted] = useState(false);
   const [frame, setFrame] = useState<Frame>(START);
-  const [ring, setRing] = useState<Ring | null>(RINGS[0]);
+  const [ring, setRing] = useState<Ring | null>(first === undefined ? (rings[0] ?? null) : first);
   const [art, setArt] = useState<HTMLImageElement | null>(null);
   const [back, setBack] = useState("void");
   const [glass, setGlass] = useState(0.7);
@@ -28,8 +30,9 @@ export function Portrait({ has, onDone, onClose }: { has: boolean; onDone(line: 
   }, []);
   useEffect(() => {
     let old = false;
-    if (!ring) return setArt(null);
-    void openArt(ring.id).then((a) => !old && setArt(a)).catch(() => !old && setNote("That ring didn't load. Try another."));
+    setArt(null);
+    if (!ring) return;
+    void openArt(ring).then((a) => !old && setArt(a)).catch(() => !old && setNote("That ring didn't load. Try another."));
     return () => { old = true; };
   }, [ring]);
   const shot = useCallback(() => (photo ? { photo, cut: lifted ? cut : null, frame, ring, art, back, glass } : null), [photo, cut, lifted, frame, ring, art, back, glass]);
@@ -53,6 +56,25 @@ export function Portrait({ has, onDone, onClose }: { has: boolean; onDone(line: 
       setNote("");
     } catch {
       setNote("I couldn't open that one, partner. Try a JPEG or PNG.");
+    }
+  };
+  const useMini = async () => {
+    setNote("Asking your mini to hold still.");
+    try {
+      const img = new Image();
+      img.src = await snap(mini, "face", 1200);
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = c.height = 1200;
+      c.getContext("2d")!.drawImage(img, 0, 0);
+      setPhoto(c);
+      setCut(null);
+      setLifted(false);
+      setFrame({ ...START, y: 0.04 });
+      if (back === "void") setBack("aurora");
+      setNote("");
+    } catch {
+      setNote("Your mini wouldn't sit for it. Try a photo instead.");
     }
   };
   const lift = async (on: boolean) => {
@@ -104,31 +126,32 @@ export function Portrait({ has, onDone, onClose }: { has: boolean; onDone(line: 
     if (!s) return;
     setBusy(true);
     setNote("Hanging it up.");
-    const r = await saveFace(finish(s, 512));
+    const r = await saveFace(finish(s));
     setBusy(false);
     if (!r.ok) return setNote(r.error === "slow down" ? "That's plenty of pictures for one day, partner." : "That didn't save. Try again in a moment.");
-    onDone(pick("face", MOON.face));
+    onDone(pick("face", MOON.face), "photo");
   };
-  const download = () => {
+  const download = async () => {
     const s = shot();
-    if (!s) return;
-    const a = document.createElement("a");
-    a.href = finish(s, 1254, "image/png");
-    a.download = "moon-squad-picture.png";
-    a.click();
+    if (!s || (ring && !art)) return;
+    setBusy(true);
+    setNote("Making the full-size one.");
+    const how = await finishFull(s).then((b) => giveFile(b, `moon-squad-${ring?.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") ?? "picture"}.png`)).catch(() => null);
+    setBusy(false);
+    setNote(how === null ? "That one was too big for this device. Try it on a computer." : how === "saved" ? "Saved. Now set it as your picture on TikTok." : "");
   };
   return (
     <dialog id="portrait" ref={box} aria-labelledby="pt" onClose={onClose}>
       <header>
         <button className="b sec" onClick={() => box.current?.close()}>Close</button>
         <h2 id="pt">Your picture</h2>
-        <button className="b pri" disabled={!photo || busy} onClick={() => void save()}>Use it</button>
+        <button className="b pri" disabled={!photo || busy} onClick={() => void save()}>Use it here</button>
       </header>
       <div className="easel">
         <canvas ref={view} role="img" aria-label={photo ? "Your picture. Drag to move it, pinch to zoom, twist to turn." : "An empty ring"} className={photo ? "live" : undefined}
           onPointerDown={(e: PointerEvent<HTMLCanvasElement>) => { if (!photo) return; fingers.current.set(e.pointerId, [e.clientX, e.clientY]); was.current = null; e.currentTarget.setPointerCapture(e.pointerId); }}
           onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={(e: { deltaY: number }) => nudge({ zoom: frame.zoom * Math.exp(-e.deltaY * 0.0015) })} />
-        {!photo && <button className="b pri add" onClick={() => file.current?.click()}>Pick a photo</button>}
+        {!photo && <div className="add"><button className="b pri" onClick={() => file.current?.click()}>Pick a photo</button><button className="b sec" onClick={() => void useMini()}>Use my mini</button></div>}
         <input ref={file} type="file" accept="image/*" hidden onChange={(e: { target: HTMLInputElement }) => { void choose(e.target.files?.[0]); e.target.value = ""; }} />
       </div>
       <p className="fine mid" role="status">{note || (photo ? "Drag to move, pinch to zoom, twist to turn." : "It stays on your device until you say use it.")}</p>
@@ -138,10 +161,11 @@ export function Portrait({ has, onDone, onClose }: { has: boolean; onDone(line: 
           <button aria-label="Turn a quarter" onClick={() => nudge({ turn: settle(frame.turn + 90) })}><Icon d="M20 12a8 8 0 1 1-2.6-5.9M20 3v4.4h-4.4" /></button>
         </div>
       )}
+      {photo && <button className="b pri wide-b" disabled={busy || Boolean(ring && !art)} onClick={() => void download()}>Save it for TikTok</button>}
       <div className="pick" role="group" aria-label="What to change">{TOOLS.map((t) => <button key={t} aria-pressed={t === tool} onClick={() => setTool(t)}>{t}</button>)}</div>
       {tool === "Rings" && (
         <div className="rings">
-          {RINGS.map((r) => <button key={r.id} aria-pressed={ring?.id === r.id} onClick={() => setRing(r)}><img src={`/rings/${r.id}-s.webp`} alt="" loading="lazy" /><span>{r.name}</span></button>)}
+          {rings.map((r) => <button key={r.id} aria-pressed={ring?.id === r.id} onClick={() => setRing(r)}><img src={ringThumb(r)} alt="" loading="lazy" /><span>{r.name}</span></button>)}
           <button aria-pressed={!ring} onClick={() => setRing(null)}><i /><span>No ring</span></button>
         </div>
       )}
@@ -156,8 +180,7 @@ export function Portrait({ has, onDone, onClose }: { has: boolean; onDone(line: 
           <label><span>Glass</span><input type="range" min={0} max={1} step={0.01} value={glass} onChange={(e: { target: { value: string } }) => setGlass(Number(e.target.value))} /></label>
           <div className="stack">
             {photo && <button className="b sec" onClick={() => file.current?.click()}>Pick a different photo</button>}
-            {photo && <button className="b sec" onClick={download}>Save a copy for TikTok</button>}
-            {has && <button className="b sec" disabled={busy} onClick={async () => { setBusy(true); const r = await dropFace(); setBusy(false); if (r.ok) onDone("Down it comes, partner. Back to your critter."); }}>Take my picture down</button>}
+            {has && <button className="b sec" disabled={busy} onClick={async () => { setBusy(true); const r = await dropFace(); setBusy(false); if (r.ok) onDone("Down it comes, partner. Back to your mini.", "mini"); }}>Take my picture down</button>}
           </div>
         </div>
       )}

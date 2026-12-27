@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import atlas from "./atlas.json";
-import { account, COLS, FROM, type Account, type Row } from "./accounts.server";
+import { account, COLS, faceFor, FROM, type Account, type Row } from "./accounts.server";
 import { countryName } from "./places";
 import { GAMES, type Between, type Dot, type Profile, type Tie, type World } from "./shape";
 
@@ -69,7 +69,7 @@ export async function readWorld(sql: Sql, me: Account): Promise<World> {
     .sort((x, y) => y[2] - x[2])
     .slice(0, 400);
   return {
-    dots: on.map(({ a, at }): Dot => ({ u: a.username, name: a.profile.callName, ...at, ink: a.look.ink, pet: a.look.pet, face: a.face, owner: a.owner, me: a.id === me.id })),
+    dots: on.map(({ a, at }): Dot => ({ u: a.username, name: a.profile.callName, ...at, ink: a.look.ink, mini: a.look.mini, face: faceFor(a.look, a.face), owner: a.owner, me: a.id === me.id })),
     ties,
     off: rows.length - on.length,
   };
@@ -99,7 +99,7 @@ export async function readTie(sql: Sql, me: Account, username: string): Promise<
   return {
     you: between(of(me, them)), brent: brent && brent.id !== me.id ? between(of(brent, them)) : null, same,
     km: l1 && l2 && me.id !== them.id ? apart(l1, l2) : null,
-    both: both.slice(0, 6).map((a) => ({ u: a.username, name: a.profile.callName, face: a.face, pet: a.look.pet })),
+    both: both.slice(0, 6).map((a) => ({ u: a.username, name: a.profile.callName, face: faceFor(a.look, a.face), mini: a.look.mini })),
     unlinked: !me.personKey ? "you" : !them.personKey ? "them" : null,
   };
 }

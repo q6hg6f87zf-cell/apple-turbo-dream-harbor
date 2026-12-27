@@ -32,9 +32,40 @@ TikTok LIVE ──► Euler Stream ──► a listener on Vercel ──► Post
 - **Ties are only things that were counted:** LIVEs at the same time, mentions, gifts to each other, notes, high fives. Never call it closeness. Someone who hid from the boards has no lines.
 - Pictures: NASA Blue Marble, topography, clouds and city lights. Borders and towns: Natural Earth. All free to use. The sunlight is worked out from the real time.
 
-## Pictures
+## The phone
 
-`src/app/framing.ts` is the bot's portrait engine: framing, glass, rings, and lifting somebody off their background with a small Google model that runs on their own device. Only the finished 512-pixel picture is uploaded. The server checks it really is a JPEG or WebP. To add a ring, put `name.webp` and `name-s.webp` in `public/rings` and a line in `RINGS`.
+`src/app/MoonApp.tsx` is a home screen: eight app icons, four in the dock. `src/app/Win.tsx` is an app window: it grows out of its icon, fills the screen, keeps a bar at the top with the title and Home, and shrinks back. Every app has an address (`/#club`, `/#@jess`) and the browser's own Back works at any depth. An app covers Tyrone's scene completely, so it stops drawing.
+
+To add an app: a name in `APPS`, a place in `ICONS` or `DOCK` (`content.tsx`), a picture in `public/icons`, and a case in `inside()`.
+
+## Minis
+
+Everybody has a small Tyrone of their own. `public/world/mini.bin` is Brent's `mini-tyronebot.glb`, packed smaller; `src/scene/mini.js` paints him and builds the hats, wings and the rest. `shoot()` takes the pictures used wherever a face goes, one at a time on one hidden canvas. Members can show a photo instead (`look.show`).
+
+To add something to wear: a line in `GOODS` (`src/lib/home/goods.ts`) with what it takes, and the shape in `mini.js` under the same name.
+
+## Moon Club, dust and the shop
+
+- `src/lib/home/goods.ts` is the catalogue: 21 critters (Tyrone's own names, words and odds) and every item with what it takes.
+- `src/lib/home/bag.ts` is every rule: daily claim, tracks, eggs, LIVE rewards, points into dust, buying, arcade pay. It has no clock, dice or database, so the server, the practice copy and the tests all run the same sums.
+- `purse.server.ts` reads and saves. A `rev` number stops two taps spending the same dust.
+- **The server decides.** `saveLook()` takes off anything the member hasn't earned. An arcade score needs a game that was started here, once, and enough time to have got it.
+- **Egg drops** open 20 minutes into a LIVE and every hour after, worked out from the start time, so nothing has to run. Brent can open one from his desk.
+- **Nothing is sold for money, ever**, and the odds are shown. Keep both.
+
+## The campfire
+
+The group chat: `src/app/Fire.tsx`, `fire.ts`, `fire.server.ts`. Pages ask "what's changed since N?" every 2.5 seconds while people talk, slower when it's quiet, never in a hidden tab. Every change to a message moves its `rev` up, so edits, marks and removals travel the same way as new words.
+
+Tyrone answers when his name is anywhere in the message, when somebody replies to him, or while he's still talking with the same person (3 minutes, nobody else in between). He's told the last 18 messages and what members' pages show, nothing private. 80 answers a day each, out of the same 1,500 a day for everyone as his own chat.
+
+Links are refused except TikTok, YouTube, Spotify and this site. Writers take down their own, Brent takes down any, and reports land on his desk. The last 5,000 messages are kept.
+
+## Rings and pictures
+
+**Brent's rings are never resized or re-saved.** He uploads a PNG or WebP in the Rings app; the exact bytes go into Postgres in pieces (`squad_ring_part`), are checked against a SHA-256 before they show up, and are checked again in every browser that loads them. Only the little shelf picture is a copy.
+
+`src/app/framing.ts` is the bot's portrait engine: framing, glass, and lifting somebody off their background with a small Google model on their own device. "Save it for TikTok" makes the picture as big as the ring itself and copies the ring in dot for dot, as a PNG. The site keeps only a 720-pixel copy to show next to a name. No rings are drawn by code: only Brent adds them.
 
 ## Getting in
 
@@ -43,6 +74,8 @@ Nobody sees the site without an account. The door (`src/app/Gate.tsx`) is all a 
 1. **Door**: email, username, password. The emails aren't checked and the site can't send any, so the way back in is the spare key shown once at sign-up. Using it makes a new one.
 2. **Meeting**: Tyrone asks his questions one at a time. Every answer is saved as it's given, so leaving halfway loses nothing. 18 or over, a name, TikTok (or "I'm not on it"), a country, a region where there's a list, and the rules are needed; the rest can be skipped.
 3. **In**: the server sets `met_at` only when those answers are really there. Every member endpoint goes through `members()` in `src/lib/home/guard.server.ts`, which checks the login, `met_at` and bans, so the form can't be skipped by calling the site directly.
+
+**Keep me signed in** is on by default: 90 days, starting over whenever they come back. Off, the login ends when the browser closes, or after a day.
 
 Passwords are scrypt, login tokens and spare keys are stored only as hashes, and wrong guesses are counted in the database.
 

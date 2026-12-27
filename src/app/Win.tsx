@@ -1,0 +1,84 @@
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { Icon } from "./bits";
+
+/** An app window. It grows out of the icon you tapped, fills the screen, and shrinks back into it when you leave. */
+export type Come = "icon" | "side" | "none";
+export type Go = "" | "icon" | "side";
+type Props = {
+  app: string;
+  title: string;
+  /** The icon's picture and where it sits, for the way in and out. */
+  icon?: string;
+  spot?(): DOMRect | null;
+  come: Come;
+  leave: Go;
+  sky?: string;
+  /** Lets what's behind show through: Tyrone stands over his own chat. */
+  clear?: boolean;
+  onHome(): void;
+  onBack?: () => void;
+  /** Ran its way in (false) or out (true). */
+  onDone(gone: boolean): void;
+  extra?: ReactNode;
+  children: ReactNode;
+};
+const EASE = "cubic-bezier(.22,.9,.24,1)";
+const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+
+export function Win({ app, title, icon, spot, come, leave, sky, clear, onHome, onBack, onDone, extra, children }: Props) {
+  const el = useRef<HTMLElement>(null);
+  const cover = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLHeadingElement>(null);
+  const done = useRef(onDone);
+  done.current = onDone;
+  const where = useRef(spot);
+  where.current = spot;
+
+  const run = (out: boolean, how: Come | Go) => {
+    const w = el.current;
+    const end = () => done.current(out);
+    if (!w) return end();
+    if (how === "none" || !how || calm()) return end();
+    let a: Animation;
+    if (how === "side") a = w.animate([{ transform: "translateX(100%)" }, { transform: "none" }], { duration: 340, easing: EASE, direction: out ? "reverse" : "normal" });
+    else {
+      const r = where.current?.();
+      const [W, H] = [innerWidth, innerHeight];
+      if (!r || clear) a = w.animate([{ opacity: 0, transform: clear ? "none" : "translateY(24px) scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: EASE, direction: out ? "reverse" : "normal" });
+      else {
+        const m = Math.min(W, H);
+        const small = { transform: `translate(${r.left + r.width / 2 - W / 2}px,${r.top + r.height / 2 - H / 2}px) scale(${r.width / m})`, clipPath: `inset(${(H - m) / 2}px ${(W - m) / 2}px round ${m * 0.29}px)` };
+        const full = { transform: "none", clipPath: "inset(0px 0px round 0px)" };
+        const o: KeyframeAnimationOptions = { duration: out ? 340 : 460, easing: EASE };
+        a = w.animate(out ? [full, small] : [small, full], o);
+        cover.current?.animate(out ? [{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0, offset: 0.45 }, { opacity: 0 }], o);
+      }
+    }
+    if (out) a.effect?.updateTiming({ fill: "both" });
+    a.onfinish = end;
+    // A tab that's hidden mid-way never finishes its animations.
+    setTimeout(() => a.playState !== "finished" && a.finish(), 700);
+  };
+  useLayoutEffect(() => {
+    head.current?.focus({ preventScroll: true });
+    run(false, come);
+    // Once, on the way in.
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (leave) run(true, leave);
+  }, [leave]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <section ref={el} className={`win${clear ? " clear" : ""}`} data-app={app} data-sky={sky || undefined} aria-labelledby={`w-${app}`} inert={Boolean(leave)}>
+      <header className="bar">
+        <button className="back" onClick={onHome} aria-label="Back to Home"><Icon d="M4 11.5L12 4.5l8 7M6.5 10v9h11v-9" /><span>Home</span></button>
+        <h2 id={`w-${app}`} ref={head} tabIndex={-1}>{title}</h2>
+        <span className="extra">{extra}{onBack && <button aria-label="Back one page" onClick={onBack}><Icon d="M15 5l-7 7 7 7" /></button>}</span>
+      </header>
+      {children}
+      {icon && !clear && <div ref={cover} className="cover" aria-hidden="true"><img src={icon} alt="" /></div>}
+    </section>
+  );
+}
+/** The part of an app that scrolls. */
+export const Page = ({ children, foot, className = "" }: { children: ReactNode; foot?: ReactNode; className?: string }) => <><div className={`page-in ${className}`}><div className="col">{children}</div></div>{foot}</>;

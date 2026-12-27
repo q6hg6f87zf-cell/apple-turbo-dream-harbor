@@ -25,7 +25,7 @@ export const Route = createFileRoute("/api/home/door")({
         const secure = requestIsSecure(request);
         const open = (token: string, extra: object = {}) => {
           const res = json({ ok: true, ...extra });
-          res.headers.append("Set-Cookie", sessionCookie(token, secure));
+          res.headers.append("Set-Cookie", sessionCookie(token, secure, d.keep));
           return res;
         };
         try {
@@ -43,20 +43,20 @@ export const Route = createFileRoute("/api/home/door")({
             if (!(await allow(sql, `join:${ip}`, 8, 60))) return json({ error: "slow down" }, 429);
             const r = await join(sql, d);
             if (typeof r === "string") return json({ error: `taken-${r}` }, 409);
-            return open(await openSession(sql, r.id), { key: r.key });
+            return open(await openSession(sql, r.id, d.keep), { key: r.key });
           }
           if (d.do === "enter") {
             if (!d.who || !d.password) return json({ error: "no match" }, 401);
             if (!(await allow(sql, `enter:${ip}`, 40, 15)) || !(await allow(sql, `enter:${d.who}`, 10, 15))) return json({ error: "slow down" }, 429);
             const id = await enter(sql, d.who, d.password);
-            return id ? open(await openSession(sql, id)) : json({ error: "no match" }, 401);
+            return id ? open(await openSession(sql, id, d.keep)) : json({ error: "no match" }, 401);
           }
           if (d.do === "recover") {
             if (!d.email || !d.key) return json({ error: "no match" }, 401);
             if (!d.password) return json({ error: "password" }, 422);
             if (!(await allow(sql, `key:${ip}`, 10, 60)) || !(await allow(sql, `key:${d.email}`, 10, 60))) return json({ error: "slow down" }, 429);
             const r = await recover(sql, d.email, d.key, d.password);
-            return r ? open(await openSession(sql, r.id), { key: r.key }) : json({ error: "no match" }, 401);
+            return r ? open(await openSession(sql, r.id, d.keep), { key: r.key }) : json({ error: "no match" }, 401);
           }
           return json({ error: "nothing to do" }, 400);
         } catch (error) {

@@ -3,17 +3,16 @@ import { countryName, flagOf } from "../lib/home/places";
 import { GAMES, INKS, LINKS, MAX_STICKERS, PETS, PROPS, SKIES, SOCIALS, type Folk, type Look, type Page, type Sky, type Social, type Sticker } from "../lib/home/shape";
 import type { Move } from "../scene/world.js";
 import { change, flagFace, getFolks, getPage, onPage } from "./api";
-import { ago, Face, Icon, num } from "./bits";
-import { PhaseCard } from "./cards";
-import { CRITTERS } from "./content";
+import { ago, Face, Icon, MiniPic, num } from "./bits";
+import { critter, type Stats } from "../lib/home/goods";
+import { SquadCard } from "./cards";
 import { Box, GAME_NAME, SOCIAL_NAME } from "./fields";
-import { clubs, phaseInfo, phaseOf } from "./rank";
 import { MOON, pick } from "./voice";
 
 type Say = (line: string, move?: Move | "go" | null) => void;
 const isPet = (k: string) => (PETS as readonly string[]).includes(k);
 export const artOf = (k: string) => (isPet(k) ? `/critters/${k}.webp` : `/things/${k}.webp`);
-const petName = (k: string) => CRITTERS.find((c) => c.id === k)?.name ?? "";
+const petName = (k: string) => critter(k)?.name ?? "";
 const SKY_NAME: Record<Sky, string> = { aurora: "Aurora", ember: "Ember", violet: "Violet", neon: "Neon", frost: "Frost", dawn: "Dawn", deep: "Deep water", storm: "Storm" };
 const THING_NAME: Record<string, string> = { "brass-lantern": "Lantern", "field-chest": "Chest", "rain-barrel": "Barrel", "porch-chair": "Chair", "brass-gear": "Gear", "old-key": "Old key", "moon-glass": "Moon glass", "night-tonic": "Night tonic", "field-gauge": "Gauge", "old-world-circuit": "Circuit", "copper-wire": "Copper wire", "porch-door": "Door" };
 
@@ -41,10 +40,8 @@ export function PorchPage({ who, say, go, onSky, children }: { who: string; /** 
   }, [load]);
   useEffect(() => { onSky(page?.look.sky ?? ""); }, [page?.look.sky, onSky]);
   if (page === undefined) return <section><p className="soft" role="status">Knocking.</p></section>;
-  if (!page) return <section><p>Nobody by that name lives here, partner. They may have changed it, or packed up.</p><div className="stack"><button className="b sec" onClick={() => go("squad")}>See who's around</button></div></section>;
+  if (!page) return <section><p>Nobody by that name lives here, partner. They may have changed it, or packed up.</p><div className="stack"><button className="b sec" onClick={() => go("folks")}>See who's around</button></div></section>;
   const { look } = page;
-  const phase = phaseOf(page.standing?.points ?? null, page.standing?.squadRank ?? null);
-  const club = clubs(page.standing?.points ?? 0);
   const where = [page.from.city, page.from.region, page.from.country && countryName(page.from.country)].filter(Boolean).join(", ");
   const act = async (body: object, line: string, move: Move) => {
     setTrouble("");
@@ -57,8 +54,9 @@ export function PorchPage({ who, say, go, onSky, children }: { who: string; /** 
   return (
     <section className="page">
       <Scene look={look} name={page.name} />
+      {page.username !== "tyrone" && <MiniPic mini={look.mini} kind="full" px={420} className="host" />}
       <div className="under">
-        {page.username !== "tyrone" && <Face u={page.username} face={page.face} pet={look.pet} />}
+        {page.username !== "tyrone" && <Face u={page.username} face={page.face} mini={look.mini} />}
         <p><b>@{page.username}</b>{where && <> {page.from.country && <span aria-hidden="true">{flagOf(page.from.country)}</span>} {where}</>}</p>
         {page.me ? <button className="b sec" onClick={() => go("you")}>Decorate</button> : page.username !== "tyrone" && <button className="b pri" disabled={page.fived} onClick={() => void act({ do: "five", who }, pick("five", MOON.five), "wave")}>{page.fived ? "High five given" : "High five"}</button>}
       </div>
@@ -80,8 +78,7 @@ export function PorchPage({ who, say, go, onSky, children }: { who: string; /** 
       {page.username !== "tyrone" && (
         <>
           <h3>Squad card</h3>
-          <div className="mine"><PhaseCard spin phase={phase} seed={page.starKey ?? page.username} name={page.name} sub={club.now ? `${num(club.now)} Club` : phaseInfo(phase).name}
-            back={<><b>{phaseInfo(phase).name}</b><p>{page.standing ? `${num(page.standing.points)} Moon Points, number ${num(page.standing.squadRank)} in the squad.` : phaseInfo(phase).how}</p><span>On the porch since {new Date(page.since).toLocaleDateString("en-CA", { month: "long", year: "numeric" })}.</span></>} /></div>
+          <div className="mine"><SquadCard spin name={page.name} look={look} standing={page.standing} seed={page.starKey ?? page.username} since={page.since} /></div>
           <h3>Notes on the post</h3>
           <form className="pin" onSubmit={async (e) => { e.preventDefault(); if (text.trim() && (await act({ do: "note", who, text }, pick("note", MOON.note), "nod"))) setText(""); }}>
             <Box label={page.me ? "Leave a note for visitors" : `Leave ${page.name} a note`} value={text} onChange={setText} maxLength={200} autoComplete="off" />
@@ -91,7 +88,7 @@ export function PorchPage({ who, say, go, onSky, children }: { who: string; /** 
           <ul className="notes">
             {page.notes.map((n) => (
               <li key={n.id}>
-                <Face u={n.from} face={n.face} pet={n.pet} />
+                <Face u={n.from} face={n.face} mini={n.mini} />
                 <div><p>{n.body}</p><small><button onClick={() => go(`@${n.from}`)}>{n.name}</button> {ago(n.at)}</small></div>
                 {n.mine ? <button aria-label={`Take down the note from ${n.name}`} onClick={() => void act({ do: "drop", id: n.id }, "Down it comes, partner.", "nod")}><Icon d="M5 5l14 14M19 5L5 19" /></button>
                   : <button className="flag" disabled={flagged === n.id} onClick={() => { setFlagged(n.id); void onPage({ do: "flag", id: n.id }); }}>{flagged === n.id ? "Reported" : "Report"}</button>}
@@ -109,8 +106,12 @@ export function PorchPage({ who, say, go, onSky, children }: { who: string; /** 
 
 const TOOLS = ["Things", "Sky", "Words"] as const;
 /** Hang it, drag it, spin it. Saves itself a moment after you stop. */
-export function Decorate({ look: first, name, say, onSaved, onSky }: { look: Look; name: string; say: Say; onSaved(l: Look): void; onSky(sky: string): void }) {
+export function Decorate({ look: first, stats, name, say, onSaved, onSky }: { look: Look; stats: Stats; name: string; say: Say; onSaved(l: Look): void; onSky(sky: string): void }) {
   const [look, setLook] = useState(first);
+  // The mini and the card are changed in their own apps. This only ever lays the porch over them.
+  const rest = useRef(first);
+  rest.current = first;
+  const found = PETS.filter((k) => stats.owner || stats.critters.includes(k));
   const [tool, setTool] = useState<(typeof TOOLS)[number]>("Things");
   const [sel, setSel] = useState(-1);
   const [state, setState] = useState<"" | "saving" | "saved" | "stuck">("");
@@ -129,7 +130,7 @@ export function Decorate({ look: first, name, say, onSaved, onSky }: { look: Loo
   useEffect(() => () => { clearTimeout(timer.current); void flush(); }, [flush]);
   useEffect(() => { onSky(look.sky); }, [look.sky, onSky]);
   const set = (c: Partial<Look>) => {
-    const l = { ...look, ...c };
+    const l = { ...look, ...c, mini: rest.current.mini, card: rest.current.card, show: rest.current.show };
     setLook(l);
     waiting.current = l;
     setState("saving");
@@ -172,7 +173,8 @@ export function Decorate({ look: first, name, say, onSaved, onSky }: { look: Loo
         </div>
       ) : <p className="fine mid" role="status">{{ "": "Tap something to hang it up. Drag to move it.", saving: "Saving.", saved: "Saved.", stuck: "That didn't save. Change anything to try again." }[state]}</p>}
       <div className="pick" role="group" aria-label="What to change">{TOOLS.map((t) => <button key={t} aria-pressed={t === tool} onClick={() => setTool(t)}>{t}</button>)}</div>
-      {tool === "Things" && <div className="shelf">{[...PROPS, ...PETS].map((k) => <button key={k} aria-label={`Hang up: ${isPet(k) ? petName(k) : THING_NAME[k]}`} onClick={() => hang(k)}><img src={artOf(k)} alt="" loading="lazy" /></button>)}</div>}
+      {tool === "Things" && <div className="shelf">{[...PROPS, ...found].map((k) => <button key={k} aria-label={`Hang up: ${isPet(k) ? petName(k) : THING_NAME[k]}`} onClick={() => hang(k)}><img src={artOf(k)} alt="" loading="lazy" /></button>)}</div>}
+      {tool === "Things" && !found.length && <p className="fine">Critters you find in Moon Club can sit here too.</p>}
       {tool === "Sky" && (
         <>
           <div className="swatches">{SKIES.map((k) => <button key={k} data-sky={k} aria-pressed={look.sky === k} onClick={() => set({ sky: k })}><i /><span>{SKY_NAME[k]}</span></button>)}</div>
@@ -185,7 +187,7 @@ export function Decorate({ look: first, name, say, onSaved, onSky }: { look: Loo
           <Box label="A line under your name" value={look.motto} onChange={(motto) => set({ motto })} maxLength={60} autoComplete="off" />
           <label className="box"><span>About you</span><div><textarea rows={4} maxLength={280} value={look.about} onChange={(e: { target: { value: string } }) => set({ about: e.target.value })} /></div></label>
           <Box label="On your radio" value={look.song} onChange={(song) => set({ song })} maxLength={80} autoComplete="off" placeholder="A song and who plays it" />
-          <div className="box"><span>What follows you home</span><div className="pets small">{PETS.map((k) => <button type="button" key={k} aria-label={petName(k)} aria-pressed={look.pet === k} onClick={() => set({ pet: k })}><img src={artOf(k)} alt="" loading="lazy" /></button>)}</div></div>
+          {found.length > 0 && <div className="box"><span>What follows you home</span><div className="pets small">{found.map((k) => <button type="button" key={k} aria-label={petName(k)} aria-pressed={look.pet === k} onClick={() => set({ pet: look.pet === k ? "" : k })}><img src={artOf(k)} alt="" loading="lazy" /></button>)}</div></div>}
         </div>
       )}
     </div>
@@ -208,8 +210,8 @@ export function Folks({ go }: { go(place: string): void }) {
         <ul className="folks">
           {folks.map((f) => (
             <li key={f.username}><button data-sky={f.sky} onClick={() => go(`@${f.username}`)}>
-              <Face u={f.username} face={f.face} pet={f.pet} />
-              <b className={`k-${f.ink}`}>{f.name}</b><span>{f.owner ? "Runs the place" : f.country ? `${flagOf(f.country)} ${countryName(f.country)}` : "The steward"}</span>
+              <Face u={f.username} face={f.face} mini={f.mini} />
+              <b className={`k-${f.ink}`}>{f.name}</b><span>{f.owner ? "Runs the place" : f.country ? `${flagOf(f.country)} ${countryName(f.country)}` : f.username === "tyrone" ? "The steward" : "Squad"}</span>
             </button></li>
           ))}
         </ul>
