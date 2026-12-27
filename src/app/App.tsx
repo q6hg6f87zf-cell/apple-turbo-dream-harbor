@@ -17,7 +17,12 @@ export function App() {
     if (h) setHome(h);
     setStuck(!h);
   }, []);
-  useEffect(() => void refresh(), [refresh]);
+  useEffect(() => {
+    // Just through the gate? Then he greets them by name for the first time.
+    try { if (sessionStorage.getItem("just-in")) { sessionStorage.removeItem("just-in"); setFresh(true); } } catch { /* He says welcome back instead. */ }
+    void refresh();
+  }, [refresh]);
+  useEffect(unshift, []);
   useEffect(healChunks, []);
   if (!home)
     return (
@@ -27,10 +32,22 @@ export function App() {
       </div>
     );
   if (home.state === "in") return <MoonApp home={home} refresh={refresh} fresh={fresh} />;
-  return <Hello><Gate home={home} onIn={async (first) => { setFresh(first); await refresh(); }} /></Hello>;
+  return <Hello><Gate home={home} onIn={async (first) => {
+    // A clean page for the home screen. An iPhone can leave this one shifted after its keyboard closes, and then taps miss.
+    try { if (first) sessionStorage.setItem("just-in", "1"); } catch { /* As above. */ }
+    location.reload();
+    await new Promise(() => undefined);
+  }} /></Hello>;
 }
 /** The gate speaks whatever their phone does. */
 function Hello({ children }: { children: ReactNode }) {
   useLanguage(guess());
   return children;
+}
+/** When the keyboard goes away, put the page back where it was. iPhones don't always. */
+function unshift() {
+  const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "");
+  const back = () => setTimeout(() => { if (!typing()) scrollTo(0, 0); }, 80);
+  document.addEventListener("focusout", back);
+  return () => document.removeEventListener("focusout", back);
 }

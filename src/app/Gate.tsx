@@ -173,6 +173,8 @@ function Meeting({ home, ride, onDone, onOut }: { home: Extract<Home, { state: "
     e?.preventDefault();
     if (busy) return;
     if (!s.ready) return setTrouble(NOPE[s.id] ?? NOPE.callName);
+    // Let go of the box before it's taken away, so the keyboard closes properly.
+    (document.activeElement as HTMLElement | null)?.blur();
     setBusy(true);
     const r = s.id === "mini" ? await change({ look: { ...EMPTY_LOOK, mini } }) : await change({ profile: save });
     if (!r.ok) {
