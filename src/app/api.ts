@@ -1,10 +1,13 @@
 import { countryName } from "../lib/home/places";
 import { MADE_UP, madeUpTie } from "./made-up";
 import { pretend, STANDING } from "./pretend";
-import type { Act, Bag, Facts, Gave } from "../lib/home/bag";
+import type { Act, Arcade, Bag, Facts, Gave } from "../lib/home/bag";
 import type { Fire, Mark, Said } from "../lib/home/fire";
 import type { Sticker } from "../lib/home/fire";
 import type { Draw, Entry } from "../lib/home/draws";
+import type { Check } from "../lib/home/check.server";
+import type { Score } from "../lib/home/purse.server";
+import type { Episode, Story } from "../lib/home/stories.server";
 import type { Receipt, RoomRow } from "../lib/home/receipts.server";
 import type { Happening, Now } from "../lib/home/town.server";
 import { START_SETTINGS, readSettings } from "../lib/home/settings";
@@ -41,7 +44,7 @@ export async function loadHome(): Promise<Home | null> {
   return home;
 }
 export const isPractice = () => practice;
-export const door = (body: { do: "join" | "enter" | "recover" | "leave"; email?: string; username?: string; password?: string; key?: string; keep?: boolean }) => (practice ? stage.door(body) : call("door", body));
+export const door = (body: { do: "join" | "enter" | "recover" | "leave" | "forgot" | "reset" | "discord"; code?: string; lang?: string; email?: string; username?: string; password?: string; key?: string; keep?: boolean }) => (practice ? stage.door(body) : call("door", body));
 export const change = (body: object) => (practice ? stage.change(body as Record<string, unknown>) : call("me", body));
 export async function getPage(who: string): Promise<Page | null> {
   if (who === "tyrone") return TYRONE;
@@ -82,8 +85,8 @@ export async function getClub(): Promise<Club | null> {
   return r.ok ? (r as unknown as Club) : null;
 }
 export const club = (act: Act): Promise<Done> => (practice ? pretend.act(act) : (call("club", act) as Promise<Done>));
-export const startGame = (game: "run" | "trail"): Promise<Reply> => (practice ? Promise.resolve({ ok: true }) : call("club", { do: "start", game }));
-export const endGame = (game: "run" | "trail", score: number): Promise<Done> => (practice ? pretend.act({ do: "game", game, score }) : (call("club", { do: "end", game, score }) as Promise<Done>));
+export const startGame = (game: Arcade): Promise<Reply> => (practice ? Promise.resolve({ ok: true }) : call("club", { do: "start", game }));
+export const endGame = (game: Arcade, score: number): Promise<Done> => (practice ? pretend.act({ do: "game", game, score }) : (call("club", { do: "end", game, score }) as Promise<Done>));
 
 // ---- standings ----
 export async function getBoard(period: Period, category: Category, signal: AbortSignal): Promise<Board | null> {
@@ -115,10 +118,27 @@ export const fire = (body: FireAct): Promise<Reply> => (practice ? pretend.onFir
 
 // ---- photos, stickers and voice ----
 export const mediaUrl = (id: string) => (practice ? pretend.media(id) : `/api/home/media?id=${id}`);
+/** One frame of a GIF or a WebP as a JPEG, because that's all Tyrone's eyes can read. */
+async function stillOf(b: Blob): Promise<string | undefined> {
+  try {
+    const img = await createImageBitmap(b);
+    const k = Math.min(1, 640 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [Math.max(1, Math.round(img.width * k)), Math.max(1, Math.round(img.height * k))];
+    const x = c.getContext("2d")!;
+    x.fillStyle = "#fff";
+    x.fillRect(0, 0, c.width, c.height);
+    x.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.8).split(",")[1];
+  } catch {
+    return undefined;
+  }
+}
 export async function sendMedia(b: Blob, size: { w?: number; h?: number; seconds?: number } = {}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   if (practice) return { ok: true, id: pretend.keepMedia(b) };
+  const still = b.type.startsWith("image/") && b.type !== "image/jpeg" && b.type !== "image/png" ? await stillOf(b) : undefined;
   const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => no(r.error); r.readAsDataURL(b); });
-  return call("media", { data, ...size }) as Promise<{ ok: true; id: string } | { ok: false; error: string }>;
+  return call("media", { data, still, ...size }) as Promise<{ ok: true; id: string } | { ok: false; error: string }>;
 }
 
 // ---- what's on ----
@@ -131,6 +151,61 @@ export type Watch = { on: boolean; proven: boolean; host: string; code: string; 
 export const getRooms = async (): Promise<{ brent: RoomRow[]; squad: RoomRow[]; watch: Watch } | null> => { if (practice) return pretend.rooms(); const r = await call("room"); return r.ok ? (r as unknown as { brent: RoomRow[]; squad: RoomRow[]; watch: Watch }) : null; };
 export const getReceipt = async (id: string, q: { before?: string; find?: string; kind?: string } = {}): Promise<Receipt | null> => { if (practice) return pretend.receipt(id, q); const r = await call(`room?${new URLSearchParams({ id, ...(Object.fromEntries(Object.entries(q).filter(([, v]) => v)) as Record<string, string>) })}`); return r.ok ? (r as unknown as Receipt) : null; };
 export const room = (body: { watch: boolean } | { drop: string }): Promise<Reply> => (practice ? pretend.onRoom(body) : call("room", body));
+
+// ---- stories ----
+export const getStories = async (): Promise<{ stories: Story[]; upload: boolean } | null> => { if (practice) return pretend.stories(); const r = await call("stories"); return r.ok ? (r as unknown as { stories: Story[]; upload: boolean }) : null; };
+/** Where to play one from: a link that works for a few hours, or the video's id somewhere else. */
+export const playStory = async (e: Episode): Promise<string | null> => { if (practice) return pretend.play(e.id); const r = await call(`stories?play=${e.id}`); return r.ok ? String(r.url) : null; };
+export const story = (body: Record<string, unknown>): Promise<Reply> => (practice ? pretend.onStory(body) : call("stories", body));
+/** Straight from this device to the storage, in one go. Phones drop out, so it picks itself up a few times before giving in. */
+export async function putVideo(f: File, onFar: (n: number) => void): Promise<{ ok: true; src: string } | { ok: false; error: string }> {
+  if (practice) { for (let i = 0; i <= 10; i += 1) { onFar(i / 10); await new Promise((ok) => setTimeout(ok, 90)); } return { ok: true, src: pretend.keepVideo(f) }; }
+  const kind = /\.mov$/i.test(f.name) ? "video/quicktime" : f.type || "video/mp4";
+  const where = await call("stories", { do: "file", kind });
+  if (!where.ok) return where;
+  for (let i = 0; i < 4; i += 1) {
+    const r = await new Promise<number>((done) => {
+      const x = new XMLHttpRequest();
+      x.open("PUT", String(where.put));
+      x.setRequestHeader("Content-Type", kind);
+      x.upload.onprogress = (e) => e.lengthComputable && onFar(Math.min(0.999, e.loaded / e.total));
+      x.onload = () => done(x.status);
+      x.onerror = () => done(0);
+      x.send(f);
+    });
+    if (r >= 200 && r < 300) { onFar(1); return { ok: true, src: String(where.src) }; }
+    if (r >= 400) return { ok: false, error: "bucket" };
+    await new Promise((ok) => setTimeout(ok, 1500 * (i + 1)));
+  }
+  return { ok: false, error: "bucket" };
+}
+
+// ---- scores and the day's map ----
+export type Scores = { today: Score[]; ever: Score[] };
+export const getScores = async (game: Arcade | "map"): Promise<Scores | null> => { if (practice) return pretend.scores(game); const r = await call(`club?scores=${game}`); return r.ok ? (r as unknown as Scores) : null; };
+export type Opened = { day: string; since: number; ms: number | null };
+export const openMap = async (): Promise<Opened | null> => { if (practice) return pretend.openMap(); const r = await call("club?map=1"); return r.ok ? (r as unknown as Opened) : null; };
+export const solveMap = (day: string, path: number[]): Promise<Done & { ms?: number }> => (practice ? pretend.solveMap(day, path) : (call("club", { do: "map", day, path }) as Promise<Done & { ms?: number }>));
+
+// ---- before launch ----
+const told = new Set<string>();
+/** Something broke in this browser. Goes on Brent's desk, once a visit for each kind of trouble. */
+export function oops(place: string, e: unknown) {
+  const said = e instanceof Error ? `${e.name}: ${e.message} ${(e.stack ?? "").split("\n").slice(1, 3).join(" ").trim()}` : String(e);
+  // Noise from extensions and in-app browsers that has nothing to do with this site.
+  if (practice || told.size > 8 || told.has(said) || /ResizeObserver|Script error|extension:|AbortError|Load failed|NetworkError|Failed to fetch|webkit\.messageHandlers|_AutofillCallbackHandler/i.test(said)) return;
+  told.add(said);
+  const phone = `${/iPhone|iPad|Android|Macintosh|Windows|Linux/.exec(navigator.userAgent)?.[0] ?? "Other"}${/TikTok|musical_ly|BytedanceWebview/i.test(navigator.userAgent) ? ", inside TikTok" : ""}, ${innerWidth} wide`;
+  try { navigator.sendBeacon?.("/api/home/oops", new Blob([JSON.stringify({ place, said: said.slice(0, 500), phone })], { type: "application/json" })); } catch { /* Then it goes unsaid. */ }
+}
+export function listenForTrouble() {
+  const err = (e: ErrorEvent) => oops(location.hash.slice(0, 20).replace(/@.*/, "@page") || "home", e.error ?? e.message);
+  const no = (e: PromiseRejectionEvent) => oops(location.hash.slice(0, 20).replace(/@.*/, "@page") || "home", e.reason);
+  addEventListener("error", err);
+  addEventListener("unhandledrejection", no);
+  return () => { removeEventListener("error", err); removeEventListener("unhandledrejection", no); };
+}
+export const runChecks = async (): Promise<Check[] | null> => { if (practice) return pretend.checks(); const r = await call("desk?check=1"); return r.ok ? (r.checks as Check[]) : null; };
 
 // ---- memory and soul ----
 export type Page1 = { id: string; body: string; by: "me" | "tyrone"; at: string };
@@ -261,7 +336,9 @@ export const TYRONE: Page = {
 
 /** Near enough for a practice run. The real map works it out on the server. */
 const HOMES: Record<string, [number, number]> = { CA: [54.6, -115.4], US: [39.2, -96.6], GB: [52.9, -1.4], IE: [53.2, -7.9], AU: [-27.2, 133.4], BR: [-14.4, -51.9], NZ: [-39.8, 175.2], ZA: [-29.4, 24.7], DE: [50.9, 10.1], PH: [13.7, 122.4] };
-export type Kept = { settings?: unknown; docs?: Page1[]; owner?: boolean; bag?: unknown; username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[]; face?: string };
+export type Kept = { /** Came in with Discord. */ pal?: boolean; proved?: boolean; settings?: unknown; docs?: Page1[]; owner?: boolean; bag?: unknown; username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[]; face?: string };
+/** Nothing's really sent from the practice copy, so this is always the code. */
+export const PRACTICE_CODE = "246810";
 export const stage = {
   read(): Kept | null {
     try {
@@ -281,10 +358,10 @@ export const stage = {
   },
   home(): Home {
     const k = stage.read();
-    if (!k?.in) return { state: "guest", practice: true };
-    return k.met ? { state: "in", username: k.username, owner: Boolean(k.owner), profile: k.profile, look: k.look, hidden: k.hidden, discord: false, face: k.face, claim: "PR4C71", starKey: `practice-${k.username}`, standing: STANDING, memories: [], settings: readSettings(k.settings), stars: chart(k.profile.birth) } : { state: "new", username: k.username, profile: k.profile };
+    if (!k?.in) return { state: "guest", practice: true, discord: true, mail: true };
+    return k.met ? { state: "in", username: k.username, owner: Boolean(k.owner), profile: k.profile, look: k.look, hidden: k.hidden, discord: false, face: k.face, claim: "PR4C71", starKey: `practice-${k.username}`, standing: STANDING, memories: [], settings: readSettings(k.settings), mail: { to: k.email, ok: Boolean(k.proved), on: true }, password: Boolean(k.email), stars: chart(k.profile.birth) } : { state: "new", username: k.username, profile: k.profile, ...(k.email && !k.proved && { mail: k.email }) };
   },
-  async door(b: { do: string; email?: string; username?: string; password?: string }): Promise<Reply> {
+  async door(b: { do: string; email?: string; username?: string; password?: string; code?: string }): Promise<Reply> {
     const d = readDoor(b);
     const k = stage.read();
     if (b.do === "leave") {
@@ -294,7 +371,20 @@ export const stage = {
     if (b.do === "join") {
       for (const f of ["email", "username", "password"] as const) if (!d[f]) return { ok: false, error: f };
       stage.write({ username: d.username, email: d.email, profile: EMPTY_PROFILE, look: EMPTY_LOOK, met: false, in: true, hidden: false, notes: [] });
-      return { ok: true, key: "PRAC-TICE-ONLY-KEY2" };
+      return { ok: true, key: "PRAC-TICE-ONLY-KEY2", mail: d.email };
+    }
+    if (b.do === "discord") {
+      if (k?.pal) { stage.write({ ...k, in: true }); return { ok: true }; }
+      if (!d.username) return { ok: false, error: "username", field: b.username ? undefined : "moon_rider" };
+      stage.write({ username: d.username, email: "", pal: true, profile: EMPTY_PROFILE, look: EMPTY_LOOK, met: false, in: true, hidden: false, notes: [] });
+      return { ok: true, fresh: true };
+    }
+    if (b.do === "forgot") return d.email ? { ok: true } : { ok: false, error: "email" };
+    if (b.do === "reset") {
+      if (!d.password) return { ok: false, error: "password" };
+      if (d.code !== PRACTICE_CODE || !k || k.email !== d.email) return { ok: false, error: "code" };
+      stage.write({ ...k, in: true });
+      return { ok: true, key: "PRAC-TICE-ONLY-KEY3" };
     }
     if (!k || (k.email !== d.email && k.username !== readDoor({ username: b.email }).username)) return { ok: false, error: "no match" };
     stage.write({ ...k, in: true });
@@ -304,6 +394,15 @@ export const stage = {
     const k = stage.read();
     if (!k) return { ok: false, error: "guest" };
     if (b.leave) stage.write(null);
+    else if (typeof b.mailcode === "string") {
+      if (b.mailcode.replace(/\D/g, "") !== PRACTICE_CODE) return { ok: false, error: "code" };
+      stage.write({ ...k, proved: true });
+    } else if ("mail" in b) {
+      const to = readDoor({ email: b.mail }).email || k.email;
+      if (!to) return { ok: false, error: "email" };
+      stage.write({ ...k, email: to, proved: to === k.email && k.proved });
+      return { ok: true, to };
+    } else if (typeof b.password === "string") return readDoor({ password: b.password }).password ? { ok: true, key: "PRAC-TICE-ONLY-KEY4" } : { ok: false, error: "password" };
     else if ("profile" in b) {
       const r = editProfile(k.profile, b.profile);
       if (!r.ok) return { ok: false, error: "check", field: r.field };
@@ -311,6 +410,7 @@ export const stage = {
     } else if (b.done) {
       const gap = missing(k.profile);
       if (gap) return { ok: false, error: "check", field: gap };
+      if (k.email && !k.proved) return { ok: false, error: "check", field: "mail" };
       stage.write({ ...k, met: true });
     } else if ("look" in b) stage.write({ ...k, look: dress(readLook(b.look), pretend.stats()) });
     else if ("settings" in b) stage.write({ ...k, settings: { ...START_SETTINGS, ...(k.settings as object), ...(b.settings as object) } });

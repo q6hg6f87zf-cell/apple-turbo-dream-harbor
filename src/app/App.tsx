@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { Home } from "../lib/home/shape";
-import { loadHome } from "./api";
+import { listenForTrouble, loadHome } from "./api";
 import { Wordmark } from "./bits";
 import { Gate } from "./Gate";
 import { guess, useLanguage } from "./lang";
@@ -24,6 +24,7 @@ export function App() {
   }, [refresh]);
   useEffect(unshift, []);
   useEffect(healChunks, []);
+  useEffect(listenForTrouble, []);
   if (!home)
     return (
       <div className="splash">

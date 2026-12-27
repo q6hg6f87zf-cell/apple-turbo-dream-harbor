@@ -27,6 +27,7 @@ function Text({ body, go }: { body: string; go(p: string): void }) {
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(document.documentElement.lang || [], { hour: "numeric", minute: "2-digit" });
 const day = (iso: string) => { const d = new Date(iso); const n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5); if (n === 0 || n === 1) { const w = new Intl.RelativeTimeFormat(document.documentElement.lang || "en", { numeric: "auto" }).format(-n, "day"); return w.charAt(0).toUpperCase() + w.slice(1); } return d.toLocaleDateString(document.documentElement.lang || [], { weekday: "long", month: "long", day: "numeric" }); };
 
+type Held = { kind: "photo"; url: string; blob: Blob; w: number; h: number } | { kind: "sticker"; id: string; url: string; name: string };
 /** Everybody round one fire. Say Tyrone's name and he pulls up a chair. */
 export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: string; go(p: string): void; say: Engine["say"]; onSeen(id: number): void }) {
   const [said, setSaid] = useState<Said[] | null>(null);
@@ -42,6 +43,11 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
   const [away, setAway] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const [to, setTo] = useState<Said | null>(null);
+  /** Picked, but still on their device. It goes when they press Send, with whatever they write. */
+  const [held, setHeld] = useState<Held | null>(null);
+  const [going, setGoing] = useState(false);
+  const hold = useCallback((h: Held | null) => setHeld((old) => { if (old?.kind === "photo") URL.revokeObjectURL(old.url); return h; }), []);
+  useEffect(() => () => hold(null), [hold]);
   const [pick, setPick] = useState(0);
   const [note, setNote] = useState("");
   useEffect(() => { if (!change) draft.set("fire", text); }, [text, change]);
@@ -141,33 +147,32 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
     setTimeout(() => document.getElementById(`s${id}`)?.scrollIntoView({ block: "center" }), 60);
     setTimeout(() => setGlow(0), 2600);
   };
-  const put = async (extra: { media?: string; sticker?: string }) => {
+  /** Says it, whatever it's made of. False means it didn't go, and nothing they picked or wrote is lost. */
+  const put = async (words: string, extra: { media?: string; sticker?: string } = {}): Promise<boolean> => {
     const re = to;
-    setTo(null);
-    setTray("");
     if (away) await newest();
     stuck.current = true;
-    const words = extra.media ? text.trim() : "";
     const r = await fire({ do: "say", text: words, to: re?.id ?? null, ...extra });
-    if (!r.ok) return setNote(r.error === "slow down" ? "Easy, partner. Give it a few seconds." : WHY.unavailable);
-    if (words) setText("");
+    if (!r.ok) { setNote(r.error === "text" ? "Keep it to words, partner. Only TikTok, YouTube and Spotify links work here." : r.error === "slow down" ? "Easy, partner. Give it a few seconds." : "That didn't send. Try again."); return false; }
+    setTo(null);
     setNote("");
-    if (r.woke) void fire({ do: "wake", id: Number(r.id) }).then(() => quick.current());
+    if (r.woke) { void fire({ do: "wake", id: Number(r.id) }).then(() => quick.current()); setTimeout(() => quick.current(), 350); }
     quick.current();
+    return true;
   };
   const photo = async (f?: File) => {
     if (!f) return;
     setTray("");
-    setNote("Sending your photo.");
+    setNote("Opening your photo.");
     const p = await shrink(f);
     if (typeof p === "string") return setNote(WHY[p]);
-    const up = await sendMedia(p.blob, { w: p.w, h: p.h });
-    if (!up.ok) return setNote(WHY[up.error] ?? WHY.unavailable);
-    await put({ media: up.id });
+    setNote("");
+    hold({ kind: "photo", url: URL.createObjectURL(p.blob), blob: p.blob, w: p.w, h: p.h });
+    box.current?.focus();
   };
   const send = async () => {
     const body = text.trim();
-    if (!body || busy.current) return;
+    if ((!body && !held) || busy.current) return;
     if (change) {
       const r = await fire({ do: "edit", id: change.id, text: body });
       if (!r.ok) return setNote("You can only fix a message in its first hour.");
@@ -175,22 +180,21 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
       setText("");
       return quick.current();
     }
-    if (away) await newest();
     busy.current = true;
-    const re = to;
-    setText("");
-    setTo(null);
-    stuck.current = true;
-    const r = await fire({ do: "say", text: body, to: re?.id ?? null });
+    setGoing(true);
+    // Words clear straight away so the next line can be started. If it doesn't go, they come back.
+    if (!held) setText("");
+    let sent = false;
+    if (held?.kind === "photo") {
+      setNote("Sending your photo.");
+      const up = await sendMedia(held.blob, { w: held.w, h: held.h });
+      if (up.ok) sent = await put(body, { media: up.id });
+      else setNote(WHY[up.error] ?? WHY.unavailable);
+    } else sent = await put(body, held ? { sticker: held.id } : {});
     busy.current = false;
-    if (!r.ok) {
-      setText(body);
-      setTo(re);
-      return setNote(r.error === "text" ? "Keep it to words, partner. Only TikTok, YouTube and Spotify links work here." : r.error === "slow down" ? "Easy, partner. Give it a few seconds." : "That didn't send. Try again.");
-    }
-    setNote("");
-    if (r.woke) { void fire({ do: "wake", id: Number(r.id) }).then(() => quick.current()); setTimeout(() => quick.current(), 350); }
-    quick.current();
+    setGoing(false);
+    if (sent && held) { setText(""); hold(null); }
+    if (!sent && !held) setText((now) => now || body);
   };
   const act = async (s: Said, body: { do: "drop" | "flag" } | { do: "pin"; on: boolean }, line: string) => { setPick(0); const r = await fire({ ...body, id: s.id }); if (r.ok) say(line, "nod"); quick.current(); };
   const mark = (s: Said, m: Mark) => {
@@ -257,7 +261,7 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
                   <span>{MARKS.map((m) => <button key={m} aria-label={MARK_NAME[m]} onClick={() => mark(s, m)}>{MARK[m]}</button>)}</span>
                   <button onClick={() => reply(s)}>Reply</button>
                   {s.body && <button onClick={() => { void navigator.clipboard?.writeText(s.body); setPick(0); }}>Copy</button>}
-                  {s.mine && s.body && Date.now() - Date.parse(s.at) < 3_600_000 && <button onClick={() => { setChange(s); setTo(null); setText(s.body); setPick(0); box.current?.focus(); }}>Fix it</button>}
+                  {s.mine && s.body && Date.now() - Date.parse(s.at) < 3_600_000 && <button onClick={() => { hold(null); setChange(s); setTo(null); setText(s.body); setPick(0); box.current?.focus(); }}>Fix it</button>}
                   {owner && <button onClick={() => void act(s, { do: "pin", on: !s.pinned }, s.pinned ? "Unpinned, boss." : "Pinned it up, boss.")}>{s.pinned ? "Unpin" : "Pin it"}</button>}
                   {(s.mine || owner) && <button onClick={() => void act(s, { do: "drop" }, "Off the record, partner.")}>Take down</button>}
                   {!s.mine && s.from && <button onClick={() => void act(s, { do: "flag" }, "Brent will have a look, partner.")}>Report</button>}
@@ -272,6 +276,13 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
       <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {(note || lost) && <p className="fine" role="status">{note || "Lost the campfire for a moment. Trying again."}</p>}
         {to && <div className="to"><span>Replying to <b translate="no">{to.from?.name ?? "Tyrone"}</b></span><button type="button" aria-label="Don't reply" onClick={() => setTo(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button></div>}
+        {held && (
+          <div className="holding">
+            <img src={held.url} alt={held.kind === "photo" ? "Photo ready to send" : held.name} className={held.kind} />
+            <span><b>{held.kind === "photo" ? "Ready when you are" : "Sticker ready"}</b><small>{going ? "Sending" : "Add some words, or just press Send."}</small></span>
+            <button type="button" aria-label="Take it off" disabled={going} onClick={() => { hold(null); setNote(""); }}><Icon d="M5 5l14 14M19 5L5 19" /></button>
+          </div>
+        )}
         {change && <div className="to"><span>Fixing your message</span><button type="button" aria-label="Leave it as it was" onClick={() => { setChange(null); setText(""); }}><Icon d="M5 5l14 14M19 5L5 19" /></button></div>}
         {names.length > 0 && <div className="names">{names.map((p) => <button type="button" key={p.u} translate="no" onClick={() => { setText(text.replace(/@[a-z0-9_]*$/i, `@${p.u} `)); box.current?.focus(); }}><Face u={p.u} face={p.face} mini={p.mini} />{p.name}</button>)}</div>}
         {tray === "more" && (
@@ -283,16 +294,16 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
           </div>
         )}
         <input ref={file} type="file" accept="image/*" hidden onChange={(e: { target: HTMLInputElement }) => { void photo(e.target.files?.[0]); e.target.value = ""; }} />
-        {tray === "voice" ? <Recorder close={() => setTray("")} send={async (b, seconds) => { const up = await sendMedia(b, { seconds }); if (!up.ok) return setNote(WHY[up.error] ?? WHY.unavailable); await put({ media: up.id }); }} /> :
+        {tray === "voice" ? <Recorder close={() => setTray("")} send={async (b, seconds) => { const up = await sendMedia(b, { seconds }); if (!up.ok) return setNote(WHY[up.error] ?? WHY.unavailable); if (await put("", { media: up.id })) setTray(""); }} /> :
         <div className="line">
           <button type="button" className="plus2" aria-label="Add something" aria-expanded={tray === "more"} onClick={() => setTray(tray ? "" : "more")}><Icon d="M12 5v14M5 12h14" /></button>
           <button type="button" className="call" aria-label="Call Tyrone over" onClick={() => { setText((t) => (/tyrone/i.test(t) ? t : `Tyrone, ${t}`)); box.current?.focus(); }}><img src="/icons/tyrone.webp" alt="" /></button>
-          <textarea ref={box} rows={1} value={text} maxLength={MOST_SAID} aria-label="Say something to everybody" placeholder="Say something" enterKeyHint="send" onChange={(e: { target: { value: string } }) => { setText(e.target.value); setNote(""); }}
+          <textarea ref={box} rows={1} value={text} maxLength={MOST_SAID} aria-label="Say something to everybody" placeholder={held ? "Add some words" : "Say something"} enterKeyHint="send" onPaste={(e: { clipboardData: DataTransfer; preventDefault(): void }) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith("image/")); if (f) { e.preventDefault(); void photo(f); } }} onChange={(e: { target: { value: string } }) => { setText(e.target.value); setNote(""); }}
             onKeyDown={(e: { key: string; shiftKey: boolean; nativeEvent: { isComposing?: boolean }; preventDefault(): void }) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
-          <button className="go2" aria-label="Send" disabled={!text.trim()}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
+          <button className="go2" aria-label="Send" disabled={going || (!text.trim() && !held)}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
         </div>}
       </form>
-      {tray === "stickers" && <StickerSheet owner={owner} close={() => setTray("")} send={(id) => void put({ sticker: id })} />}
+      {tray === "stickers" && <StickerSheet owner={owner} close={() => setTray("")} send={(s) => { hold({ kind: "sticker", id: s.id, url: mediaUrl(s.media), name: s.name }); setTray(""); setNote(""); }} />}
       {tray === "poll" && <PollSheet close={() => setTray("")} done={() => { setTray(""); stuck.current = true; quick.current(); }} />}
     </div>
   );

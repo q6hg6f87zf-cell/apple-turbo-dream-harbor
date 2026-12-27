@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
 import { dropNote, putSetting, readDesk, rename, setBanned } from "@/lib/home/accounts.server";
 import { DROP_MINUTES, type Drop } from "@/lib/home/drops";
+import { checks } from "@/lib/home/check.server";
+import { clearOops, readOops } from "@/lib/home/oops.server";
 import { hush } from "@/lib/home/fire.server";
 import { members } from "@/lib/home/guard.server";
 import { readSwitch, setSwitch } from "@/lib/home/push.server";
@@ -13,10 +15,14 @@ import { liveHost, readEar } from "@/lib/live/ear.server";
 export const Route = createFileRoute("/api/home/desk")({
   server: {
     handlers: {
-      GET: members("desk", async ({ sql }) => json({ ...(await readDesk(sql)), live: Boolean(await readSwitch(sql)), ear: { ...(await readEar(sql)), host: liveHost() } }), { owner: true }),
+      GET: members("desk", async ({ request, sql }) => (new URL(request.url).searchParams.has("check") ? json({ checks: await checks(sql) }) : json({ ...(await readDesk(sql)), oops: await readOops(sql), live: Boolean(await readSwitch(sql)), ear: { ...(await readEar(sql)), host: liveHost() } })), { owner: true }),
       POST: members("desk", async ({ sql, me, body }) => {
         const who = readDoor({ username: body.who }).username;
         if (typeof body.live === "boolean") return json({ ok: true, told: await setSwitch(sql, body.live) });
+        if (body.oops === false) {
+          await clearOops(sql);
+          return json({ ok: true });
+        }
         if (body.eggs === true) {
           const now = Date.now();
           await putSetting(sql, "egg-drop", { id: `brent:${now}`, until: now + DROP_MINUTES * 60_000 } satisfies Drop);

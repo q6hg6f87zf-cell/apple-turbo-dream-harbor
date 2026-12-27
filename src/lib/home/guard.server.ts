@@ -1,3 +1,4 @@
+import { oops } from "./oops.server";
 import { getSql, type Sql } from "@/lib/db";
 import { json } from "@/lib/bridge/auth.server";
 import { tokenOf, whoIs, type Account } from "./accounts.server";
@@ -44,7 +45,10 @@ export function members(name: string, run: (c: Ctx) => Promise<Response>, { newc
       if (owner && !me.owner) return json({ error: "not yours" }, 403);
       return await run({ request, sql, me, body });
     } catch (error) {
-      console.error(`[${name}]`, error instanceof Error ? error.message : "failed");
+      const said = error instanceof Error ? error.message : "failed";
+      console.error(`[${name}]`, said);
+      // Onto Brent's desk, if the database is up to it.
+      await getSql().then((sql) => oops(sql, `server: ${name}`, said)).catch(() => undefined);
       return json({ error: "unavailable" }, 503);
     }
   };

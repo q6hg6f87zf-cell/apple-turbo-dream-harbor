@@ -1,0 +1,47 @@
+import type { Sql } from "@/lib/db";
+import { discordConfigured } from "@/lib/auth/discord-native.server";
+import { env } from "@/lib/env.server";
+import { liveKey, readEar } from "@/lib/live/ear.server";
+import { mailFrom, mailOn } from "./mail.server";
+import { pushKeys } from "./push.server";
+import { think } from "./talk.server";
+import { bucket, link } from "./video.server";
+
+/** Everything the site leans on, tried for real. Brent presses the button before launch, and any time something feels off. */
+export type Check = { id: string; name: string; /** Good, broken, or switched off (which is allowed). */ state: "good" | "bad" | "off"; note: string };
+const soon = <T,>(p: Promise<T>, ms = 12_000) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error("It took too long to answer.")), ms))]);
+const why = (e: unknown) => (e instanceof Error ? e.message : "It failed.").replace(/(key|token|bearer)\s*\S+/gi, "$1").slice(0, 160);
+async function mail(send: typeof fetch): Promise<Check> {
+  const c = { id: "mail", name: "Email codes" };
+  if (!mailOn()) return { ...c, state: "off", note: "Add RESEND_API_KEY in Vercel to check addresses and reset passwords by email." };
+  const r = await send("https://api.resend.com/domains", { headers: { authorization: `Bearer ${env("RESEND_API_KEY")}` } });
+  if (r.status === 401 || r.status === 403) return /restricted/i.test(await r.text()) ? { ...c, state: "good", note: `Key works. It can only send, so I can't see whether ${mailFrom()} is verified. Sign up with a test address to be sure.` } : { ...c, state: "bad", note: "Resend refused the key." };
+  const at = /@([\w.-]+)/.exec(mailFrom())?.[1] ?? "";
+  const d = ((await r.json()) as { data?: { name: string; status: string }[] }).data?.find((x) => at === x.name || at.endsWith(`.${x.name}`));
+  return d?.status === "verified" ? { ...c, state: "good", note: `Sending from ${at}.` } : { ...c, state: "bad", note: d ? `${at} isn't verified yet. Finish its DNS records in Resend.` : `Add ${at} as a domain in Resend, or set MAIL_FROM to one you've added.` };
+}
+async function video(send: typeof fetch): Promise<Check> {
+  const c = { id: "video", name: "Story uploads" };
+  const b = bucket();
+  if (!b) return { ...c, state: "off", note: "Links to YouTube and TikTok work without it. To upload files, add the four R2 settings in Vercel." };
+  const r = await send(link(b, "GET", "episodes/nothing-here", 60));
+  return r.status === 404 ? { ...c, state: "good", note: `Bucket ${b.name} answers.` } : { ...c, state: "bad", note: r.status === 403 ? "The bucket refused the key. Check the key pair and that it can read and write." : `The bucket answered ${r.status}.` };
+}
+export async function checks(sql: Sql, send: typeof fetch = fetch): Promise<Check[]> {
+  const run = async (c: Pick<Check, "id" | "name">, f: () => Promise<Check>): Promise<Check> => { try { return await soon(f()); } catch (e) { return { ...c, state: "bad", note: why(e) }; } };
+  return Promise.all([
+    run({ id: "db", name: "Database" }, async () => { const t = Date.now(); const r = (await sql.query<{ size: string; bytes: unknown }>("select pg_size_pretty(pg_database_size(current_database())) as size, pg_database_size(current_database()) as bytes"))[0]; return { id: "db", name: "Database", state: "good", note: `Answers in ${Date.now() - t} ms. It's holding ${r.size}.` }; }),
+    run({ id: "grok", name: "Tyrone's thinking" }, async () => {
+      if (!env("XAI_API_KEY")) return { id: "grok", name: "Tyrone's thinking", state: "off", note: "Add XAI_API_KEY in Vercel. Until then he only has his tricks." };
+      let said = "";
+      for await (const w of think([{ who: "me", text: "Say the word ready." }], "Answer with one word.", send)) said += w;
+      return { id: "grok", name: "Tyrone's thinking", state: said ? "good" : "bad", note: said ? "Grok answered." : "Grok answered with nothing. Check the key and its credit." };
+    }),
+    run({ id: "live", name: "TikTok LIVE" }, async () => { if (!liveKey()) return { id: "live", name: "TikTok LIVE", state: "off", note: "Add TIKTOK_SIGN_API_KEY in Vercel. Without it there are no receipts, points or alerts." }; const e = await readEar(sql); return { id: "live", name: "TikTok LIVE", state: e.state === "badkey" ? "bad" : "good", note: e.state === "badkey" ? "The connector refused the key." : "Key's there. Go LIVE for a minute with the site open to be certain." }; }),
+    run({ id: "mail", name: "Email codes" }, () => mail(send)),
+    run({ id: "video", name: "Story uploads" }, () => video(send)),
+    run({ id: "discord", name: "Discord login" }, async () => ({ id: "discord", name: "Discord login", state: discordConfigured() ? "good" : "off", note: discordConfigured() ? "Set up. The button shows at the gate." : "Add DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET in Vercel to show the button." })),
+    run({ id: "push", name: "LIVE alerts" }, async () => { await pushKeys(sql); const n = Number((await sql.query<{ n: unknown }>("select count(*) as n from squad_push"))[0].n); return { id: "push", name: "LIVE alerts", state: "good", note: `Ready. ${n} ${n === 1 ? "device" : "devices"} signed up.` }; }),
+    run({ id: "code", name: "Your owner code" }, async () => { const c = env("SQUAD_OWNER_CODE"); return { id: "code", name: "Your owner code", state: !c || c.length < 12 ? "bad" : "good", note: !c ? "SQUAD_OWNER_CODE isn't set." : c.length < 12 ? "It's short enough to guess. Use at least 12 characters." : "Long enough." }; }),
+  ]);
+}

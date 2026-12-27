@@ -72,7 +72,7 @@ export async function* think(turns: Turn[], system: string, send: typeof fetch =
       model: process.env.GROK_CHAT_MODEL?.trim() || "grok-4.7",
       stream: true,
       max_tokens: 2500,
-      messages: [{ role: "system", content: system }, ...turns.map((t) => ({ role: t.who === "me" ? "user" : "assistant", content: t.image ? [{ type: "image_url", image_url: { url: t.image } }, { type: "text", text: t.text || "Have a look at this." }] : t.text }))],
+      messages: [{ role: "system", content: system }, ...turns.map((t) => ({ role: t.who === "me" ? "user" : "assistant", content: t.image || t.images?.length ? [...(t.images ?? [t.image!]).map((url) => ({ type: "image_url", image_url: { url } })), { type: "text", text: t.text || "Have a look at this." }] : t.text }))],
     }),
     signal: AbortSignal.timeout(90_000),
   });

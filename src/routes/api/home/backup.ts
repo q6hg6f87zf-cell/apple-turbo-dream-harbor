@@ -7,8 +7,9 @@ import { members } from "@/lib/home/guard.server";
  * Passwords, login tokens and spare keys never leave the database, not even as hashes.
  */
 const TABLES: Record<string, string> = {
-  squad_account: "id, email, username, is_owner, hidden, banned, discord_id, person_key, proven, profile, page, settings, met_at, created_at, seen_at",
+  squad_account: "id, email, email_ok, username, is_owner, hidden, banned, discord_id, person_key, proven, profile, page, settings, met_at, created_at, seen_at",
   squad_purse: "*", squad_doc: "*", squad_note: "*", squad_five: "*", squad_say: "*", squad_say_mark: "*", squad_poll: "*", squad_vote: "*", squad_sticker: "*", squad_event: "*", squad_event_in: "*", squad_draw: "*", squad_entry: "*",
+  squad_story: "*", squad_episode: "*", squad_watch: "*", squad_score: "*", squad_puzzle: "*",
   squad_ring: "id, name, about, shelf, mime, side, bytes, sha, open, reach, shipped, ready, retired, at", squad_media: "id, account_id, mime, w, h, seconds, octet_length(body) as bytes, at",
   squad_person: "*", squad_live: "*", live_visit: "*", live_tie: "*", live_base: "*", live_room: "*", live_guest: "*", live_moment: "*", live_crowd: "*",
 };

@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { countryName, REGIONS } from "../lib/home/places";
 import { EMPTY_LOOK, EMPTY_MINI, EMPTY_PROFILE, type Home, type Mini, type Profile } from "../lib/home/shape";
 import type { Move } from "../scene/world.js";
-import { change, door, isPractice } from "./api";
+import { change, door, isPractice, loadHome, PRACTICE_CODE } from "./api";
 import { Icon, Wordmark } from "./bits";
-import { BirthDay, Box, countryOptions, Games, Lever, Socials, toggle, Wheel } from "./fields";
+import { guess } from "./lang";
+import { BirthDay, Box, Code, countryOptions, Games, Lever, Socials, toggle, Wheel } from "./fields";
 import { Trail } from "./trail";
 import { ERRORS, NOPE } from "./voice";
 import { MiniStage, shuffle, Tints } from "./Workshop";
@@ -16,7 +17,9 @@ export function Gate({ home, onIn }: { home: Exclude<Home, { state: "in" }>; onI
   const panel = useRef<HTMLElement>(null);
   const trail = useRef<Trail | null>(null);
   const [who, setWho] = useState(home);
+  const [ways] = useState(home.state === "guest" ? { discord: home.discord, mail: home.mail } : {});
   const [key, setKey] = useState("");
+  const [mail, setMail] = useState(home.state === "new" ? (home.mail ?? "") : "");
   const [gone, setGone] = useState(false);
   useEffect(() => {
     const t = new Trail(sky.current!, bubble.current!, panel.current!);
@@ -36,22 +39,25 @@ export function Gate({ home, onIn }: { home: Exclude<Home, { state: "in" }>; onI
       <h1><Wordmark /></h1>
       <div id="say" ref={bubble} role="status" aria-live="polite"><b /></div>
       <main id="panel" ref={panel}>
-        {key ? <SpareKey value={key} next={() => setKey("")} /> : who.state === "guest" ? (
-          <Door onOpen={async (fresh, spare, username) => {
-            if (spare) setKey(spare);
+        {key ? <SpareKey value={key} mail={ways.mail} next={async () => { if (who.state === "guest") await through(false); else setKey(""); }} /> : mail ? <Inbox to={mail} change={setMail} next={() => { setMail(""); trail.current?.ride("cheer"); }} onOut={() => { setMail(""); setWho({ state: "guest", ...ways }); }} /> : who.state === "guest" ? (
+          <Door ways={ways} onOpen={async (fresh, spare, username, to) => {
+            setKey(spare);
+            setMail(to);
             if (fresh) setWho({ state: "new", username, profile: BLANK });
-            else await through(false);
+            // A new spare key has to be seen before anything else happens.
+            else if (!spare) await through(false);
           }} />
-        ) : <Meeting home={who} ride={(m) => trail.current?.ride(m)} onDone={() => through(true)} onOut={() => setWho({ state: "guest" })} />}
+        ) : <Meeting home={who} ride={(m) => trail.current?.ride(m)} onDone={() => through(true)} onOut={() => setWho({ state: "guest", ...ways })} onMail={setMail} />}
       </main>
     </div>
   );
 }
 const BLANK: Profile = EMPTY_PROFILE;
 
-function Door({ onOpen }: { onOpen(fresh: boolean, key: string, username: string): Promise<void> }) {
-  const [way, setWay] = useState<"join" | "enter" | "recover">("enter");
-  const [f, setF] = useState({ email: "", username: "", password: "", key: "" });
+type Way = "join" | "enter" | "recover" | "forgot" | "reset" | "discord";
+function Door({ ways, onOpen }: { ways: { discord?: boolean; mail?: boolean }; onOpen(fresh: boolean, key: string, username: string, mail: string): Promise<void> }) {
+  const [way, setWay] = useState<Way>("enter");
+  const [f, setF] = useState({ email: "", username: "", password: "", key: "", code: "" });
   const [see, setSee] = useState(false);
   const [keep, setKeep] = useState(true);
   const [trouble, setTrouble] = useState("");
@@ -62,52 +68,128 @@ function Door({ onOpen }: { onOpen(fresh: boolean, key: string, username: string
     } catch {
       setWay("join");
     }
-  }, []);
+    // Back from Discord. If it knows them they're in; if it doesn't, all that's missing is a username.
+    const auth = new URLSearchParams(location.search).get("auth");
+    if (!auth) return;
+    history.replaceState(null, "", location.pathname + location.hash);
+    if (auth === "ok") void discord();
+    else setTrouble(ERRORS["no discord"]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const move = (w: Way) => { setWay(w); setTrouble(""); };
+  const discord = async (username = "") => {
+    setBusy(true);
+    setTrouble("");
+    const r = await door({ do: "discord", username, keep });
+    setBusy(false);
+    if (r.ok) return onOpen(Boolean(r.fresh), "", username.trim().replace(/^@/, "").toLowerCase(), "");
+    if (r.error === "username" && r.field && !username) { setF((o) => ({ ...o, username: r.field! })); return move("discord"); }
+    setTrouble(ERRORS[r.error] ?? ERRORS.unavailable);
+  };
   const set = (k: keyof typeof f) => (v: string) => setF((o) => ({ ...o, [k]: v }));
   const go = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
+    (document.activeElement as HTMLElement | null)?.blur();
+    if (way === "discord") return discord(f.username);
     setBusy(true);
     setTrouble("");
-    const r = await door({ do: way, ...f, keep });
+    const r = await door({ do: way, ...f, keep, lang: guess() });
     setBusy(false);
     if (!r.ok) return setTrouble(ERRORS[r.error] ?? ERRORS.unavailable);
+    if (way === "forgot") return move("reset");
     try {
       localStorage.setItem("been-here", "1");
     } catch {
       // They'll just see the sign-up side first next time.
     }
-    if (way === "recover") setF((o) => ({ ...o, password: "" }));
-    await onOpen(way === "join", String(r.key ?? ""), f.username.trim().replace(/^@/, "").toLowerCase());
+    await onOpen(way === "join", String(r.key ?? ""), f.username.trim().replace(/^@/, "").toLowerCase(), String(r.mail ?? ""));
   };
-  const head = { join: "New around here?", enter: "Welcome back", recover: "Use your spare key" }[way];
+  const head = { join: "New around here?", enter: "Welcome back", recover: "Use your spare key", forgot: "Forgot your password?", reset: "Check your email", discord: "Pick a username" }[way];
   return (
     <form onSubmit={go}>
       <h2>{head}</h2>
       {isPractice() && <p className="practice">This is a practice copy. Use any email you like: nothing leaves this device.</p>}
-      <Box label={way === "enter" ? "Email or username" : "Email"} type={way === "enter" ? "text" : "email"} value={f.email} onChange={set("email")} autoComplete={way === "enter" ? "username" : "email"} autoCapitalize="none" required />
-      {way === "join" && <Box label="Username" prefix="@" value={f.username} onChange={set("username")} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={21} required />}
+      {ways.discord && (way === "join" || way === "enter") && <><a className="b discord" href="/api/discord/start" onClick={(e: { preventDefault(): void }) => { if (isPractice()) { e.preventDefault(); void discord(); } }}>Continue with Discord</a><p className="or"><span>or use your email</span></p></>}
+      {way === "forgot" && <p>Tell me the address and I'll send you a code, partner.</p>}
+      {way === "reset" && <p>If I know <b translate="no">{f.email}</b>, there's a six-digit code on its way. Look in the junk folder too.</p>}
+      {way === "discord" && <p>Discord says you're you. What should folks here call your porch?</p>}
+      {way !== "reset" && way !== "discord" && <Box label={way === "enter" ? "Email or username" : "Email"} type={way === "enter" ? "text" : "email"} value={f.email} onChange={set("email")} autoComplete={way === "enter" ? "username" : "email"} autoCapitalize="none" required />}
+      {(way === "join" || way === "discord") && <Box label="Username" prefix="@" value={f.username} onChange={set("username")} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={21} required />}
       {way === "recover" && <Box label="Spare key" value={f.key} onChange={set("key")} autoComplete="off" autoCapitalize="characters" placeholder="ABCD-EFGH-JKLM-NPQR" required />}
-      <Box label={way === "recover" ? "New password" : "Password"} type={see ? "text" : "password"} value={f.password} onChange={set("password")} autoComplete={way === "enter" ? "current-password" : "new-password"} minLength={8} required />
-      <div className="twin"><Lever on={keep} flip={setKeep}>Keep me signed in</Lever><Lever on={see} flip={setSee}>Show my password</Lever></div>
-      {!keep && <p className="fine">You'll be logged out when you close your browser. Good for a shared computer.</p>}
+      {way === "reset" && <Code value={f.code} onChange={set("code")} />}
+      {way !== "forgot" && way !== "discord" && <>
+        <Box label={way === "recover" || way === "reset" ? "New password" : "Password"} type={see ? "text" : "password"} value={f.password} onChange={set("password")} autoComplete={way === "enter" ? "current-password" : "new-password"} minLength={8} required />
+        <div className="twin"><Lever on={keep} flip={setKeep}>Keep me signed in</Lever><Lever on={see} flip={setSee}>Show my password</Lever></div>
+        {!keep && <p className="fine">You'll be logged out when you close your browser. Good for a shared computer.</p>}
+      </>}
       {trouble && <p className="trouble" role="alert">{trouble}</p>}
-      <button className="b pri" disabled={busy}>{busy ? "One moment" : { join: "Make my account", enter: "Log in", recover: "Change my password" }[way]}</button>
+      <button className="b pri" disabled={busy}>{busy ? "One moment" : { join: "Make my account", enter: "Log in", recover: "Change my password", forgot: "Send me a code", reset: "Change my password", discord: "That's me" }[way]}</button>
       <div className="ways">
-        {way !== "join" && <button type="button" onClick={() => { setWay("join"); setTrouble(""); }}>I'm new here</button>}
-        {way !== "enter" && <button type="button" onClick={() => { setWay("enter"); setTrouble(""); }}>I already have an account</button>}
-        {way === "enter" && <button type="button" onClick={() => { setWay("recover"); setTrouble(""); }}>I forgot my password</button>}
+        {way !== "join" && way !== "discord" && <button type="button" onClick={() => move("join")}>I'm new here</button>}
+        {way !== "enter" && <button type="button" onClick={() => move("enter")}>I already have an account</button>}
+        {way === "enter" && <button type="button" onClick={() => move(ways.mail ? "forgot" : "recover")}>I forgot my password</button>}
+        {(way === "forgot" || way === "reset") && <button type="button" onClick={() => move("recover")}>Use my spare key instead</button>}
+      </div>
+      {way === "join" && <p className="fine mid">By joining you agree to the <a href="/privacy">house rules and privacy page</a>.</p>}
+    </form>
+  );
+}
+
+/** Proving an address is theirs. It can be sent again, or swapped for one without the typo. */
+function Inbox({ to, change: moved, next, onOut }: { to: string; change(to: string): void; next(): void; onOut(): void }) {
+  const [code, setCode] = useState("");
+  const [fix, setFix] = useState<string | null>(null);
+  const [wait, setWait] = useState(30);
+  const [note, setNote] = useState("");
+  const [trouble, setTrouble] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (!wait) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
+  const send = async (address = to) => {
+    setBusy(true);
+    setTrouble("");
+    const r = await change({ mail: address });
+    setBusy(false);
+    if (!r.ok) return setTrouble(ERRORS[r.error] ?? ERRORS.unavailable);
+    setWait(30);
+    setCode("");
+    setFix(null);
+    setNote("Sent. Give it a minute.");
+    moved(String(r.to ?? address));
+  };
+  const go = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    (document.activeElement as HTMLElement | null)?.blur();
+    if (fix !== null) return send(fix);
+    setBusy(true);
+    setTrouble("");
+    const r = await change({ mailcode: code });
+    setBusy(false);
+    if (r.ok) next();
+    else setTrouble(ERRORS[r.error] ?? ERRORS.unavailable);
+  };
+  return (
+    <form onSubmit={(e: FormEvent) => void go(e)}>
+      <h2>Check your email</h2>
+      {isPractice() && <p className="practice">Nothing's really sent from the practice copy. The code is <b>{PRACTICE_CODE}</b>.</p>}
+      {fix === null ? <><p>I sent a code to <b translate="no">{to}</b>, so I know it's really you. Look in the junk folder too.</p><Code value={code} onChange={setCode} /></> : <Box label="Email" type="email" value={fix} onChange={setFix} autoComplete="email" autoCapitalize="none" required />}
+      {trouble ? <p className="trouble" role="alert">{trouble}</p> : note && <p className="fine" role="status">{note}</p>}
+      <button className="b pri" disabled={busy || (fix === null && code.length !== 6)}>{busy ? "One moment" : fix === null ? "That's the code" : "Send it there"}</button>
+      <div className="ways">
+        {fix === null && <button type="button" disabled={busy || wait > 0} onClick={() => void send()}>{wait ? `Send it again in ${wait}` : "Send it again"}</button>}
+        <button type="button" onClick={() => setFix(fix === null ? to : null)}>{fix === null ? "Wrong address" : "Never mind"}</button>
+        <button type="button" onClick={async () => { await door({ do: "leave" }); onOut(); }}>Start over</button>
       </div>
     </form>
   );
 }
 
-function SpareKey({ value, next }: { value: string; next(): void }) {
+function SpareKey({ value, mail, next }: { value: string; mail?: boolean; next(): void }) {
   const [copied, setCopied] = useState(false);
   return (
     <div>
       <h2>Take the spare key</h2>
-      <p>If you ever forget your password, this gets you back in. It's the only way, partner, and I can't show it twice.</p>
+      {mail ? <p>If you ever lose your password and your email too, this still gets you in. I can't show it twice, partner.</p> : <p>If you ever forget your password, this gets you back in. It's the only way, partner, and I can't show it twice.</p>}
       <p className="readout key"><span>{value}</span></p>
       <div className="stack">
         <button className="b sec" onClick={() => void navigator.clipboard?.writeText(value).then(() => setCopied(true), () => undefined)}>{copied ? "Copied" : "Copy it"}</button>
@@ -120,7 +202,7 @@ function SpareKey({ value, next }: { value: string; next(): void }) {
 type Step = { id: string; say: string; body: ReactNode; next?: string; skip?: boolean; ready: boolean; save: Partial<Profile>; move: Move };
 
 /** Tyrone asks, you answer, he rides on. Every answer is saved as it's given, so nobody starts over. */
-function Meeting({ home, ride, onDone, onOut }: { home: Extract<Home, { state: "new" }>; ride(m?: Move): void; onDone(): Promise<void>; onOut(): void }) {
+function Meeting({ home, ride, onDone, onOut, onMail }: { onMail(to: string): void; home: Extract<Home, { state: "new" }>; ride(m?: Move): void; onDone(): Promise<void>; onOut(): void }) {
   const [p, setP] = useState<Profile>(home.profile);
   const [mini, setMini] = useState<Mini>(() => ({ ...EMPTY_MINI, ...shuffle(null) }));
   const [young, setYoung] = useState(false);
@@ -190,6 +272,7 @@ function Meeting({ home, ride, onDone, onOut }: { home: Extract<Home, { state: "
     const done = await change({ done: true });
     if (done.ok) return onDone();
     setBusy(false);
+    if (done.field === "mail") { const h = await loadHome(); if (h?.state === "new" && h.mail) return onMail(h.mail); }
     const gap = steps.findIndex((x) => x.id === done.field);
     if (gap >= 0) setI(gap);
     setTrouble(NOPE[done.field ?? ""] ?? ERRORS.unavailable);

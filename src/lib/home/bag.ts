@@ -25,10 +25,16 @@ export type Bag = {
   dry: number;
   run: number;
   trail: number;
+  /** Most moons in one Moon Hop. */
+  hop: number;
+  /** Star Maps solved, the last day one was, and how many days in a row. */
+  maps: number;
+  mapDay: string;
+  mapRun: number;
   /** Dust from the arcade today. */
   played: { day: string; dust: number };
 };
-export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, dry: 0, run: 0, trail: 0, played: { day: "", dust: 0 } };
+export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, dry: 0, run: 0, trail: 0, hop: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 } };
 export const EGG_PRICE = 40;
 export const ARCADE_DAILY = 60;
 /** No more than this many hatches without something rare. */
@@ -36,6 +42,9 @@ export const PITY = 12;
 export const DAILY = (streak: number) => 10 + 2 * Math.min(streak, 10);
 
 export type Facts = { points: number; lives: number; /** LIVEs they were counted in lately. */ sessions: string[]; drop: string | null; owner: boolean; /** Anything that's fixed for this person. Decides whose tracks are in the yard. */ seed: string };
+/** Games with a score. The Star Map is its own thing: one a day, the same for everybody. */
+export const ARCADE = ["run", "trail", "hop"] as const;
+export type Arcade = (typeof ARCADE)[number];
 export type Act =
   | { do: "daily" }
   | { do: "track"; way: Way }
@@ -45,7 +54,8 @@ export type Act =
   | { do: "egg" }
   | { do: "hatch" }
   | { do: "buy"; item: string }
-  | { do: "game"; game: "run" | "trail"; score: number };
+  | { do: "game"; game: Arcade; score: number }
+  | { do: "map"; day: string };
 export type Gave = { dust?: number; eggs?: number; critter?: string; fresh?: boolean; item?: string; line?: string; best?: boolean; caught?: boolean };
 export type Played = { ok: true; bag: Bag; gave: Gave } | { ok: false; error: "already" | "nothing" | "dust" | "eggs" | "locked" };
 
@@ -60,10 +70,10 @@ export function readBag(v: unknown): Bag {
     dust: b.dust === undefined ? START_BAG.dust : int(b.dust), eggs: b.eggs === undefined ? START_BAG.eggs : int(b.eggs, 9999), got: words(b.got, 200).filter((i) => item(i)),
     critters: Object.fromEntries(CRITTERS.flatMap((x) => (int(b.critters?.[x.id]) ? [[x.id, int(b.critters?.[x.id])]] : []))),
     day: String(b.day ?? ""), streak: int(b.streak), longest: int(b.longest), tracked: String(b.tracked ?? ""), lives: words(b.lives, 60), drop: String(b.drop ?? ""),
-    turned: typeof b.turned === "number" ? Math.max(-1, Math.trunc(b.turned)) : -1, dry: int(b.dry), run: int(b.run), trail: int(b.trail), played: { day: String(b.played?.day ?? ""), dust: int(b.played?.dust) },
+    turned: typeof b.turned === "number" ? Math.max(-1, Math.trunc(b.turned)) : -1, dry: int(b.dry), run: int(b.run), trail: int(b.trail), hop: int(b.hop), maps: int(b.maps), mapDay: String(b.mapDay ?? ""), mapRun: int(b.mapRun), played: { day: String(b.played?.day ?? ""), dust: int(b.played?.dust) },
   };
 }
-export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, got: b.got });
+export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, maps: b.maps, got: b.got });
 
 /** A steady number from words, the way Tyrone does it (FNV-1a). */
 export function hash(s: string) {
@@ -87,11 +97,13 @@ const keep = (b: Bag, id: string): { bag: Bag; gave: Gave } => {
   const fresh = !b.critters[id];
   return { bag: { ...b, critters: { ...b.critters, [id]: (b.critters[id] ?? 0) + 1 }, dust: b.dust + (fresh ? 0 : x.dust) }, gave: { critter: id, fresh, ...(fresh ? {} : { dust: x.dust }) } };
 };
-export const GAME_DUST = { run: (score: number) => Math.min(25, Math.floor(score / 16)), trail: (score: number) => Math.min(25, score * 2) };
-/** Moon Run tops out at 26 metres a second, and stars add a little more. */
-export const RUN_TOP = 32;
+export const GAME_DUST = { run: (score: number) => Math.min(25, Math.floor(score / 16)), trail: (score: number) => Math.min(25, score * 2), hop: (score: number) => Math.min(25, score) };
+/** Solving the day's Star Map: a little more for every day in a row. */
+export const MAP_DUST = (run: number) => 15 + Math.min(run, 10) * 2;
+/** Moon Run tops out at 26 metres a second. Stars in a row and close calls can more than double that. */
+export const RUN_TOP = 62;
 /** The quickest a score can honestly be reached, in milliseconds. */
-export const GAME_TIME = { run: (score: number) => (score / RUN_TOP) * 1000, trail: (score: number) => (score * (score + 1) * 260) / 2 };
+export const GAME_TIME = { run: (score: number) => (score / RUN_TOP) * 1000, trail: (score: number) => (score * (score + 1) * 260) / 2, hop: (score: number) => score * 260 };
 
 export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Played {
   const day = dayOf(now);
@@ -144,10 +156,16 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
       return yes({ dust: b.dust - g.need.dust, got: [...b.got, g.id] }, { item: g.id });
     }
     case "game": {
-      const score = int(a.score, a.game === "run" ? 100_000 : 99);
+      const score = int(a.score, a.game === "run" ? 100_000 : a.game === "hop" ? 9999 : 99);
       const spent = b.played.day === day ? b.played.dust : 0;
       const dust = Math.max(0, Math.min(ARCADE_DAILY - spent, GAME_DUST[a.game](score)));
       return yes({ [a.game]: Math.max(b[a.game], score), dust: b.dust + dust, played: { day, dust: spent + dust } }, { dust, best: score > b[a.game] });
+    }
+    case "map": {
+      if (b.mapDay === a.day) return no("already");
+      const run = b.mapDay === before(a.day) ? b.mapRun + 1 : 1;
+      const dust = MAP_DUST(run);
+      return yes({ mapDay: a.day, mapRun: run, maps: b.maps + 1, dust: b.dust + dust, eggs: b.eggs + (run % 7 === 0 ? 1 : 0) }, { dust, ...(run % 7 === 0 ? { eggs: 1 } : {}) });
     }
   }
 }

@@ -2,7 +2,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { readPurse } from "./purse.server";
 import { readSettings, type Settings } from "./settings";
-import { chart } from "./stars";
+import { NO_BIRTH, chart } from "./stars";
 import { shownBirth, dress, editProfile, missing, readLook, readProfile, SOCIALS, GAMES, type Folk, type Home, type Look, type Note, type Page, type Profile, type Standing } from "./shape";
 
 /** Accounts, sessions and pages: every query for them, in one place. Takes `sql` so the tests can run it on a real database. */
@@ -73,14 +73,14 @@ export async function closeSession(sql: Sql, token: string) {
   if (token) await sql.query("delete from squad_session where token_hash = $1", [sha(token)]);
 }
 
-export type Account = { id: string; username: string; owner: boolean; hidden: boolean; discordId: string | null; personKey: string | null; profile: Profile; look: Look; met: boolean; face?: string; claim: string; settings: Settings; proven: string };
-type Row = { id: string; username: string; is_owner: boolean; hidden: boolean; discord_id: string | null; person_key: string | null; profile: unknown; page: unknown; met: boolean; face: string | null; claim: string; settings: unknown; proven: string };
-export const COLS = "a.id, a.username, a.is_owner, a.hidden, a.discord_id, coalesce(a.person_key, m.person_key) as person_key, a.profile, a.page, a.met_at is not null as met, a.claim, a.settings, a.proven, (select f.stamp from squad_face f where f.account_id = a.id) as face";
+export type Account = { id: string; username: string; owner: boolean; hidden: boolean; discordId: string | null; personKey: string | null; profile: Profile; look: Look; met: boolean; face?: string; claim: string; settings: Settings; proven: string; email: string; emailOk: boolean; hasPassword: boolean };
+type Row = { id: string; username: string; is_owner: boolean; hidden: boolean; discord_id: string | null; person_key: string | null; profile: unknown; page: unknown; met: boolean; face: string | null; claim: string; settings: unknown; proven: string; email: string | null; email_ok: boolean; has_password: boolean };
+export const COLS = "a.id, a.username, a.is_owner, a.hidden, a.discord_id, coalesce(a.person_key, m.person_key) as person_key, a.profile, a.page, a.met_at is not null as met, a.claim, a.settings, a.proven, a.email, a.email_ok, a.pass_hash is not null as has_password, (select f.stamp from squad_face f where f.account_id = a.id) as face";
 export const FROM = "squad_account a left join squad_member m on m.discord_id = a.discord_id and m.active";
 export type { Row };
 /** What to show next to a name: their photo if they chose it, else their mini. */
 export const faceFor = (look: Look, face: string | null | undefined) => (look.show === "photo" && face ? face : undefined);
-export const account = (r: Row): Account => ({ id: r.id, username: r.username, owner: r.is_owner, hidden: r.hidden, discordId: r.discord_id, personKey: r.person_key, profile: readProfile(r.profile), look: readLook(r.page), met: r.met, face: r.face ?? undefined, claim: r.person_key ? "" : r.claim, settings: readSettings(r.settings), proven: r.proven });
+export const account = (r: Row): Account => ({ id: r.id, username: r.username, owner: r.is_owner, hidden: r.hidden, discordId: r.discord_id, personKey: r.person_key, profile: readProfile(r.profile), look: readLook(r.page), met: r.met, face: r.face ?? undefined, claim: r.person_key ? "" : r.claim, settings: readSettings(r.settings), proven: r.proven, email: r.email ?? "", emailOk: r.email_ok, hasPassword: r.has_password });
 
 export async function whoIs(sql: Sql, token: string): Promise<Account | null> {
   if (!token) return null;
@@ -92,14 +92,16 @@ export async function whoIs(sql: Sql, token: string): Promise<Account | null> {
 export async function join(sql: Sql, d: { email: string; username: string; password: string }): Promise<{ id: string; key: string } | "email" | "username"> {
   const key = newKey();
   const hash = await hashPassword(d.password);
+  // Somebody typed this address, never proved it and never came in. It isn't theirs to sit on.
+  await sql.query("delete from squad_account where email = $1 and not email_ok and met_at is null and created_at < now() - interval '1 hour'", [d.email]);
   const rows = await sql.query<{ id: string }>("insert into squad_account (email, username, pass_hash, key_hash) values ($1, $2, $3, $4) on conflict do nothing returning id", [d.email, d.username, hash, key.hash]);
   if (rows[0]) return { id: rows[0].id, key: key.shown };
   return (await sql.query("select 1 from squad_account where username = $1", [d.username])).length ? "username" : "email";
 }
 /** `who` is an email or a username. */
 export async function enter(sql: Sql, who: string, password: string): Promise<string | null> {
-  const rows = await sql.query<{ id: string; pass_hash: string; banned: boolean }>("select id, pass_hash, banned from squad_account where email = $1 or username = $1", [who]);
-  const good = await checkPassword(password, rows[0]?.pass_hash ?? NOBODY);
+  const rows = await sql.query<{ id: string; pass_hash: string; banned: boolean }>("select id, coalesce(pass_hash, '') as pass_hash, banned from squad_account where email = $1 or username = $1", [who]);
+  const good = await checkPassword(password, rows[0]?.pass_hash || NOBODY);
   if (!good || !rows[0] || rows[0].banned) return null;
   await sql.query("update squad_account set seen_at = now() where id = $1", [rows[0].id]);
   return rows[0].id;
@@ -113,6 +115,30 @@ export async function recover(sql: Sql, email: string, key: string, password: st
   await sql.query("delete from squad_session where account_id = $1", [rows[0].id]);
   return { id: rows[0].id, key: next.shown };
 }
+/** Discord's own login vouches for them. `username` is only needed the first time. */
+export async function enterDiscord(sql: Sql, discordId: string, username: string): Promise<{ id: string; fresh: boolean } | "username" | "taken" | "banned"> {
+  const was = (await sql.query<{ id: string; banned: boolean }>("select id, banned from squad_account where discord_id = $1", [discordId]))[0];
+  if (was) {
+    if (was.banned) return "banned";
+    await sql.query("update squad_account set seen_at = now() where id = $1", [was.id]);
+    return { id: was.id, fresh: false };
+  }
+  if (!username) return "username";
+  const made = await sql.query<{ id: string }>("insert into squad_account (username, discord_id, key_hash) values ($1, $2, $3) on conflict do nothing returning id", [username, discordId, newKey().hash]);
+  return made[0] ? { id: made[0].id, fresh: true } : "taken";
+}
+export const byEmail = async (sql: Sql, email: string) => (await sql.query<{ id: string }>("select id from squad_account where email = $1 and email_ok and not banned", [email]))[0]?.id ?? null;
+/** A new password, and every other device logged out. Hands back a fresh spare key. */
+export async function newPassword(sql: Sql, id: string, password: string, stay = ""): Promise<string> {
+  const next = newKey();
+  await sql.query("update squad_account set pass_hash = $2, key_hash = $3 where id = $1", [id, await hashPassword(password), next.hash]);
+  await sql.query("delete from squad_session where account_id = $1 and token_hash <> $2", [id, stay ? sha(stay) : ""]);
+  return next.shown;
+}
+export const rightPassword = async (sql: Sql, id: string, password: string) => { const h = (await sql.query<{ pass_hash: string | null }>("select pass_hash from squad_account where id = $1", [id]))[0]?.pass_hash; return Boolean(h) && checkPassword(password, h!); };
+export const setEmail = async (sql: Sql, id: string, email: string) => { try { return (await sql.query("update squad_account set email = $2, email_ok = false where id = $1 returning id", [id, email])).length > 0; } catch { return false; } };
+export const provedEmail = (sql: Sql, id: string) => sql.query("update squad_account set email_ok = true where id = $1", [id]);
+export const awaitingCode = async (sql: Sql, a: Account) => Boolean(a.email && !a.emailOk && (await sql.query("select 1 from squad_code where account_id = $1 and why = 'verify'", [a.id])).length);
 export async function leaveForGood(sql: Sql, id: string) {
   await sql.query("delete from squad_account where id = $1", [id]);
 }
@@ -129,6 +155,7 @@ export async function saveProfile(sql: Sql, a: Account, change: unknown): Promis
 /** Tyrone lets them through. Refuses while an answer is missing. */
 export async function meet(sql: Sql, a: Account): Promise<string | null> {
   const gap = missing(a.profile);
+  if (!gap && (await awaitingCode(sql, a))) return "mail";
   if (!gap) await sql.query("update squad_account set met_at = coalesce(met_at, now()) where id = $1", [a.id]);
   return gap;
 }
@@ -176,12 +203,12 @@ export async function standingOf(sql: Sql, personKey: string | null): Promise<St
   return all ? { points: num(all.points), lives: num(all.lives), rank: num(all.rank), squadRank: num(ahead[0]?.n) + 1, week: week ? { points: num(week.points), rank: num(week.rank) } : null } : null;
 }
 export async function readHome(sql: Sql, a: Account): Promise<Home> {
-  if (!a.met) return { state: "new", username: a.username, profile: a.profile };
+  if (!a.met) return { state: "new", username: a.username, profile: a.profile, ...((await awaitingCode(sql, a)) && { mail: a.email }) };
   const [standing, memories] = await Promise.all([
     standingOf(sql, a.personKey),
     a.discordId ? sql.query<{ id: string; claim: string }>("select id, claim from hollow_tyrone_memory where discord_id = $1 order by created_at desc limit 50", [a.discordId]) : Promise.resolve([]),
   ]);
-  return { state: "in", username: a.username, owner: a.owner, profile: a.profile, look: a.look, hidden: a.hidden, discord: Boolean(a.discordId), face: a.face, claim: a.claim, starKey: a.personKey ?? sha(a.id).slice(0, 18), standing, memories, settings: a.settings, stars: chart(a.profile.birth) };
+  return { state: "in", username: a.username, owner: a.owner, profile: a.profile, look: a.look, hidden: a.hidden, discord: Boolean(a.discordId), face: a.face, claim: a.claim, starKey: a.personKey ?? sha(a.id).slice(0, 18), standing, memories, settings: a.settings, mail: { to: a.email, ok: a.emailOk, on: Boolean(process.env.RESEND_API_KEY?.trim()) }, password: a.hasPassword, stars: chart(a.profile.birth) };
 }
 
 // ---- pages ----
@@ -250,7 +277,7 @@ export async function readDesk(sql: Sql) {
     sql.query<{ id: string; body: string; from: string | null }>(`select s.id::text, s.body, a.username as "from" from squad_say s left join squad_account a on a.id = s.account_id where s.flagged and not s.gone order by s.id desc limit 50`),
   ]);
   return {
-    people: people.map((p) => ({ username: p.username, met: p.met, banned: p.banned, joined: new Date(p.joined).toISOString(), profile: readProfile(p.profile) })),
+    people: people.map((p) => ({ username: p.username, met: p.met, banned: p.banned, joined: new Date(p.joined).toISOString(), profile: { ...readProfile(p.profile), birth: NO_BIRTH } })),
     said: said.map((s) => ({ id: Number(s.id), body: s.body, from: s.from ?? "tyrone" })),
     flagged, faces, alerts: num(alerts[0]?.n),
   };

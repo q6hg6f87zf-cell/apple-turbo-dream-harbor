@@ -21,16 +21,27 @@ export async function saveMedia(sql: Sql, me: Account, b: Record<string, unknown
   if (typeof b.data !== "string" || !/^[A-Za-z0-9+/]+=*$/.test(b.data)) return null;
   const body = Buffer.from(b.data, "base64");
   const mime = kindOf(body);
+  // Grok only reads JPEG and PNG, so anything else can bring a still along for him to look at.
+  const pic = typeof b.still === "string" && /^[A-Za-z0-9+/]+=*$/.test(b.still) ? Buffer.from(b.still, "base64") : null;
+  const still = pic && pic.length < 700_000 && kindOf(pic) === "image/jpeg" ? pic.toString("base64") : null;
   if (!mime || body.length > MOST_MEDIA || body.length < 40) return null;
   if (!me.owner && !(await allow(sql, `media:${me.id}`, 80, 1440))) return "slow down";
   const today = Number((await sql.query<{ n: unknown }>("select coalesce(sum(octet_length(body)), 0) as n from squad_media where account_id = $1 and at > now() - interval '1 day'", [me.id]))[0].n);
   if (!me.owner && today + body.length > MEDIA_A_DAY) return "slow down";
-  return (await sql.query<{ id: string }>("insert into squad_media (account_id, mime, body, w, h, seconds) values ($1, $2, decode($3, 'base64'), $4, $5, $6) returning id", [me.id, mime, body.toString("base64"), whole(b.w, 8000), whole(b.h, 8000), whole(b.seconds, 120)]))[0].id;
+  return (await sql.query<{ id: string }>("insert into squad_media (account_id, mime, body, w, h, seconds, still) values ($1, $2, decode($3, 'base64'), $4, $5, $6, decode($7, 'base64')) returning id", [me.id, mime, body.toString("base64"), whole(b.w, 8000), whole(b.h, 8000), whole(b.seconds, 120), still]))[0].id;
 }
 /** `mine` limits it to somebody's own uploads. Otherwise it has to have been shared at the campfire, or be a sticker. */
 export async function loadMedia(sql: Sql, id: string, mine: string): Promise<Media | null> {
   const r = (await sql.query<{ mime: string; b: string }>(
     `select m.mime, encode(m.body, 'base64') as b from squad_media m join squad_account a on a.id = m.account_id where m.id = $1 and (m.account_id = $2
-       or (not a.banned and (exists (select 1 from squad_say s where s.media_id = m.id and not s.gone) or exists (select 1 from squad_sticker k where k.media_id = m.id and not k.gone))))`, [id, mine]))[0];
+       or (not a.banned and (exists (select 1 from squad_say s where s.media_id = m.id and not s.gone) or exists (select 1 from squad_sticker k where k.media_id = m.id and not k.gone) or exists (select 1 from squad_episode e where e.poster_id = m.id and e.live and not e.gone) or exists (select 1 from squad_story t where t.poster_id = m.id and not t.gone))))`, [id, mine]))[0];
   return r ? { mime: r.mime, body: Buffer.from(r.b, "base64") } : null;
+}
+/** A picture the way Grok takes them, or null if there's nothing he could look at. */
+export async function eyesOn(sql: Sql, id: string, mine: string): Promise<string | null> {
+  const m = await loadMedia(sql, id, mine);
+  if (!m?.mime.startsWith("image/")) return null;
+  if (m.mime === "image/jpeg" || m.mime === "image/png") return `data:${m.mime};base64,${m.body.toString("base64")}`;
+  const s = (await sql.query<{ b: string | null }>("select encode(still, 'base64') as b from squad_media where id = $1", [id]))[0]?.b;
+  return s ? `data:image/jpeg;base64,${s.replace(/\s/g, "")}` : null;
 }

@@ -14,6 +14,11 @@ export function Box({ label, value, onChange, prefix, ...rest }: { label: string
   );
 }
 
+/** Six digits. iPhones offer the code straight from Mail when a box is marked like this. */
+export function Code({ value, onChange }: { value: string; onChange(v: string): void }) {
+  return <Box label="Six-digit code" value={value} onChange={(v) => onChange(v.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" placeholder="000000" className="code" required />;
+}
+
 /** A brass lever: on means other members can see it. */
 export function Lever({ on, flip, children }: { on: boolean; flip(on: boolean): void; children: ReactNode }) {
   return <button type="button" className="lever" role="switch" aria-checked={on} onClick={() => flip(!on)}><i /><span>{children}</span></button>;

@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { Stats } from "../lib/home/goods";
 import { SOUL_MD } from "../lib/home/soul";
 import { countryName, REGIONS } from "../lib/home/places";
+import type { Ring } from "../lib/home/rings";
 import type { Home, Profile } from "../lib/home/shape";
-import { backup, change, desk, doc, getSoul, isPractice, listen } from "./api";
+import type { Check } from "../lib/home/check.server";
+import type { Oops } from "../lib/home/oops.server";
+import { backup, change, desk, doc, getRings, getSoul, runChecks, isPractice, listen } from "./api";
 import { ago, Face, Icon, num, Pick } from "./bits";
-import { Flow, FoilCard } from "./cards";
-import { STORIES, TIKTOK, WORKS } from "./content";
+import { FoilCard } from "./cards";
+import { TIKTOK, WORKS } from "./content";
 import type { Engine } from "./engine";
 import { Box, countryOptions, Games, Lever, Socials, toggle, Wheel } from "./fields";
 import { Decorate, Scene } from "./Porch";
+import { Portrait } from "./Portrait";
 import { Page } from "./Win";
 
 type Say = Engine["say"];
@@ -36,30 +40,7 @@ export function AboutTyrone() {
   );
 }
 
-export function Stories() {
-  const film = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(STORIES[0]);
-  return (
-    <>
-      <Flow label="Stories" size={236}>
-        {STORIES.map((s, i) => (
-          <button key={s.name} className={`poster s${i}`} onClick={() => { setOpen(s); film.current?.showModal(); }}>
-            <img src={s.art} alt="" loading="lazy" /><span>{s.name}</span>
-          </button>
-        ))}
-      </Flow>
-      <dialog id="film" ref={film} aria-labelledby="ft" onClick={(e) => e.target === e.currentTarget && film.current?.close()}>
-        <img src={open.art} alt="" />
-        <h2 id="ft">{open.name}</h2>
-        <p>{open.text}</p>
-        {open.video && <a className="b pri" href={open.video} target="_blank" rel="noopener noreferrer">Watch</a>}
-        <form method="dialog"><button className="b sec">Close</button></form>
-      </dialog>
-    </>
-  );
-}
-
-export function You({ home, stats, refresh, say, go, live }: { home: Extract<Home, { state: "in" }>; stats: Stats; refresh(): Promise<void>; say: Say; go: Go; live: boolean }) {
+export function You({ home, stats, dust, buy, refresh, say, go, live }: { home: Extract<Home, { state: "in" }>; stats: Stats; dust: number; buy(id: string): Promise<boolean>; refresh(): Promise<void>; say: Say; go: Go; live: boolean }) {
   const [trouble, setTrouble] = useState("");
   const [deco, setDeco] = useState(false);
   const name = home.profile.callName;
@@ -70,20 +51,24 @@ export function You({ home, stats, refresh, say, go, live }: { home: Extract<Hom
     else setTrouble("That didn't save, so nothing has changed. Try again in a moment.");
     await refresh();
   };
+  // Opens straight away. The rings turn up in it as soon as they're out of the case.
+  const [rings, setRings] = useState<Ring[] | null>(null);
+  const picture = async () => setRings(((await getRings()) ?? []).filter((r) => !r.retired));
   const saved = useCallback(() => void refresh(), [refresh]);
   const quiet = useCallback(() => undefined, []);
   return (
     <Page className="you">
       <div className="faceplate">
-        <button onClick={() => go(home.look.show === "photo" ? "rings" : "mini")} aria-label={home.look.show === "photo" ? "Change your picture" : "Change your Georgie"}><Face u={home.username} face={home.look.show === "photo" ? home.face : undefined} mini={home.look.mini} /></button>
+        <button className="ownpic" onClick={() => void picture()} aria-label="Change your picture"><Face u={home.username} face={home.look.show === "photo" ? home.face : undefined} mini={home.look.mini} /><i aria-hidden="true"><Icon d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 10.2a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z" /></i></button>
         <div>
           <b>{name}</b><span className="soft">@{home.username}</span>
           <div className="row2"><button className="b pri" onClick={() => go(`@${home.username}`)}>See my porch</button></div>
         </div>
       </div>
+      <div className="row2 pairup"><button className="b sec" onClick={() => void picture()}>{home.face ? "Change my picture" : "Add my picture"}</button><button className="b sec" onClick={() => go("mini")}>Change my Georgie</button></div>
       {home.face && <><Pick label="What people see next to your name" value={home.look.show} options={[["mini", "Show my Georgie"], ["photo", "Show my picture"]]} onPick={(show) => void save({ look: { ...home.look, show } }, show === "mini" ? "Mini it is, partner." : "Picture it is, partner.")} /></>}
       <h3>Your porch</h3>
-      {deco ? <><Decorate look={home.look} stats={stats} name={name} say={say} onSaved={saved} onSky={quiet} /><button className="b pri wide-b" onClick={() => setDeco(false)}>Done</button></>
+      {deco ? <><Decorate look={home.look} stats={stats} dust={dust} buy={buy} name={name} say={say} onSaved={saved} onSky={quiet} /><button className="b pri wide-b" onClick={() => setDeco(false)}>Done</button></>
         : <><Scene look={home.look} name={name} /><button className="b sec wide-b" onClick={() => setDeco(true)}><Icon d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" />Edit my porch</button></>}
 
       <h3>What you told Tyrone</h3>
@@ -95,6 +80,7 @@ export function You({ home, stats, refresh, say, go, live }: { home: Extract<Hom
       </div>
       {trouble && <p className="trouble" role="alert">{trouble}</p>}
 
+      {rings && <Portrait has={Boolean(home.face)} rings={rings} first={rings[0] ?? null} mini={home.look.mini} onClose={() => setRings(null)} onDone={async (line, show) => { setRings(null); say(line, "cheer"); await change({ look: { ...home.look, show } }); await refresh(); }} />}
       {home.owner && <Desk live={live} say={say} go={go} />}
       {!home.owner && !isPractice() && <OwnerCode refresh={refresh} />}
     </Page>
@@ -129,7 +115,7 @@ function Answers({ profile, username, save }: { profile: Profile; username: stri
   );
 }
 
-type DeskData = { ear: { on: boolean; state: string; triedAt: string | null; host: string }; faces: { username: string; stamp: string }[]; live: boolean; alerts: number; people: { username: string; met: boolean; banned: boolean; joined: string; profile: Profile }[]; flagged: { id: string; body: string; from: string; to: string }[]; said: { id: number; body: string; from: string }[] };
+type DeskData = { oops?: Oops[]; ear: { on: boolean; state: string; triedAt: string | null; host: string }; faces: { username: string; stamp: string }[]; live: boolean; alerts: number; people: { username: string; met: boolean; banned: boolean; joined: string; profile: Profile }[]; flagged: { id: string; body: string; from: string; to: string }[]; said: { id: number; body: string; from: string }[] };
 const EAR: Record<string, string> = {
   nokey: "Not set up yet. Add your TikTok connector key in Vercel as TIKTOK_SIGN_API_KEY.",
   new: "Ready. It hasn't looked for a LIVE yet.",
@@ -144,6 +130,31 @@ const EAR: Record<string, string> = {
   lost: "The line to TikTok kept dropping. It'll try again shortly.",
 };
 /** Only Brent sees this. */
+/** Is everything this leans on really working? Pressed before launch, and whenever something feels off. */
+function Launch({ oops, clear }: { oops: Oops[]; clear(): void }) {
+  const [all, setAll] = useState<Check[] | null | "busy" | "stuck">(null);
+  const rule = JSON.stringify([{ AllowedOrigins: [...new Set([location.origin, "https://thehollowrealm.com", "https://www.thehollowrealm.com"])], AllowedMethods: ["PUT", "GET", "HEAD"], AllowedHeaders: ["content-type", "range"], ExposeHeaders: ["content-length", "content-range"], MaxAgeSeconds: 3600 }], null, 1);
+  return (
+    <>
+      <h3>Ready for launch?</h3>
+      <p>Tries everything the site leans on and says what's missing.</p>
+      <div className="stack"><button className="b sec" disabled={all === "busy"} onClick={async () => { setAll("busy"); setAll((await runChecks()) ?? "stuck"); }}>{all === "busy" ? "Kicking the tires" : "Check everything"}</button></div>
+      {all === "stuck" && <p className="trouble" role="alert">The checks didn't run. Try again in a moment.</p>}
+      {Array.isArray(all) && <ul className="checks">{all.map((c) => <li key={c.id} className={c.state}><i /><b>{c.name}</b><p>{c.state === "good" ? "Working. " : c.state === "bad" ? "Needs you. " : "Off. "}{c.note}</p></li>)}</ul>}
+      <details className="how"><summary>How to switch on emails</summary><ol>
+        <li>Make a free account at resend.com and add thehollowrealm.com under Domains.</li><li>Copy the DNS records it shows you into wherever that domain is managed, then wait for Verified.</li><li>Make an API key and add it in Vercel as <b>RESEND_API_KEY</b>. If you'd like a different sender, add <b>MAIL_FROM</b> too, such as <b>Tyrone &lt;tyrone@thehollowrealm.com&gt;</b>.</li><li>Redeploy, then check everything again.</li>
+      </ol></details>
+      <details className="how"><summary>How to switch on video uploads</summary><ol>
+        <li>In Cloudflare, open R2 and make a bucket called moon-squad. Leave it private.</li><li>In the bucket's settings, add this CORS policy:<code>{rule}</code></li><li>Under Manage API tokens, make one with Object Read and Write for that bucket.</li><li>Add these in Vercel: <b>R2_ACCOUNT_ID</b>, <b>R2_BUCKET</b>, <b>R2_ACCESS_KEY_ID</b> and <b>R2_SECRET_ACCESS_KEY</b>. Redeploy.</li>
+      </ol></details>
+      <details className="how"><summary>How to switch on Discord login</summary><ol>
+        <li>In the Discord Developer Portal, open your app, then OAuth2.</li><li>Add this redirect:<code>https://thehollowrealm.com/api/discord/callback</code></li><li>Copy the client ID and secret into Vercel as <b>DISCORD_CLIENT_ID</b> and <b>DISCORD_CLIENT_SECRET</b>. Redeploy.</li>
+      </ol></details>
+      <h3>What broke lately</h3>
+      {oops.length ? <><div className="mem">{oops.map((o) => <div key={o.key}><span>{o.said}<br /><small>{o.place}{o.n > 1 && `, ${o.n} times`}, {ago(o.last)}{o.phone && `, ${o.phone}`}</small></span></div>)}</div><div className="stack"><button className="b sec" onClick={clear}>Clear the list</button></div></> : <p className="soft">Nothing. If something breaks on somebody's phone, it shows up here.</p>}
+    </>
+  );
+}
 function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
   const [d, setD] = useState<DeskData | null>(null);
   const [sure, setSure] = useState("");
@@ -163,6 +174,7 @@ function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
   return (
     <>
       <h3>Brent's desk</h3>
+      <Launch oops={d.oops ?? []} clear={() => void act({ oops: false }, "Swept up, boss.")} />
       <Lever on={d.live} flip={async (on) => {
         const r = await act({ live: on }, on ? "Lit it up, boss. Hollering now." : "Lights down, boss.");
         if (r.ok && on && Number(r.told) >= 0) setSure(`Told ${num(Number(r.told))} of ${num(d.alerts)}.`);

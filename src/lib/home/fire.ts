@@ -24,7 +24,7 @@ export type Said = {
   event?: Cheer;
 };
 export type Poll = { id: string; question: string; options: { text: string; votes: number; mine: boolean }[]; voters: number; many: boolean; secret: boolean; endsAt: string; over: boolean };
-export type Cheer = { kind: "club" | "lives" | "streak" | "critters" | "legendary" | "birthday" | "event" | "soon" | "draw" | "poll" | "welcome"; u?: string; name?: string; n?: number; what?: string; more?: string };
+export type Cheer = { kind: "club" | "lives" | "streak" | "critters" | "legendary" | "birthday" | "event" | "soon" | "draw" | "poll" | "welcome" | "episode"; u?: string; name?: string; n?: number; what?: string; more?: string };
 export type Sticker = { id: string; media: string; name: string; by: string; mine: boolean };
 export type Fire = { pinned: Said | null; said: Said[]; rev: number; here: { n: number; faces: Someone[] } };
 export const MOST_SAID = 800;

@@ -1,4 +1,9 @@
-import { play, readBag, statsOf, type Act, type Facts } from "../lib/home/bag";
+import type { Check } from "../lib/home/check.server";
+import type { Score } from "../lib/home/purse.server";
+import { solves, starMap } from "../lib/home/starmap";
+import type { Episode, Story } from "../lib/home/stories.server";
+import { STORIES } from "./content";
+import { dayOf, play, readBag, statsOf, type Act, type Facts } from "../lib/home/bag";
 import { DROP_MINUTES, type Drop } from "../lib/home/drops";
 import { BLANK_MEMORY } from "../lib/home/docs";
 import { readDraw, readEntries, run, tidyEntries, type Draw, type Entry } from "../lib/home/draws";
@@ -18,7 +23,7 @@ import { MOON, pick } from "./voice";
  * made-up people. Nothing here runs on the real site.
  */
 export const STANDING: Standing = { points: 1240, lives: 12, rank: 6, squadRank: 5, week: { points: 86, rank: 4 } };
-const state: { drop: Drop | null; live: boolean; said: Said[]; next: number; rings: { ring: Ring; blob: Blob; url: string }[]; bits: { id: string; ring: unknown; parts: Uint8Array[] } | null; edits: Record<string, Partial<Ring>>; files: Map<string, string>; stickers: Sticker[]; draws: { draw: Draw; typed: Typed[]; live: Entry[] }[]; events: Happening[]; soul: string; watch: boolean } = { drop: null, live: false, said: [], next: 100, rings: [], bits: null, edits: {}, files: new Map(), stickers: [], draws: [], events: [], soul: SOUL_MD, watch: false };
+const state: { drop: Drop | null; live: boolean; said: Said[]; next: number; rings: { ring: Ring; blob: Blob; url: string }[]; bits: { id: string; ring: unknown; parts: Uint8Array[] } | null; edits: Record<string, Partial<Ring>>; files: Map<string, string>; stickers: Sticker[]; draws: { draw: Draw; typed: Typed[]; live: Entry[] }[]; events: Happening[]; soul: string; watch: boolean; stories: Story[]; films: Map<string, string>; opened: number; best: Record<string, number> } = { drop: null, live: false, said: [], next: 100, rings: [], bits: null, edits: {}, files: new Map(), stickers: [], draws: [], events: [], soul: SOUL_MD, watch: false, stories: [], films: new Map(), opened: 0, best: {} };
 const facts = (): Facts => ({ points: STANDING.points, lives: STANDING.lives, sessions: ["practice-live"], drop: state.drop && state.drop.until > Date.now() ? state.drop.id : null, owner: Boolean(stage.read()?.owner), seed: stage.read()?.username ?? "" });
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const someone = (u: string) => { const d = MADE_UP.find((m) => m.dot.u === u)!.dot; return { u: d.u, name: d.name, mini: d.mini, ink: d.ink, owner: d.owner }; };
@@ -34,6 +39,8 @@ function room(): Said[] {
   }
   return state.said;
 }
+/** Do they mean a picture: one they sent, replied to, or that's just gone by? */
+const aboutPicture = (s: Said) => Boolean(s.media?.kind === "photo" || (s.re && room().find((x) => x.id === s.re!.id)?.media) || (/\b(photo|picture|pic|image|foto|imagen|look|see|ves|vois)\b/i.test(s.body) && room().slice(-8).some((x) => x.media?.kind === "photo")));
 const answers = (t: string) => (/joke/i.test(t) ? "One wheel walks into a bar. That's the joke, partner. It was a short trip." : /how are|you up|you good/i.test(t) ? "Running warm, partner. One valve's ticking and I've decided it's a personality." : pick("practice", MOON.practice));
 
 export const pretend = {
@@ -44,6 +51,7 @@ export const pretend = {
     if (!k) return { ok: false, error: "guest" };
     const r = play(readBag(k.bag), a, facts(), Date.now(), Math.random());
     if (r.ok) stage.write({ ...k, bag: r.bag });
+    if (r.ok && a.do === "game") state.best[a.game] = Math.max(state.best[a.game] ?? 0, a.score);
     return r;
   },
   board(period: Period, category: Category): Board {
@@ -95,7 +103,7 @@ export const pretend = {
       const s = line(null, "", 0, { thinking: true, re: { id: at.id, name: at.from?.name ?? "", body: at.body } });
       all.push(s);
       await wait(1600);
-      Object.assign(s, { thinking: false, body: answers(at.body) });
+      Object.assign(s, { thinking: false, body: aboutPicture(at) ? "I can see there's a picture there, partner, but my eyes aren't plugged in on the practice porch. On the real site I'll take a proper look and tell you what I think." : answers(at.body) });
     }
     if (b.do === "drop") Object.assign(at, { gone: true, body: "", marks: {} });
     if (b.do === "mark" && MARKS.includes(b.mark!)) {
@@ -114,7 +122,17 @@ export const pretend = {
     const day = (n: number, h = 12) => { const d = new Date(Date.now() + n * 864e5); d.setHours(h, 0, 0, 0); return d.toISOString(); };
     const who = (u: string, n: number): Happening => { const d = someone(u); return { id: `b:${u}`, kind: "birthday", title: d.name, about: "", link: "", at: day(n), going: 0, mine: false, u, mini: d.mini }; };
     if (!state.events.length) state.events = [{ id: "e1", kind: "event", title: "New Year's Eve LIVE", about: "Countdown on the porch. Bring a snack.", link: "", at: day(4, 21), going: 12, mine: false }, { id: "e2", kind: "event", title: "Bingo ball draw", about: "Official draw for the hoodie.", link: "", at: day(9, 20), going: 7, mine: true }];
-    return [...state.events, who("wren", 1), who("bayou", 6), who("luz", 17)].sort((a, b) => a.at.localeCompare(b.at));
+    const me = stage.read();
+    const b = me?.profile.birth;
+    const own: Happening[] = [];
+    if (me && b?.month) {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      const at = new Date(d.getFullYear(), b.month - 1, b.day, 12);
+      if (at < d) at.setFullYear(at.getFullYear() + 1);
+      own.push({ id: `b:${me.username}`, kind: "birthday", title: me.profile.callName, about: "", link: "", at: at.toISOString(), going: 0, mine: true, u: me.username, mini: me.look.mini, face: me.look.show === "photo" ? me.face : undefined });
+    }
+    return [...own, ...state.events, who("wren", 1), who("bayou", 6), who("luz", 17)].sort((a, b) => a.at.localeCompare(b.at));
   },
   async onCalendar(b: Record<string, unknown>): Promise<Reply> {
     const e = state.events.find((x) => x.id === b.id);
@@ -139,6 +157,67 @@ export const pretend = {
     const moments = Array.from({ length: 60 }, (_, i) => { const p = people[(i * 7) % 12]; const g = i % 4 === 2 ? GIFTS[(i * 5) % 8] : null; const f = i % 15 === 7; return { id: `${i}`, kind: (g ? "g" : f ? "f" : i % 17 === 3 ? "s" : "c") as "c" | "g" | "f" | "s", name: p.name, u: p.u, mini: p.mini, host: false, body: g ? g[0] : f || i % 17 === 3 ? "" : TALK[(i * 3) % 10], coins: g ? g[1] * (1 + (i % 3)) : 0, many: g ? 1 + (i % 3) : 1, at: at(i) }; }).reverse();
     const tot = (n: string) => moments.filter((m) => m.kind === "g" && m.body === n).reduce((s, m) => s + m.many, 0);
     return { room: r, crowd: Array.from({ length: 58 }, (_, i) => [i * 2, Math.round(r.peak * (0.35 + 0.6 * Math.sin(i / 19) + 0.08 * Math.sin(i * 1.7)))] as [number, number]).map(([a, b]) => [a, Math.max(3, Math.min(r.peak, b))]), guests: people.map((p, i) => ({ key: p.u, name: p.name, u: p.u, mini: p.mini, comments: 41 - i * 3, likes: 900 - i * 62, shares: i % 3, follows: i % 5 === 4 ? 1 : 0, gifts: Math.max(0, 9 - i), coins: Math.max(0, 1400 - i * i * 24), me: false })), gifts: GIFTS.map(([name, c]) => ({ name, many: tot(name), coins: tot(name) * c })).filter((g) => g.many).sort((a, b) => b.coins - a.coins), moments: moments.filter((m) => (!q.kind || m.kind === q.kind) && (!q.find || `${m.name} ${m.body}`.toLowerCase().includes(q.find.toLowerCase()))), more: false };
+  },
+  checks: (): Check[] => [
+    { id: "db", name: "Database", state: "good", note: "On the real site this says how fast it answers and how full it is." }, { id: "grok", name: "Tyrone's thinking", state: "off", note: "Add XAI_API_KEY in Vercel. Until then he only has his tricks." },
+    { id: "live", name: "TikTok LIVE", state: "off", note: "Add TIKTOK_SIGN_API_KEY in Vercel. Without it there are no receipts, points or alerts." }, { id: "mail", name: "Email codes", state: "off", note: "Add RESEND_API_KEY in Vercel to check addresses and reset passwords by email." },
+    { id: "video", name: "Story uploads", state: "off", note: "Links to YouTube and TikTok work without it. To upload files, add the four R2 settings in Vercel." }, { id: "discord", name: "Discord login", state: "good", note: "Set up. The button shows at the gate." }, { id: "code", name: "Your owner code", state: "bad", note: "SQUAD_OWNER_CODE isn't set." },
+  ],
+  stories(): { stories: Story[]; upload: boolean } {
+    if (!state.stories.length) {
+      const e = (id: string, title: string, about: string, m: number): Episode => ({ id, title, about, kind: "file", src: "", poster: null, seconds: 10, w: 1280, h: 720, live: true, at: ago(m), spot: 0, done: false, loved: false, loves: 7, views: 31 });
+      state.stories = STORIES.map((s, i) => ({ id: `s${i}`, title: s.name, about: s.text, art: s.art, poster: null, episodes: i ? [] : [e("ep1", "Practice reel", "A ten-second stand-in, so you can see how an episode plays.", 900), e("ep2", "Practice reel, part two", "", 60)] }));
+      state.films.set("ep1", "/stories/practice.mp4").set("ep2", "/stories/practice.mp4");
+    }
+    const owner = Boolean(stage.read()?.owner);
+    return { upload: owner, stories: state.stories.map((s) => ({ ...s, episodes: s.episodes.filter((e) => e.live || owner).map((e) => ({ ...e })) })) };
+  },
+  play: (id: string) => state.films.get(id) ?? null,
+  keepVideo(f: Blob) { const id = `film${Date.now()}`; state.films.set(id, URL.createObjectURL(f)); return id; },
+  async onStory(b: Record<string, unknown>): Promise<Reply> {
+    const s = state.stories.find((x) => x.id === (b.do === "episode" ? b.story : b.id));
+    const e = state.stories.flatMap((x) => x.episodes).find((x) => x.id === b.id);
+    if (b.do === "mark" && e) {
+      if (typeof b.spot === "number") e.spot = b.spot;
+      if (b.done) e.done = true;
+      if (typeof b.loved === "boolean") { e.loves += Number(b.loved) - Number(e.loved); e.loved = b.loved; }
+    } else if (b.do === "episode") {
+      if (e) Object.assign(e, { title: String(b.title), about: String(b.about), live: Boolean(b.live), ...(b.poster ? { poster: String(b.poster) } : {}) });
+      else {
+        const link = String(b.link ?? "");
+        const yt = /(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/.exec(link)?.[1];
+        const tt = /\/video\/(\d+)/.exec(link)?.[1];
+        if (!b.src && !yt && !tt) return { ok: false, error: "link" };
+        const id = `ep${Date.now()}`;
+        state.films.set(id, b.src ? (state.films.get(String(b.src)) ?? "") : (yt ?? tt)!);
+        s?.episodes.push({ id, title: String(b.title), about: String(b.about), kind: b.src ? "file" : yt ? "youtube" : "tiktok", src: yt ?? tt ?? "", poster: b.poster ? String(b.poster) : null, seconds: Number(b.seconds ?? 0), w: Number(b.w ?? 0), h: Number(b.h ?? 0), live: Boolean(b.live), at: ago(0), spot: 0, done: false, loved: false, loves: 0, views: 0 });
+        if (b.live) room().push(line(null, `New in ${s?.title}: ${String(b.title)}.`, 0, { event: { kind: "episode", what: String(b.title), more: s?.title } }));
+      }
+    } else if (b.do === "story") {
+      if (!String(b.title).trim()) return { ok: false, error: "title" };
+      const was = state.stories.find((x) => x.id === b.id);
+      if (was) Object.assign(was, { title: String(b.title), about: String(b.about), ...(b.poster ? { poster: String(b.poster) } : {}) });
+      else state.stories.push({ id: `s${Date.now()}`, title: String(b.title), about: String(b.about), art: "", poster: b.poster ? String(b.poster) : null, episodes: [] });
+    } else if (b.do === "drop") state.stories.forEach((x) => { x.episodes = x.episodes.filter((y) => y.id !== b.id); });
+    else if (b.do === "dropstory") state.stories = state.stories.filter((x) => x.id !== b.id);
+    return { ok: true };
+  },
+  scores(game: string): { today: Score[]; ever: Score[] } {
+    const k = stage.read();
+    const bag = readBag(k?.bag);
+    const mine = state.best[game] ?? 0;
+    const top = { run: 900, trail: 14, hop: 34, map: 48_000 }[game] ?? 10;
+    const others = MADE_UP.slice(1, 9).map((m, i): Score => ({ u: m.dot.u, name: m.dot.name, mini: m.dot.mini, score: Math.round(game === "map" ? top * (1 + i * 0.31) : top * (1 - i * 0.11)), me: false }));
+    const list = (n: number, much: number): Score[] => [...others.map((o) => ({ ...o, score: Math.round(o.score * much) })), ...(k && n ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, score: n, me: true }] : [])].sort((a, b) => (game === "map" ? a.score - b.score : b.score - a.score));
+    return { today: list(mine, 1), ever: list(game === "map" ? mine : Math.max(mine, bag[game as "run"] ?? 0), game === "map" ? 0.8 : 1.4) };
+  },
+  openMap() { state.opened ||= Date.now(); const day = dayOf(Date.now()); return { day, since: Date.now() - state.opened, ms: readBag(stage.read()?.bag).mapDay === day ? (state.best.map ?? 60_000) : null }; },
+  async solveMap(day: string, path: number[]): Promise<Done & { ms?: number }> {
+    if (!solves(starMap(day), path)) return { ok: false, error: "wrong" };
+    const r = await pretend.act({ do: "map", day });
+    if (!r.ok) return r;
+    state.best.map = Date.now() - state.opened;
+    return { ...r, ms: state.best.map };
   },
   memory(): { memory: string; pages: Page1[] } { const d = stage.read()?.docs ?? []; return { memory: d[0]?.body ?? BLANK_MEMORY.replace("campfire\n", "campfire\n- Always has the coffee on\n").replace("us\n", "us\n- This is the practice copy, so nobody's really writing this down\n"), pages: d }; },
   soul: () => ({ soul: state.soul, first: SOUL_MD }),
@@ -210,6 +289,6 @@ export const pretend = {
   async desk(b?: Record<string, unknown>): Promise<Reply> {
     if (b?.eggs) state.drop = { id: `practice:${Date.now()}`, until: Date.now() + DROP_MINUTES * 60_000 };
     if (typeof b?.live === "boolean") state.live = b.live;
-    return { ok: true, told: 0, live: state.live, ear: { on: false, state: "new", triedAt: null, host: "fancybannock_" }, faces: [], flagged: [], said: [], alerts: 0, people: [] };
+    return { ok: true, told: 0, live: state.live, ear: { on: false, state: "new", triedAt: null, host: "fancybannock_" }, faces: [], flagged: [], said: [], oops: [], alerts: 0, people: [] };
   },
 };

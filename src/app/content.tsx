@@ -15,15 +15,15 @@ const Svg = ({ children }: { children: ReactNode }) => (
 
 /** Every app. Where each one sits on the home screen is up to whoever's holding it. */
 export const APPS = {
-  live: "Live", club: "Moon Club", board: "Standings", cards: "Cards", arcade: "Arcade", mini: "Georgie", rings: "Rings", folks: "Folks",
+  live: "Live", stories: "Stories", club: "Moon Club", board: "Standings", cards: "Cards", arcade: "Arcade", mini: "Georgie", rings: "Rings", folks: "Folks",
   draws: "Draws", calendar: "Calendar", stars: "Stars", memory: "Memory", settings: "Settings",
   world: "World", fire: "Campfire", tyrone: "Tyrone", you: "You",
 } as const;
 export type App = keyof typeof APPS;
 export const ALL = Object.keys(APPS) as App[];
-export const START_LAYOUT: Layout = { dock: ["world", "fire", "tyrone", "you"], pages: [["live", "club", "board", "draws", "calendar", "arcade", "mini", "folks"], ["cards", "rings", "stars", "memory", "settings"]], widgets: ["today", "fire", "next"] };
+export const START_LAYOUT: Layout = { dock: ["world", "fire", "tyrone", "you"], pages: [["live", "stories", "club", "arcade", "board", "draws", "calendar", "mini"], ["folks", "cards", "rings", "stars", "memory", "settings"]], widgets: ["today", "fire", "next"] };
 /** Old addresses, so links people saved still land somewhere sensible. */
-export const MOVED: Record<string, App> = { squad: "folks", stories: "live", join: "fire" };
+export const MOVED: Record<string, App> = { squad: "folks", join: "fire" };
 
 /** Matches live_points() in migrations/0023_live_and_world.sql. Change both together. */
 export const POINTS: [string, string][] = [
@@ -59,10 +59,10 @@ export const WORKS: [string, string][] = [
   ["He gets things done", "Plans, reminders, games, birthdays and the standings."],
   ["He owns up", "He says what he knows, how he knows it, and when he doesn't."],
 ];
-/** Add `video: "https://..."` when one is ready to watch. */
-export const STORIES: { name: string; art: string; text: string; video?: string }[] = [
-  { name: "Tyrone, the series", art: "/stories/art-series.jpg", text: "His episodes are coming here, so you can watch without leaving." },
-  { name: "The Moon Squad timeline", art: "/stories/art-timeline.jpg", text: "How the squad came together, told as one film. Coming soon." },
-  { name: "LIVE nights", art: "/stories/art-live.jpg", text: "The best moments, saved after the lights go down. Coming soon." },
-  { name: "The porch", art: "/stories/art-cabin.jpg", text: "Short notes and behind-the-scenes bits from Brent and Tyrone. Coming soon." },
+/** The shelves in the practice copy. The real ones live in the database, and Brent changes them in the app. */
+export const STORIES: { name: string; art: string; text: string }[] = [
+  { name: "Tyrone, the series", art: "/stories/art-series.jpg", text: "One robot, one wheel, and a porch that keeps getting visitors." },
+  { name: "The Moon Squad timeline", art: "/stories/art-timeline.jpg", text: "How the squad came together, told as one film." },
+  { name: "LIVE nights", art: "/stories/art-live.jpg", text: "The best moments, saved after the lights go down." },
+  { name: "The porch", art: "/stories/art-cabin.jpg", text: "Short notes and behind-the-scenes bits from Brent and Tyrone." },
 ];

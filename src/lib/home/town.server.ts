@@ -25,7 +25,7 @@ export async function happenings(sql: Sql, me: Account, days = 60): Promise<Happ
     sql.query<Record<string, unknown>>("select e.id, e.title, e.about, e.link, e.starts_at::text as at, (select count(*) from squad_event_in i where i.event_id = e.id) as going, exists (select 1 from squad_event_in i where i.event_id = e.id and i.account_id = $1) as mine from squad_event e where not e.gone and e.starts_at > now() - interval '3 hours' and e.starts_at < now() + make_interval(days => $2::int) order by e.starts_at limit 60", [me.id, days]),
     sql.query<Record<string, unknown>>(
       `select a.username, a.profile, a.page, (select f.stamp from squad_face f where f.account_id = a.id) as face, d.at::text as at from squad_account a, generate_series(0, $1::int) g (i), lateral (select ((now() at time zone '${TZ}')::date + g.i) as at) d
-       where a.met_at is not null and not a.banned and not a.hidden and a.profile -> 'show' ? 'birthday' and (a.profile -> 'birth' ->> 'month')::int = extract(month from d.at) and (a.profile -> 'birth' ->> 'day')::int = extract(day from d.at) order by d.at limit 60`, [Math.min(days, 366)]),
+       where a.met_at is not null and not a.banned and (a.id = $2 or not a.hidden and a.profile -> 'show' ? 'birthday') and (a.profile -> 'birth' ->> 'month')::int = extract(month from d.at) and (a.profile -> 'birth' ->> 'day')::int = extract(day from d.at) order by d.at limit 60`, [Math.min(days, 366), me.id]),
   ]);
   return [
     ...events.map((e): Happening => ({ id: String(e.id), kind: "event", title: String(e.title), about: String(e.about), link: String(e.link), at: new Date(String(e.at)).toISOString(), going: Number(e.going), mine: Boolean(e.mine) })),

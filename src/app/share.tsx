@@ -37,7 +37,7 @@ function Sheet({ title, close, children }: { title: string; close(): void; child
   return <dialog ref={box} className="lore sheet" aria-label={title} onClose={close} onClick={(e) => e.target === e.currentTarget && box.current?.close()}><header><h2>{title}</h2><button aria-label="Close" onClick={() => box.current?.close()}><Icon d="M5 5l14 14M19 5L5 19" /></button></header>{children}</dialog>;
 }
 /** The squad's stickers, and a little workbench for making one. */
-export function StickerSheet({ owner, close, send }: { owner: boolean; close(): void; send(id: string): void }) {
+export function StickerSheet({ owner, close, send }: { owner: boolean; close(): void; send(s: Sticker): void }) {
   const [all, setAll] = useState<Sticker[] | null>(null);
   const [pic, setPic] = useState<HTMLCanvasElement | null>(null);
   const [cut, setCut] = useState<HTMLCanvasElement | null>(null);
@@ -114,7 +114,7 @@ export function StickerSheet({ owner, close, send }: { owner: boolean; close(): 
         </div>
       ) : (
         <>
-          {!all ? <p role="status">Opening the drawer.</p> : all.length ? <div className="stks">{all.map((s) => <button key={s.id} aria-label={s.name} onClick={async () => { if (!tidy) return send(s.id); await fire({ do: "unsticker", id: s.id }); await load(); }} className={tidy ? (s.mine || owner ? "tidy" : "nope") : undefined} disabled={tidy && !s.mine && !owner}><img src={mediaUrl(s.media)} alt="" loading="lazy" /><small translate="no">{s.name}</small></button>)}</div> : <p>No stickers yet. Yours can be the first.</p>}
+          {!all ? <p role="status">Opening the drawer.</p> : all.length ? <div className="stks">{all.map((s) => <button key={s.id} aria-label={s.name} onClick={async () => { if (!tidy) return send(s); await fire({ do: "unsticker", id: s.id }); await load(); }} className={tidy ? (s.mine || owner ? "tidy" : "nope") : undefined} disabled={tidy && !s.mine && !owner}><img src={mediaUrl(s.media)} alt="" loading="lazy" /><small translate="no">{s.name}</small></button>)}</div> : <p>No stickers yet. Yours can be the first.</p>}
           {note && <p className="fine" role="status">{note}</p>}
           <div className="row2"><button className="b pri" onClick={() => file.current?.click()}>Make one</button>{all?.some((s) => s.mine || owner) && <button className="b sec" onClick={() => setTidy(!tidy)}>{tidy ? "Done" : "Take some down"}</button>}</div>
         </>
@@ -261,7 +261,7 @@ export function PollCard({ p, mine, again }: { p: Poll; mine: boolean; again(): 
     </div>
   );
 }
-const CHEER: Record<Cheer["kind"], string> = { club: "/icons/board.webp", lives: "/icons/live.webp", streak: "/icons/fire.webp", critters: "/critters/face/alley-fox.webp", legendary: "/critters/face/little-moon.webp", birthday: "", event: "/icons/calendar.webp", soon: "/icons/calendar.webp", draw: "/icons/draws.webp", poll: "", welcome: "/icons/squad.webp" };
+const CHEER: Record<Cheer["kind"], string> = { club: "/icons/board.webp", lives: "/icons/live.webp", streak: "/icons/fire.webp", critters: "/critters/face/alley-fox.webp", legendary: "/critters/face/little-moon.webp", birthday: "", event: "/icons/calendar.webp", soon: "/icons/calendar.webp", draw: "/icons/draws.webp", poll: "", welcome: "/icons/squad.webp", episode: "/icons/stories.webp" };
 /** Tyrone making a fuss. Worded here, so everybody reads it in their own language. */
 export function CheerCard({ e, body, go }: { e: Cheer; body: string; go(p: string): void }) {
   const who = <b translate="no">{e.name}</b>;
@@ -270,11 +270,11 @@ export function CheerCard({ e, body, go }: { e: Cheer; body: string; go(p: strin
   const line: Partial<Record<Cheer["kind"], ReactNode>> = {
     club: <><span>Moon Points milestone</span> {who} <span>just reached</span> {n}</>, lives: <>{who} <span>has turned up for this many LIVEs:</span> {n}</>, streak: <>{who} <span>has come by this many days in a row:</span> {n}</>, critters: <>{who} <span>found every critter in Moon Club</span></>,
     legendary: <>{who} <span>found a legendary:</span> {what}</>, birthday: <><span>Happy birthday,</span> {who}</>, event: <><span>Starting now:</span> {what}</>, soon: <><span>{e.n === 1 ? "Within the hour:" : "Coming up in the next day:"}</span> {what}</>,
-    draw: <>{who} <span>won</span> {what}</>, poll: <><span>The votes are in:</span> {who}</>,
+    draw: <>{who} <span>won</span> {what}</>, poll: <><span>The votes are in:</span> {who}</>, episode: <><span>New episode:</span> {what}</>,
   };
   const art = CHEER[e.kind];
   return (
-    <button className={`cheer c-${e.kind}`} onClick={() => go(e.u ? `@${e.u}` : e.kind === "draw" ? "draws" : e.kind === "event" || e.kind === "soon" ? "calendar" : "fire")}>
+    <button className={`cheer c-${e.kind}`} onClick={() => go(e.u ? `@${e.u}` : e.kind === "draw" ? "draws" : e.kind === "episode" ? "stories" : e.kind === "event" || e.kind === "soon" ? "calendar" : "fire")}>
       {art ? <img src={art} alt="" loading="lazy" /> : <i aria-hidden="true">{e.kind === "birthday" ? "🎂" : "🗳️"}</i>}
       <span className="cl">{line[e.kind] ?? body}</span>
       {e.more && <span className="more" translate="no">{e.more}</span>}

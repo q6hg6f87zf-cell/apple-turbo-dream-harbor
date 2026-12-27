@@ -1,13 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { Home } from "../lib/home/shape";
 import { countryName } from "../lib/home/places";
 import { LANGS, type Lang, type Settings as Choices, type Widget, WIDGETS } from "../lib/home/settings";
-import { change, door, isPractice } from "./api";
+import { change, door, isPractice, PRACTICE_CODE } from "./api";
 import { Pick } from "./bits";
 import { DISCORD_INVITE } from "./content";
 import type { Engine } from "./engine";
-import { Lever } from "./fields";
-import { MOON, pick } from "./voice";
+import { Box, Code, Lever } from "./fields";
+import { ERRORS, MOON, pick } from "./voice";
 import { Page } from "./Win";
 
 export const WIDGET_NAME: Record<Widget, [string, string]> = {
@@ -47,6 +47,8 @@ export function Settings({ home, widgets, setWidgets, resetHome, still, pause, r
       <Lever on={p.map === "on"} flip={(on) => void save({ profile: { map: on ? "on" : "off" } }, on ? pick("light", MOON.light) : "Lights out, partner. You're off the map.")}>My light on the world map</Lever>
       <p className="fine">{home.hidden ? "You keep your place, but others see \u201cA quiet star\u201d." : <>Your light sits near {p.show.includes("city") && p.city ? "your town" : p.show.includes("region") && p.region ? p.region : countryName(p.country)}, never on your street.</>}</p>
       {trouble && <p className="trouble" role="alert">That didn't save, so nothing has changed. Try again in a moment.</p>}
+      <h3>Email and password</h3>
+      <Keys home={home} refresh={refresh} say={say} />
       <h3>Account</h3>
       {isPractice() && <div className="practice"><p>Practice copy. See it the way you will as the owner: the desk, official draws, the ring uploader and egg drops.</p><Lever on={home.owner} flip={(on) => void save({ owner: on }, on ? "Evenin', boss." : "Back to being one of the crowd, partner.")}>Try it as Brent</Lever></div>}
       <div className="stack">
@@ -55,8 +57,55 @@ export function Settings({ home, widgets, setWidgets, resetHome, still, pause, r
         <button className="b sec" onClick={async () => { await door({ do: "leave" }); location.replace("/"); }}>Log out</button>
         <button className="b sec bad" onClick={async () => { if (sure !== "leave") return setSure("leave"); await change({ leave: "for good" }); await door({ do: "leave" }); location.replace("/"); }}>{sure === "leave" ? "Delete everything, for good?" : "Delete my account"}</button>
       </div>
+      <p className="fine mid"><a href="/privacy">House rules and privacy</a></p>
       <Version />
     </Page>
+  );
+}
+/** Where codes and alerts can reach them, and how they get back in. */
+function Keys({ home, refresh, say }: { home: Extract<Home, { state: "in" }>; refresh(): Promise<void>; say: Engine["say"] }) {
+  const { mail } = home;
+  const [open, setOpen] = useState<"" | "mail" | "code" | "pass">("");
+  const [f, setF] = useState({ mail: "", was: "", next: "", code: "" });
+  const [note, setNote] = useState("");
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof f) => (v: string) => setF((o) => ({ ...o, [k]: v }));
+  const turn = (o: typeof open) => { setOpen(o === open ? "" : o); setNote(""); setF({ mail: "", was: "", next: "", code: "" }); };
+  const go = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setNote("");
+    const r = await change(open === "mail" ? { mail: f.mail || mail.to, was: f.was } : open === "code" ? { mailcode: f.code } : { password: f.next, was: f.was });
+    setBusy(false);
+    if (!r.ok) return setNote(r.error === "no match" ? "That isn't your password, partner." : (ERRORS[r.error] ?? ERRORS.unavailable));
+    if (open === "mail") { await refresh(); setF({ mail: "", was: "", next: "", code: "" }); return setOpen("code"); }
+    if (open === "pass") setKey(String(r.key ?? ""));
+    else say("Address checked, partner. That's you alright.", "cheer");
+    setOpen("");
+    await refresh();
+  };
+  return (
+    <>
+      {mail.to ? <p className="fine"><b translate="no">{mail.to}</b> <span>{mail.ok ? "is checked and yours." : mail.on ? "hasn't been checked yet." : "is what you log in with."}</span></p> : <p className="fine">You come in with Discord. Add an email and a password if you'd like a second way in.</p>}
+      {isPractice() && open === "code" && <p className="practice">Nothing's really sent from the practice copy. The code is <b>{PRACTICE_CODE}</b>.</p>}
+      {open && (
+        <form className="rows" onSubmit={(e: FormEvent) => void go(e)}>
+          {open === "mail" && <Box label="Email" type="email" value={f.mail || (mail.ok ? "" : mail.to)} onChange={set("mail")} autoComplete="email" autoCapitalize="none" required />}
+          {(open === "pass" || (open === "mail" && mail.ok)) && home.password && <Box label="Your password now" type="password" value={f.was} onChange={set("was")} autoComplete="current-password" required />}
+          {open === "pass" && <Box label="New password" type="password" value={f.next} onChange={set("next")} autoComplete="new-password" minLength={8} required />}
+          {open === "code" && <><p className="fine">I sent a code to <b translate="no">{mail.to}</b>. Look in the junk folder too.</p><Code value={f.code} onChange={set("code")} /></>}
+          <button className="b pri" disabled={busy}>{busy ? "One moment" : open === "mail" ? "Send me a code" : open === "code" ? "That's the code" : "Change my password"}</button>
+        </form>
+      )}
+      {note && <p className="trouble" role="alert">{note}</p>}
+      {key && <div className="rows"><p>Your password's changed and your other devices are logged out. This is your new spare key. The old one won't work, and I can't show this twice.</p><p className="readout key"><span translate="no">{key}</span></p><button className="b sec" onClick={() => setKey("")}>I've put it somewhere safe</button></div>}
+      <div className="stack">
+        {mail.on && <button className="b sec" onClick={() => turn("mail")}>{open === "mail" ? "Never mind" : !mail.to ? "Add an email" : mail.ok ? "Change my email" : "Check my email"}</button>}
+        {(mail.to || home.password) && <button className="b sec" onClick={() => turn("pass")}>{open === "pass" ? "Never mind" : home.password ? "Change my password" : "Set a password"}</button>}
+      </div>
+    </>
   );
 }
 function Version() {

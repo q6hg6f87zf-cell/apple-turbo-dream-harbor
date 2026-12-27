@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as SplatRouteImport } from './routes/$'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiBridgeContextRouteImport } from './routes/api/bridge/context'
 import { Route as ApiBridgeEventsRouteImport } from './routes/api/bridge/events'
@@ -29,6 +30,8 @@ import { Route as ApiHomeBackupRouteImport } from './routes/api/home/backup'
 import { Route as ApiHomeDrawRouteImport } from './routes/api/home/draw'
 import { Route as ApiHomeMediaRouteImport } from './routes/api/home/media'
 import { Route as ApiHomeRoomRouteImport } from './routes/api/home/room'
+import { Route as ApiHomeOopsRouteImport } from './routes/api/home/oops'
+import { Route as ApiHomeStoriesRouteImport } from './routes/api/home/stories'
 import { Route as ApiHomeDocRouteImport } from './routes/api/home/doc'
 import { Route as ApiHomeNowRouteImport } from './routes/api/home/now'
 import { Route as ApiHomeRingRouteImport } from './routes/api/home/ring'
@@ -46,6 +49,11 @@ import { Route as ApiTyroneSyncRouteImport } from './routes/api/tyrone/sync'
 const SplatRoute = SplatRouteImport.update({
   id: '/$',
   path: '/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -143,6 +151,16 @@ const ApiHomeRoomRoute = ApiHomeRoomRouteImport.update({
   path: '/api/home/room',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHomeOopsRoute = ApiHomeOopsRouteImport.update({
+  id: '/api/home/oops',
+  path: '/api/home/oops',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeStoriesRoute = ApiHomeStoriesRouteImport.update({
+  id: '/api/home/stories',
+  path: '/api/home/stories',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHomeDocRoute = ApiHomeDocRouteImport.update({
   id: '/api/home/doc',
   path: '/api/home/doc',
@@ -212,6 +230,7 @@ const ApiTyroneSyncRoute = ApiTyroneSyncRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
+  '/privacy': typeof PrivacyRoute
   '/api/bridge/context': typeof ApiBridgeContextRoute
   '/api/bridge/events': typeof ApiBridgeEventsRoute
   '/api/bridge/memory': typeof ApiBridgeMemoryRoute
@@ -230,6 +249,8 @@ export interface FileRoutesByFullPath {
   '/api/home/draw': typeof ApiHomeDrawRoute
   '/api/home/media': typeof ApiHomeMediaRoute
   '/api/home/room': typeof ApiHomeRoomRoute
+  '/api/home/oops': typeof ApiHomeOopsRoute
+  '/api/home/stories': typeof ApiHomeStoriesRoute
   '/api/home/doc': typeof ApiHomeDocRoute
   '/api/home/now': typeof ApiHomeNowRoute
   '/api/home/ring': typeof ApiHomeRingRoute
@@ -247,6 +268,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
+  '/privacy': typeof PrivacyRoute
   '/api/bridge/context': typeof ApiBridgeContextRoute
   '/api/bridge/events': typeof ApiBridgeEventsRoute
   '/api/bridge/memory': typeof ApiBridgeMemoryRoute
@@ -265,6 +287,8 @@ export interface FileRoutesByTo {
   '/api/home/draw': typeof ApiHomeDrawRoute
   '/api/home/media': typeof ApiHomeMediaRoute
   '/api/home/room': typeof ApiHomeRoomRoute
+  '/api/home/oops': typeof ApiHomeOopsRoute
+  '/api/home/stories': typeof ApiHomeStoriesRoute
   '/api/home/doc': typeof ApiHomeDocRoute
   '/api/home/now': typeof ApiHomeNowRoute
   '/api/home/ring': typeof ApiHomeRingRoute
@@ -283,6 +307,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
+  '/privacy': typeof PrivacyRoute
   '/api/bridge/context': typeof ApiBridgeContextRoute
   '/api/bridge/events': typeof ApiBridgeEventsRoute
   '/api/bridge/memory': typeof ApiBridgeMemoryRoute
@@ -301,6 +326,8 @@ export interface FileRoutesById {
   '/api/home/draw': typeof ApiHomeDrawRoute
   '/api/home/media': typeof ApiHomeMediaRoute
   '/api/home/room': typeof ApiHomeRoomRoute
+  '/api/home/oops': typeof ApiHomeOopsRoute
+  '/api/home/stories': typeof ApiHomeStoriesRoute
   '/api/home/doc': typeof ApiHomeDocRoute
   '/api/home/now': typeof ApiHomeNowRoute
   '/api/home/ring': typeof ApiHomeRingRoute
@@ -320,6 +347,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/$'
+    | '/privacy'
     | '/api/bridge/context'
     | '/api/bridge/events'
     | '/api/bridge/memory'
@@ -338,6 +366,8 @@ export interface FileRouteTypes {
     | '/api/home/draw'
     | '/api/home/media'
     | '/api/home/room'
+    | '/api/home/oops'
+    | '/api/home/stories'
     | '/api/home/doc'
     | '/api/home/now'
     | '/api/home/ring'
@@ -355,6 +385,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/$'
+    | '/privacy'
     | '/api/bridge/context'
     | '/api/bridge/events'
     | '/api/bridge/memory'
@@ -373,6 +404,8 @@ export interface FileRouteTypes {
     | '/api/home/draw'
     | '/api/home/media'
     | '/api/home/room'
+    | '/api/home/oops'
+    | '/api/home/stories'
     | '/api/home/doc'
     | '/api/home/now'
     | '/api/home/ring'
@@ -390,6 +423,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/$'
+    | '/privacy'
     | '/api/bridge/context'
     | '/api/bridge/events'
     | '/api/bridge/memory'
@@ -408,6 +442,8 @@ export interface FileRouteTypes {
     | '/api/home/draw'
     | '/api/home/media'
     | '/api/home/room'
+    | '/api/home/oops'
+    | '/api/home/stories'
     | '/api/home/doc'
     | '/api/home/now'
     | '/api/home/ring'
@@ -426,6 +462,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SplatRoute: typeof SplatRoute
+  PrivacyRoute: typeof PrivacyRoute
   ApiBridgeContextRoute: typeof ApiBridgeContextRoute
   ApiBridgeEventsRoute: typeof ApiBridgeEventsRoute
   ApiBridgeMemoryRoute: typeof ApiBridgeMemoryRoute
@@ -444,6 +481,8 @@ export interface RootRouteChildren {
   ApiHomeDrawRoute: typeof ApiHomeDrawRoute
   ApiHomeMediaRoute: typeof ApiHomeMediaRoute
   ApiHomeRoomRoute: typeof ApiHomeRoomRoute
+  ApiHomeOopsRoute: typeof ApiHomeOopsRoute
+  ApiHomeStoriesRoute: typeof ApiHomeStoriesRoute
   ApiHomeDocRoute: typeof ApiHomeDocRoute
   ApiHomeNowRoute: typeof ApiHomeNowRoute
   ApiHomeRingRoute: typeof ApiHomeRingRoute
@@ -466,6 +505,13 @@ declare module '@tanstack/react-router' {
       path: '/$'
       fullPath: '/$'
       preLoaderRoute: typeof SplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -601,6 +647,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHomeRoomRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/home/oops': {
+      id: '/api/home/oops'
+      path: '/api/home/oops'
+      fullPath: '/api/home/oops'
+      preLoaderRoute: typeof ApiHomeOopsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/stories': {
+      id: '/api/home/stories'
+      path: '/api/home/stories'
+      fullPath: '/api/home/stories'
+      preLoaderRoute: typeof ApiHomeStoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/home/doc': {
       id: '/api/home/doc'
       path: '/api/home/doc'
@@ -698,6 +758,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SplatRoute: SplatRoute,
+  PrivacyRoute: PrivacyRoute,
   ApiBridgeContextRoute: ApiBridgeContextRoute,
   ApiBridgeEventsRoute: ApiBridgeEventsRoute,
   ApiBridgeMemoryRoute: ApiBridgeMemoryRoute,
@@ -716,6 +777,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHomeDrawRoute: ApiHomeDrawRoute,
   ApiHomeMediaRoute: ApiHomeMediaRoute,
   ApiHomeRoomRoute: ApiHomeRoomRoute,
+  ApiHomeOopsRoute: ApiHomeOopsRoute,
+  ApiHomeStoriesRoute: ApiHomeStoriesRoute,
   ApiHomeDocRoute: ApiHomeDocRoute,
   ApiHomeNowRoute: ApiHomeNowRoute,
   ApiHomeRingRoute: ApiHomeRingRoute,

@@ -4,7 +4,7 @@ import { allow } from "@/lib/home/accounts.server";
 import { members } from "@/lib/home/guard.server";
 import { jotDown } from "@/lib/home/docs.server";
 import { safeLength, splitNotes } from "@/lib/home/docs";
-import { loadMedia } from "@/lib/home/media.server";
+import { eyesOn } from "@/lib/home/media.server";
 import { answer, begin, brief, dropThread, EVERYONE_PER_DAY, find, PER_DAY, recent, say, think, threads, turnsOf, undo } from "@/lib/home/talk.server";
 
 const idIn = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? v : null);
@@ -28,7 +28,7 @@ export const Route = createFileRoute("/api/home/talk")({
           return json({ ok: true });
         }
         const photo = idIn(body.photo);
-        const pic = photo ? await loadMedia(sql, photo, me.id) : null;
+        const pic = photo ? await eyesOn(sql, photo, me.id) : null;
         const text = say(body.text) || (pic ? "(sent a photo)" : "");
         const id = idIn(body.id);
         if (!text) return json({ error: "say something" }, 422);
@@ -49,7 +49,7 @@ export const Route = createFileRoute("/api/home/talk")({
             let sent = 0;
             put({ id: at.thread });
             try {
-              for await (const t of think([...before, { who: "me", text, image: pic?.mime.startsWith("image/") && pic.mime !== "image/gif" ? `data:${pic.mime};base64,${pic.body.toString("base64")}` : undefined }], known)) {
+              for await (const t of think([...before, { who: "me", text, image: pic ?? undefined }], known)) {
                 if (gone) break;
                 all += t;
                 // His notes to himself start with "[[". Hold back anything that might be one.

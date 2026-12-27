@@ -5,7 +5,7 @@ import { MARKS } from "@/lib/home/fire";
 import { splitNotes } from "@/lib/home/docs";
 import { jotDown } from "@/lib/home/docs.server";
 import { amend, dropSticker, endPoll, hear, hush, listen, mark, newPoll, newSticker, pin, report, search, seat, settle, speak, stickers, vote } from "@/lib/home/fire.server";
-import { loadMedia } from "@/lib/home/media.server";
+import { eyesOn } from "@/lib/home/media.server";
 import { members } from "@/lib/home/guard.server";
 import { brief, EVERYONE_PER_DAY, think } from "@/lib/home/talk.server";
 
@@ -60,9 +60,9 @@ export const Route = createFileRoute("/api/home/fire")({
             if ((!me.owner && !(await allow(sql, `fire-tyrone:${me.id}`, 80, 1440))) || !(await allow(sql, "talk:everyone", EVERYONE_PER_DAY, 1440))) words = "That's plenty out of me for one day, partner. I'll be here tomorrow.";
             else {
               const system = await brief(sql, me, [...s.before.slice(-4).map((b) => b.body), s.asked].join("\n"), "fire");
-              const pic = s.photo ? await loadMedia(sql, s.photo, me.id) : null;
               const turns = hear(s.before, me.profile.callName, s.asked);
-              if (pic?.mime.startsWith("image/") && pic.mime !== "image/gif") turns[turns.length - 1].image = `data:${pic.mime};base64,${pic.body.toString("base64")}`;
+const seen = (await Promise.all(s.photos.map(async (p) => ({ ...p, url: await eyesOn(sql, p.id, me.id) })))).filter((p) => p.url);
+              if (seen.length) Object.assign(turns[turns.length - 1], { images: seen.map((p) => p.url!), text: `${turns[turns.length - 1].text}\n(You can see ${seen.length === 1 ? `the picture ${seen[0].name} sent` : `these pictures, oldest first, from ${seen.map((p) => p.name).join(", ")}`}. Talk about it if that's what they're asking.)` });
               for await (const w of think(turns, system)) words += w;
               const { said, notes } = splitNotes(words);
               words = said;

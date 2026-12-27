@@ -7,7 +7,6 @@ import { ago, Face, Figures, Icon, num, Pick } from "./bits";
 import { TIKTOK } from "./content";
 import type { Engine } from "./engine";
 import { Box, Lever } from "./fields";
-import { Stories } from "./sections";
 import { Page } from "./Win";
 
 type Say = Engine["say"];
@@ -54,8 +53,6 @@ export function Live({ pulse, home, eggs, claim, say, go }: { pulse: Pulse | nul
       {week && week.people > 0 && <><h3>This week</h3><Figures items={[["people", week.people], ["comments", week.comments], [week.lives === 1 ? "LIVE" : "LIVEs", week.lives]]} /></>}
       <h3>Showing up pays</h3>
       <dl className="facts tall"><div><dt>An egg and 10 dust</dt><dd>For every LIVE you say something in.</dd></div><div><dt>Egg drops</dt><dd>20 minutes in, then every hour he's on.</dd></div><div><dt>Moon Points</dt><dd>They move you up the Standings and unlock the best paint.</dd></div></dl>
-      <h3>Stories</h3>
-      <Stories />
       </>)}
     </Page>
   );

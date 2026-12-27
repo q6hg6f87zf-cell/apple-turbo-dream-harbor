@@ -1,0 +1,55 @@
+import { TIKTOK } from "./content";
+import { guess, useLanguage } from "./lang";
+
+/** What people agree to, and what happens to what they share. Keep it true: if the site starts doing something new, it goes in here. */
+export function Rules() {
+  useLanguage(guess());
+  return (
+    <main className="rules">
+      <div>
+        <h1>House rules and privacy</h1>
+        <p>Moon Squad is Brent's community. It's for people 18 and over. Joining means you're fine with what's on this page.</p>
+        <h2>House rules</h2>
+        <ul>
+          <li>Be good to people. Roasting's fine when they're laughing too.</li>
+          <li>No hate, threats, stalking, scams or creeps. No second warning for those.</li>
+          <li>Be yourself. Don't ride under somebody else's name.</li>
+          <li>Only share pictures, words and music that are yours to share. Nothing sexual, and nobody under 18.</li>
+          <li>What people share here stays here.</li>
+        </ul>
+        <p>You can report any message, note or picture. Brent sees every report, and he can take things down and show people the trail.</p>
+        <h2>What the site keeps</h2>
+        <ul>
+          <li>What you told Tyrone when you joined, and anything you add later. Your password is scrambled, so nobody can read it.</li>
+          <li>What you post: campfire messages, photos, stickers, voice messages, notes, votes and high fives.</li>
+          <li>Your conversations with Tyrone, and the notes he keeps about you. You can read, fix or wipe those notes in the Memory app.</li>
+          <li>What happens in the public chat of a TikTok LIVE that the site is watching: names, comments, likes, shares, follows and gifts.</li>
+          <li>Your points, eggs, scores, and how far you got in an episode.</li>
+          <li>A record of errors, so they can be fixed. It says what kind of device it was, not whose.</li>
+        </ul>
+        <h2>Who sees it</h2>
+        <ul>
+          <li>Members see your page and what you post. Your birthday, town and handles only show if you switch them on.</li>
+          <li>Brent can see your answers, except the notes Tyrone keeps, your conversations with Tyrone, your email and your year of birth. He runs the database, so he could look those up if he had to, for a safety problem for example.</li>
+          <li>Nothing here is sold, and there are no ads or ad trackers.</li>
+        </ul>
+        <h2>Who helps run it</h2>
+        <ul>
+          <li>Vercel runs the site and Neon keeps the database.</li>
+          <li>xAI does Tyrone's thinking. What you say to him goes there, along with his notes on you, pictures you ask him about, and recent campfire talk when he's called over.</li>
+          <li>Resend delivers the emails with codes in them. Cloudflare stores the story videos.</li>
+          <li>If you use Discord to come in, Discord tells the site who you are and nothing else.</li>
+          <li>YouTube and TikTok videos only load when you press play, and then those sites know you watched.</li>
+        </ul>
+        <h2>Cookies</h2>
+        <p>There's one that keeps you signed in, and one that remembers a Discord login. Your drafts and settings are kept on your own device. That's all of them.</p>
+        <h2>Leaving</h2>
+        <p>Settings, then Delete my account. Your account, messages, pictures, conversations, notes and scores are deleted straight away and can't be brought back. What you typed in a TikTok LIVE stays in that LIVE's receipt under your TikTok name, unless you ask Brent to remove it.</p>
+        <h2>Asking about any of this</h2>
+        <p>Message Brent on <a href={TIKTOK}>TikTok</a>. He'll see it.</p>
+        <p className="soft">Last changed December 27, 2026.</p>
+        <a className="b pri" href="/">Back to the porch</a>
+      </div>
+    </main>
+  );
+}

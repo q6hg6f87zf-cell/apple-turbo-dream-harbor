@@ -36,6 +36,10 @@ export const ERRORS: Record<string, string> = {
   "taken-username": "Somebody's already riding under that name. Pick another.",
   "no match": "That doesn't match anything in my ledger, partner. Try again.",
   "slow down": "Whoa there. Too many tries. Give it a few minutes.",
+  code: "That's not the code I sent, partner. Or it's gone cold. Check it, or ask for a fresh one.",
+  "not sent": "I couldn't get a letter out to that address, partner. Check it, or try again in a minute.",
+  "no mail": "The post isn't running here yet, partner. Use your spare key.",
+  "no discord": "Discord didn't go through, partner. Try it again.",
   unavailable: "The gate's stuck, partner. Give it a minute and try again.",
 };
 

@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
 import { allow } from "@/lib/home/accounts.server";
-import type { Act, Bag } from "@/lib/home/bag";
+import { ARCADE, type Act, type Bag } from "@/lib/home/bag";
 import { newest } from "@/lib/home/fire.server";
 import { WAYS } from "@/lib/home/goods";
 import { members } from "@/lib/home/guard.server";
-import { doIt, endGame, readPurse, startGame } from "@/lib/home/purse.server";
+import { doIt, endGame, openMap, readPurse, scores, solveMap, startGame } from "@/lib/home/purse.server";
 
 const PLAIN = ["daily", "live", "drop", "points", "egg", "hatch"] as const;
 function readAct(b: Record<string, unknown>): Act | null {
@@ -20,12 +20,16 @@ function readAct(b: Record<string, unknown>): Act | null {
 export const Route = createFileRoute("/api/home/club")({
   server: {
     handlers: {
-      GET: members("club", async ({ sql, me }) => {
+      GET: members("club", async ({ request, sql, me }) => {
+        const q = new URL(request.url).searchParams;
+        const board = [...ARCADE, "map" as const].find((g) => g === q.get("scores"));
+        if (board) return json(await scores(sql, me, board));
+        if (q.has("map")) return json(await openMap(sql, me));
         const [{ bag, facts }, said] = await Promise.all([readPurse(sql, me), newest(sql)]);
         return json({ bag, facts, said });
       }),
       POST: members("club", async ({ sql, me, body }) => {
-        const game = body.game === "run" || body.game === "trail" ? body.game : null;
+        const game = ARCADE.find((g) => g === body.game) ?? null;
         const back = async (r: { ok: true; bag: Bag; gave: object } | { ok: false; error: string }) => (r.ok ? json({ ok: true, bag: r.bag, gave: r.gave }) : json({ error: r.error }, 409));
         if (!(await allow(sql, `club:${me.id}`, 240, 60))) return json({ error: "slow down" }, 429);
         if (game && body.do === "start") {
@@ -33,6 +37,10 @@ export const Route = createFileRoute("/api/home/club")({
           return json({ ok: true });
         }
         if (game && body.do === "end" && typeof body.score === "number" && Number.isInteger(body.score) && body.score >= 0) return back(await endGame(sql, me, game, body.score));
+        if (body.do === "map" && typeof body.day === "string" && /^\d{4}-\d\d-\d\d$/.test(body.day)) {
+          const r = await solveMap(sql, me, body.day, body.path);
+          return r.ok ? json(r) : json({ error: r.error }, 409);
+        }
         const act = readAct(body);
         return act ? back(await doIt(sql, me, act)) : json({ error: "nothing to do" }, 400);
       }),

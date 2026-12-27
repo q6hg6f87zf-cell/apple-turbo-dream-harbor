@@ -1,3 +1,3 @@
 import type { Mini } from "../lib/home/shape";
-export type Run = { start(): void; readonly state: "ready" | "run" | "over"; jump(): void; move(d: number): void; peek(): { lane: number; y: number; things: [string, number, number][] }; dispose(): void };
-export function makeRun(canvas: HTMLCanvasElement, look: Mini, opts: { calm?: boolean; onScore(n: number): void; onStar?(): void; onEnd(score: number): void }): Promise<Run>;
+export type Run = { start(): void; readonly state: "ready" | "run" | "over"; best: number; jump(): void; move(d: number): void; peek(): { lane: number; y: number; shield: boolean; pull: number; zone: number; dist: number; things: [string, number, number][] }; dispose(): void };
+export function makeRun(canvas: HTMLCanvasElement, look: Mini, opts: { calm?: boolean; best?: number; onCall?(what: "close" | "chain" | "shield" | "magnet" | "saved" | "best" | "zone", name?: string): void; onKit?(shield: boolean, pull: number): void; onScore(n: number): void; onStar?(chain: number): void; onEnd(score: number): void }): Promise<Run>;

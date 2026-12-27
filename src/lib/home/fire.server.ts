@@ -61,18 +61,37 @@ export async function speak(sql: Sql, me: Account, raw: unknown, to: unknown, mo
   const row = (await sql.query<{ id: string }>("insert into squad_say (account_id, body, reply_to, media_id, sticker_id) values ($1, $2, $3, $4, $5) returning id::text", [me.id, body, re ? Number(re.id) : null, media, sticker]))[0];
   return { id: Number(row.id), woke: Boolean(body) && summons(body, { toTyrone: Boolean(re?.tyrone), talking }) };
 }
+type Heard = { name: string; tyrone: boolean; body: string };
+export type Seen = { id: string; name: string };
+/**
+ * Are they asking about something in a picture? In any of the three languages. 2 is certain. 1 is "what's that?", which only means
+ * a picture if one's just gone by.
+ */
+export const aboutPicture = (s: string): 0 | 1 | 2 =>
+  /\b(photos?|pictures?|pics?|images?|gifs?|selfies?|stickers?|screenshots?|memes?|fotos?|im[aá]gen(es)?|captura|dibujo|capture|dessin|autocollant)\b/iu.test(s) ? 2
+  : /\b(look|looks|looking|see|seen|wearing|holding|behind|background|this|that|these|those|he|she|who|mira|ves|ver|esto|esta|este|eso|esa|ese|qui[eé]n|regarde|vois|voir|ce|cette|qui|quoi)\b/iu.test(s) || /\bça\b/iu.test(s) ? 1 : 0;
 /** Saves him a seat. Null if that message isn't theirs, is old, or he's already on it. */
-export async function seat(sql: Sql, me: Account, id: number): Promise<{ id: number; asked: string; photo: string | null; before: { name: string; tyrone: boolean; body: string }[] } | null> {
-  const q = (await sql.query<{ body: string; photo: string | null }>("select body, media_id::text as photo from squad_say where id = $1 and account_id = $2 and not gone and at > now() - interval '2 minutes'", [id, me.id]))[0];
+export async function seat(sql: Sql, me: Account, id: number): Promise<{ id: number; asked: string; photos: Seen[]; before: Heard[] } | null> {
+  const q = (await sql.query<{ body: string; photo: string | null; re: string | null }>("select body, media_id::text as photo, reply_to::text as re from squad_say where id = $1 and account_id = $2 and not gone and at > now() - interval '2 minutes'", [id, me.id]))[0];
   if (!q) return null;
   const row = (await sql.query<{ id: string }>("insert into squad_say (account_id, reply_to, answers, thinking) values (null, $1, $1, true) on conflict do nothing returning id::text", [id]))[0];
   if (!row) return null;
-  const before = await sql.query<{ name: string | null; body: string }>(
-    "select a.profile ->> 'callName' as name, s.body from squad_say s left join squad_account a on a.id = s.account_id where s.id < $1 and not s.gone and s.body <> '' and (a.id is null or not a.banned) order by s.id desc limit 18", [id]);
-  return { id: Number(row.id), asked: q.body, photo: q.photo, before: before.reverse().map((b) => ({ name: b.name ?? "Tyrone", tyrone: b.name === null, body: b.body })) };
+  const before = (await sql.query<{ id: string; name: string | null; body: string; photo: string | null; what: string | null; sticker: string | null }>(
+    `select s.id::text, a.profile ->> 'callName' as name, s.body, coalesce(s.media_id, k.media_id)::text as photo, coalesce(m.mime, case when k.id is not null then 'image/' end) as what, k.name as sticker
+     from squad_say s left join squad_account a on a.id = s.account_id left join squad_media m on m.id = s.media_id left join squad_sticker k on k.id = s.sticker_id and not k.gone
+     where (s.id < $1 and s.id > $1 - 400 or s.id = $2::bigint) and not s.gone and (s.body <> '' or s.media_id is not null or k.id is not null) and (a.id is null or not a.banned) order by s.id desc limit 19`, [id, q.re])).reverse();
+  const pic = (b: (typeof before)[number]) => Boolean(b.photo && b.what?.startsWith("image/"));
+  const sure = aboutPicture(q.body);
+  // What they're talking about: the picture they sent or replied to, else the last few that went by if it sounds like that's what they mean.
+  const near = before.filter(pic);
+  const re = near.find((b) => b.id === q.re);
+  const photos: Seen[] = q.photo ? [{ id: q.photo, name: me.profile.callName }] : re ? [{ id: re.photo!, name: re.name ?? "Tyrone" }] : near.slice(-3).filter((b) => sure === 2 || (sure === 1 && before.indexOf(b) >= before.length - 6)).map((b) => ({ id: b.photo!, name: b.name ?? "Tyrone" }));
+  const words = (b: (typeof before)[number]) => [b.sticker ? `(sent the sticker "${b.sticker}")` : pic(b) ? "(sent a picture)" : b.photo ? "(sent a voice message)" : "", b.body].filter(Boolean).join(" ");
+  const aimed = before.find((b) => b.id === q.re);
+  return { id: Number(row.id), asked: aimed ? `(replying to ${aimed.name ?? "you"}: "${words(aimed).slice(0, 200)}") ${q.body}` : q.body, photos, before: before.map((b) => ({ name: b.name ?? "Tyrone", tyrone: b.name === null, body: words(b) })) };
 }
 /** The room as he hears it: his own words are his, everyone else's come with a name on. */
-export function hear(before: { name: string; tyrone: boolean; body: string }[], asker: string, asked: string): Turn[] {
+export function hear(before: Heard[], asker: string, asked: string): Turn[] {
   const out: Turn[] = [];
   for (const b of [...before, { name: asker, tyrone: false, body: asked }]) {
     const who = b.tyrone ? "tyrone" : "me";

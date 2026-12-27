@@ -44,6 +44,8 @@ To add an app: a name in `APPS`, a place in `START_LAYOUT` (`content.tsx`), a pi
 
 Everybody has their own Georgie, the mini bot ("mini" in the code). `public/world/mini.bin` is Brent's `mini-tyronebot.glb`, packed smaller; `src/scene/mini.js` paints him and builds the hats, wings and the rest. `shoot()` takes the pictures used wherever a face goes, one at a time on one hidden canvas. Members can show a photo instead (`look.show`).
 
+**Porches** have a place, a border and weather (`look.porch`), and up to 14 things hung on them. The places in `public/places` are 3D scenes rendered with a see-through sky, so the member's own sky colour shows behind. Borders are plain CSS (`[data-border]`), weather is a small canvas (`air.ts`). `dress()` takes off anything they don't own, the same as Georgie's clothes. To add one: a line in `GOODS`, then a picture in `public/places` or `public/things`, a `[data-border]` rule, or a kind in `air.ts`, under the same name.
+
 To add something to wear: a line in `GOODS` (`src/lib/home/goods.ts`) with what it takes, and the shape in `mini.js` under the same name.
 
 ## Moon Club, dust and the shop
@@ -55,11 +57,19 @@ To add something to wear: a line in `GOODS` (`src/lib/home/goods.ts`) with what 
 - **Egg drops** open 20 minutes into a LIVE and every hour after, worked out from the start time, so nothing has to run. Brent can open one from his desk.
 - **Nothing is sold for money, ever**, and the odds are shown. Keep both.
 
+## The arcade
+
+Four games. Moon Run (`scene/run.js`) and Moon Hop (`scene/hop.js`) are 3D and star the member's own Georgie; Star Trail is in `Arcade.tsx`. The Star Map (`starmap.ts`, `StarMap.tsx`) is one puzzle a day, worked out from the date, so everybody gets the same one and nothing is stored but how long it took. **The server keeps the clock and checks the line.** Best scores by day are in `squad_score`; anybody hiding from the boards shows as "A quiet star" there too. If a game gets a faster way to score, raise its limit in `GAME_TIME`, or honest scores get refused.
+
+## Stories
+
+`stories.server.ts`, `Stories.tsx`. Brent adds a series, then episodes: a video file, or a YouTube or TikTok link. Files go **straight from his phone to a private Cloudflare R2 bucket** on a signed link (`video.server.ts`), and play from it on links that run out after six hours, so no video ever passes through Vercel. Without the R2 settings only links work. A link's cover picture is copied here once, so opening the app doesn't call YouTube or TikTok. Drafts are only his. The first time an episode goes up, Tyrone says so at the campfire. The bucket needs the CORS rule shown on Brent's desk, or uploads fail.
+
 ## The campfire
 
 The group chat: `src/app/Fire.tsx`, `fire.ts`, `fire.server.ts`. Pages ask "what's changed since N?" every 2.5 seconds while people talk, slower when it's quiet, never in a hidden tab. Every change to a message moves its `rev` up, so edits, marks and removals travel the same way as new words.
 
-Tyrone answers when his name is anywhere in the message, when somebody replies to him, or while he's still talking with the same person (3 minutes, nobody else in between). He's told the last 18 messages and what members' pages show, nothing private. 80 answers a day each, out of the same 1,500 a day for everyone as his own chat.
+Tyrone answers when his name is anywhere in the message, when somebody replies to him, or while he's still talking with the same person (3 minutes, nobody else in between). He can see pictures: the one they sent, the one they replied to, or the last three that went by if it sounds like that's what they mean (`aboutPicture()`). Grok only reads JPEG and PNG, so a GIF or WebP brings one still frame with it (`squad_media.still`). He's told the last 18 messages and what members' pages show, nothing private. 80 answers a day each, out of the same 1,500 a day for everyone as his own chat.
 
 Links are refused except TikTok, YouTube, Spotify and this site. Writers take down their own, Brent takes down any, and reports land on his desk. Every message is kept.
 
@@ -103,7 +113,10 @@ The app is written in English. `lang.ts` swaps the words on the page from `words
 
 Nobody sees the site without an account. The door (`src/app/Gate.tsx`) is all a stranger gets, plus `/api/squad/pulse`, which is totals only.
 
-1. **Door**: email, username, password. The emails aren't checked and the site can't send any, so the way back in is the spare key shown once at sign-up. Using it makes a new one.
+1. **Door**: email, username and password, or Discord.
+   - With `RESEND_API_KEY` set, a six-digit code goes to the address, and the gate stays shut until it's typed in (`mail.server.ts`). Codes last 20 minutes, allow six tries and are stored hashed. The same thing resets a forgotten password. If a code can't be sent, nobody is held up. Without the key, addresses aren't checked.
+   - "Continue with Discord" shows when the Discord settings are there. Discord's own login proves who they are; the site only asks for a username the first time. It has to be less than 20 minutes old, and logging out here clears it.
+   - The spare key, shown once at sign-up, always works as well. Using it makes a new one.
 2. **Meeting**: Tyrone asks his questions one at a time. Every answer is saved as it's given, so leaving halfway loses nothing. 18 or over, a name, TikTok (or "I'm not on it"), a country, a region where there's a list, and the rules are needed; the rest can be skipped.
 3. **In**: the server sets `met_at` only when those answers are really there. Every member endpoint goes through `members()` in `src/lib/home/guard.server.ts`, which checks the login, `met_at` and bans, so the form can't be skipped by calling the site directly.
 
@@ -111,7 +124,7 @@ Nobody sees the site without an account. The door (`src/app/Gate.tsx`) is all a 
 
 Passwords are scrypt, login tokens and spare keys are stored only as hashes, and wrong guesses are counted in the database.
 
-What people answered goes to two places: Brent's desk, and their own page for only the parts they switched on. Email never leaves the server.
+What people answered goes to two places: Brent's desk, and their own page for only the parts they switched on. Email is only ever shown to the person it belongs to, under Settings.
 
 **A handle typed in the form is a claim, not proof.** It must not be used to hand someone a place in the standings. Today that link comes only from Discord. When a LIVE tracker runs, have people comment a short code in the chat and match on that.
 
@@ -144,6 +157,12 @@ Don't leave it running alongside the site's own listener: both would write the s
 - **Some things are never sent:** gift values, TikTok handles, photos, private notes. The bot leaves them out, and the site drops them if they turn up anyway.
 - **Forget means forget.** It removes the shared memory, the promise made from it and the event that quoted it. Tyrone's private Discord notes are separate and managed there.
 
+## When something breaks
+
+Errors from browsers (`oops()` in `api.ts`) and from the server (`members()` in `guard.server.ts`) land in `squad_oops`, grouped and counted, and show on Brent's desk. No names, no words anybody wrote. "Check everything" on the desk tries the database, Grok, TikTok, mail, storage, Discord and alerts for real (`check.server.ts`) and says what's missing.
+
+`/privacy` (`Rules.tsx`) is the house rules and what happens to people's things. **If the site starts keeping or sending something new, change that page in the same commit.**
+
 ## Settings
 
 | Name | Where | For |
@@ -158,7 +177,10 @@ Don't leave it running alongside the site's own listener: both would write the s
 | `MEMBER_LIVES` | Vercel, optional | how many members' LIVEs to watch at once (3) |
 | `XAI_API_KEY` | Vercel, optional | lets people talk to Tyrone |
 | `GROK_CHAT_MODEL` | Vercel, optional | which Grok to use |
-| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Vercel | linking Discord |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Vercel | "Continue with Discord", and linking it |
+| `RESEND_API_KEY` | Vercel, optional | emails with codes in them |
+| `MAIL_FROM` | Vercel, optional | who they come from, if not `tyrone@thehollowrealm.com` |
+| `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Vercel, optional | uploading episodes |
 | `VITE_DISCORD_INVITE` | Vercel | the Join button, e.g. `https://discord.gg/abc123` |
 | `MIGRATE_PREVIEW` | Vercel preview, optional | set to `1` only if previews have their own database |
 
@@ -166,9 +188,10 @@ Preview builds skip database changes, so a test branch can't touch the live one.
 
 ## Going live
 
-1. In Vercel, set `SQUAD_OWNER_CODE`, `TIKTOK_SIGN_API_KEY` and `XAI_API_KEY`.
+1. In Vercel, set `SQUAD_OWNER_CODE`, `TIKTOK_SIGN_API_KEY` and `XAI_API_KEY`. Add mail, storage and Discord when they're ready; the site runs without them.
 2. Merge this branch. Vercel builds it and adds the new tables. The old game tables are left alone.
 3. Make your own account, then under You enter the owner code.
-4. Go LIVE with the site open somewhere. Your desk says whether it's counting.
+4. On your desk, press "Check everything" and fix anything red.
+5. Go LIVE with the site open somewhere. Your desk says whether it's counting.
 
 To go back, redeploy the previous version in Vercel. Nothing in the old tables was changed.

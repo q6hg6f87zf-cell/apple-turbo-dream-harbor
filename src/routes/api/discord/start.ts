@@ -18,7 +18,9 @@ export const Route = createFileRoute("/api/discord/start")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        if (readRiderSession(request)) {
+        // Only a login from the last few minutes counts. Anything older goes round again, which is one tap when Discord knows them.
+        const rider = readRiderSession(request);
+        if (rider && !rider.guest && Date.now() / 1000 - rider.iat < 1000) {
           return redirectWithCookies(homeRedirect(request, { auth: "ok" }), []);
         }
         const host = (requestHost(request).split(",")[0] ?? "").trim().split(":")[0].toLowerCase();

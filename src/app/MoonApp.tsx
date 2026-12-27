@@ -26,6 +26,7 @@ import { Rings } from "./Rings";
 import { AboutTyrone, You } from "./sections";
 import { Settings, WidgetPicker } from "./Settings";
 import { Stars } from "./Stars";
+import { Stories } from "./Stories";
 import { Studio } from "./Studio";
 import { MOON, pick } from "./voice";
 import { Widgets } from "./Widgets";
@@ -174,7 +175,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (g) say(pick("bought", MOON.bought), "cheer");
     return Boolean(g);
   }, [act, say]);
-  const stats = useMemo(() => (purse ? statsOf(purse.bag, { ...purse.facts, owner: home.owner }) : { points: 0, lives: 0, streak: 0, critters: [], run: 0, trail: 0, got: [], owner: home.owner }), [purse, home.owner]);
+  const stats = useMemo(() => (purse ? statsOf(purse.bag, { ...purse.facts, owner: home.owner }) : { points: 0, lives: 0, streak: 0, critters: [], run: 0, trail: 0, hop: 0, maps: 0, got: [], owner: home.owner }), [purse, home.owner]);
   const left = purse && waiting(purse.bag, { ...purse.facts, drop: pulse?.drop?.id ?? null }, Date.now());
   const openPurse = purse && pulse ? { ...purse, facts: { ...purse.facts, drop: pulse.drop?.id ?? null } } : purse;
   useEffect(() => { try { setSeen(Number(localStorage.getItem("fire-seen") ?? 0)); } catch { /* The dot just stays on. */ } }, []);
@@ -242,7 +243,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       case "world": return <WorldMap still={still} live={isLive} say={say} go={go} refresh={refresh} />;
       case "tyrone": return <Chat name={name} act={trick} mumble={mumble} go={go} first={asked} onFirst={() => setAsked("")} />;
       case "fire": return <Fire owner={home.owner} me={home.username} go={go} say={say} onSeen={sawFire} />;
-      case "you": return <You home={home} stats={stats} refresh={refresh} say={say} go={go} live={isLive} />;
+      case "you": return <You home={home} stats={stats} dust={purse?.bag.dust ?? 0} buy={buy} refresh={refresh} say={say} go={go} live={isLive} />;
       case "calendar": return <Calendar owner={home.owner} say={say} go={go} />;
       case "stars": return <Stars home={home} refresh={refresh} say={say} ask={(q) => { setAsked(q); go("tyrone"); }} />;
       case "memory": return <Memory home={home} refresh={refresh} say={say} />;
@@ -250,6 +251,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       case "settings": return <Settings home={home} widgets={placed.widgets} setWidgets={setWidgets} resetHome={() => void keepLayout(START_LAYOUT)} still={still} pause={pause} refresh={refresh} say={say} />;
       case "live": return <Live pulse={pulse} home={home} eggs={left?.live ?? 0} claim={async () => { if (await act({ do: "live" })) say("Attendance noted, partner. In egg form."); }} say={say} go={go} />;
       case "board": return <Standings pulse={pulse} standing={home.standing} name={name} go={go} />;
+      case "stories": return <Stories owner={home.owner} say={say} />;
       case "rings": return <Rings owner={home.owner} face={home.face} look={look} say={say} refresh={refresh} />;
       case "folks": return <Page><Folks go={go} /></Page>;
       default:
