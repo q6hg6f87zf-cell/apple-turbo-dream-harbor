@@ -3,10 +3,13 @@
 This is a live community site, not a scaffold. Read `docs/ARCHITECTURE.md` first.
 
 - Tyrone's screen only ever shows the heartbeat line. No face, no eyes, no expressions.
-- No names, handles or photos on anything a logged-out visitor can load.
+- No names, handles or photos on anything a logged-out visitor can load. The door and the totals are all they get.
+- New member endpoints go through `members()` in `src/lib/home/guard.server.ts`. Never check the login by hand.
+- Tyrone talks like a dry, kind cowboy: "partner", "I'll be damned". Never mean, never creepy, no made-up facts about people.
+- Every endpoint in `src/app/api.ts` needs its practice twin, or previews break.
 - `src/styles.css` is plain CSS on purpose. Don't add Tailwind's import: its reset changes every button.
 - `src/scene` is plain JavaScript using the copy of three.js in `src/vendor`. Don't add a second one.
-- All copy lives in `src/app/content.tsx`. Plain, warm, short.
+- Copy lives in `src/app/content.tsx` and `src/app/voice.ts`, and the form's questions in `Gate.tsx`. Plain, warm, short.
 - Changing the sync message? Change `src/lib/squad/contract.ts`, `integrations/tyrone-bot/websiteSync.js` and the tests together.
 - Never rename or edit a migration that has shipped. Add a new one.
 

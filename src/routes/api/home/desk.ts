@@ -1,0 +1,26 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { json } from "@/lib/bridge/auth.server";
+import { dropNote, readDesk, rename, setBanned } from "@/lib/home/accounts.server";
+import { members } from "@/lib/home/guard.server";
+import { readSwitch, setSwitch } from "@/lib/home/push.server";
+import { readDoor } from "@/lib/home/shape";
+
+/** Brent's desk: the LIVE switch, who's joined, and anything that's been reported. */
+export const Route = createFileRoute("/api/home/desk")({
+  server: {
+    handlers: {
+      GET: members("desk", async ({ sql }) => json({ ...(await readDesk(sql)), live: Boolean(await readSwitch(sql)) }), { owner: true }),
+      POST: members("desk", async ({ sql, me, body }) => {
+        const who = readDoor({ username: body.who }).username;
+        if (typeof body.live === "boolean") return json({ ok: true, told: await setSwitch(sql, body.live) });
+        if (typeof body.ban === "boolean" && who) return (await setBanned(sql, who, body.ban)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
+        if (typeof body.rename === "string") {
+          const name = readDoor({ username: body.rename }).username;
+          return name && (await rename(sql, me.id, name)) ? json({ ok: true }) : json({ error: "taken" }, 409);
+        }
+        if (typeof body.drop === "string") return (await dropNote(sql, me, body.drop)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
+        return json({ error: "nothing to do" }, 400);
+      }, { owner: true }),
+    },
+  },
+});

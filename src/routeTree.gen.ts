@@ -19,7 +19,12 @@ import { Route as ApiDiscordCallbackRouteImport } from './routes/api/discord/cal
 import { Route as ApiDiscordLogoutRouteImport } from './routes/api/discord/logout'
 import { Route as ApiDiscordStartRouteImport } from './routes/api/discord/start'
 import { Route as ApiSquadBoardRouteImport } from './routes/api/squad/board'
-import { Route as ApiSquadMeRouteImport } from './routes/api/squad/me'
+import { Route as ApiHomeAlertsRouteImport } from './routes/api/home/alerts'
+import { Route as ApiHomeDeskRouteImport } from './routes/api/home/desk'
+import { Route as ApiHomeDoorRouteImport } from './routes/api/home/door'
+import { Route as ApiHomeMeRouteImport } from './routes/api/home/me'
+import { Route as ApiHomePageRouteImport } from './routes/api/home/page'
+import { Route as ApiHomeTalkRouteImport } from './routes/api/home/talk'
 import { Route as ApiSquadPulseRouteImport } from './routes/api/squad/pulse'
 import { Route as ApiSquadSyncRouteImport } from './routes/api/squad/sync'
 import { Route as ApiTyroneClaimRouteImport } from './routes/api/tyrone/claim'
@@ -75,9 +80,34 @@ const ApiSquadBoardRoute = ApiSquadBoardRouteImport.update({
   path: '/api/squad/board',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSquadMeRoute = ApiSquadMeRouteImport.update({
-  id: '/api/squad/me',
-  path: '/api/squad/me',
+const ApiHomeAlertsRoute = ApiHomeAlertsRouteImport.update({
+  id: '/api/home/alerts',
+  path: '/api/home/alerts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeDeskRoute = ApiHomeDeskRouteImport.update({
+  id: '/api/home/desk',
+  path: '/api/home/desk',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeDoorRoute = ApiHomeDoorRouteImport.update({
+  id: '/api/home/door',
+  path: '/api/home/door',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeMeRoute = ApiHomeMeRouteImport.update({
+  id: '/api/home/me',
+  path: '/api/home/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomePageRoute = ApiHomePageRouteImport.update({
+  id: '/api/home/page',
+  path: '/api/home/page',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeTalkRoute = ApiHomeTalkRouteImport.update({
+  id: '/api/home/talk',
+  path: '/api/home/talk',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSquadPulseRoute = ApiSquadPulseRouteImport.update({
@@ -112,7 +142,12 @@ export interface FileRoutesByFullPath {
   '/api/discord/logout': typeof ApiDiscordLogoutRoute
   '/api/discord/start': typeof ApiDiscordStartRoute
   '/api/squad/board': typeof ApiSquadBoardRoute
-  '/api/squad/me': typeof ApiSquadMeRoute
+  '/api/home/alerts': typeof ApiHomeAlertsRoute
+  '/api/home/desk': typeof ApiHomeDeskRoute
+  '/api/home/door': typeof ApiHomeDoorRoute
+  '/api/home/me': typeof ApiHomeMeRoute
+  '/api/home/page': typeof ApiHomePageRoute
+  '/api/home/talk': typeof ApiHomeTalkRoute
   '/api/squad/pulse': typeof ApiSquadPulseRoute
   '/api/squad/sync': typeof ApiSquadSyncRoute
   '/api/tyrone/claim': typeof ApiTyroneClaimRoute
@@ -129,7 +164,12 @@ export interface FileRoutesByTo {
   '/api/discord/logout': typeof ApiDiscordLogoutRoute
   '/api/discord/start': typeof ApiDiscordStartRoute
   '/api/squad/board': typeof ApiSquadBoardRoute
-  '/api/squad/me': typeof ApiSquadMeRoute
+  '/api/home/alerts': typeof ApiHomeAlertsRoute
+  '/api/home/desk': typeof ApiHomeDeskRoute
+  '/api/home/door': typeof ApiHomeDoorRoute
+  '/api/home/me': typeof ApiHomeMeRoute
+  '/api/home/page': typeof ApiHomePageRoute
+  '/api/home/talk': typeof ApiHomeTalkRoute
   '/api/squad/pulse': typeof ApiSquadPulseRoute
   '/api/squad/sync': typeof ApiSquadSyncRoute
   '/api/tyrone/claim': typeof ApiTyroneClaimRoute
@@ -147,7 +187,12 @@ export interface FileRoutesById {
   '/api/discord/logout': typeof ApiDiscordLogoutRoute
   '/api/discord/start': typeof ApiDiscordStartRoute
   '/api/squad/board': typeof ApiSquadBoardRoute
-  '/api/squad/me': typeof ApiSquadMeRoute
+  '/api/home/alerts': typeof ApiHomeAlertsRoute
+  '/api/home/desk': typeof ApiHomeDeskRoute
+  '/api/home/door': typeof ApiHomeDoorRoute
+  '/api/home/me': typeof ApiHomeMeRoute
+  '/api/home/page': typeof ApiHomePageRoute
+  '/api/home/talk': typeof ApiHomeTalkRoute
   '/api/squad/pulse': typeof ApiSquadPulseRoute
   '/api/squad/sync': typeof ApiSquadSyncRoute
   '/api/tyrone/claim': typeof ApiTyroneClaimRoute
@@ -166,7 +211,12 @@ export interface FileRouteTypes {
     | '/api/discord/logout'
     | '/api/discord/start'
     | '/api/squad/board'
-    | '/api/squad/me'
+    | '/api/home/alerts'
+    | '/api/home/desk'
+    | '/api/home/door'
+    | '/api/home/me'
+    | '/api/home/page'
+    | '/api/home/talk'
     | '/api/squad/pulse'
     | '/api/squad/sync'
     | '/api/tyrone/claim'
@@ -183,7 +233,12 @@ export interface FileRouteTypes {
     | '/api/discord/logout'
     | '/api/discord/start'
     | '/api/squad/board'
-    | '/api/squad/me'
+    | '/api/home/alerts'
+    | '/api/home/desk'
+    | '/api/home/door'
+    | '/api/home/me'
+    | '/api/home/page'
+    | '/api/home/talk'
     | '/api/squad/pulse'
     | '/api/squad/sync'
     | '/api/tyrone/claim'
@@ -200,7 +255,12 @@ export interface FileRouteTypes {
     | '/api/discord/logout'
     | '/api/discord/start'
     | '/api/squad/board'
-    | '/api/squad/me'
+    | '/api/home/alerts'
+    | '/api/home/desk'
+    | '/api/home/door'
+    | '/api/home/me'
+    | '/api/home/page'
+    | '/api/home/talk'
     | '/api/squad/pulse'
     | '/api/squad/sync'
     | '/api/tyrone/claim'
@@ -218,7 +278,12 @@ export interface RootRouteChildren {
   ApiDiscordLogoutRoute: typeof ApiDiscordLogoutRoute
   ApiDiscordStartRoute: typeof ApiDiscordStartRoute
   ApiSquadBoardRoute: typeof ApiSquadBoardRoute
-  ApiSquadMeRoute: typeof ApiSquadMeRoute
+  ApiHomeAlertsRoute: typeof ApiHomeAlertsRoute
+  ApiHomeDeskRoute: typeof ApiHomeDeskRoute
+  ApiHomeDoorRoute: typeof ApiHomeDoorRoute
+  ApiHomeMeRoute: typeof ApiHomeMeRoute
+  ApiHomePageRoute: typeof ApiHomePageRoute
+  ApiHomeTalkRoute: typeof ApiHomeTalkRoute
   ApiSquadPulseRoute: typeof ApiSquadPulseRoute
   ApiSquadSyncRoute: typeof ApiSquadSyncRoute
   ApiTyroneClaimRoute: typeof ApiTyroneClaimRoute
@@ -297,11 +362,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSquadBoardRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/squad/me': {
-      id: '/api/squad/me'
-      path: '/api/squad/me'
-      fullPath: '/api/squad/me'
-      preLoaderRoute: typeof ApiSquadMeRouteImport
+    '/api/home/alerts': {
+      id: '/api/home/alerts'
+      path: '/api/home/alerts'
+      fullPath: '/api/home/alerts'
+      preLoaderRoute: typeof ApiHomeAlertsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/desk': {
+      id: '/api/home/desk'
+      path: '/api/home/desk'
+      fullPath: '/api/home/desk'
+      preLoaderRoute: typeof ApiHomeDeskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/door': {
+      id: '/api/home/door'
+      path: '/api/home/door'
+      fullPath: '/api/home/door'
+      preLoaderRoute: typeof ApiHomeDoorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/me': {
+      id: '/api/home/me'
+      path: '/api/home/me'
+      fullPath: '/api/home/me'
+      preLoaderRoute: typeof ApiHomeMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/page': {
+      id: '/api/home/page'
+      path: '/api/home/page'
+      fullPath: '/api/home/page'
+      preLoaderRoute: typeof ApiHomePageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/talk': {
+      id: '/api/home/talk'
+      path: '/api/home/talk'
+      fullPath: '/api/home/talk'
+      preLoaderRoute: typeof ApiHomeTalkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/squad/pulse': {
@@ -346,7 +446,12 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDiscordLogoutRoute: ApiDiscordLogoutRoute,
   ApiDiscordStartRoute: ApiDiscordStartRoute,
   ApiSquadBoardRoute: ApiSquadBoardRoute,
-  ApiSquadMeRoute: ApiSquadMeRoute,
+  ApiHomeAlertsRoute: ApiHomeAlertsRoute,
+  ApiHomeDeskRoute: ApiHomeDeskRoute,
+  ApiHomeDoorRoute: ApiHomeDoorRoute,
+  ApiHomeMeRoute: ApiHomeMeRoute,
+  ApiHomePageRoute: ApiHomePageRoute,
+  ApiHomeTalkRoute: ApiHomeTalkRoute,
   ApiSquadPulseRoute: ApiSquadPulseRoute,
   ApiSquadSyncRoute: ApiSquadSyncRoute,
   ApiTyroneClaimRoute: ApiTyroneClaimRoute,

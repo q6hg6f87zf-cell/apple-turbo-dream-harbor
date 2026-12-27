@@ -51,26 +51,13 @@ export type SyncPayload = {
 
 /** What anyone may see. Totals only: there is no field here that could hold a person. */
 export type Pulse = {
-  live: null | { startedAt: string; viewers: number; peak: number; likes: number; comments: number; shares: number };
+  live: null | { startedAt: string; viewers: number; peak: number; likes: number; comments: number; shares: number; /** False when Brent flipped the switch himself, so there are no numbers yet. */ counted: boolean };
   week: null | { people: number; comments: number; likes: number; lives: number };
   /** When Tyrone last checked in. Null until his first message. */
   updatedAt: string | null;
 };
 export type BoardRow = { key: string; name: string | null; value: number; rank: number; movement: number | null; me: boolean };
 export type Board = { period: Period; category: Category; label: string; people: number; updatedAt: string; rows: BoardRow[]; me: BoardRow | null };
-export type Me =
-  | { state: "guest" }
-  | { state: "not-member"; name: string }
-  | {
-      state: "member";
-      name: string;
-      hidden: boolean;
-      starKey: string | null;
-      /** `squadRank` is among members only. It decides the card, the same way Tyrone does it. */
-      standing: null | { points: number; lives: number; rank: number | null; squadRank: number; week: { points: number; rank: number } | null };
-      memories: { id: string; claim: string }[];
-    };
-
 const LIMIT = { boards: 5, rows: 500, members: 5000 };
 const MAX = Number.MAX_SAFE_INTEGER;
 

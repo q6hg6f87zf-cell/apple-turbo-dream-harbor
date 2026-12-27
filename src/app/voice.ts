@@ -1,0 +1,79 @@
+/**
+ * Everything Tyrone says when he isn't thinking for himself. Dry, warm, cowboy.
+ * Several lines per moment, and `pick` never gives the same one twice running.
+ */
+const last = new Map<string, number>();
+export function pick(key: string, lines: readonly string[]) {
+  let i = Math.floor(Math.random() * lines.length);
+  if (lines.length > 1 && i === last.get(key)) i = (i + 1) % lines.length;
+  last.set(key, i);
+  return lines[i];
+}
+
+/** The trail outside the gate. */
+export const TRAIL: Record<string, string[]> = {
+  hello: ["Evenin', partner. Gate's just up the trail.", "Well, I'll be damned. Company.", "Howdy. Mind the ice, it bites."],
+  lantern: ["There we go. Now I can see what I'm about to hit.", "Much obliged, partner.", "One less thing hiding out here."],
+  dark: ["Bold choice, partner.", "Sure. Who needs to see."],
+  owl: ["I'll be damned. Full rotation. Show-off.", "It has been watching longer than the porch light has been on.", "He asks who. Every night. I've told him."],
+  fire: ["Somebody left the coffee on. Bless 'em.", "Careful, partner. I'm mostly oil.", "Now that's a fire."],
+  log: ["That log and I have history.", "Low gravity it ain't. I still clear it.", "One wheel, partner. Every log is personal."],
+  tree: ["Snow down the exhaust. Thank you for that.", "Tree one, Tyrone nothing.", "I felt that in my gauges."],
+  radio: ["Now you're talking.", "I'll be damned, they're playing my song.", "One wheel, two left hands. Watch this."],
+  moon: ["That's home, partner. Up there.", "Prettiest rock I ever drove on."],
+  tyrone: ["Easy, partner. You'll ruin my reputation.", "That's my good side. They all are.", "Buy a robot a drink first.", "I am bolted to one wheel and you're poking me. Fine."],
+  "alley-fox": ["Walked in like it owns the lease. Honestly, convincing.", "Fox. Count your sandwiches, partner."],
+  "lynx-kit": ["Spots, big feet, and a stare that has not decided yet.", "Don't let the feet fool you, partner. That's a lot of cat on the way."],
+  porcupine: ["Slow, certain, and not interested in your schedule.", "I'll be damned. A pincushion with opinions."],
+  "bull-moose": ["Antlers, silence, and absolute right of way.", "Back up slow, partner. He's got the paperwork for this road."],
+};
+
+export const ERRORS: Record<string, string> = {
+  email: "That email looks a little sideways, partner. Check it for me.",
+  username: "Usernames are 3 to 20 letters, numbers or underscores. No spaces.",
+  password: "Make it at least 8 characters, partner. Something a coyote couldn't guess.",
+  "taken-email": "I already know somebody by that email. Try coming in instead.",
+  "taken-username": "Somebody's already riding under that name. Pick another.",
+  "no match": "That doesn't match anything in my ledger, partner. Try again.",
+  "slow down": "Whoa there. Too many tries. Give it a few minutes.",
+  unavailable: "The gate's stuck, partner. Give it a minute and try again.",
+};
+
+/** When a form answer won't do. */
+export const NOPE: Record<string, string> = {
+  callName: "I need something to holler, partner.",
+  tiktok: "That doesn't look like a TikTok handle. Letters, numbers, dots and underscores.",
+  snapchat: "Snapchat wouldn't take that name, partner. Check it.",
+  instagram: "Instagram wouldn't take that name, partner. Check it.",
+  x: "X wouldn't take that name, partner. Fifteen characters, letters and numbers.",
+  country: "Pick one off the wheel, partner.",
+  region: "Pick one off the wheel, partner.",
+  adult: "I've got to know that one first.",
+  rules: "I can't open the gate until we shake on it.",
+};
+
+/** The moon. */
+export const MOON = {
+  first: (n: string) => pick("first", [`Well, I'll be damned. ${n} made it.`, `There you are, ${n}. Chair's warm.`]),
+  back: (n: string) => pick("back", [`Well I'll be damned, ${n}. You came back!`, `Howdy, ${n}. Chair's still yours.`, `${n}. I notice when familiar boots cross the porch.`, `Look who rode in. Evenin', ${n}.`]),
+  tap: ["Mind the paint, partner.", "Careful, that tickles the gears.", "Mad? Partner, this is my resting pressure.", "I have one optic and no hormones. Still, noted.", "Watch your step. The craters bite."],
+  earth: ["Give it a spin. Everybody down there will feel that.", "I'll be damned, it still turns.", "Careful, partner. People live on that."],
+  forget: ["Gone. Like it never happened, partner.", "Struck from the ledger."],
+  hide: ["Quiet star it is, partner.", "Never saw you."],
+  show: ["There you are. Stand up straight.", "I'll be damned, it's got a name."],
+  saved: ["Now that's a porch.", "I'll be damned. You've got taste.", "Nailed it down myself, partner."],
+  five: ["That's neighbourly.", "Right in the palm, partner."],
+  note: ["Pinned it to the post for you.", "I'll see they get it, partner."],
+  asleep: ["My thinking's shut off for the night, partner. Ask me one of these instead.", "Radio's gone to static. Try me again later, partner."],
+  enough: ["That's plenty of talk for one day, partner. My valves need to cool.", "Same time tomorrow, partner."],
+} as const;
+
+/** What he says on each tab. */
+export const ARRIVALS: Record<string, string[]> = {
+  join: ["Porch light's on, partner."],
+  squad: ["That's the crew up there, partner.", "Every one of those lights is somebody.", "Good folks. Suspicious snacks."],
+  tyrone: ["Well now. You've got my full attention, partner.", "I'll be damned, a visitor. Push something.", "Chill? Partner, I'm bolted to one wheel. This is it."],
+  stories: ["I'm in most of these. You're welcome.", "Half of it's even true, partner."],
+  you: ["Your porch, partner. I just sweep it.", "Hang something up. It's your wall."],
+  page: ["Wipe your boots, partner. This is somebody's porch.", "Nice place. I've seen worse. I've built worse."],
+};

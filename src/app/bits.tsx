@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { LETTERS, TITLE_H } from "../scene/title-letters";
 
 const whole = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 1 });
 const short = new Intl.NumberFormat("en-CA", { notation: "compact", maximumFractionDigits: 1 });
@@ -62,5 +63,14 @@ export function Pick<T extends string>({ label, value, options, onPick }: { labe
         <button key={v} aria-pressed={v === value} onClick={() => onPick(v)}>{name}</button>
       ))}
     </div>
+  );
+}
+
+/** Drawn flat straight away. When the scene is ready, solid letters take its place. */
+export function Wordmark() {
+  return (
+    <svg viewBox={`0 0 1000 ${TITLE_H}`} role="img" aria-label="Moon Squad">
+      {LETTERS.map((l, i) => <path key={i} d={l.d} transform={`translate(${l.x} ${TITLE_H - l.y}) scale(1 -1)`} />)}
+    </svg>
   );
 }

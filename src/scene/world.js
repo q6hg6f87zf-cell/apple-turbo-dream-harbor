@@ -3,21 +3,23 @@
 import * as T from '../vendor/three.module.min.js';
 import { makeTyrone } from './tyrone.js';
 import { makeTitle } from './title.js';
+import { makeDot, makeFinish, makePuffs, NOISE, roomLight } from './fx.js';
 
 // Every tab is its own place in the sky. a, b, c: the aurora from its foot to its top. low, high: the glow at the horizon and overhead.
 const MOODS = {
   home: { a: '#1dff8c', b: '#0fa8ff', c: '#a13cff', low: '#0d6f78', high: '#14286e', rim: '#9fc4ff', k: .36 },
-  join: { a: '#ffd25e', b: '#ff7a34', c: '#ff3f7a', low: '#b3571a', high: '#43164f', rim: '#ffc48a', k: .34 },
+  page: { a: '#ffd25e', b: '#ff7a34', c: '#ff3f7a', low: '#b3571a', high: '#43164f', rim: '#ffc48a', k: .34 },
   squad: { a: '#58c8ff', b: '#6a45ff', c: '#ff56e6', low: '#5a22b4', high: '#1a1270', rim: '#b79bff', k: .36 },
   tyrone: { a: '#ffc04a', b: '#ff5a2a', c: '#c8246e', low: '#ac4218', high: '#3b0f42', rim: '#ffa060', k: .34 },
   stories: { a: '#ff7ab8', b: '#ff2a6e', c: '#7a2cff', low: '#a8185e', high: '#2c0a56', rim: '#ff78b4', k: .36 },
-  you: { a: '#6ff0ff', b: '#3672ff', c: '#ffcf7a', low: '#155c9e', high: '#141a6a', rim: '#93e4ff', k: .36 }
+  you: { a: '#6ff0ff', b: '#3672ff', c: '#ffcf7a', low: '#155c9e', high: '#141a6a', rim: '#93e4ff', k: .36 },
+  deep: { a: '#2affd0', b: '#0b7cff', c: '#1a2cff', low: '#07506e', high: '#071a5a', rim: '#7fd8ff', k: .30 },
+  storm: { a: '#d8e6ff', b: '#7f8cff', c: '#5a3cff', low: '#3a4a78', high: '#1a1d44', rim: '#dfe8ff', k: .30 }
 };
+// A member's page wears the sky its owner picked.
+const SKIES = { aurora: 'home', ember: 'tyrone', violet: 'squad', neon: 'stories', frost: 'you', dawn: 'page', deep: 'deep', storm: 'storm' };
 
 const R = 20, H0 = -.449982, H1 = .414584, TAU = Math.PI * 2;
-const NOISE = `float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
-float f2(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*n2(p);p=p*2.03+7.1;a*=.5;}return s;}`;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k;
 
 export async function makeWorld(canvas, { onProgress = () => {}, calm = false } = {}) {
@@ -129,12 +131,7 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
   scene.add(sun, new T.HemisphereLight('#7c93b5', '#2a2623', .30));
   const rim = new T.DirectionalLight('#9dbbe6', 2.1); rim.color = mood.rim.value; rim.position.set(-8, 5, -9); scene.add(rim);
   const auroraLight = new T.DirectionalLight('#48ff9a', 0); auroraLight.position.set(-2, 8, -8); scene.add(auroraLight);
-  { // reflections for the metal: soft panels in a dark room
-    const s = new T.Scene(); s.background = new T.Color('#05080d');
-    const panel = (c, i, w, h, x, y, z) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(i), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
-    panel('#fff0dc', 10, 5, 5, 6, 6, 6); panel('#8fb6ff', 4.5, 3, 9, -9, 3, -3); panel('#ffffff', 5, 7, 1.2, 0, 9, 1); panel('#ffc48c', 1.6, 3, 5, 8, 0, -5); panel('#57ff9d', 1.4, 7, 2, -2, 1, -10); panel('#8a8580', .75, 26, 26, 0, -7, 0); panel('#cfe0ff', 2.4, 2, 6, -5, 2, 8);
-    const pm = new T.PMREMGenerator(gl); scene.environment = pm.fromScene(s, .035).texture; scene.environmentIntensity = 1.15; pm.dispose();
-  }
+  roomLight(gl, scene);
 
   // ---- moon ----
   const spin = new T.Group(); spin.position.y = -R; scene.add(spin);
@@ -176,7 +173,7 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
   }
 
   // ---- things along the road ----
-  const halos = []; const dot = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); for (let i = 1; i <= 12; i++) { const q = i / 12; g.addColorStop(q, `rgba(255,255,255,${Math.pow(1 - q, 3.4) * .7})`); }; x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c); })();
+  const halos = []; const dot = makeDot();
   const halo = (g, x, y, z, s, c, k = 1) => { const m = new T.Sprite(new T.SpriteMaterial({ map: dot, color: c, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: k })); m.position.set(x, y, z); m.scale.setScalar(s); g.add(m); halos.push([m, k]); };
   const pool = (g, x, z, s) => { const m = new T.Mesh(new T.PlaneGeometry(s, s), new T.MeshBasicMaterial({ map: dot, color: '#ff9d42', blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: .42 })); m.rotation.x = -Math.PI / 2; m.position.set(x, .07, z); g.add(m); halos.push([m, .42]); };
   const std = (c, r = .85, m = 0, e = {}) => new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m, envMapIntensity: .5, ...e });
@@ -216,12 +213,7 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
   // ---- Tyrone ----
   const ty = makeTyrone({ metal, aniso }); scene.add(ty.root);
   // steam and dust
-  const NP = 230, pp = new Float32Array(NP * 3), pa = new Float32Array(NP * 4), vel = [], life = new Float32Array(NP).fill(1), dur = new Float32Array(NP).fill(1); for (let i = 0; i < NP; i++) vel.push(new T.Vector3());
-  const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.BufferAttribute(pp, 3)); pg.setAttribute('a', new T.BufferAttribute(pa, 4));
-  const puffs = new T.Points(pg, new T.ShaderMaterial({ uniforms: { map: { value: dot }, sc: { value: 1 } }, transparent: true, depthWrite: false,
-    vertexShader: 'attribute vec4 a;uniform float sc;varying vec4 v;void main(){v=a;vec4 p=modelViewMatrix*vec4(position,1.);gl_PointSize=a.x*sc/-p.z;gl_Position=projectionMatrix*p;}',
-    fragmentShader: NOISE + 'varying vec4 v;void main(){vec2 c=gl_PointCoord-.5;float d=length(c)*2.;float n=n2(c*7.+v.z*31.);float al=smoothstep(1.,.05,d+(n-.5)*.7)*v.y;vec3 col=v.w>.5?vec3(.62,.59,.55):mix(vec3(.55,.62,.70),vec3(.95,.93,.90),n);gl_FragColor=vec4(col*.85,al);}' })); puffs.frustumCulled = false; scene.add(puffs);
-  let pi = 0; const emit = (p, vx, vy, vz, s, d, kind) => { const i = pi++ % NP; p.toArray(pp, i * 3); vel[i].set(vx, vy, vz); life[i] = 0; dur[i] = d; pa[i * 4] = s; pa[i * 4 + 2] = Math.random(); pa[i * 4 + 3] = kind; };
+  const puffs = makePuffs(dot, 230), emit = puffs.emit; scene.add(puffs.points);
   // embers: slow sparks in the colour of the place
   const NE = small ? 60 : 110, ep = new Float32Array(NE * 3), es = new Float32Array(NE * 2); for (let i = 0; i < NE; i++) { ep[i * 3] = (Math.random() - .5) * 13; ep[i * 3 + 1] = Math.random() * 7; ep[i * 3 + 2] = -5 + Math.random() * 9; es[i * 2] = Math.random(); es[i * 2 + 1] = .5 + Math.random(); }
   const eg = new T.BufferGeometry(); eg.setAttribute('position', new T.BufferAttribute(ep, 3)); eg.setAttribute('s', new T.BufferAttribute(es, 2));
@@ -235,20 +227,12 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
   const sh = new T.Mesh(new T.PlaneGeometry(26, .32), new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float k;varying vec2 u;void main(){float a=pow(u.x,3.)*(1.-abs(u.y-.5)*2.);gl_FragColor=vec4(vec3(.85,.95,1.)*a*k*2.4,1.);}' })); sh.visible = false; scene.add(sh); let shT = 5, shA = 0;
 
   // ---- picture finishing: bloom, tone, grain ----
-  const rtO = { type: T.HalfFloatType, samples: 4 }, full = new T.WebGLRenderTarget(4, 4, rtO), lo = [0, 1, 2, 3].map(() => new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false }));
-  const quad = new T.Mesh(new T.PlaneGeometry(2, 2)), qs = new T.Scene(), qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; qs.add(quad);
-  const QV = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', Q = (uniforms, f) => new T.ShaderMaterial({ uniforms, vertexShader: QV, fragmentShader: 'varying vec2 u;' + f, depthTest: false, depthWrite: false });
-  const bright = Q({ m: { value: null }, p: { value: new T.Vector2() } }, 'uniform sampler2D m;uniform vec2 p;void main(){vec3 c=vec3(0.);for(int i=0;i<4;i++){vec2 o=vec2(float(i%2)*2.-1.,float(i/2)*2.-1.);c+=min(texture2D(m,u+o*p).rgb,vec3(8.));}c*=.25;float l=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*smoothstep(.75,1.7,l),1.);}');
-  const blur = Q({ m: { value: null }, d: { value: new T.Vector2() } }, 'uniform sampler2D m;uniform vec2 d;void main(){vec3 c=texture2D(m,u).rgb*.2270270;c+=(texture2D(m,u+d*1.3846).rgb+texture2D(m,u-d*1.3846).rgb)*.3162162;c+=(texture2D(m,u+d*3.2308).rgb+texture2D(m,u-d*3.2308).rgb)*.0702703;gl_FragColor=vec4(c,1.);}');
-  const fin = Q({ m: { value: null }, b: { value: null }, c: { value: null }, t: { value: 0 }, asp: { value: 1 }, fade: { value: 0 } }, `uniform sampler2D m,b,c;uniform float t,asp,fade;vec3 neutral(vec3 c){float x=min(c.r,min(c.g,c.b));float o=x<.08?x-6.25*x*x:.04;c-=o;float p=max(c.r,max(c.g,c.b));if(p<.70)return c;float d=.30,n=1.-d*d/(p+d-.70);c*=n/p;float g=1.-1./(.18*(p-n)+1.);return mix(c,vec3(n),g);}
-    void main(){vec3 k=texture2D(m,u).rgb+texture2D(b,u).rgb*.55+texture2D(c,u).rgb*.75;vec2 q=u-.5;k*=1.-dot(q,q)*.62;k=neutral(k*1.42);k=mix(vec3(dot(k,vec3(.2126,.7152,.0722))),k,.94);k=mix(k*12.92,1.055*pow(max(k,0.),vec3(1./2.4))-.055,step(.0031308,k));
-    float n=fract(sin(dot(gl_FragCoord.xy+t,vec2(12.9898,78.233)))*43758.5453);k+=(n-.5)*.018;gl_FragColor=vec4(k*fade,1.);}`);
-  const pass = (mat, to) => { quad.material = mat; gl.setRenderTarget(to); gl.render(qs, qc); };
+  const finish = makeFinish(gl);
 
   // ---- camera ----
   const VIEWS = {
-    tall: { home: [12.4, .05, .52, 1.42, .47, .53], squad: [17.5, -.09, .62, 1.2, .27, .452], tyrone: [8.0, .05, .42, 2.2, .48, .392], stories: [10.6, .07, -.50, 1.5, .5, .452], you: [10.2, .10, .85, 1.5, .47, .455], join: [9.6, .03, .42, 1.6, .48, .462] },
-    wide: { home: [9.2, .05, .50, 1.65, .68, .53], squad: [12.5, -.06, .50, 1.5, .76, .67], tyrone: [8.0, .03, .42, 1.78, .5, .53], stories: [8.8, .07, -.50, 1.55, .5, .53], you: [8.2, .12, .85, 1.5, .5, .53], join: [7.2, .03, .40, 1.6, .5, .54] }
+    tall: { home: [12.4, .05, .52, 1.42, .47, .53], squad: [17.5, -.09, .62, 1.2, .27, .452], tyrone: [8.0, .05, .42, 2.2, .48, .392], stories: [10.6, .07, -.50, 1.5, .5, .452], you: [10.2, .10, .85, 1.5, .47, .455], page: [9.6, .03, .42, 1.6, .48, .462] },
+    wide: { home: [9.2, .05, .50, 1.65, .68, .53], squad: [12.5, -.06, .50, 1.5, .76, .67], tyrone: [8.0, .03, .42, 1.78, .5, .53], stories: [8.8, .07, -.50, 1.55, .5, .53], you: [8.2, .12, .85, 1.5, .5, .53], page: [7.2, .03, .40, 1.6, .5, .54] }
   };
   let room = [56, 500], trick = 0, shake = 0;
   let W = 1, Hh = 1, view = 'home', wide = false, panel = 0, scale = 1, first = true;
@@ -257,7 +241,7 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
   function frameTall(h, home, card, desk, top) {
     const T34 = 2 * Math.tan(cam.fov * Math.PI / 360), set = (v, y0, ppu, top = 3.46) => { const q = VIEWS.tall[v]; q[0] = h / (T34 * ppu); q[5] = (y0 + (top - q[3]) * ppu) / h; };
     set('home', home[0], Math.min((home[1] - home[0]) / 3.46, W * .315)); const s = card - 150;
-    const y0 = h < 640 ? 64 : 92; set('tyrone', y0, Math.min((desk - y0 - 10) / 3.5, W * .34)); room = [h < 640 ? 24 : 56, desk]; set('join', 150, Math.min(s / 1.5, W * .42)); const yt = Math.min(132, top * .5), st = top - yt; set('stories', yt, Math.min(st / 1.12, W * .36)); set('you', yt, Math.min(st / 1.12, W * .36)); set('squad', 150 + s * .3, Math.min(s / 2.85, W * .22));
+    const y0 = h < 640 ? 64 : 92; set('tyrone', y0, Math.min((desk - y0 - 10) / 3.5, W * .34)); room = [h < 640 ? 24 : 56, desk]; set('page', 150, Math.min(s / 1.5, W * .42)); const yt = Math.min(132, top * .5), st = top - yt; set('stories', yt, Math.min(st / 1.12, W * .36)); set('you', yt, Math.min(st / 1.12, W * .36)); set('squad', 150 + s * .3, Math.min(s / 2.85, W * .22));
   }
   const between = (x) => { const rail = Hh < 480 ? 96 : 120; return (rail + x * (W - panel - rail)) / W; }; // the sky left between the menu and the card
   const goal = () => { const g = VIEWS[wide ? 'wide' : 'tall'][view].slice(); if (wide && Hh < 480) { g[0] *= 1.16; g[5] += .05; } if (wide && view !== 'home') g[4] = between(g[4]);
@@ -282,15 +266,14 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
     if (box) Object.assign(title.box, box);
     if (home && !isWide) { W = w; frameTall(h, home, card, desk, tallCard); }
     W = Math.max(1, w); Hh = Math.max(1, h); wide = isWide; panel = pw; const dpr = Math.min(devicePixelRatio || 1, small ? 2 : 2) * scale;
-    gl.setPixelRatio(1); gl.setSize(Math.round(W * dpr), Math.round(Hh * dpr), false); const a = Math.round(W * dpr), b = Math.round(Hh * dpr); full.setSize(a, b);
-    lo[0].setSize(a >> 2, b >> 2); lo[1].setSize(a >> 2, b >> 2); lo[2].setSize(a >> 4, b >> 4); lo[3].setSize(a >> 4, b >> 4);
-    starU.px.value = dpr * (small ? 1 : 1.05); puffs.material.uniforms.sc.value = b / (2 * Math.tan(cam.fov * Math.PI / 360)); placeSky(); if (first || calm) { goal().forEach((q, i) => cur[i] = q); if (first && !calm) { cur[0] += 5; cur[1] += .16; cur[2] += .7; } first = false; }
+    gl.setPixelRatio(1); gl.setSize(Math.round(W * dpr), Math.round(Hh * dpr), false); const a = Math.round(W * dpr), b = Math.round(Hh * dpr); finish.resize(a, b);
+    starU.px.value = dpr * (small ? 1 : 1.05); puffs.scale.value = b / (2 * Math.tan(cam.fov * Math.PI / 360)); placeSky(); if (first || calm) { goal().forEach((q, i) => cur[i] = q); if (first && !calm) { cur[0] += 5; cur[1] += .16; cur[2] += .7; } first = false; }
   }
 
   // ---- frame ----
   let dist = R * (TAU - Math.PI + .40) , boost = 0, stop = 0, liveT = 0, crewT = 0, fade = 0, t = 0; const tmp = new T.Vector3(), lookAt = { x: 0, y: 0, on: 0 };
   dist = (Math.PI + .02) * -R + R * TAU;
-  let sinceIdle = 0, steam = 0, dustAcc = 0, high = 0;
+  let sinceIdle = 0, steam = 0, dustAcc = 0, high = 0, flare = 0, whirl = 0;
   const land = k => { // he comes down hard and the place answers
     if (calm) return; shake = Math.min(1, k); wave.visible = true; wave.material.uniforms.k.value = 0; title.kick(k);
     for (let i = 0; i < 34; i++) { const a = i / 34 * TAU, v = .8 + Math.random() * 1.3; emit(tmp.set(Math.sin(a) * .35, .08, Math.cos(a) * .35), Math.sin(a) * v, .25 + Math.random() * .5, Math.cos(a) * v, .34, .8 + Math.random() * .6, 1); }
@@ -298,8 +281,8 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
   function step(dt) {
     fade = Math.min(1, fade + dt * 1.4); if (still) dt = 0; // paused: time stops, tabs still work
     t += dt; starU.t.value = t;
-    { const m = want[view], k = still || calm ? 1 : 1 - Math.exp(-dt * 2.6); for (const n of ['a', 'b', 'c', 'low', 'high', 'rim']) mood[n].value.lerp(m[n], k); mood.k.value = lerp(mood.k.value, m.k, k); }
-    trick = { flip: 1, hop: 1, cheer: 1 }[ty.state.act] ? .7 : Math.max(0, trick - dt); shake = Math.max(0, shake - dt * 2.2);
+    { const m = want[(view === 'page' && SKIES[sky]) || view], k = still || calm ? 1 : 1 - Math.exp(-dt * 2.6); for (const n of ['a', 'b', 'c', 'low', 'high', 'rim']) mood[n].value.lerp(m[n], k); mood.k.value = lerp(mood.k.value, m.k, k); }
+    trick = { flip: 1, hop: 1, cheer: 1, jets: 1, lasso: 1, juggle: 1 }[ty.state.act] ? .7 : Math.max(0, trick - dt); shake = Math.max(0, shake - dt * 2.2);
     if (wave.visible) { const w = wave.material.uniforms.k; w.value += dt * 1.5; wave.scale.setScalar(.6 + 5.4 * (1 - (1 - Math.min(1, w.value)) ** 2)); wave.position.y = .1; if (w.value >= 1) wave.visible = false; }
     const g = goal();
     for (let i = 0; i < 6; i++) { if (calm || still) { cur[i] = g[i]; vv[i] = 0; continue; } const k = i === 4 || i === 5 ? 62 : 34, c = 2 * Math.sqrt(k) * .94; const n = Math.max(1, Math.ceil(dt / .016)); for (let j = 0; j < n; j++) { const h = dt / n; vv[i] += (-(cur[i] - g[i]) * k - vv[i] * c) * h; cur[i] += vv[i] * h; } }
@@ -309,25 +292,21 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
     const a = -dist / R; spin.rotation.x = a; const u = ((a + Math.PI) / TAU % 1 + 1) % 1, gh = hAt(u, .5), gf = hAt(u + .35 / (TAU * R), .5), gb = hAt(u - .35 / (TAU * R), .5); ty.root.position.y = gh + .008; ty.root.rotation.x = -Math.atan2(gb - gf, .7) * .5; skyG.rotation.x = a * .12;
     liveT += ((live ? 1 : 0) - liveT) * (still ? 1 : 1 - Math.exp(-dt * 1.7)); starU.live.value = liveT; auroraLight.intensity = .25 + liveT * 1.7; crewT += ((view === 'squad' ? 1 : 0) - crewT) * (still ? 1 : 1 - Math.exp(-dt * 1.9)); starU.crew.value = crewT; crew.visible = crewT > .01;
     globe.rotation.y += dt * .012; const fl = 1 + Math.sin(t * 9.1) * .03 + Math.sin(t * 5.3) * .03; for (const [m, k] of halos) m.material.opacity = k * fl * (1 + liveT * .5);
+    if (!calm && r.jets) for (const v of ty.vents) for (let i = 0; i < 2; i++) { const p = v.clone(); p.y -= 1.15; ty.body.localToWorld(p); emit(p, (Math.random() - .5) * .5, -2.4 - Math.random(), (Math.random() - .5) * .5, .26, .5 + Math.random() * .4, 0); }
+    if (!calm && r.burn > .4) for (let i = 0; i < 2; i++) { const a = Math.random() * TAU, v = 1 + Math.random() * 1.4; emit(tmp.set(Math.sin(a) * .4, .1, Math.cos(a) * .4), Math.sin(a) * v, .2 + Math.random() * .5, Math.cos(a) * v, .34, .7 + Math.random() * .5, 1); }
+    flare = Math.max(0, flare - dt * .55); mood.k.value = Math.min(1.3, mood.k.value + flare * dt * 5); whirl *= Math.exp(-dt * .9); globe.rotation.y += whirl * dt;
     // his eyes follow you, then wander
     sinceIdle += dt; if (sinceIdle > 3.5) { lookAt.x = Math.sin(t * .37) * .5 + (view === 'home' && wide ? .15 : .25); lookAt.y = Math.sin(t * .53) * .25; } ty.state.lookX = lookAt.x; ty.state.lookY = lookAt.y;
     if (!calm) {
       steam += dt * (4.5 + boost * 18); while (steam > 1) { steam--; const p = ty.vents[Math.random() < .5 ? 0 : 1].clone(); ty.body.localToWorld(p); emit(p, (Math.random() - .5) * .10, .50 + Math.random() * .3, -.16 - ty.state.v * .28, .22, 1.7 + Math.random(), 0); }
       dustAcc += dt * Math.max(0, ty.state.v - .6) * 7; if (r.air > .05) dustAcc = 0; while (dustAcc > 1) { dustAcc--; emit(tmp.set((Math.random() - .5) * .3, gh + .05, -.35), (Math.random() - .5) * .5, .3 + Math.random() * .4 + boost * .5, -.5 - ty.state.v * .4, .26, .9 + Math.random() * .7, 1); }
-      for (let i = 0; i < NP; i++) { if (life[i] >= 1) { pa[i * 4 + 1] = 0; continue; } life[i] += dt / dur[i]; const k = pa[i * 4 + 3]; vel[i].y -= dt * (k ? .62 : -.04); vel[i].multiplyScalar(Math.exp(-dt * (k ? .5 : .75))); pp[i * 3] += vel[i].x * dt; pp[i * 3 + 1] += vel[i].y * dt; pp[i * 3 + 2] += vel[i].z * dt; pa[i * 4] += dt * (k ? .35 : .42); pa[i * 4 + 1] = Math.sin(Math.min(1, life[i] * 5) * 1.57) * Math.pow(1 - Math.min(1, life[i]), 1.4) * (k ? .34 : .36); }
-      pg.attributes.position.needsUpdate = pg.attributes.a.needsUpdate = true;
+      puffs.step(dt);
       shT -= dt * (1 + liveT * 3); if (shT < 0) { shT = 6 + Math.random() * 9; shA = 1; sh.position.set(-60 + Math.random() * 60, 42 + Math.random() * 30, -120); sh.rotation.z = -.35 - Math.random() * .4; } if (shA > 0) { shA -= dt * 1.5; sh.translateX(dt * 95); sh.material.uniforms.k.value = Math.sin(Math.max(0, shA) * Math.PI); sh.visible = shA > 0; }
     }
     aim(true); title.step(dt, view === 'home', calm || still, { x: ty.state.hx, y: ty.state.hy }); title.pin(cam, W, Hh, cur[4], cur[5], cur[0] + 2.6, wide ? .20 : 0);
   }
-  function draw() {
-    gl.setRenderTarget(full); gl.render(scene, cam);
-    bright.uniforms.m.value = full.texture; bright.uniforms.p.value.set(1 / full.width, 1 / full.height); pass(bright, lo[0]);
-    const bl = (a, b, k) => { blur.uniforms.m.value = a.texture; blur.uniforms.d.value.set(k / a.width, 0); pass(blur, b); blur.uniforms.m.value = b.texture; blur.uniforms.d.value.set(0, k / a.height); pass(blur, a); };
-    bl(lo[0], lo[1], 1); blur.uniforms.m.value = lo[0].texture; blur.uniforms.d.value.set(0, 0); pass(blur, lo[2]); bl(lo[2], lo[3], 1); bl(lo[2], lo[3], 2);
-    fin.uniforms.m.value = full.texture; fin.uniforms.b.value = lo[0].texture; fin.uniforms.c.value = lo[2].texture; fin.uniforms.t.value = t % 7; fin.uniforms.fade.value = fade; pass(fin, null);
-  }
-  let live = false, still = false, slow = 0, n = 0;
+  const draw = () => finish.draw(scene, cam, t, fade);
+  let sky = '', live = false, still = false, slow = 0, n = 0;
   return {
     resize, step, draw, ty,
     tune(ms) { // drop resolution a little if the device is struggling
@@ -335,10 +314,12 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
     },
     setView(v) { if (v !== view) { view = v; boost = Math.max(boost, v === 'home' ? .35 : .55); orb.vz = orb.ve = 0; } },
     tapTitle(x, y) { return view === 'home' && title.tap(x, y); },
+    /** Give the Earth a spin. The aurora notices. */
+    tapEarth(x, y) { earth.getWorldPosition(tmp); const r = earth.scale.x, a = tmp.clone().project(cam), b = tmp.add(new T.Vector3(0, r, 0)).project(cam), px = (a.x + 1) / 2 * W, py = (1 - a.y) / 2 * Hh; if (a.z > 1 || Math.hypot(x - px, y - py) > Math.max(26, Math.abs(b.y - a.y) / 2 * Hh * 1.1)) return false; whirl += 5; flare = 1; return true; },
     setLive(b) { live = b; if (b) { boost = 1; ty.act('cheer'); } },
     look(x, y) { lookAt.x = x; lookAt.y = y; sinceIdle = 0; },
     orbit(dx, dy) { orb.az -= dx; orb.el += dy; }, hold(b, vx = 0, vy = 0) { orb.down = b; if (!b) { orb.vz = -vx; orb.ve = vy; } },
-    setStill(b) { still = b; }, go() { boost = 1.3; }, rest(s) { stop = s; }, say(s) { ty.state.talk = s; },
+    setStill(b) { still = b; }, setSky(s) { sky = s; }, go() { boost = 1.3; }, rest(s) { stop = s; }, say(s) { ty.state.talk = s; },
     headAt(up = 0) { ty.head.getWorldPosition(tmp); tmp.y += 1.36 + up; tmp.project(cam); return [(tmp.x + 1) / 2 * W, (1 - tmp.y) / 2 * Hh]; },
     hit(x, y) { ty.root.getWorldPosition(tmp); const p = (yy) => { const q = new T.Vector3(tmp.x, tmp.y + yy, tmp.z).project(cam); return [(q.x + 1) / 2 * W, (1 - q.y) / 2 * Hh]; }; const a = p(0), b = p(3.4), h = a[1] - b[1]; return Math.abs(x - (a[0] + b[0]) / 2) < h * .36 && y > b[1] && y < a[1]; },
     dispose() { gl.setAnimationLoop(null); gl.dispose(); },

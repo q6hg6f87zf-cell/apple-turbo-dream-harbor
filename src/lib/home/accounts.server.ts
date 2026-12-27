@@ -1,0 +1,248 @@
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import type { Sql } from "@/lib/db";
+import { editProfile, missing, readLook, readProfile, SOCIALS, GAMES, type Folk, type Home, type Look, type Note, type Page, type Profile, type Standing } from "./shape";
+
+/** Accounts, sessions and pages: every query for them, in one place. Takes `sql` so the tests can run it on a real database. */
+
+export const COOKIE = "ms_home";
+const DAYS = 90;
+export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const num = (v: unknown) => Number(v ?? 0);
+
+// ---- passwords ----
+const COST = { N: 32768, r: 8, p: 1, maxmem: 96 * 1024 * 1024 };
+const derive = (password: string, salt: Buffer) => new Promise<Buffer>((ok, no) => scrypt(password, salt, 32, COST, (e, k) => (e ? no(e) : ok(k))));
+export async function hashPassword(password: string) {
+  const salt = randomBytes(16);
+  return `s1$${salt.toString("base64url")}$${(await derive(password, salt)).toString("base64url")}`;
+}
+export async function checkPassword(password: string, stored: string) {
+  const [v, salt, hash] = stored.split("$");
+  if (v !== "s1" || !salt || !hash) return false;
+  const want = Buffer.from(hash, "base64url");
+  const got = await derive(password, Buffer.from(salt, "base64url"));
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+/** Checked when there's no such account, so a wrong email takes as long as a wrong password. */
+const NOBODY = "s1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+/** The spare key: 80 random bits, in letters nobody mixes up. */
+function newKey() {
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const s = [...randomBytes(16)].map((b) => abc[b % 32]).join("");
+  return { shown: s.match(/.{4}/g)!.join("-"), hash: sha(`key:${s}`) };
+}
+
+// ---- tries ----
+/** True while there are tries left. Works across every server the site runs on. */
+export async function allow(sql: Sql, key: string, max: number, minutes: number) {
+  const rows = await sql.query<{ n: unknown }>(
+    `insert into squad_try as t (key, n, resets_at) values ($1, 1, now() + make_interval(mins => $2::int))
+     on conflict (key) do update set n = case when t.resets_at < now() then 1 else t.n + 1 end,
+       resets_at = case when t.resets_at < now() then excluded.resets_at else t.resets_at end
+     returning n`,
+    [sha(key), minutes],
+  );
+  if (Math.random() < 0.02) await sql.query("delete from squad_try where resets_at < now() - interval '1 day'");
+  return num(rows[0].n) <= max;
+}
+
+// ---- sessions ----
+export async function openSession(sql: Sql, accountId: string) {
+  const token = randomBytes(32).toString("base64url");
+  await sql.query(`insert into squad_session (token_hash, account_id, expires_at) values ($1, $2, now() + interval '${DAYS} days')`, [sha(token), accountId]);
+  await sql.query("delete from squad_session where expires_at < now()");
+  return token;
+}
+export const sessionCookie = (token: string, secure = true) =>
+  `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? DAYS * 86400 : 0}${secure ? "; Secure" : ""}`;
+export const tokenOf = (request: Request) => /(?:^|;\s*)ms_home=([\w-]{43})(?:;|$)/.exec(request.headers.get("cookie") ?? "")?.[1] ?? "";
+export async function closeSession(sql: Sql, token: string) {
+  if (token) await sql.query("delete from squad_session where token_hash = $1", [sha(token)]);
+}
+
+export type Account = { id: string; username: string; owner: boolean; hidden: boolean; discordId: string | null; personKey: string | null; profile: Profile; look: Look; met: boolean };
+type Row = { id: string; username: string; is_owner: boolean; hidden: boolean; discord_id: string | null; person_key: string | null; profile: unknown; page: unknown; met: boolean };
+const COLS = "a.id, a.username, a.is_owner, a.hidden, a.discord_id, coalesce(a.person_key, m.person_key) as person_key, a.profile, a.page, a.met_at is not null as met";
+const FROM = "squad_account a left join squad_member m on m.discord_id = a.discord_id and m.active";
+const account = (r: Row): Account => ({ id: r.id, username: r.username, owner: r.is_owner, hidden: r.hidden, discordId: r.discord_id, personKey: r.person_key, profile: readProfile(r.profile), look: readLook(r.page), met: r.met });
+
+export async function whoIs(sql: Sql, token: string): Promise<Account | null> {
+  if (!token) return null;
+  const rows = await sql.query<Row>(`select ${COLS} from squad_session s join ${FROM} on true where s.token_hash = $1 and a.id = s.account_id and s.expires_at > now() and not a.banned`, [sha(token)]);
+  return rows[0] ? account(rows[0]) : null;
+}
+
+// ---- the door ----
+export async function join(sql: Sql, d: { email: string; username: string; password: string }): Promise<{ id: string; key: string } | "email" | "username"> {
+  const key = newKey();
+  const hash = await hashPassword(d.password);
+  const rows = await sql.query<{ id: string }>("insert into squad_account (email, username, pass_hash, key_hash) values ($1, $2, $3, $4) on conflict do nothing returning id", [d.email, d.username, hash, key.hash]);
+  if (rows[0]) return { id: rows[0].id, key: key.shown };
+  return (await sql.query("select 1 from squad_account where username = $1", [d.username])).length ? "username" : "email";
+}
+/** `who` is an email or a username. */
+export async function enter(sql: Sql, who: string, password: string): Promise<string | null> {
+  const rows = await sql.query<{ id: string; pass_hash: string; banned: boolean }>("select id, pass_hash, banned from squad_account where email = $1 or username = $1", [who]);
+  const good = await checkPassword(password, rows[0]?.pass_hash ?? NOBODY);
+  if (!good || !rows[0] || rows[0].banned) return null;
+  await sql.query("update squad_account set seen_at = now() where id = $1", [rows[0].id]);
+  return rows[0].id;
+}
+/** A new password for whoever holds the spare key. Uses the key up, hands back a fresh one, and logs every other device out. */
+export async function recover(sql: Sql, email: string, key: string, password: string): Promise<{ id: string; key: string } | null> {
+  const next = newKey();
+  const hash = await hashPassword(password);
+  const rows = await sql.query<{ id: string }>("update squad_account set pass_hash = $3, key_hash = $4 where email = $1 and key_hash = $2 and not banned returning id", [email, sha(`key:${key}`), hash, next.hash]);
+  if (!rows[0]) return null;
+  await sql.query("delete from squad_session where account_id = $1", [rows[0].id]);
+  return { id: rows[0].id, key: next.shown };
+}
+export async function leaveForGood(sql: Sql, id: string) {
+  await sql.query("delete from squad_account where id = $1", [id]);
+}
+
+// ---- you ----
+export async function saveProfile(sql: Sql, a: Account, change: unknown): Promise<{ ok: true; profile: Profile; missing: string | null } | { ok: false; field: string }> {
+  const r = editProfile(a.profile, change);
+  if (!r.ok) return r;
+  const gap = missing(r.value);
+  if (a.met && gap) return { ok: false, field: gap }; // Once you're in, the must-haves stay filled.
+  await sql.query("update squad_account set profile = $2::jsonb where id = $1", [a.id, JSON.stringify(r.value)]);
+  return { ok: true, profile: r.value, missing: gap };
+}
+/** Tyrone lets them through. Refuses while an answer is missing. */
+export async function meet(sql: Sql, a: Account): Promise<string | null> {
+  const gap = missing(a.profile);
+  if (!gap) await sql.query("update squad_account set met_at = coalesce(met_at, now()) where id = $1", [a.id]);
+  return gap;
+}
+export async function saveLook(sql: Sql, id: string, look: unknown) {
+  const v = readLook(look);
+  await sql.query("update squad_account set page = $2::jsonb where id = $1", [id, JSON.stringify(v)]);
+  return v;
+}
+export async function setHidden(sql: Sql, a: Account, hidden: boolean) {
+  await sql.query("update squad_account set hidden = $2 where id = $1", [a.id, hidden]);
+  if (a.discordId) await sql.query("update squad_member set hidden = $2, updated_at = now() where discord_id = $1", [a.discordId, hidden]);
+}
+/** `discordId` must come from Discord's own login, never from the browser. */
+export async function linkDiscord(sql: Sql, id: string, discordId: string) {
+  const rows = await sql.query("update squad_account set discord_id = $2 where id = $1 and not exists (select 1 from squad_account where discord_id = $2 and id <> $1) returning id", [id, discordId]);
+  return rows.length > 0;
+}
+export async function makeOwner(sql: Sql, id: string) {
+  await sql.query("update squad_account set is_owner = true where id = $1", [id]);
+}
+
+export async function standingOf(sql: Sql, personKey: string | null): Promise<Standing | null> {
+  if (!personKey) return null;
+  const [ranks, ahead] = await Promise.all([
+    sql.query<{ period: string; points: unknown; lives: unknown; rank: unknown }>(
+      `select * from (select period, person_key, points, lives, rank() over (partition by period order by points desc) as rank
+         from squad_board_row where period in ('week', 'all') and points > 0) x where person_key = $1`,
+      [personKey],
+    ),
+    sql.query<{ n: unknown }>(
+      `select count(distinct r.person_key) as n from squad_board_row r
+         where r.period = 'all' and r.points > coalesce((select points from squad_board_row where period = 'all' and person_key = $1), 0)
+           and (exists (select 1 from squad_member m where m.person_key = r.person_key) or exists (select 1 from squad_account a where a.person_key = r.person_key))`,
+      [personKey],
+    ),
+  ]);
+  const all = ranks.find((r) => r.period === "all");
+  const week = ranks.find((r) => r.period === "week");
+  return all ? { points: num(all.points), lives: num(all.lives), rank: num(all.rank), squadRank: num(ahead[0]?.n) + 1, week: week ? { points: num(week.points), rank: num(week.rank) } : null } : null;
+}
+export async function readHome(sql: Sql, a: Account): Promise<Home> {
+  if (!a.met) return { state: "new", username: a.username, profile: a.profile };
+  const [standing, memories] = await Promise.all([
+    standingOf(sql, a.personKey),
+    a.discordId ? sql.query<{ id: string; claim: string }>("select id, claim from hollow_tyrone_memory where discord_id = $1 order by created_at desc limit 50", [a.discordId]) : Promise.resolve([]),
+  ]);
+  return { state: "in", username: a.username, owner: a.owner, profile: a.profile, look: a.look, hidden: a.hidden, discord: Boolean(a.discordId), starKey: a.personKey ?? sha(a.id).slice(0, 18), standing, memories };
+}
+
+// ---- pages ----
+export async function readPage(sql: Sql, viewer: Account, username: string): Promise<Page | null> {
+  const rows = await sql.query<Row & { since: string }>(`select ${COLS}, a.met_at::text as since from ${FROM} where a.username = $1 and a.met_at is not null and not a.banned`, [username]);
+  if (!rows[0]) return null;
+  const a = account(rows[0]);
+  const show = new Set(a.profile.show);
+  const [standing, fives, notes] = await Promise.all([
+    standingOf(sql, a.hidden && a.id !== viewer.id ? null : a.personKey),
+    sql.query<{ n: unknown; mine: boolean | null }>("select count(*) as n, bool_or(from_id = $2 and on_day = current_date) as mine from squad_five where to_id = $1", [a.id, viewer.id]),
+    sql.query<{ id: string; username: string; profile: unknown; page: unknown; body: string; at: string; mine: boolean }>(
+      `select n.id, f.username, f.profile, f.page, n.body, n.created_at::text as at, (n.from_id = $2 or n.to_id = $2) as mine
+       from squad_note n join squad_account f on f.id = n.from_id where n.to_id = $1 and not f.banned order by n.created_at desc limit 40`,
+      [a.id, viewer.id],
+    ),
+  ]);
+  const links: Page["links"] = {};
+  for (const k of SOCIALS) if (show.has(k) && a.profile[k]) links[k] = a.profile[k];
+  for (const k of GAMES) if (show.has(k) && a.profile.games[k]) links[k] = a.profile.games[k];
+  return {
+    username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, look: a.look,
+    from: { country: a.profile.country, region: show.has("region") ? a.profile.region : "", city: show.has("city") ? a.profile.city : "" },
+    links, standing, starKey: a.personKey ?? sha(a.id).slice(0, 18), fives: num(fives[0]?.n), fived: Boolean(fives[0]?.mine),
+    notes: notes.map((n): Note => ({ id: n.id, from: n.username, name: readProfile(n.profile).callName, pet: readLook(n.page).pet, body: n.body, at: new Date(n.at).toISOString(), mine: n.mine || viewer.owner })),
+    since: new Date(rows[0].since).toISOString(),
+  };
+}
+export async function readFolks(sql: Sql, find = ""): Promise<Folk[]> {
+  const rows = await sql.query<Row>(
+    `select ${COLS} from ${FROM} where a.met_at is not null and not a.banned
+       and ($1 = '' or a.username like '%' || $1 || '%' or lower(a.profile ->> 'callName') like '%' || $1 || '%')
+     order by a.is_owner desc, a.seen_at desc limit 120`,
+    [find.toLowerCase().replace(/[%_\\]/g, "")],
+  );
+  return rows.map(account).map((a) => ({ username: a.username, name: a.profile.callName, country: a.profile.country, pet: a.look.pet, sky: a.look.sky, ink: a.look.ink, owner: a.owner }));
+}
+const idOf = async (sql: Sql, username: string) => (await sql.query<{ id: string }>("select id from squad_account where username = $1 and met_at is not null and not banned", [username]))[0]?.id ?? null;
+export async function giveFive(sql: Sql, from: Account, username: string) {
+  const to = await idOf(sql, username);
+  if (!to || to === from.id) return false;
+  await sql.query("insert into squad_five (from_id, to_id) values ($1, $2) on conflict do nothing", [from.id, to]);
+  return true;
+}
+export async function leaveNote(sql: Sql, from: Account, username: string, body: string) {
+  const to = await idOf(sql, username);
+  if (!to) return false;
+  await sql.query("insert into squad_note (to_id, from_id, body) values ($1, $2, $3)", [to, from.id, body]);
+  return true;
+}
+/** The writer, the page's owner and Brent can each take a note down. */
+export async function dropNote(sql: Sql, by: Account, id: string) {
+  return (await sql.query("delete from squad_note where id = $1 and (from_id = $2 or to_id = $2 or $3) returning id", [id, by.id, by.owner])).length > 0;
+}
+export async function flagNote(sql: Sql, id: string) {
+  await sql.query("update squad_note set flagged = true where id = $1", [id]);
+}
+
+// ---- Brent's desk ----
+export async function readDesk(sql: Sql) {
+  const [people, flagged, alerts] = await Promise.all([
+    sql.query<{ username: string; profile: unknown; met: boolean; banned: boolean; joined: string }>("select username, profile, met_at is not null as met, banned, created_at::text as joined from squad_account order by created_at desc limit 500"),
+    sql.query<{ id: string; body: string; from: string; to: string }>(`select n.id, n.body, f.username as "from", t.username as "to" from squad_note n join squad_account f on f.id = n.from_id join squad_account t on t.id = n.to_id where n.flagged order by n.created_at desc limit 50`),
+    sql.query<{ n: unknown }>("select count(distinct account_id) as n from squad_push"),
+  ]);
+  return {
+    people: people.map((p) => ({ username: p.username, met: p.met, banned: p.banned, joined: new Date(p.joined).toISOString(), profile: readProfile(p.profile) })),
+    flagged, alerts: num(alerts[0]?.n),
+  };
+}
+export async function setBanned(sql: Sql, username: string, banned: boolean) {
+  const rows = await sql.query<{ id: string }>("update squad_account set banned = $2 where username = $1 and not is_owner returning id", [username, banned]);
+  if (rows[0] && banned) await sql.query("delete from squad_session where account_id = $1", [rows[0].id]);
+  return rows.length > 0;
+}
+export async function setting<T>(sql: Sql, name: string): Promise<T | null> {
+  return (await sql.query<{ value: T }>("select value from squad_setting where name = $1", [name]))[0]?.value ?? null;
+}
+export async function putSetting(sql: Sql, name: string, value: unknown) {
+  await sql.query("insert into squad_setting (name, value) values ($1, $2::jsonb) on conflict (name) do update set value = excluded.value, updated_at = now()", [name, JSON.stringify(value)]);
+}
+/** For Brent only: he can take a reserved name that nobody else is allowed to pick. */
+export async function rename(sql: Sql, id: string, username: string) {
+  const rows = await sql.query("update squad_account set username = $2 where id = $1 and not exists (select 1 from squad_account where username = $2) returning id", [id, username]);
+  return rows.length > 0;
+}

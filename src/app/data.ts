@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import type { Board, Category, Me, Period, Pulse } from "../lib/squad/contract";
+import { useEffect, useState } from "react";
+import type { Board, Category, Period, Pulse } from "../lib/squad/contract";
 
 const FAST = 6_000;
 const SLOW = 45_000;
@@ -38,36 +38,6 @@ export function usePulse(): Pulse | null {
     };
   }, []);
   return pulse;
-}
-
-export function useMe() {
-  const [me, setMe] = useState<Me | null>(null);
-  const refresh = useCallback(async () => {
-    try {
-      const r = await fetch("/api/squad/me");
-      if (r.ok) setMe((await r.json()) as Me);
-    } catch {
-      // Keep what we have.
-    }
-  }, []);
-  useEffect(() => void refresh(), [refresh]);
-  return { me, setMe, refresh };
-}
-
-export async function change(body: { hidden: boolean } | { forget: string }) {
-  try {
-    return (await fetch("/api/squad/me", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).ok;
-  } catch {
-    return false;
-  }
-}
-
-export async function logOut() {
-  try {
-    await fetch("/api/discord/logout", { method: "POST" });
-  } finally {
-    location.replace("/");
-  }
 }
 
 export function useBoard(period: Period, category: Category, stamp: string | null) {

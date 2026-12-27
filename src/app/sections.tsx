@@ -1,67 +1,43 @@
-import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from "react";
-import type { BoardRow, Category, Me, Period, Pulse } from "../lib/squad/contract";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { countryName, REGIONS } from "../lib/home/places";
+import type { Home, Profile } from "../lib/home/shape";
+import type { BoardRow, Category, Period, Pulse } from "../lib/squad/contract";
 import type { Move } from "../scene/world.js";
+import { alerts, change, desk, door, isPractice, talk } from "./api";
 import { ago, Figures, num, Pick } from "./bits";
 import { Flow, FoilCard, PhaseCard } from "./cards";
-import { ACTIVITIES, ASKS, CRITTERS, POINTS, STORIES, TIKTOK, TRICKS, WORKS, type View } from "./content";
-import { change, logOut, useBoard } from "./data";
+import { ACTIVITIES, ASKS, CRITTERS, DISCORD_INVITE, POINTS, STORIES, TIKTOK, TRICKS, WORKS } from "./content";
+import { useBoard } from "./data";
 import type { Engine } from "./engine";
+import { Box, countryOptions, Games, Lever, Socials, toggle, Wheel } from "./fields";
+import { Decorate, Folks } from "./Porch";
 import { clubs, PHASES, phaseInfo, phaseOf } from "./rank";
+import { MOON, pick } from "./voice";
 
 type Say = Engine["say"];
-type Go = (v: View) => void;
-const LOGIN = "/api/discord/start";
+type Go = (place: string) => void;
 
-export function Join({ invite }: { invite: string }) {
-  return (
-    <section>
-      <p>The squad lives on Discord and hangs out on TikTok. Start with either one.</p>
-      <div className="stack">
-        {invite && <a className="b pri" href={invite} target="_blank" rel="noopener noreferrer">Join on Discord</a>}
-        <a className={`b ${invite ? "sec" : "pri"}`} href={TIKTOK} target="_blank" rel="noopener noreferrer">Follow @fancybannock_ on TikTok</a>
-      </div>
-      {!invite && <p className="fine">The Discord invite is on its way. Until then, say hi on TikTok.</p>}
-      <h3>What happens when you join</h3>
-      <ol className="way">
-        <li><b>Read the house rules</b><span>They keep it a good place to be.</span></li>
-        <li><b>Set up your profile</b><span>You choose what shows and what stays hidden.</span></li>
-        <li><b>Meet Tyrone</b><span>He says hello, shows you around and helps you find people.</span></li>
-      </ol>
-    </section>
-  );
-}
-
-export function Squad({ pulse, me, go }: { pulse: Pulse | null; me: Me | null; go: Go }) {
+export function Squad({ pulse, go, say }: { pulse: Pulse | null; go: Go; say: Say }) {
   const live = pulse?.live;
   const week = pulse?.week;
   return (
     <section>
-      <p>Those lights are the squad. No names, no faces. Those stay with members.</p>
+      <p>Those lights up there are the squad. Here's who's on the porch.</p>
       {live && (
         <>
           <h3>Right now</h3>
-          <Figures items={[["watching", live.viewers], ["likes", live.likes], ["comments", live.comments]]} />
+          {live.counted ? <Figures items={[["watching", live.viewers], ["likes", live.likes], ["comments", live.comments]]} /> : <p>Brent flipped the switch himself. Nobody's counting, so just come hang out.</p>}
           <a className="b on-air" href={`${TIKTOK}/live`} target="_blank" rel="noopener noreferrer"><i />Come watch</a>
         </>
       )}
-      <h3>This week</h3>
-      {week ? <Figures items={[["people on the board", week.people], ["comments", week.comments], [week.lives === 1 ? "LIVE" : "LIVEs", week.lives]]} /> : <p className="soft">The numbers land here once Tyrone checks in.</p>}
-      {pulse?.updatedAt && <p className="fine">Tyrone checked in {ago(pulse.updatedAt)}.</p>}
+      <h3 id="folks">Folks</h3>
+      <Folks go={go} />
 
       <h3 id="board">Moon Standings</h3>
-      {me?.state === "member" ? <Standings stamp={pulse?.updatedAt ?? null} /> : (
-        <>
-          <Podium />
-          {me?.state === "not-member" ? (
-            <p className="soft">You're logged in, but Tyrone doesn't have a finished squad profile for you yet. Finish it in Discord and the board opens up here.</p>
-          ) : (
-            <>
-              <p className="soft">The board has names on it, so it's for members. Log in with Discord to see it, and find your own place.</p>
-              <div className="stack"><a className="b sec" href={LOGIN}>Log in with Discord</a></div>
-            </>
-          )}
-        </>
-      )}
+      <Standings stamp={pulse?.updatedAt ?? null} />
+      {week && <Figures items={[["people this week", week.people], ["comments", week.comments], [week.lives === 1 ? "LIVE" : "LIVEs", week.lives]]} />}
+      <p className="fine">{pulse?.updatedAt ? `Tyrone checked in ${ago(pulse.updatedAt)}.` : "Tyrone isn't watching the LIVEs yet. The board fills in once he is."}</p>
+      {!live && <Alerts say={say} />}
 
       <h3 id="club">Moon Club</h3>
       <p>Odd things turn up in the server at night. Spot one, catch it, and it joins your collection.</p>
@@ -80,7 +56,7 @@ export function Squad({ pulse, me, go }: { pulse: Pulse | null; me: Me | null; g
 
       <h3>Also going on</h3>
       <ul className="does">{ACTIVITIES.map((a) => <li key={a.id}>{a.icon}<div><b>{a.name}</b><span>{a.text}</span></div></li>)}</ul>
-      {me?.state !== "member" && <div className="stack"><button className="b pri" onClick={() => go("join")}>Join the Moon Squad</button></div>}
+      {DISCORD_INVITE && <div className="stack"><a className="b sec" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer">Our Discord</a></div>}
     </section>
   );
 }
@@ -141,18 +117,42 @@ function Standings({ stamp }: { stamp: string | null }) {
   );
 }
 
-export function Tyrone({ say, line, shrink }: { say: Say; line: string; shrink(): void }) {
-  const tell = (what: string, move: Move | "go") => {
+export function Tyrone({ say, line, shrink, go }: { say: Say; line: string; shrink(): void; go: Go }) {
+  const [turns, setTurns] = useState<{ who: "me" | "tyrone"; text: string }[]>([]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const log = useRef<HTMLUListElement>(null);
+  const tell = (key: string, lines: string[], move: Move | "go") => {
     shrink();
-    say(what, move);
+    say(pick(key, lines), move);
+  };
+  useEffect(() => { log.current?.lastElementChild?.scrollIntoView({ block: "nearest" }); }, [turns.length]);
+  const send = async (e: { preventDefault(): void }) => {
+    e.preventDefault();
+    const mine = text.trim();
+    if (!mine || busy) return;
+    const next = [...turns, { who: "me" as const, text: mine }];
+    setTurns(next);
+    setText("");
+    setBusy(true);
+    const r = await talk(next.slice(-8));
+    const back = r.ok ? String(r.text) : r.error === "enough for today" ? pick("enough", MOON.enough) : pick("asleep", MOON.asleep);
+    setBusy(false);
+    setTurns([...next, { who: "tyrone", text: back }]);
+    say(back, "nod");
   };
   return (
     <section>
-      <p className="readout" role="status"><span key={line}>{line || "Standing by."}</span></p>
-      <div className="keys">{TRICKS.map((t) => <button key={t.name} onClick={() => tell(t.say, t.move)}>{t.icon}{t.name}</button>)}</div>
-      <h3>Ask him something</h3>
-      <div className="chips">{ASKS.map((c) => <button key={c.ask} onClick={() => tell(c.say, c.move)}>{c.ask}</button>)}</div>
-      <p className="fine">He has a few lines here for now. For a real conversation, find him in Discord.</p>
+      <p className="readout" role="status"><span key={line}>{line || "Standing by, partner."}</span></p>
+      <div className="keys" data-nodrag="">{TRICKS.map((t) => <button key={t.name} onClick={() => tell(t.name, t.say, t.move)}>{t.icon}{t.name}</button>)}</div>
+      <h3>Talk to him</h3>
+      {turns.length > 0 && <ul className="talk" ref={log}>{turns.map((t, i) => <li key={i} className={t.who}>{t.text}</li>)}{busy && <li className="tyrone wait" aria-label="Tyrone is thinking"><i /><i /><i /></li>}</ul>}
+      <form className="pin" onSubmit={send}>
+        <Box label="Say something to Tyrone" value={text} onChange={setText} maxLength={400} autoComplete="off" />
+        <button className="b sec" disabled={!text.trim() || busy}>Send</button>
+      </form>
+      <div className="chips">{ASKS.map((c) => <button key={c.ask} onClick={() => tell(c.ask, c.say, c.move)}>{c.ask}</button>)}</div>
+      <p className="fine">He's a robot and can be wrong. This chat isn't saved. <button className="link" onClick={() => go("@tyrone")}>He has a porch too.</button></p>
 
       <h3>The robot and his maker</h3>
       <div className="pair">
@@ -195,76 +195,210 @@ export function Stories() {
   );
 }
 
-export function You({ me, setMe, refresh, say, go }: { me: Me | null; setMe: Dispatch<SetStateAction<Me | null>>; refresh(): Promise<void>; say: Say; go: Go }) {
+export function You({ home, refresh, say, go, live }: { home: Extract<Home, { state: "in" }>; refresh(): Promise<void>; say: Say; go: Go; live: boolean }) {
   const [trouble, setTrouble] = useState("");
   const [sure, setSure] = useState("");
-  useEffect(() => void refresh(), [refresh]);
-  const member = me?.state === "member" ? me : null;
-  const st = member?.standing;
+  const st = home.standing;
   const phase = phaseOf(st?.points ?? null, st?.squadRank ?? null);
   const club = clubs(st?.points ?? 0);
-
-  const save = async (next: Me, body: Parameters<typeof change>[0], line: string) => {
-    const was = me;
-    setMe(next);
+  const name = home.profile.callName;
+  const save = async (body: object, line: string) => {
     setTrouble("");
-    if (await change(body)) say(line, "nod");
-    else {
-      setMe(was);
-      setTrouble("That didn't save. Nothing has changed. Try again in a moment.");
-    }
+    const r = await change(body);
+    if (r.ok) say(line, "nod");
+    else setTrouble("That didn't save, so nothing has changed. Try again in a moment.");
+    await refresh();
   };
+  const saved = useCallback(() => void refresh(), [refresh]);
+  const quiet = useCallback(() => undefined, []);
   return (
     <section>
-<div className="mine"><PhaseCard spin phase={phase} seed={member?.starKey ?? member?.name ?? "visitor"} name={member?.name ?? (me?.state === "not-member" ? me.name : "Visitor")}
-        sub={member ? (club.now ? `${num(club.now)} Club` : phaseInfo(phase).name) : me?.state === "not-member" ? "Almost there" : "Passing through"}
-        back={<><b>{phaseInfo(phase).name}</b><p>{phaseInfo(phase).how}</p>{st && <p>{num(st.points)} Moon Points, number {num(st.squadRank)} in the squad.</p>}<span>{member ? "The seven stars are yours alone." : "A card of your own has a star pattern nobody else gets."}</span></>} /></div>
+      <Decorate look={home.look} name={name} say={say} onSaved={saved} onSky={quiet} />
+      <div className="stack"><button className="b pri" onClick={() => go(`@${home.username}`)}>See my page</button></div>
+
+      <h3 id="cards">My squad card</h3>
+      <div className="mine"><PhaseCard spin phase={phase} seed={home.starKey ?? home.username} name={name} sub={club.now ? `${num(club.now)} Club` : phaseInfo(phase).name}
+        back={<><b>{phaseInfo(phase).name}</b><p>{phaseInfo(phase).how}</p>{st && <p>{num(st.points)} Moon Points, number {num(st.squadRank)} in the squad.</p>}<span>The seven stars are yours alone.</span></>} /></div>
       <p className="fine mid">Tap it, or drag it round.</p>
-      {!member && me?.state !== "not-member" && (
+      {st && (
         <>
-          <p>You're visiting. Look around all you like, no login needed.</p>
-          <div className="stack"><a className="b pri" href={LOGIN}>Log in with Discord</a></div>
-          <p className="fine">Only for members who want their own card, their place on the board, and what Tyrone remembers.</p>
+          <Figures items={[["Moon Points", st.points], ["all-time rank", st.rank ?? 0], [st.lives === 1 ? "LIVE" : "LIVEs", st.lives]]} />
+          {club.next && <div className="climb"><b>{num(club.next)} Club</b><span>{num(Math.ceil(club.next - st.points))} points to go</span><i role="progressbar" aria-label={`Progress to the ${num(club.next)} Club`} aria-valuenow={Math.round(club.progress * 100)}><u style={{ width: `${club.progress * 100}%` }} /></i></div>}
+          {st.week && <p className="fine">This week: {num(st.week.points)} points, number {num(st.week.rank)}.</p>}
         </>
       )}
-      {me?.state === "not-member" && (
+      <h3>Five kinds of card</h3>
+      <p>Your moon fills as you climb.</p>
+      <Flow label="Squad cards" size={204}>
+        {PHASES.map((p) => <PhaseCard key={p.id} phase={p.id} seed={`sample-${p.id}`} name={p.name} sub="Squad card" back={<><b>{p.name}</b><p>{p.how}</p></>} />)}
+      </Flow>
+
+      <h3>Know when he's LIVE</h3>
+      <Alerts say={say} />
+
+      <h3>What you told Tyrone</h3>
+      <Answers profile={home.profile} username={home.username} save={save} />
+
+      <h3>Your name on the board</h3>
+      <Pick label="Your name on the board" value={home.hidden ? "off" : "on"} options={[["on", "Members see it"], ["off", "Hide me"]]} onPick={(v: string) => void save({ hidden: v === "off" }, v === "off" ? pick("hide", MOON.hide) : pick("show", MOON.show))} />
+      <p className="fine">{home.hidden ? "You keep your place, but others see \u201cA quiet star\u201d." : "Only people who are logged in ever see names here."}</p>
+
+      {home.memories.length > 0 && (
         <>
-          <p>Tyrone doesn't have a finished squad profile for you yet. Join, or finish your profile in Discord, and this fills in.</p>
-          <div className="stack"><button className="b pri" onClick={() => go("join")}>How to join</button><button className="b sec" onClick={() => void logOut()}>Log out</button></div>
-        </>
-      )}
-      {member && (
-        <>
-          <h3>Where you stand</h3>
-          {st ? <Figures items={[["Moon Points", st.points], ["all-time rank", st.rank ?? 0], [st.lives === 1 ? "LIVE" : "LIVEs", st.lives]]} /> : <p className="soft">You're not on the board yet. Say hi in the next LIVE.</p>}
-          {st && club.next && <div className="climb"><b>{num(club.next)} Club</b><span>{num(Math.ceil(club.next - st.points))} points to go</span><i role="progressbar" aria-label={`Progress to the ${num(club.next)} Club`} aria-valuenow={Math.round(club.progress * 100)}><u style={{ width: `${club.progress * 100}%` }} /></i></div>}
-          {st?.week && <p className="fine">This week: {num(st.week.points)} points, number {num(st.week.rank)}.</p>}
-          <h3>Your name on the board</h3>
-          <Pick label="Your name on the board" value={member.hidden ? "off" : "on"} options={[["on", "Members see it"], ["off", "Hide me"]]} onPick={(v) => void save({ ...member, hidden: v === "off" }, { hidden: v === "off" }, v === "off" ? "Quiet star it is." : "There you are.")} />
-          <p className="fine">{member.hidden ? "You keep your place, but others see \u201cA quiet star\u201d." : "Only logged-in squad members ever see names here."}</p>
           <h3>What Tyrone remembers</h3>
           <div className="mem">
-            {member.memories.length ? member.memories.map((m) => (
+            {home.memories.map((m) => (
               <div key={m.id}>
                 <span>{m.claim}</span>
                 <button className={sure === m.id ? "sure" : undefined} onClick={() => {
                   if (sure !== m.id) return setSure(m.id);
                   setSure("");
-                  void save({ ...member, memories: member.memories.filter((x) => x.id !== m.id) }, { forget: m.id }, "Gone. Like it never happened.");
+                  void save({ forget: m.id }, pick("forget", MOON.forget));
                 }}>{sure === m.id ? "Forget for good?" : "Forget"}</button>
               </div>
-            )) : <p className="soft">Nothing yet.</p>}
+            ))}
           </div>
-          <p className="fine">Only you can see these. This is what he shares between Discord and here. His private Discord notes about you are managed there, under Companion Memory.</p>
-          <div className="stack"><button className="b sec" onClick={() => void logOut()}>Log out</button></div>
         </>
       )}
-      <h3 id="cards">Five kinds of card</h3>
-      <p>Your moon fills as you climb. Tyrone deals the same ones in Discord.</p>
-      <Flow label="Squad cards" size={204}>
-        {PHASES.map((p) => <PhaseCard key={p.id} phase={p.id} seed={`sample-${p.id}`} name={p.name} sub="Squad card" back={<><b>{p.name}</b><p>{p.how}</p></>} />)}
-      </Flow>
-      {trouble && <p className="fine trouble" role="alert">{trouble}</p>}
+      {trouble && <p className="trouble" role="alert">{trouble}</p>}
+
+      {home.owner && <Desk live={live} say={say} go={go} />}
+      <h3>Account</h3>
+      <div className="stack">
+        {!home.discord && !isPractice() && <a className="b sec" href="/api/discord/start">Link my Discord</a>}
+        <button className="b sec" onClick={async () => { await door({ do: "leave" }); location.replace("/"); }}>Log out</button>
+        <button className="b sec bad" onClick={async () => {
+          if (sure !== "leave") return setSure("leave");
+          await change({ leave: "for good" });
+          await door({ do: "leave" });
+          location.replace("/");
+        }}>{sure === "leave" ? "Delete everything, for good?" : "Delete my account"}</button>
+      </div>
+      {!home.owner && !isPractice() && <OwnerCode refresh={refresh} />}
     </section>
+  );
+}
+
+/** Change any answer from the interview. */
+function Answers({ profile, username, save }: { profile: Profile; username: string; save(body: object, line: string): Promise<void> }) {
+  const [p, setP] = useState(profile);
+  const [open, setOpen] = useState(false);
+  const countries = useMemo(countryOptions, []);
+  const set = (c: Partial<Profile>) => setP((o) => ({ ...o, ...c }));
+  const regions = REGIONS[p.country];
+  if (!open)
+    return (
+      <>
+        <p>{profile.callName}, @{username}. {[profile.city, profile.region, countryName(profile.country)].filter(Boolean).join(", ")}.{profile.tiktok && ` TikTok @${profile.tiktok}.`}</p>
+        <div className="stack"><button className="b sec" onClick={() => setOpen(true)}>Change my answers</button></div>
+      </>
+    );
+  return (
+    <form className="rows" onSubmit={async (e) => { e.preventDefault(); await save({ profile: p }, "Noted, partner."); setOpen(false); }}>
+      <Box label="Call me" value={p.callName} onChange={(callName) => set({ callName })} maxLength={24} required />
+      <div><Box label="TikTok handle" prefix="@" value={p.tiktok} onChange={(tiktok) => set({ tiktok, noTiktok: !tiktok })} autoCapitalize="none" autoComplete="off" spellCheck={false} />{p.tiktok && <Lever on={p.show.includes("tiktok")} flip={(on) => set({ show: toggle(p.show, "tiktok", on) })}>Show it on my page</Lever>}</div>
+      <Wheel label="Country" find="Country" options={countries} value={p.country} onPick={(country) => set(country === p.country ? {} : { country, region: "" })} />
+      {regions && <div><Wheel key={p.country} label="State, province or region" find={regions.length > 14 ? "State, province or region" : undefined} options={regions.map((r) => [r, r])} value={p.region} onPick={(region) => set({ region })} /><Lever on={p.show.includes("region")} flip={(on) => set({ show: toggle(p.show, "region", on) })}>Show it on my page</Lever></div>}
+      <div><Box label="Town or city" value={p.city} onChange={(city) => set({ city })} maxLength={60} />{p.city && <Lever on={p.show.includes("city")} flip={(on) => set({ show: toggle(p.show, "city", on) })}>Show it on my page</Lever>}</div>
+      <Socials p={p} set={set} />
+      <Games p={p} set={set} />
+      <button className="b pri">Save my answers</button>
+    </form>
+  );
+}
+
+/** "Brent's LIVE", on this phone or computer. */
+function Alerts({ say }: { say: Say }) {
+  const [on, setOn] = useState<boolean | null>(null);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    void navigator.serviceWorker?.getRegistration("/holler.js").then(async (r) => setOn(Boolean(await r?.pushManager?.getSubscription()))).catch(() => setOn(false));
+  }, []);
+  const flip = async (want: boolean) => {
+    setNote("");
+    const apple = /iPhone|iPad/.test(navigator.userAgent);
+    if (!("serviceWorker" in navigator) || !("PushManager" in window))
+      return setNote(apple ? "On iPhone and iPad, add this site to your Home Screen first (Share, then Add to Home Screen). Open it from there and flip this again." : "This browser can't take alerts, partner. Try Chrome, Edge, Firefox or Safari.");
+    if (isPractice()) return setNote("Alerts need the real site. This is the practice copy.");
+    try {
+      const reg = await navigator.serviceWorker.register("/holler.js");
+      await navigator.serviceWorker.ready;
+      const had = await reg.pushManager.getSubscription();
+      if (!want) {
+        if (had) {
+          await alerts({ off: had.endpoint });
+          await had.unsubscribe();
+        }
+        return setOn(false);
+      }
+      if ((await Notification.requestPermission()) !== "granted") return setNote("Your browser has alerts blocked for this site. Allow them in its settings, then try again.");
+      const k = await alerts();
+      if (!k.ok) throw new Error(k.error);
+      const raw = atob(String(k.key).replace(/-/g, "+").replace(/_/g, "/"));
+      const sub = had ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, (c) => c.charCodeAt(0)) }));
+      const r = await alerts({ on: sub.toJSON() });
+      if (!r.ok) throw new Error(r.error);
+      setOn(true);
+      say("I'll holler, partner. Loud.", "cheer");
+    } catch {
+      setNote("That didn't take. Try again in a moment.");
+    }
+  };
+  return <><Lever on={on === true} flip={(w) => void flip(w)}>Holler at me when Brent goes LIVE</Lever>{note && <p className="fine" role="status">{note}</p>}</>;
+}
+
+type DeskData = { live: boolean; alerts: number; people: { username: string; met: boolean; banned: boolean; joined: string; profile: Profile }[]; flagged: { id: string; body: string; from: string; to: string }[] };
+/** Only Brent sees this. */
+function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
+  const [d, setD] = useState<DeskData | null>(null);
+  const [sure, setSure] = useState("");
+  const [name, setName] = useState("");
+  const load = useCallback(async () => {
+    const r = await desk();
+    if (r.ok) setD(r as unknown as DeskData);
+  }, []);
+  useEffect(() => void load(), [load, live]);
+  const act = async (body: object, line: string) => {
+    const r = await desk(body);
+    say(r.ok ? line : "That didn't take, boss. Try again.", "nod");
+    await load();
+    return r;
+  };
+  if (!d) return null;
+  return (
+    <>
+      <h3>Brent's desk</h3>
+      <Lever on={d.live} flip={async (on) => {
+        const r = await act({ live: on }, on ? "Lit it up, boss. Hollering now." : "Lights down, boss.");
+        if (r.ok && on && Number(r.told) >= 0) setSure(`Told ${num(Number(r.told))} of ${num(d.alerts)}.`);
+      }}>I'm LIVE right now</Lever>
+      <p className="fine">Turns the whole site LIVE and alerts {num(d.alerts)} {d.alerts === 1 ? "person" : "people"}. It switches itself off after 5 hours. {sure.startsWith("Told") && sure}</p>
+      {d.flagged.length > 0 && <><h3>Reported notes</h3><div className="mem">{d.flagged.map((n) => <div key={n.id}><span>{n.body}<br /><small>@{n.from} on @{n.to}'s page</small></span><button onClick={() => void act({ drop: n.id }, "Tore it down, boss.")}>Take down</button></div>)}</div></>}
+      <h3>Who's joined ({num(d.people.length)})</h3>
+      <div className="mem">
+        {d.people.map((p) => (
+          <div key={p.username}>
+            <span><button className="link" onClick={() => go(`@${p.username}`)}>{p.profile.callName || "Still at the gate"}</button> @{p.username}<br /><small>{[p.profile.tiktok && `TikTok @${p.profile.tiktok}`, p.profile.region, p.profile.country && countryName(p.profile.country), p.banned && "removed"].filter(Boolean).join(", ")}</small></span>
+            <button className={sure === p.username ? "sure" : undefined} onClick={() => {
+              if (!p.banned && sure !== p.username) return setSure(p.username);
+              setSure("");
+              void act({ who: p.username, ban: !p.banned }, p.banned ? "Let 'em back in, boss." : "Shown the trail, boss.");
+            }}>{p.banned ? "Let back in" : sure === p.username ? "Remove them?" : "Remove"}</button>
+          </div>
+        ))}
+      </div>
+      <form className="pin" onSubmit={async (e) => { e.preventDefault(); if ((await act({ rename: name }, "Suits you, boss.")).ok) location.reload(); }}><Box label="Change my username" prefix="@" value={name} onChange={setName} autoCapitalize="none" autoComplete="off" /><button className="b sec" disabled={!name}>Change</button></form>
+    </>
+  );
+}
+function OwnerCode({ refresh }: { refresh(): Promise<void> }) {
+  const [code, setCode] = useState("");
+  const [bad, setBad] = useState(false);
+  return (
+    <details className="quiet">
+      <summary>I'm Brent</summary>
+      <form className="pin" onSubmit={async (e) => { e.preventDefault(); const r = await change({ owner: code }); setBad(!r.ok); await refresh(); }}><Box label="Owner code" type="password" value={code} onChange={setCode} autoComplete="off" /><button className="b sec" disabled={!code}>Prove it</button></form>
+      {bad && <p className="trouble" role="alert">That's not it, partner.</p>}
+    </details>
   );
 }

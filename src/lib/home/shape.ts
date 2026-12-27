@@ -1,0 +1,199 @@
+/**
+ * What a member's account holds, and the only way anything gets into it.
+ * The browser and the server share this file, so a form and the check behind it can't disagree.
+ */
+import { COUNTRIES, REGIONS } from "./places";
+
+export const SOCIALS = ["tiktok", "snapchat", "instagram", "x"] as const;
+export const GAMES = ["epic", "nintendo", "psn", "xbox", "steam", "roblox"] as const;
+export type Social = (typeof SOCIALS)[number];
+export type Game = (typeof GAMES)[number];
+/** Things a member can choose to show. Everything else is for Brent and Tyrone only. */
+export const SHOWABLE = [...SOCIALS, ...GAMES, "region", "city"] as const;
+export type Showable = (typeof SHOWABLE)[number];
+
+export type Profile = {
+  callName: string;
+  adult: boolean;
+  rules: boolean;
+  /** Empty with `noTiktok` set means they said they aren't on it. */
+  tiktok: string;
+  noTiktok: boolean;
+  snapchat: string;
+  instagram: string;
+  x: string;
+  games: Partial<Record<Game, string>>;
+  country: string;
+  region: string;
+  city: string;
+  show: Showable[];
+};
+export const EMPTY_PROFILE: Profile = { callName: "", adult: false, rules: false, tiktok: "", noTiktok: false, snapchat: "", instagram: "", x: "", games: {}, country: "", region: "", city: "", show: ["tiktok", "region"] };
+
+export const SKIES = ["aurora", "ember", "violet", "neon", "frost", "dawn", "deep", "storm"] as const;
+export type Sky = (typeof SKIES)[number];
+export const INKS = ["ivory", "gold", "mint", "rose", "ice", "lava"] as const;
+export type Ink = (typeof INKS)[number];
+export const PETS = ["alley-fox", "porcupine", "creek-minnow", "aurora-moth", "great-horned-owl", "lynx-kit", "bull-moose", "black-wolf", "antenna-wisp", "little-moon"] as const;
+export type Pet = (typeof PETS)[number];
+export const PROPS = ["brass-lantern", "field-chest", "rain-barrel", "porch-chair", "brass-gear", "old-key", "moon-glass", "night-tonic", "field-gauge", "old-world-circuit", "copper-wire", "porch-door"] as const;
+export type Prop = (typeof PROPS)[number];
+/** x and y are percent of the porch, s is size, r is degrees. */
+export type Sticker = { k: Pet | Prop; x: number; y: number; s: number; r: number; f: boolean };
+export type Look = { sky: Sky; ink: Ink; pet: Pet | ""; motto: string; about: string; song: string; stickers: Sticker[] };
+export const EMPTY_LOOK: Look = { sky: "aurora", ink: "ivory", pet: "", motto: "", about: "", song: "", stickers: [] };
+export const MAX_STICKERS = 14;
+
+export type Standing = { points: number; lives: number; rank: number | null; squadRank: number; week: { points: number; rank: number } | null };
+export type Home =
+  | { state: "guest"; practice?: boolean }
+  | { state: "new"; username: string; profile: Profile }
+  | {
+      state: "in";
+      username: string;
+      owner: boolean;
+      profile: Profile;
+      look: Look;
+      hidden: boolean;
+      discord: boolean;
+      starKey: string | null;
+      standing: Standing | null;
+      memories: { id: string; claim: string }[];
+    };
+export type Note = { id: string; from: string; name: string; pet: Pet | ""; body: string; at: string; mine: boolean };
+/** Somebody's page, with only what they chose to show. */
+export type Page = {
+  username: string;
+  name: string;
+  owner: boolean;
+  me: boolean;
+  look: Look;
+  from: { country: string; region: string; city: string };
+  links: Partial<Record<Social | Game, string>>;
+  standing: Standing | null;
+  starKey: string | null;
+  fives: number;
+  fived: boolean;
+  notes: Note[];
+  since: string;
+};
+export type Folk = { username: string; name: string; country: string; pet: Pet | ""; sky: Sky; ink: Ink; owner: boolean };
+
+// eslint-disable-next-line no-control-regex
+const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g;
+export const tidy = (v: unknown, max: number) => (typeof v === "string" ? [...v.replace(HIDDEN, " ").replace(/\s+/g, " ").trim()].slice(0, max).join("") : "");
+/** Takes "@name", "name" or a pasted profile link. Returns "" if it can't be a handle. */
+export function handle(v: unknown, kind: Social) {
+  const s = tidy(v, 200).replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/^.*\//, "").replace(/^@+/, "");
+  const ok = { tiktok: /^[\w.]{2,24}$/, snapchat: /^[A-Za-z][\w.-]{2,14}$/, instagram: /^[\w.]{1,30}$/, x: /^\w{1,15}$/ }[kind];
+  return ok.test(s) ? s : "";
+}
+export const LINKS: Record<Social, (h: string) => string> = {
+  tiktok: (h) => `https://www.tiktok.com/@${encodeURIComponent(h)}`,
+  snapchat: (h) => `https://www.snapchat.com/add/${encodeURIComponent(h)}`,
+  instagram: (h) => `https://www.instagram.com/${encodeURIComponent(h)}/`,
+  x: (h) => `https://x.com/${encodeURIComponent(h)}`,
+};
+
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const oneOf = <T extends string>(v: unknown, all: readonly T[]) => all.find((a) => a === v);
+
+/** Lays `change` over `was`. Unknown keys are dropped. A bad handle becomes a problem, not a silent blank. */
+export function editProfile(was: Profile, change: unknown): { ok: true; value: Profile } | { ok: false; field: string } {
+  const c = obj(change);
+  const p: Profile = { ...was, games: { ...was.games }, show: [...was.show] };
+  if ("callName" in c) {
+    p.callName = tidy(c.callName, 24);
+    if (!p.callName) return { ok: false, field: "callName" };
+  }
+  if ("adult" in c) p.adult = c.adult === true;
+  if ("rules" in c) p.rules = c.rules === true;
+  for (const k of SOCIALS)
+    if (k in c) {
+      p[k] = handle(c[k], k);
+      if (!p[k] && tidy(c[k], 200)) return { ok: false, field: k };
+    }
+  if ("noTiktok" in c) p.noTiktok = c.noTiktok === true;
+  if (p.tiktok) p.noTiktok = false;
+  if ("games" in c) {
+    const g = obj(c.games);
+    p.games = {};
+    for (const k of GAMES) {
+      const v = tidy(g[k], 40);
+      if (v) p.games[k] = v;
+    }
+  }
+  if ("country" in c) {
+    const code = oneOf(c.country, COUNTRIES);
+    if (!code) return { ok: false, field: "country" };
+    if (code !== p.country) p.region = "";
+    p.country = code;
+  }
+  if ("region" in c) {
+    const r = tidy(c.region, 60);
+    if (REGIONS[p.country] && !REGIONS[p.country].includes(r)) return { ok: false, field: "region" };
+    p.region = r;
+  }
+  if ("city" in c) p.city = tidy(c.city, 60);
+  if ("show" in c) p.show = Array.isArray(c.show) ? SHOWABLE.filter((s) => (c.show as unknown[]).includes(s)) : [];
+  return { ok: true, value: p };
+}
+/** Everything Tyrone has to know before the gate opens. */
+export function missing(p: Profile): string | null {
+  if (!p.adult) return "adult";
+  if (!p.callName) return "callName";
+  if (!p.tiktok && !p.noTiktok) return "tiktok";
+  if (!p.country) return "country";
+  if (REGIONS[p.country] && !p.region) return "region";
+  if (!p.rules) return "rules";
+  return null;
+}
+export const readProfile = (v: unknown): Profile => {
+  const r = editProfile(EMPTY_PROFILE, { ...EMPTY_PROFILE, ...obj(v) });
+  if (r.ok) return r.value;
+  // Half-finished answers: take them one at a time and keep the good ones. Country goes first, regions depend on it.
+  const from = obj(v);
+  return ["country", ...Object.keys(EMPTY_PROFILE)].reduce((p, k) => {
+    const one = k in from ? editProfile(p, { [k]: from[k] }) : null;
+    return one?.ok ? one.value : p;
+  }, EMPTY_PROFILE);
+};
+
+const near = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 10) / 10 : d);
+export function readLook(v: unknown): Look {
+  const c = obj(v);
+  const things = [...PETS, ...PROPS] as const;
+  return {
+    sky: oneOf(c.sky, SKIES) ?? EMPTY_LOOK.sky,
+    ink: oneOf(c.ink, INKS) ?? EMPTY_LOOK.ink,
+    pet: oneOf(c.pet, PETS) ?? "",
+    motto: tidy(c.motto, 60),
+    about: tidy(c.about, 280),
+    song: tidy(c.song, 80),
+    stickers: (Array.isArray(c.stickers) ? c.stickers : []).slice(0, MAX_STICKERS).flatMap((raw): Sticker[] => {
+      const s = obj(raw);
+      const k = oneOf(s.k, things);
+      return k ? [{ k, x: near(s.x, 0, 100, 50), y: near(s.y, 0, 100, 60), s: near(s.s, 0.4, 2.4, 1), r: near(s.r, -180, 180, 0), f: s.f === true }] : [];
+    }),
+  };
+}
+/** Notes are for people, not for links. */
+export function readNote(v: unknown) {
+  const s = tidy(v, 200);
+  return s && !/https?:|www\.|\b[\w-]+\.(com|net|org|gg|io|xyz|ru|link|me|co)\b/i.test(s) ? s : "";
+}
+export function readDoor(v: unknown) {
+  const c = obj(v);
+  const email = tidy(c.email, 254).toLowerCase();
+  const username = tidy(c.username, 40).replace(/^@/, "").toLowerCase();
+  const password = typeof c.password === "string" ? c.password.normalize("NFKC") : "";
+  return {
+    do: String(c.do ?? ""),
+    email: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? email : "",
+    username: /^[a-z0-9_]{3,20}$/.test(username) ? username : "",
+    password: password.length >= 8 && password.length <= 200 ? password : "",
+    key: tidy(c.key, 60).toUpperCase().replace(/[^A-Z0-9]/g, ""),
+  };
+}
+/** Names that would fool people. */
+export const TAKEN = ["tyrone", "tyronebot", "brent", "masterbrent", "fancybannock", "fancybannock_", "admin", "moonsquad", "moon_squad", "owner", "support", "staff", "mod", "help"];

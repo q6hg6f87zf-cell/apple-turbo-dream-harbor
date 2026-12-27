@@ -1,19 +1,13 @@
-import { hollowVerifiedUser } from "@/lib/hollow-identity.server";
 import { getSql, type Sql } from "@/lib/db";
-import { findMember, type Member } from "./store";
+import { tokenOf, whoIs, type Account } from "@/lib/home/accounts.server";
+import { isPreview } from "@/lib/home/guard.server";
 
-export type Viewer =
-  | { state: "guest" }
-  | { state: "not-member"; name: string; sql: Sql }
-  | { state: "member"; member: Member; sql: Sql }
-  | { state: "blocked"; response: Response };
-
-/** Who is asking. A Discord login alone is not enough: they must be on Tyrone's member list. */
-export async function viewer(request: Request): Promise<Viewer> {
-  const who = hollowVerifiedUser(request);
-  if (who.response) return who.response.status === 401 ? { state: "guest" } : { state: "blocked", response: who.response };
-  if (!/^\d{17,22}$/.test(who.discordId ?? "")) return { state: "guest" };
+/** Who is asking. Names are for people Tyrone has met. */
+export async function viewer(request: Request): Promise<{ state: "guest" | "new" } | { state: "in"; me: Account; sql: Sql }> {
+  if (isPreview()) return { state: "guest" };
+  const token = tokenOf(request);
+  if (!token) return { state: "guest" };
   const sql = await getSql();
-  const member = await findMember(sql, who.discordId!);
-  return member ? { state: "member", member, sql } : { state: "not-member", name: who.name ?? "", sql };
+  const me = await whoIs(sql, token);
+  return !me ? { state: "guest" } : me.met ? { state: "in", me, sql } : { state: "new" };
 }

@@ -1,0 +1,51 @@
+import { getSql, type Sql } from "@/lib/db";
+import { json } from "@/lib/bridge/auth.server";
+import { tokenOf, whoIs, type Account } from "./accounts.server";
+
+/** A browser only sends a different Origin when another site is behind the request. */
+export function sameSite(request: Request) {
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin" && site !== "none") return false;
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(",")[0].trim();
+  } catch {
+    return false;
+  }
+}
+export const addressOf = (request: Request) => request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+/** A preview build never touches the live database's shape, so it can't hold accounts. The page then plays out in the browser only. */
+export const isPreview = () => process.env.VERCEL_ENV === "preview" && process.env.MIGRATE_PREVIEW !== "1";
+
+type Ctx = { request: Request; sql: Sql; me: Account; body: Record<string, unknown> };
+/** Every signed-in route goes through here: right site, real session, readable body, and one place that logs trouble. */
+export function members(name: string, run: (c: Ctx) => Promise<Response>, { newcomers = false, owner = false } = {}) {
+  return async ({ request }: { request: Request }) => {
+    if (isPreview()) return json({ error: "practice" }, 503);
+    const reads = request.method === "GET";
+    if (!reads && !sameSite(request)) return json({ error: "wrong site" }, 403);
+    let body: Record<string, unknown> = {};
+    if (!reads) {
+      try {
+        const text = await request.text();
+        if (text.length > 24_000) return json({ error: "too big" }, 413);
+        body = JSON.parse(text || "{}") as Record<string, unknown>;
+        if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("shape");
+      } catch {
+        return json({ error: "bad json" }, 400);
+      }
+    }
+    try {
+      const sql = await getSql();
+      const me = await whoIs(sql, tokenOf(request));
+      if (!me) return json({ error: "guest" }, 401);
+      if (!me.met && !newcomers) return json({ error: "new" }, 403);
+      if (owner && !me.owner) return json({ error: "not yours" }, 403);
+      return await run({ request, sql, me, body });
+    } catch (error) {
+      console.error(`[${name}]`, error instanceof Error ? error.message : "failed");
+      return json({ error: "unavailable" }, 503);
+    }
+  };
+}

@@ -5,7 +5,8 @@ import { after, before, beforeEach, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "../db";
 import { parseSync, type SyncPayload } from "./contract";
-import { applySync, findMember, forgetMemory, readBoard, readMe, readPulse, setHidden } from "./store";
+import { join as signUp, linkDiscord, meet, openSession, readHome, saveProfile, setHidden, whoIs } from "../home/accounts.server";
+import { applySync, forgetMemory, readBoard, readPulse } from "./store";
 
 /** Real SQL on a real Postgres, with every migration applied from disk, as production does. */
 const MIGRATIONS = join(import.meta.dirname, "../../../migrations");
@@ -30,13 +31,31 @@ async function send(p: unknown) {
   assert.ok(parsed.ok, parsed.ok ? "" : parsed.error);
   return applySync(sql, (parsed as { value: SyncPayload }).value);
 }
-const member = async (id: string) => (await findMember(sql, id))!;
+/** Someone with an account here who linked the Discord login Tyrone knows them by. */
+const tokens = new Map<string, string>();
+async function member(id: string) {
+  const name = `rider_${id[0]}`;
+  if (!tokens.has(id)) {
+    const made = await signUp(sql, { email: `${name}@example.com`, username: name, password: "campfire coffee" });
+    assert.ok(typeof made === "object");
+    const token = await openSession(sql, made.id);
+    tokens.set(id, token);
+    assert.ok((await saveProfile(sql, (await whoIs(sql, token))!, { callName: name, adult: true, rules: true, noTiktok: true, country: "IS" })).ok);
+    assert.equal(await meet(sql, (await whoIs(sql, token))!), null);
+    assert.ok(await linkDiscord(sql, made.id, id));
+  }
+  return (await whoIs(sql, tokens.get(id)!))!;
+}
+const star = async (id: string) => (await member(id)).personKey;
 
 before(async () => {
   await pg.waitReady;
   for (const f of (await readdir(MIGRATIONS)).filter((x) => x.endsWith(".sql")).sort((a, b) => a.localeCompare(b))) await pg.exec(await readFile(join(MIGRATIONS, f), "utf8"));
 });
-beforeEach(() => pg.exec("truncate squad_source, squad_live, squad_person, squad_member, squad_board, squad_board_row, hollow_tyrone_memory, hollow_tyrone_promise, hollow_world_event cascade"));
+beforeEach(() => {
+  tokens.clear();
+  return pg.exec("truncate squad_source, squad_live, squad_person, squad_member, squad_board, squad_board_row, squad_account, squad_try, squad_setting, hollow_tyrone_memory, hollow_tyrone_promise, hollow_world_event cascade");
+});
 after(() => pg.close());
 
 test("before Tyrone's first message the site says nothing, not zero", async () => {
@@ -66,7 +85,7 @@ test("a late, older snapshot cannot overwrite a newer one", async () => {
   assert.equal((await send(old)).applied, false);
   await sql.query("select 1");
   await send(payload({ boards: [board("week", [row(1, "Ann", 5), row(2, "Bo", 1)])] }));
-  assert.equal((await readBoard(sql, await member(A), "week", "points"))?.rows[0].name, "Ann");
+  assert.equal((await readBoard(sql, await star(A), "week", "points"))?.rows[0].name, "Ann");
 });
 
 test("a bad row rolls the whole snapshot back", async () => {
@@ -74,37 +93,37 @@ test("a bad row rolls the whole snapshot back", async () => {
   const p = parseSync(payload()) as { ok: true; value: SyncPayload };
   p.value.boards[1].rows[0].comments = -1;
   await assert.rejects(applySync(sql, p.value));
-  const b = await readBoard(sql, await member(A), "week", "points");
+  const b = await readBoard(sql, await star(A), "week", "points");
   assert.equal(b?.rows.length, 3);
 });
 
 test("ranks tie fairly, and you always see your own place", async () => {
   await send(payload());
-  const b = await readBoard(sql, await member(A), "week", "points");
+  const b = await readBoard(sql, await star(A), "week", "points");
   assert.deepEqual(b?.rows.map((r) => [r.name, r.rank, r.me]), [["Bo", 1, false], ["Ann", 2, true], ["Cy", 2, false]]);
   const many = Array.from({ length: 150 }, (_, i) => row(i + 10, `P${i}`, 1000 - i));
   await send(payload({ boards: [board("week", [...many, row(1, "Ann", 1)])] }));
-  const long = await readBoard(sql, await member(A), "week", "points");
+  const long = await readBoard(sql, await star(A), "week", "points");
   assert.equal(long?.rows.length, 100);
   assert.equal(long?.me?.rank, 151);
 });
 
 test("hiding your name works for others, survives a sync, and still shows you yourself", async () => {
   await send(payload());
-  await setHidden(sql, B, true);
+  await setHidden(sql, await member(B), true);
   await send(payload());
-  assert.equal((await readBoard(sql, await member(A), "week", "points"))?.rows[0].name, null);
-  assert.equal((await readBoard(sql, await member(B), "week", "points"))?.rows[0].name, "Bo");
-  assert.equal((await readMe(sql, await member(B)) as { hidden: boolean }).hidden, true);
+  assert.equal((await readBoard(sql, await star(A), "week", "points"))?.rows[0].name, null);
+  assert.equal((await readBoard(sql, await star(B), "week", "points"))?.rows[0].name, "Bo");
+  assert.equal((await readHome(sql, await member(B)) as { hidden: boolean }).hidden, true);
 });
 
-test("leaving the squad closes the door; an empty list does not lock everyone out", async () => {
+test("dropping off Tyrone's list unties the star but keeps the account; an empty list unties nobody", async () => {
   await send(payload());
   await send(payload({ members: [] }));
-  assert.ok(await findMember(sql, B));
+  assert.equal(await star(B), k(2));
   await send(payload({ members: [{ discordId: A, name: "Ann", person: k(1) }] }));
-  assert.equal(await findMember(sql, B), null);
-  assert.equal(await findMember(sql, "333333333333333333"), null);
+  assert.equal(await star(B), null);
+  assert.equal((await member(B)).met, true);
 });
 
 test("members can swap or re-link stars without breaking the sync", async () => {
@@ -141,13 +160,13 @@ test("forget removes the memory, its promise and its event, and only your own", 
   assert.equal(await forgetMemory(sql, A, "mem-a"), true);
   const left = await sql.query<{ n: number }>("select (select count(*) from hollow_tyrone_memory)::int + (select count(*) from hollow_tyrone_promise)::int + (select count(*) from hollow_world_event)::int as n");
   assert.equal(left[0].n, 1);
-  assert.deepEqual((await readMe(sql, await member(A)) as { memories: unknown[] }).memories, []);
+  assert.deepEqual((await readHome(sql, await member(A)) as { memories: unknown[] }).memories, []);
 });
 
 test("your card counts ties the same way the board does", async () => {
   await send(payload());
-  const me = await readMe(sql, await member(A));
-  assert.ok(me.state === "member");
+  const me = await readHome(sql, await member(A));
+  assert.ok(me.state === "in");
   assert.deepEqual(me.standing, { points: 1200, lives: 3, rank: 1, squadRank: 1, week: { points: 50, rank: 2 } });
 });
 

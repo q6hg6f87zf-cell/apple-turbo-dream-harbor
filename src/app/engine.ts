@@ -1,8 +1,9 @@
 import type { Move, World } from "../scene/world.js";
-import { TAPS, type View } from "./content";
+import type { View } from "./content";
+import { MOON, pick } from "./voice";
 
 type Parts = { sky: HTMLCanvasElement; hero: HTMLElement; sheet: HTMLElement; grab: HTMLElement; body: HTMLElement; say: HTMLElement };
-type Opts = { onView(v: View): void; onNote(text: string): void; onSay(line: string): void };
+type Opts = { onView(v: View): void; onNote(text: string): void; onSay(line: string): void; hello: string };
 
 /**
  * Everything that moves every frame: the 3D world, the card you can throw, and
@@ -29,6 +30,7 @@ export class Engine {
   private sayH = 0;
   private heroEnd = 0;
   private live = false;
+  private tint = "";
   private still = false;
   private taps = 0;
   private raf = 0;
@@ -59,11 +61,12 @@ export class Engine {
       if (this.dead) return w.dispose();
       this.world = w;
       w.setView(this.view);
+      w.setSky(this.tint);
       this.size3d();
       this.root.classList.add("lit");
       if (this.live) w.setLive(true);
       w.setStill(this.still);
-      setTimeout(() => !this.dead && this.view === "home" && !this.live && this.say("Howdy. Tap me, I don't bite.", "wave"), 1500);
+      setTimeout(() => !this.dead && this.view === "home" && !this.live && this.say(this.o.hello, "wave"), 1500);
     } catch (e) {
       console.error("[scene]", e);
       this.p.sky.classList.add("flat");
@@ -77,6 +80,8 @@ export class Engine {
     cancelAnimationFrame(this.raf);
     this.world?.dispose();
     this.root.classList.remove("wide", "away", "mid", "lit");
+    delete this.root.dataset.view;
+    delete this.root.dataset.sky;
   }
 
   /** Call when what's on the home screen changes height. */
@@ -100,7 +105,7 @@ export class Engine {
   /** How far down the card rests. Tyrone's is a low console, so there's room above it for him to jump. */
   private midOf(v: View) {
     const show =
-      v === "tyrone" ? Math.min(344, Math.max(296, this.H * 0.41))
+      v === "tyrone" ? Math.min(378, Math.max(300, this.H * 0.448))
       : v === "you" || v === "stories" ? Math.min(this.H * 0.7, 600) // room for a whole card
       : Math.min(this.H * 0.56, 520);
     return Math.max(0, this.sheetH - show);
@@ -120,6 +125,18 @@ export class Engine {
   }
 
   // ---- what React asks for ----
+  /** Go to a tab, or start again at the top if it's already the one showing. */
+  open(v: View) {
+    if (v !== this.view) return this.show(v);
+    this.p.body.scrollTop = 0;
+  }
+  /** The sky a member picked, for their page: the scene and the card both wear it. */
+  setSky(s: string) {
+    this.tint = s;
+    this.world?.setSky(s);
+    if (s && this.view === "page") this.root.dataset.sky = s;
+    else delete this.root.dataset.sky;
+  }
   show(v: View) {
     if (v === this.view) {
       if (v !== "home" && !this.wide) this.expand(!this.big);
@@ -130,8 +147,9 @@ export class Engine {
     this.mid = this.midOf(v);
     this.root.classList.toggle("away", v !== "home");
     this.root.dataset.view = v;
+    if (v !== "page") delete this.root.dataset.sky;
     this.p.body.scrollTop = 0;
-    this.expand(v === "you" && !this.wide && this.H < 760);
+    this.expand(!this.wide && (v === "page" || (v === "you" && this.H < 760)));
     this.paint(); // visible now, so its title can take focus
     this.world?.setView(v);
     if (v === "home") this.sayFor = 0;
@@ -303,10 +321,11 @@ export class Engine {
       const still = e.timeStamp - p.t > 90;
       this.world?.hold(false, still ? 0 : p.vx, still ? 0 : p.vy);
       if (p.moved <= 6 && e.type === "pointerup" && !this.world?.hit(e.clientX, e.clientY) && this.world?.tapTitle(e.clientX, e.clientY)) return;
+      if (p.moved <= 6 && e.type === "pointerup" && !this.world?.hit(e.clientX, e.clientY) && this.world?.tapEarth(e.clientX, e.clientY)) return this.say(pick("earth", MOON.earth), "bow");
       if (p.moved <= 6 && e.type === "pointerup" && this.world?.hit(e.clientX, e.clientY)) {
-        const [line, move] = TAPS[this.taps % TAPS.length];
+        const moves: Move[] = ["hop", "wave", "spin", "bow", "flip"];
+        this.say(pick("tap", MOON.tap), moves[this.taps % moves.length]);
         this.taps += 1;
-        this.say(line, move);
       }
     };
     sky.addEventListener("pointerup", up, sig);

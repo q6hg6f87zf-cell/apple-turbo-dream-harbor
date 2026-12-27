@@ -209,18 +209,23 @@ export function makeTyrone({ metal, aniso }) {
   };
   const R = arm(-1), L = arm(1); wheel.bake();
   const glow = new T.PointLight('#3dff86', .32, 2.6, 1.7); glow.position.set(0, hy + .05, .95); head.g.add(glow);
+  // things he pulls out of nowhere
+  const props = new T.Group(); flip.add(props); props.position.y = -1.5;
+  const loop = new T.Mesh(new T.TorusGeometry(.62, .028, 8, 56).rotateX(X), new T.MeshStandardMaterial({ color: '#e8b768', emissive: '#c06a1c', emissiveIntensity: .5, roughness: .8 }));
+  const rope = new T.Mesh(new T.CylinderGeometry(.018, .018, 1, 6).translate(0, .5, 0), loop.material); props.add(loop, rope);
+  const balls = ['#5cffb0', '#ffc23a', '#ff5c8a'].map(c => { const m = new T.Mesh(ball(.13, 20), new T.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: .9, roughness: .3 })); props.add(m); return m; });
   const vents = [V(.80, 2.62, -.20), V(-.80, 2.62, -.20)];
 
   // ---- movement (body language only) ----
   const st = { t: 0, act: null, at: 0, lean: 0, v: 0, lookX: 0, lookY: 0, hx: 0, hy: 0, talk: 0, amp: 1, beat: 0 };
   const ease = x => x * x * (3 - 2 * x), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-  const DUR = { hop: 1.1, spin: 1.3, flip: 1.9, wave: 2.4, nod: .9, cheer: 2.6 };
+  const DUR = { hop: 1.1, spin: 1.3, flip: 1.9, wave: 2.4, nod: .9, cheer: 2.6, dance: 3.8, jets: 3.6, lasso: 3.4, juggle: 4.4, burnout: 2.6, bow: 2.1 };
   function act(name) { if (DUR[name]) { st.act = name; st.at = 0; } }
   function update(dt, speed, calm) {
     st.t += dt; const t = st.t, k = 1 - Math.exp(-dt * 5), kk = 1 - Math.exp(-dt * 7);
     const accel = clamp((speed - st.v) * .5, -1, 1); st.v += (speed - st.v) * k; wheel.g.rotation.x += st.v * dt / A;
     st.lean += ((st.v * .045 + accel * .14) - st.lean) * k; st.hx += (st.lookX - st.hx) * kk; st.hy += (st.lookY - st.hy) * kk;
-    const amp = calm ? 0 : 1; let y = 0, fx = 0, yaw = 0, lift = 0, wave = 0, sq = 0, nod = 0, cheer = 0;
+    const amp = calm ? 0 : 1; let y = 0, fx = 0, yaw = 0, lift = 0, wave = 0, sq = 0, nod = 0, cheer = 0, rz = 0, lz = 0, rx = 0, lx = 0, fore = 0, pitch = 0, roll = 0, jets = 0, burn = 0; loop.visible = rope.visible = false; for (const b of balls) b.visible = false;
     if (st.act) {
       st.at += dt; const u = st.at / DUR[st.act], air = clamp((u - .16) / .68, 0, 1), arc = 4 * air * (1 - air);
       if (u >= 1) st.act = null; else {
@@ -230,18 +235,29 @@ export function makeTyrone({ metal, aniso }) {
         if (st.act === 'flip') { y = arc * 1.25; sq = crouch * 1.3; fx = -ease(air) * Math.PI * 2; lift = arc * 1.0; }
         if (st.act === 'wave') wave = Math.min(1, Math.sin(u * Math.PI) * 2.4);
         if (st.act === 'nod') nod = Math.sin(u * Math.PI * 4) * .11 * (1 - u);
+        const env = Math.min(1, Math.sin(u * Math.PI) * 3);
+        if (st.act === 'dance') { const p = u * Math.PI * 14; y = Math.abs(Math.sin(p)) * .17 * env; yaw = Math.sin(p * .5) * .6 * env; roll = Math.sin(p) * .13 * env; rz = -(1.25 + Math.sin(p)) * env; lz = (1.25 - Math.sin(p)) * env; fore = -.5 * env; }
+        if (st.act === 'jets') { const k = ease(clamp(u / .3, 0, 1)) * ease(clamp((1 - u) / .26, 0, 1)); y = k * 1.55 + Math.sin(st.t * 5) * .07 * k; lift = k * .8; pitch = -.10 * k; roll = Math.sin(st.t * 2.6) * .10 * k; yaw = Math.sin(u * Math.PI * 2) * .5 * k; jets = u > .06 && u < .9 ? 1 : .0; }
+        if (st.act === 'lasso') {
+          const go = ease(clamp((u - .62) / .2, 0, 1)), a = st.t * 11; rz = -2.35 * env; fore = Math.sin(a) * .16; roll = .06 * env; const hx = -1.32, hy = 3.05; loop.visible = rope.visible = u > .1 && u < .93;
+          loop.position.set(hx + Math.sin(a) * .16 * (1 - go) + go * 1.0, hy + .42 + go * .5 - go * go * 1.1, Math.cos(a) * .16 * (1 - go) + go * 3.2); loop.rotation.set(Math.sin(a) * .16, a, Math.cos(a) * .16 + go * .35); loop.scale.setScalar(Math.min(1, u * 5) * (1 + go * .25));
+          const from = V(hx, hy, 0), to = loop.position.clone(), d = to.clone().sub(from); rope.position.copy(from); rope.scale.y = d.length(); rope.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
+        }
+        if (st.act === 'juggle') { rx = lx = -.55 * env; fore = (-1.0 + Math.sin(st.t * 9) * .16) * env; nod = -.10 * env; balls.forEach((b, i) => { const q = st.t * 1.15 + i / 3, k = q % 1, s = Math.floor(q) % 2 ? 1 : -1; b.visible = u > .12 && u < .88; b.position.set(s * (.62 - 1.24 * k), 1.78 + 4 * k * (1 - k) * 1.75, .86); b.scale.setScalar(env); }); }
+        if (st.act === 'burnout') { yaw = ease(u) * Math.PI * 6; pitch = .16 * env; roll = .13 * env; lift = env * .7; burn = env; wheel.g.rotation.x += dt * 24 * env; }
+        if (st.act === 'bow') { const k = Math.min(1, Math.sin(u * Math.PI) * 1.7); pitch = .62 * k; rx = -1.15 * k; rz = .5 * k; lz = .95 * k; }
         if (st.act === 'cheer') { cheer = Math.min(1, Math.sin(u * Math.PI) * 2.2); y = Math.abs(Math.sin(u * Math.PI * 3)) * .3; }
       }
     }
     st.talk = Math.max(0, st.talk - dt); const want = st.talk > 0 ? 1 + .22 * Math.sin(t * 11) + .10 * Math.sin(t * 23) : 1; st.amp += (want - st.amp) * (1 - Math.exp(-dt * 14)); if (!calm) st.beat = (st.beat + dt * .30) % 1;
     const un = screen.material.uniforms; un.t.value = t; un.amp.value = st.amp; un.beat.value = st.beat;
     root.rotation.y = yaw; flip.position.y = 1.5 + y; flip.rotation.x = fx;
-    body.g.rotation.set(st.lean + Math.sin(t * 1.7) * .022 * amp + nod, st.hx * .30 + Math.sin(t * .9) * .04 * amp, Math.sin(t * 1.23) * .036 * amp); body.g.scale.y = 1 - sq * .05 + Math.sin(t * 2.4) * .003 * amp;
+    body.g.rotation.set(st.lean + Math.sin(t * 1.7) * .022 * amp + nod + pitch, st.hx * .30 + Math.sin(t * .9) * .04 * amp, Math.sin(t * 1.23) * .036 * amp + roll); body.g.scale.y = 1 - sq * .05 + Math.sin(t * 2.4) * .003 * amp;
     head.g.rotation.set(-st.lean * .5 - st.hy * .09, st.hx * .10, 0);
     const bal = Math.sin(t * 1.23) * .10 * amp;
-    R.up.rotation.set(-.08 + Math.sin(t * 1.1) * .06 * amp, 0, -.24 - lift * .9 + bal - cheer * 2.2); R.lo.rotation.set(-.24 - lift * .3 + Math.sin(t * 1.5) * .05 * amp, 0, -.10 + cheer * .25);
-    L.up.rotation.set(-.04 + Math.sin(t * 1.3) * .06 * amp, 0, .14 + lift * .9 + bal + wave * 2.25 + cheer * 2.25); L.lo.rotation.set((-.26 - lift * .3) * (1 - wave), 0, .02 + wave * (.30 + Math.sin(t * 9) * .34) - cheer * .25); L.hand.rotation.y = -.25 + Math.sin(t * .8) * .25 * amp; R.hand.rotation.y = .25 + Math.sin(t * .7) * .25 * amp;
-    return { air: y };
+    R.up.rotation.set(-.08 + Math.sin(t * 1.1) * .06 * amp + rx, 0, -.24 - lift * .9 + bal - cheer * 2.2 + rz); R.lo.rotation.set(fore - .24 - lift * .3 + Math.sin(t * 1.5) * .05 * amp, 0, -.10 + cheer * .25);
+    L.up.rotation.set(-.04 + Math.sin(t * 1.3) * .06 * amp + lx, 0, .14 + lift * .9 + bal + wave * 2.25 + cheer * 2.25 + lz); L.lo.rotation.set(fore + (-.26 - lift * .3) * (1 - wave), 0, .02 + wave * (.30 + Math.sin(t * 9) * .34) - cheer * .25); L.hand.rotation.y = -.25 + Math.sin(t * .8) * .25 * amp; R.hand.rotation.y = .25 + Math.sin(t * .7) * .25 * amp;
+    return { air: y, jets, burn };
   }
   return { root, update, act, state: st, head: head.g, body: body.g, vents };
 }
