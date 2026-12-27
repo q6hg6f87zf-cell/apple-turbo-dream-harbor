@@ -2,7 +2,7 @@ import type { Move, World } from "../scene/world.js";
 import { TAPS, type View } from "./content";
 
 type Parts = { sky: HTMLCanvasElement; hero: HTMLElement; sheet: HTMLElement; grab: HTMLElement; body: HTMLElement; say: HTMLElement };
-type Opts = { onView(v: View): void; onNote(text: string): void };
+type Opts = { onView(v: View): void; onNote(text: string): void; onSay(line: string): void };
 
 /**
  * Everything that moves every frame: the 3D world, the card you can throw, and
@@ -60,6 +60,7 @@ export class Engine {
       this.world = w;
       w.setView(this.view);
       this.size3d();
+      this.root.classList.add("lit");
       if (this.live) w.setLive(true);
       w.setStill(this.still);
       setTimeout(() => !this.dead && this.view === "home" && !this.live && this.say("Howdy. Tap me, I don't bite.", "wave"), 1500);
@@ -75,7 +76,7 @@ export class Engine {
     this.off.abort();
     cancelAnimationFrame(this.raf);
     this.world?.dispose();
-    this.root.classList.remove("wide", "away", "mid");
+    this.root.classList.remove("wide", "away", "mid", "lit");
   }
 
   /** Call when what's on the home screen changes height. */
@@ -86,17 +87,8 @@ export class Engine {
     this.panel = this.wide ? 8 * Math.round(Math.min(440, Math.max(304, this.W * 0.36)) / 8) : 0;
     this.root.classList.toggle("wide", this.wide);
     this.root.style.setProperty("--pw", `${this.panel}px`);
-    const h1 = this.p.hero.querySelector("h1");
-    if (h1) {
-      h1.style.fontSize = "";
-      const r = document.createRange();
-      r.selectNodeContents(h1);
-      const w = r.getBoundingClientRect().width;
-      const max = this.p.hero.clientWidth;
-      if (w > max) h1.style.fontSize = `${(parseFloat(getComputedStyle(h1).fontSize) * max * 0.995) / w}px`;
-    }
     this.sheetH = this.p.sheet.offsetHeight;
-    this.mid = Math.max(0, this.sheetH - Math.min(this.H * 0.56, 520));
+    this.mid = this.midOf(this.view);
     this.y = this.rest();
     this.v = 0;
     this.target = null;
@@ -105,13 +97,26 @@ export class Engine {
     this.size3d();
   }
 
+  /** How far down the card rests. Tyrone's is a low console, so there's room above it for him to jump. */
+  private midOf(v: View) {
+    const show =
+      v === "tyrone" ? Math.min(344, Math.max(296, this.H * 0.41))
+      : v === "you" || v === "stories" ? Math.min(this.H * 0.7, 600) // room for a whole card
+      : Math.min(this.H * 0.56, 520);
+    return Math.max(0, this.sheetH - show);
+  }
+
   private size3d() {
-    const top = this.p.hero.querySelector<HTMLElement>("p");
+    const top = this.p.hero.querySelector<HTMLElement>(".head");
+    const h1 = this.p.hero.querySelector<HTMLElement>("h1");
     const cta = this.p.hero.querySelector<HTMLElement>("#cta");
-    if (!this.world || !top || !cta) return;
+    if (!this.world || !top || !h1 || !cta) return;
     const y = this.p.hero.offsetTop;
     this.heroEnd = y + top.offsetTop + top.offsetHeight;
-    this.world.resize(this.W, this.H, this.wide, this.wide ? this.panel + 24 : 0, [y + top.offsetTop + top.offsetHeight + 80, y + cta.offsetTop - 14], this.H - (this.sheetH - this.mid));
+    this.world.resize(this.W, this.H, this.wide, this.wide ? this.panel + 24 : 0, [this.heroEnd + 8, y + cta.offsetTop - 14],
+      this.H - (this.sheetH - this.midOf("squad")), this.H - (this.sheetH - this.midOf("tyrone")),
+      { x: this.p.hero.offsetLeft + h1.offsetLeft, y: y + h1.offsetTop, w: h1.offsetWidth, h: h1.offsetHeight },
+      this.H - (this.sheetH - this.midOf("you")));
   }
 
   // ---- what React asks for ----
@@ -122,7 +127,9 @@ export class Engine {
     }
     if (this.view === "home") this.y = Math.min(this.y, this.closed());
     this.view = v;
+    this.mid = this.midOf(v);
     this.root.classList.toggle("away", v !== "home");
+    this.root.dataset.view = v;
     this.p.body.scrollTop = 0;
     this.expand(v === "you" && !this.wide && this.H < 760);
     this.paint(); // visible now, so its title can take focus
@@ -137,11 +144,13 @@ export class Engine {
     this.expand(!this.big);
   }
   say(line: string, move?: Move | "go" | null) {
+    this.o.onSay(line);
     const b = this.p.say.firstElementChild;
     if (b) b.textContent = line;
     this.sayW = this.p.say.offsetWidth;
     this.sayH = this.p.say.offsetHeight;
-    this.sayFor = 2.6 + line.length * 0.055;
+    // On his own tab the words go to the readout on his console, so nothing covers him.
+    this.sayFor = this.view === "tyrone" ? 0 : 2.6 + line.length * 0.055;
     this.world?.say(Math.min(2.4, line.length * 0.045));
     if (this.still) return;
     if (move === "go") this.world?.go();
@@ -149,7 +158,15 @@ export class Engine {
   }
   setStill(on: boolean) {
     this.still = on;
+    this.root.classList.toggle("still", on);
     this.world?.setStill(on);
+  }
+  /** Bring one part of the open card into view. */
+  spot(id: string) {
+    const el = this.p.body.querySelector<HTMLElement>(`#${id}`);
+    if (!el) return;
+    if (!this.wide) this.expand(true);
+    this.p.body.scrollTop = el.offsetTop - 12;
   }
   setLive(on: boolean) {
     if (on === this.live) return;
@@ -285,6 +302,7 @@ export class Engine {
       pt = null;
       const still = e.timeStamp - p.t > 90;
       this.world?.hold(false, still ? 0 : p.vx, still ? 0 : p.vy);
+      if (p.moved <= 6 && e.type === "pointerup" && !this.world?.hit(e.clientX, e.clientY) && this.world?.tapTitle(e.clientX, e.clientY)) return;
       if (p.moved <= 6 && e.type === "pointerup" && this.world?.hit(e.clientX, e.clientY)) {
         const [line, move] = TAPS[this.taps % TAPS.length];
         this.taps += 1;
@@ -296,6 +314,7 @@ export class Engine {
     sky.addEventListener("webglcontextlost", (e) => {
       e.preventDefault();
       this.world = null;
+      this.root.classList.remove("lit");
       sky.classList.add("flat");
     }, sig);
     addEventListener("pointermove", (e) => {
@@ -312,10 +331,13 @@ export class Engine {
     this.sayShown += ((this.sayFor > 0 && this.world ? 1 : 0) - this.sayShown) * (1 - Math.exp(-dt * 14));
     s.opacity = String(this.sayShown < 0.02 ? 0 : this.sayShown);
     if (this.sayShown < 0.02 || !this.world) return;
-    const [hx, hy] = this.world.headAt();
+    // At home on a phone he speaks from his chest, so the big title stays clear.
+    const low = this.view === "home" && !this.wide;
+    const [hx, hy] = this.world.headAt(low ? -1.42 : 0);
     const right = (this.wide && this.view !== "home" ? this.W - this.panel - 40 : this.W) - this.sayW - 16;
-    const x = Math.min(right, Math.max(this.wide ? 120 : 16, hx - this.sayW / 2));
-    const y = Math.max(this.view === "home" && !this.wide ? this.heroEnd + 6 : this.H < 480 ? 8 : 72, hy - this.sayH - 14);
+    const x = Math.min(right, Math.max(this.wide ? 136 : 16, hx - this.sayW / 2));
+    const y = low ? hy + 6 : Math.max(this.H < 480 ? 8 : 72, hy - this.sayH - 14);
+    this.p.say.classList.toggle("low", low);
     s.setProperty("--tail", `${Math.min(this.sayW - 26, Math.max(26, hx - x))}px`);
     s.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${0.86 + 0.14 * this.sayShown})`;
   }

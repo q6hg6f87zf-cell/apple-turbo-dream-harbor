@@ -2,6 +2,17 @@
 // The little moon, the sky, the camera and the light. One scene for the whole app; tabs only move the camera.
 import * as T from '../vendor/three.module.min.js';
 import { makeTyrone } from './tyrone.js';
+import { makeTitle } from './title.js';
+
+// Every tab is its own place in the sky. a, b, c: the aurora from its foot to its top. low, high: the glow at the horizon and overhead.
+const MOODS = {
+  home: { a: '#1dff8c', b: '#0fa8ff', c: '#a13cff', low: '#0d6f78', high: '#14286e', rim: '#9fc4ff', k: .36 },
+  join: { a: '#ffd25e', b: '#ff7a34', c: '#ff3f7a', low: '#b3571a', high: '#43164f', rim: '#ffc48a', k: .34 },
+  squad: { a: '#58c8ff', b: '#6a45ff', c: '#ff56e6', low: '#5a22b4', high: '#1a1270', rim: '#b79bff', k: .36 },
+  tyrone: { a: '#ffc04a', b: '#ff5a2a', c: '#c8246e', low: '#ac4218', high: '#3b0f42', rim: '#ffa060', k: .34 },
+  stories: { a: '#ff7ab8', b: '#ff2a6e', c: '#7a2cff', low: '#a8185e', high: '#2c0a56', rim: '#ff78b4', k: .36 },
+  you: { a: '#6ff0ff', b: '#3672ff', c: '#ffcf7a', low: '#155c9e', high: '#141a6a', rim: '#93e4ff', k: .36 }
+};
 
 const R = 20, H0 = -.449982, H1 = .414584, TAU = Math.PI * 2;
 const NOISE = `float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -48,6 +59,15 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
     }));
     s.add(m); new T.CubeCamera(.1, 50, cube).update(gl, s); scene.background = cube.texture;
   }
+  // the colour of the place: tints the painted sky and lights the horizon
+  const C = c => ({ value: new T.Color(c) }), M0 = MOODS.home, mood = { a: C(M0.a), b: C(M0.b), c: C(M0.c), low: C(M0.low), high: C(M0.high), rim: C(M0.rim), k: { value: M0.k } };
+  const want = Object.fromEntries(Object.entries(MOODS).map(([n, m]) => [n, Object.fromEntries(Object.entries(m).map(([k, q]) => [k, k === 'k' ? q : new T.Color(q)]))]));
+  const dome = new T.Mesh(new T.SphereGeometry(500, 32, 24), new T.ShaderMaterial({
+    uniforms: { sky: { value: cube.texture }, low: mood.low, high: mood.high }, side: T.BackSide, depthWrite: false, transparent: true, blending: T.AdditiveBlending,
+    vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `uniform samplerCube sky;uniform vec3 low,high;varying vec3 d;void main(){vec3 p=normalize(d);float n=dot(textureCube(sky,vec3(-p.x,p.yz)).rgb,vec3(14.));float n2=dot(textureCube(sky,vec3(p.z,p.y,p.x)).rgb,vec3(11.));
+    float h=exp(-max(p.y+.10,0.)*4.2);vec3 c=low*h*(.26+.9*min(n2,1.4))+high*(.10+1.15*min(n,1.6))*(1.-h*.55);gl_FragColor=vec4(c*.80,1.);}`
+  })); dome.renderOrder = -3; dome.frustumCulled = false; scene.add(dome);
   // stars
   const skyG = new T.Group(); scene.add(skyG);
   const NS = small ? 2200 : 4200, sp = new Float32Array(NS * 3), sa = new Float32Array(NS * 3);
@@ -77,14 +97,14 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
   })); crew.frustumCulled = false; scene.add(crew);
 
   // ---- aurora ----
-  const auU = { t: starU.t, live: starU.live };
+  const auU = { t: starU.t, live: starU.live, ca: mood.a, cb: mood.b, cc: mood.c, k: mood.k };
   const aur = new T.Mesh(new T.CylinderGeometry(150, 150, 120, 96, 1, true, Math.PI * .5, Math.PI * 1.35), new T.ShaderMaterial({
     uniforms: auU, side: T.BackSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: NOISE + `uniform float t,live;varying vec2 u;vec3 rib(float sd,float yb,float sp){float x=u.x*7.+sd;float w=(n2(vec2(x*.7+t*.03*sp,sd))-.5)*.36+(n2(vec2(x*2.1-t*.05*sp,sd+4.))-.5)*.10;float y=u.y-yb-w;
+    fragmentShader: NOISE + `uniform float t,live,k;uniform vec3 ca,cb,cc;varying vec2 u;vec3 rib(float sd,float yb,float sp){float x=u.x*7.+sd;float w=(n2(vec2(x*.7+t*.03*sp,sd))-.5)*.36+(n2(vec2(x*2.1-t*.05*sp,sd+4.))-.5)*.10;float y=u.y-yb-w;
     float ray=.16+1.5*pow(n2(vec2(x*8.+t*.12*sp,sd*3.)),2.2)*(.35+.9*n2(vec2(x*27.-t*.22,sd)));float up=mix(.17,.30,live);float s=smoothstep(-.012,.02,y)*exp(-max(y,0.)/up*2.6);float mask=smoothstep(.30,.66,n2(vec2(x*.55+t*.015,sd+9.))+live*.3);
-    return mix(vec3(.10,1.,.45),mix(vec3(.05,.50,.85),vec3(.70,.16,.95),smoothstep(.05,.26,y)),smoothstep(.01,.13,y))*s*ray*mask;}
-    void main(){vec3 c=rib(1.3,.40,1.)+rib(6.1,.50,-.8)*.75;c+=rib(12.7,.60,1.4)*.65*live;float e=smoothstep(0.,.12,u.x)*smoothstep(1.,.88,u.x);gl_FragColor=vec4(c*e*mix(.24,.50,live),1.);}`
+    return mix(ca,mix(cb,cc,smoothstep(.05,.26,y)),smoothstep(.01,.13,y))*s*ray*mask*1.15;}
+    void main(){vec3 c=rib(1.3,.40,1.)+rib(6.1,.50,-.8)*.75;c+=rib(12.7,.60,1.4)*.65*live;float e=smoothstep(0.,.12,u.x)*smoothstep(1.,.88,u.x);gl_FragColor=vec4(c*e*mix(k,.56,live),1.);}`
   })); aur.position.y = 18; aur.renderOrder = -1; scene.add(aur);
 
   // ---- earth ----
@@ -107,7 +127,7 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
   const sun = new T.DirectionalLight('#fff3e2', 3.9); sun.position.copy(sunDir).multiplyScalar(14); sun.castShadow = true;
   sun.shadow.mapSize.setScalar(small ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 34 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .02; sun.shadow.radius = 2.5;
   scene.add(sun, new T.HemisphereLight('#7c93b5', '#2a2623', .30));
-  const rim = new T.DirectionalLight('#9dbbe6', .75); rim.position.set(-8, 5, -9); scene.add(rim);
+  const rim = new T.DirectionalLight('#9dbbe6', 2.1); rim.color = mood.rim.value; rim.position.set(-8, 5, -9); scene.add(rim);
   const auroraLight = new T.DirectionalLight('#48ff9a', 0); auroraLight.position.set(-2, 8, -8); scene.add(auroraLight);
   { // reflections for the metal: soft panels in a dark room
     const s = new T.Scene(); s.background = new T.Color('#05080d');
@@ -196,12 +216,21 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
   // ---- Tyrone ----
   const ty = makeTyrone({ metal, aniso }); scene.add(ty.root);
   // steam and dust
-  const NP = 150, pp = new Float32Array(NP * 3), pa = new Float32Array(NP * 4), vel = [], life = new Float32Array(NP).fill(1), dur = new Float32Array(NP).fill(1); for (let i = 0; i < NP; i++) vel.push(new T.Vector3());
+  const NP = 230, pp = new Float32Array(NP * 3), pa = new Float32Array(NP * 4), vel = [], life = new Float32Array(NP).fill(1), dur = new Float32Array(NP).fill(1); for (let i = 0; i < NP; i++) vel.push(new T.Vector3());
   const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.BufferAttribute(pp, 3)); pg.setAttribute('a', new T.BufferAttribute(pa, 4));
   const puffs = new T.Points(pg, new T.ShaderMaterial({ uniforms: { map: { value: dot }, sc: { value: 1 } }, transparent: true, depthWrite: false,
     vertexShader: 'attribute vec4 a;uniform float sc;varying vec4 v;void main(){v=a;vec4 p=modelViewMatrix*vec4(position,1.);gl_PointSize=a.x*sc/-p.z;gl_Position=projectionMatrix*p;}',
     fragmentShader: NOISE + 'varying vec4 v;void main(){vec2 c=gl_PointCoord-.5;float d=length(c)*2.;float n=n2(c*7.+v.z*31.);float al=smoothstep(1.,.05,d+(n-.5)*.7)*v.y;vec3 col=v.w>.5?vec3(.62,.59,.55):mix(vec3(.55,.62,.70),vec3(.95,.93,.90),n);gl_FragColor=vec4(col*.85,al);}' })); puffs.frustumCulled = false; scene.add(puffs);
   let pi = 0; const emit = (p, vx, vy, vz, s, d, kind) => { const i = pi++ % NP; p.toArray(pp, i * 3); vel[i].set(vx, vy, vz); life[i] = 0; dur[i] = d; pa[i * 4] = s; pa[i * 4 + 2] = Math.random(); pa[i * 4 + 3] = kind; };
+  // embers: slow sparks in the colour of the place
+  const NE = small ? 60 : 110, ep = new Float32Array(NE * 3), es = new Float32Array(NE * 2); for (let i = 0; i < NE; i++) { ep[i * 3] = (Math.random() - .5) * 13; ep[i * 3 + 1] = Math.random() * 7; ep[i * 3 + 2] = -5 + Math.random() * 9; es[i * 2] = Math.random(); es[i * 2 + 1] = .5 + Math.random(); }
+  const eg = new T.BufferGeometry(); eg.setAttribute('position', new T.BufferAttribute(ep, 3)); eg.setAttribute('s', new T.BufferAttribute(es, 2));
+  const embers = new T.Points(eg, new T.ShaderMaterial({ uniforms: { t: starU.t, px: starU.px, col: mood.a }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    vertexShader: 'attribute vec2 s;uniform float t,px;uniform vec3 col;varying vec3 c;varying float al;void main(){vec3 p=position;p.y=mod(p.y+t*.16*s.y,7.);p.x+=sin(t*.35*s.y+s.x*40.)*.5;p.z=mod(p.z+5.-t*.5*s.y,9.)-5.;al=smoothstep(0.,1.,p.y)*smoothstep(7.,5.,p.y)*(.35+.65*sin(t*1.8+s.x*60.)*sin(t*1.8+s.x*60.));c=mix(col,vec3(1.,.9,.7),s.x*.5)*1.3;vec4 v=modelViewMatrix*vec4(p,1.);gl_PointSize=clamp(46.*s.y/-v.z,1.5,9.)*px;gl_Position=projectionMatrix*v;}', fragmentShader: ptFrag })); embers.frustumCulled = false; if (!calm) scene.add(embers);
+  // the ring that runs out when he lands
+  const wave = new T.Mesh(new T.RingGeometry(.2, 1, 64, 1), new T.ShaderMaterial({ uniforms: { k: { value: 1 }, col: mood.a }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, vertexShader: 'varying float r;void main(){r=length(position.xy);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float k;uniform vec3 col;varying float r;void main(){float a=pow(smoothstep(.55,1.,r),2.)*smoothstep(1.,.97,r)*(1.-k)*(1.-k);gl_FragColor=vec4((col+.25)*a*2.6,1.);}' }));
+  wave.rotation.x = -Math.PI / 2; wave.visible = false; scene.add(wave);
+  const title = makeTitle(); scene.add(title.root);
   // shooting star
   const sh = new T.Mesh(new T.PlaneGeometry(26, .32), new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float k;varying vec2 u;void main(){float a=pow(u.x,3.)*(1.-abs(u.y-.5)*2.);gl_FragColor=vec4(vec3(.85,.95,1.)*a*k*2.4,1.);}' })); sh.visible = false; scene.add(sh); let shT = 5, shA = 0;
 
@@ -219,21 +248,27 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
   // ---- camera ----
   const VIEWS = {
     tall: { home: [12.4, .05, .52, 1.42, .47, .53], squad: [17.5, -.09, .62, 1.2, .27, .452], tyrone: [8.0, .05, .42, 2.2, .48, .392], stories: [10.6, .07, -.50, 1.5, .5, .452], you: [10.2, .10, .85, 1.5, .47, .455], join: [9.6, .03, .42, 1.6, .48, .462] },
-    wide: { home: [9.2, .05, .50, 1.65, .68, .53], squad: [12.5, -.06, .50, 1.5, .76, .67], tyrone: [6.6, .03, .42, 1.85, .5, .53], stories: [8.8, .07, -.50, 1.55, .5, .53], you: [8.2, .12, .85, 1.5, .5, .53], join: [7.2, .03, .40, 1.6, .5, .54] }
+    wide: { home: [9.2, .05, .50, 1.65, .68, .53], squad: [12.5, -.06, .50, 1.5, .76, .67], tyrone: [8.0, .03, .42, 1.78, .5, .53], stories: [8.8, .07, -.50, 1.55, .5, .53], you: [8.2, .12, .85, 1.5, .5, .53], join: [7.2, .03, .40, 1.6, .5, .54] }
   };
+  let room = [56, 500], trick = 0, shake = 0;
   let W = 1, Hh = 1, view = 'home', wide = false, panel = 0, scale = 1, first = true;
   const cur = [15, .22, 1.5, 1.4, .5, .5], vv = [0, 0, 0, 0, 0, 0], orb = { az: 0, el: 0, vz: 0, ve: 0, down: false };
   // fit Tyrone between two lines on screen: y0 = top of his head, units = how much of him shows above y1
-  function frameTall(h, home, card) {
+  function frameTall(h, home, card, desk, top) {
     const T34 = 2 * Math.tan(cam.fov * Math.PI / 360), set = (v, y0, ppu, top = 3.46) => { const q = VIEWS.tall[v]; q[0] = h / (T34 * ppu); q[5] = (y0 + (top - q[3]) * ppu) / h; };
     set('home', home[0], Math.min((home[1] - home[0]) / 3.46, W * .315)); const s = card - 150;
-    set('tyrone', 150, Math.min(s / 1.25, W * .5)); set('join', 150, Math.min(s / 1.5, W * .42)); set('stories', 150, Math.min(s / 1.7, W * .4)); set('you', 150, Math.min(s / 1.65, W * .4)); set('squad', 150 + s * .3, Math.min(s / 2.85, W * .22));
+    const y0 = h < 640 ? 64 : 92; set('tyrone', y0, Math.min((desk - y0 - 10) / 3.5, W * .34)); room = [h < 640 ? 24 : 56, desk]; set('join', 150, Math.min(s / 1.5, W * .42)); const yt = Math.min(132, top * .5), st = top - yt; set('stories', yt, Math.min(st / 1.12, W * .36)); set('you', yt, Math.min(st / 1.12, W * .36)); set('squad', 150 + s * .3, Math.min(s / 2.85, W * .22));
   }
-  const between = (x) => { const rail = Hh < 480 ? 88 : 104; return (rail + x * (W - panel - rail)) / W; }; // the sky left between the menu and the card
-  const goal = () => { const g = VIEWS[wide ? 'wide' : 'tall'][view].slice(); if (wide && Hh < 480) { g[0] *= 1.16; g[5] += .05; } if (wide && view !== 'home') g[4] = between(g[4]); return g; };
+  const between = (x) => { const rail = Hh < 480 ? 96 : 120; return (rail + x * (W - panel - rail)) / W; }; // the sky left between the menu and the card
+  const goal = () => { const g = VIEWS[wide ? 'wide' : 'tall'][view].slice(); if (wide && Hh < 480) { g[0] *= 1.16; g[5] += .05; } if (wide && view !== 'home') g[4] = between(g[4]);
+    if (trick > 0 && view !== 'home') { // step back so the whole jump fits above the card
+      const [y0, y1] = wide ? [24, Hh - 24] : room, ppu = Math.min((y1 - y0) / 5.5, W * .34), T34 = 2 * Math.tan(cam.fov * Math.PI / 360);
+      const d = Math.max(g[0], Hh / (T34 * ppu)), p = Hh / (T34 * d); if (!wide) g[4] = .5; g[0] = d; g[3] = 2.4; g[2] += .22; g[5] = ((y0 + y1) / 2 - .1 * p) / Hh;
+    }
+    return g; };
   function aim(shift) {
     const [d, el, az, ty0, sx, sy] = cur, e = clamp(el + orb.el, -.16, 1.1), a = az + orb.az;
-    cam.position.set(Math.sin(a) * Math.cos(e) * d, ty0 + Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d); cam.lookAt(0, ty0, 0);
+    const q = shake * shake * .10; cam.position.set(Math.sin(a) * Math.cos(e) * d + Math.sin(t * 71) * q, ty0 + Math.sin(e) * d + Math.sin(t * 93) * q, Math.cos(a) * Math.cos(e) * d); cam.lookAt(0, ty0 + Math.sin(t * 83) * q * .6, 0);
     cam.aspect = W / Hh; if (shift) cam.setViewOffset(W, Hh, (.5 - sx) * W, (.5 - sy) * Hh, W, Hh); else cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
   function placeSky() { // put earth and the crew where they read well on this screen
@@ -243,8 +278,9 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
     const c = wide ? put('squad', between(.37), .40, 60) : put('squad', .67, VIEWS.tall.squad[5] * .58, 60); crew.position.copy(c); crew.lookAt(cam.position); crew.scale.setScalar(wide ? 11.5 : 4.3);
     keep.forEach((q, i) => cur[i] = q); orb.az = oz; orb.el = oe;
   }
-  function resize(w, h, isWide, pw = 0, home = null, card = 0) {
-    if (home && !isWide) { W = w; frameTall(h, home, card); }
+  function resize(w, h, isWide, pw = 0, home = null, card = 0, desk = card, box = null, tallCard = card) {
+    if (box) Object.assign(title.box, box);
+    if (home && !isWide) { W = w; frameTall(h, home, card, desk, tallCard); }
     W = Math.max(1, w); Hh = Math.max(1, h); wide = isWide; panel = pw; const dpr = Math.min(devicePixelRatio || 1, small ? 2 : 2) * scale;
     gl.setPixelRatio(1); gl.setSize(Math.round(W * dpr), Math.round(Hh * dpr), false); const a = Math.round(W * dpr), b = Math.round(Hh * dpr); full.setSize(a, b);
     lo[0].setSize(a >> 2, b >> 2); lo[1].setSize(a >> 2, b >> 2); lo[2].setSize(a >> 4, b >> 4); lo[3].setSize(a >> 4, b >> 4);
@@ -254,14 +290,22 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
   // ---- frame ----
   let dist = R * (TAU - Math.PI + .40) , boost = 0, stop = 0, liveT = 0, crewT = 0, fade = 0, t = 0; const tmp = new T.Vector3(), lookAt = { x: 0, y: 0, on: 0 };
   dist = (Math.PI + .02) * -R + R * TAU;
-  let sinceIdle = 0, steam = 0, dustAcc = 0;
+  let sinceIdle = 0, steam = 0, dustAcc = 0, high = 0;
+  const land = k => { // he comes down hard and the place answers
+    if (calm) return; shake = Math.min(1, k); wave.visible = true; wave.material.uniforms.k.value = 0; title.kick(k);
+    for (let i = 0; i < 34; i++) { const a = i / 34 * TAU, v = .8 + Math.random() * 1.3; emit(tmp.set(Math.sin(a) * .35, .08, Math.cos(a) * .35), Math.sin(a) * v, .25 + Math.random() * .5, Math.cos(a) * v, .34, .8 + Math.random() * .6, 1); }
+  };
   function step(dt) {
     fade = Math.min(1, fade + dt * 1.4); if (still) dt = 0; // paused: time stops, tabs still work
-    t += dt; starU.t.value = t; const g = goal();
+    t += dt; starU.t.value = t;
+    { const m = want[view], k = still || calm ? 1 : 1 - Math.exp(-dt * 2.6); for (const n of ['a', 'b', 'c', 'low', 'high', 'rim']) mood[n].value.lerp(m[n], k); mood.k.value = lerp(mood.k.value, m.k, k); }
+    trick = { flip: 1, hop: 1, cheer: 1 }[ty.state.act] ? .7 : Math.max(0, trick - dt); shake = Math.max(0, shake - dt * 2.2);
+    if (wave.visible) { const w = wave.material.uniforms.k; w.value += dt * 1.5; wave.scale.setScalar(.6 + 5.4 * (1 - (1 - Math.min(1, w.value)) ** 2)); wave.position.y = .1; if (w.value >= 1) wave.visible = false; }
+    const g = goal();
     for (let i = 0; i < 6; i++) { if (calm || still) { cur[i] = g[i]; vv[i] = 0; continue; } const k = i === 4 || i === 5 ? 62 : 34, c = 2 * Math.sqrt(k) * .94; const n = Math.max(1, Math.ceil(dt / .016)); for (let j = 0; j < n; j++) { const h = dt / n; vv[i] += (-(cur[i] - g[i]) * k - vv[i] * c) * h; cur[i] += vv[i] * h; } }
     if (!orb.down) { orb.az += orb.vz * dt; orb.el += orb.ve * dt; const f = Math.exp(-dt * 3.2); orb.vz *= f; orb.ve *= f; const back = 1 - Math.exp(-dt * (view === 'home' ? .5 : 1.4)); orb.az -= orb.az * back; orb.el -= orb.el * back; }
     // riding
-    boost = Math.max(0, boost - dt * .55); stop = Math.max(0, stop - dt); const cruise = calm ? 0 : view === 'tyrone' ? .9 : view === 'home' ? 1.35 : 1.15, speed = stop > 0 ? .0 : cruise + boost * 4.2; const r = ty.update(dt, speed, calm); dist += ty.state.v * dt;
+    boost = Math.max(0, boost - dt * .55); stop = Math.max(0, stop - dt); const cruise = calm ? 0 : view === 'tyrone' ? .9 : view === 'home' ? 1.35 : 1.15, speed = stop > 0 ? .0 : cruise + boost * 4.2; const r = ty.update(dt * (ty.state.act === 'flip' && high > .75 ? .5 : 1), speed, calm); /* hangs at the top */ if (r.air <= .001 && high > .3) land(high > .8 ? 1 : .5); high = r.air > .001 ? Math.max(high > .75 && r.air < .75 ? .76 : 0, r.air) : 0; dist += ty.state.v * dt;
     const a = -dist / R; spin.rotation.x = a; const u = ((a + Math.PI) / TAU % 1 + 1) % 1, gh = hAt(u, .5), gf = hAt(u + .35 / (TAU * R), .5), gb = hAt(u - .35 / (TAU * R), .5); ty.root.position.y = gh + .008; ty.root.rotation.x = -Math.atan2(gb - gf, .7) * .5; skyG.rotation.x = a * .12;
     liveT += ((live ? 1 : 0) - liveT) * (still ? 1 : 1 - Math.exp(-dt * 1.7)); starU.live.value = liveT; auroraLight.intensity = .25 + liveT * 1.7; crewT += ((view === 'squad' ? 1 : 0) - crewT) * (still ? 1 : 1 - Math.exp(-dt * 1.9)); starU.crew.value = crewT; crew.visible = crewT > .01;
     globe.rotation.y += dt * .012; const fl = 1 + Math.sin(t * 9.1) * .03 + Math.sin(t * 5.3) * .03; for (const [m, k] of halos) m.material.opacity = k * fl * (1 + liveT * .5);
@@ -274,7 +318,7 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
       pg.attributes.position.needsUpdate = pg.attributes.a.needsUpdate = true;
       shT -= dt * (1 + liveT * 3); if (shT < 0) { shT = 6 + Math.random() * 9; shA = 1; sh.position.set(-60 + Math.random() * 60, 42 + Math.random() * 30, -120); sh.rotation.z = -.35 - Math.random() * .4; } if (shA > 0) { shA -= dt * 1.5; sh.translateX(dt * 95); sh.material.uniforms.k.value = Math.sin(Math.max(0, shA) * Math.PI); sh.visible = shA > 0; }
     }
-    aim(true);
+    aim(true); title.step(dt, view === 'home', calm || still, { x: ty.state.hx, y: ty.state.hy }); title.pin(cam, W, Hh, cur[4], cur[5], cur[0] + 2.6, wide ? .20 : 0);
   }
   function draw() {
     gl.setRenderTarget(full); gl.render(scene, cam);
@@ -290,11 +334,12 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
       if (ms > 200) return false; slow += ms; if (++n < 50) return false; const avg = slow / n; slow = n = 0; if (avg > 23 && scale > .55) { scale *= .84; return true; } return false;
     },
     setView(v) { if (v !== view) { view = v; boost = Math.max(boost, v === 'home' ? .35 : .55); orb.vz = orb.ve = 0; } },
+    tapTitle(x, y) { return view === 'home' && title.tap(x, y); },
     setLive(b) { live = b; if (b) { boost = 1; ty.act('cheer'); } },
     look(x, y) { lookAt.x = x; lookAt.y = y; sinceIdle = 0; },
     orbit(dx, dy) { orb.az -= dx; orb.el += dy; }, hold(b, vx = 0, vy = 0) { orb.down = b; if (!b) { orb.vz = -vx; orb.ve = vy; } },
     setStill(b) { still = b; }, go() { boost = 1.3; }, rest(s) { stop = s; }, say(s) { ty.state.talk = s; },
-    headAt() { ty.head.getWorldPosition(tmp); tmp.y += 1.36; tmp.project(cam); return [(tmp.x + 1) / 2 * W, (1 - tmp.y) / 2 * Hh]; },
+    headAt(up = 0) { ty.head.getWorldPosition(tmp); tmp.y += 1.36 + up; tmp.project(cam); return [(tmp.x + 1) / 2 * W, (1 - tmp.y) / 2 * Hh]; },
     hit(x, y) { ty.root.getWorldPosition(tmp); const p = (yy) => { const q = new T.Vector3(tmp.x, tmp.y + yy, tmp.z).project(cam); return [(q.x + 1) / 2 * W, (1 - q.y) / 2 * Hh]; }; const a = p(0), b = p(3.4), h = a[1] - b[1]; return Math.abs(x - (a[0] + b[0]) / 2) < h * .36 && y > b[1] && y < a[1]; },
     dispose() { gl.setAnimationLoop(null); gl.dispose(); },
     info: () => gl.info.render

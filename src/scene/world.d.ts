@@ -1,7 +1,8 @@
 export type SceneView = "home" | "join" | "squad" | "tyrone" | "stories" | "you";
 export type Move = "hop" | "spin" | "flip" | "wave" | "nod" | "cheer";
 export type World = {
-  resize(w: number, h: number, wide: boolean, panel: number, home?: [number, number] | null, card?: number): void;
+  resize(w: number, h: number, wide: boolean, panel: number, home?: [number, number] | null, card?: number, desk?: number, title?: { x: number; y: number; w: number; h: number }, tallCard?: number): void;
+  tapTitle(x: number, y: number): boolean;
   step(dt: number): void;
   draw(): void;
   /** Feed it frame times. True means it lowered its resolution and needs a resize. */
@@ -15,7 +16,8 @@ export type World = {
   setStill(on: boolean): void;
   go(): void;
   say(seconds: number): void;
-  headAt(): [number, number];
+  /** Where the top of his head is on screen, or `up` metres above it. */
+  headAt(up?: number): [number, number];
   hit(x: number, y: number): boolean;
   dispose(): void;
   ty: { act(name: Move): void };

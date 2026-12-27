@@ -10,9 +10,18 @@ This is a live community site, not a scaffold. Read `docs/ARCHITECTURE.md` first
 - Changing the sync message? Change `src/lib/squad/contract.ts`, `integrations/tyrone-bot/websiteSync.js` and the tests together.
 - Never rename or edit a migration that has shipped. Add a new one.
 
+## The look
+
+- Every tab is its own place. Its colours live in two spots that must agree: `MOODS` in `src/scene/world.js` (sky, aurora, light) and `[data-view=...]` in `src/styles.css` (card, keys, dock).
+- Things you press are solid and go down when pressed. Metal rims on anything that holds something.
+- Lettering is Boldonse for names, headings and numbers, National Park for everything you read. Nothing smaller than 13px.
+- MOON SQUAD is real 3D (`src/scene/title.js`), pinned over the flat SVG in the `h1`. The SVG is what shows if the scene can't load.
+- On Tyrone's tab nothing may cover him. The card rests low, his words go to the readout, and the camera steps back for a jump.
+- Card phases and Moon Clubs are Tyrone's rules, copied in `src/app/rank.ts`. Change them in tyrone-bot first.
+
 ## Layout rules
 
-- One spacing scale: 2 4 8 12 16 24 32 48 64. Nothing in between for gaps, padding or margins.
+- One spacing scale: 2 4 8 12 16 24 32 48 64 for page layout. Small optical nudges inside a key, icon or card are fine.
 - `--edge` (16 on phones, 24 from 600 wide) is the one side margin. The title, buttons, menu and card contents all line up to it.
 - Related things sit 8 to 12 apart, groups 32 apart. Space does the separating, not lines.
 - Layout follows the room available, never the device: under 840 wide is one column with a bottom menu and a card that slides up. From 840, or a phone on its side, it's a menu rail on the left, Tyrone in the middle and a card on the right.

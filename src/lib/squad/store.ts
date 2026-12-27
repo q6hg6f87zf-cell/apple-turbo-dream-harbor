@@ -69,7 +69,7 @@ export async function readBoard(sql: Sql, member: Member, period: Period, catego
 }
 
 export async function readMe(sql: Sql, member: Member): Promise<Me> {
-  const [ranks, memories] = await Promise.all([
+  const [ranks, memories, ahead] = await Promise.all([
     member.personKey
       ? sql.query<{ period: Period; points: unknown; lives: unknown; rank: unknown }>(
           `select * from (select period, person_key, points, lives, rank() over (partition by period order by points desc) as rank
@@ -81,6 +81,13 @@ export async function readMe(sql: Sql, member: Member): Promise<Me> {
       "select id, claim from hollow_tyrone_memory where discord_id = $1 order by created_at desc limit 50",
       [member.discordId],
     ),
+    member.personKey
+      ? sql.query<{ n: unknown }>(
+          `select count(*) as n from squad_board_row r join squad_member m on m.person_key = r.person_key
+             where r.period = 'all' and r.points > coalesce((select points from squad_board_row where period = 'all' and person_key = $1), 0)`,
+          [member.personKey],
+        )
+      : Promise.resolve([]),
   ]);
   const all = ranks.find((r) => r.period === "all");
   const week = ranks.find((r) => r.period === "week");
@@ -89,7 +96,7 @@ export async function readMe(sql: Sql, member: Member): Promise<Me> {
     name: member.name,
     hidden: member.hidden,
     starKey: member.personKey,
-    standing: all ? { points: num(all.points), lives: num(all.lives), rank: num(all.rank), week: week ? { points: num(week.points), rank: num(week.rank) } : null } : null,
+    standing: all ? { points: num(all.points), lives: num(all.lives), rank: num(all.rank), squadRank: num(ahead[0]?.n ?? 0) + 1, week: week ? { points: num(week.points), rank: num(week.rank) } : null } : null,
     memories,
   };
 }

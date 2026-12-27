@@ -148,7 +148,7 @@ test("your card counts ties the same way the board does", async () => {
   await send(payload());
   const me = await readMe(sql, await member(A));
   assert.ok(me.state === "member");
-  assert.deepEqual(me.standing, { points: 1200, lives: 3, rank: 1, week: { points: 50, rank: 2 } });
+  assert.deepEqual(me.standing, { points: 1200, lives: 3, rank: 1, squadRank: 1, week: { points: 50, rank: 2 } });
 });
 
 test("malformed messages are refused with a reason", () => {

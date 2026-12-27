@@ -66,7 +66,8 @@ export type Me =
       name: string;
       hidden: boolean;
       starKey: string | null;
-      standing: null | { points: number; lives: number; rank: number | null; week: { points: number; rank: number } | null };
+      /** `squadRank` is among members only. It decides the card, the same way Tyrone does it. */
+      standing: null | { points: number; lives: number; rank: number | null; squadRank: number; week: { points: number; rank: number } | null };
       memories: { id: string; claim: string }[];
     };
 

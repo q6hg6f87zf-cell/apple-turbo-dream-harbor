@@ -1,9 +1,10 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import type { Pulse } from "../lib/squad/contract";
-import { ARRIVE, DISCORD_INVITE, TABS, TIKTOK, TITLES, type View } from "./content";
+import { ARRIVE, DISCORD_INVITE, TABS, TIKTOK, TILES, TITLES, type View } from "./content";
 import { useMe, usePulse } from "./data";
 import { Engine } from "./engine";
 import { Icon, num } from "./bits";
+import { LETTERS, TITLE_H } from "../scene/title-letters";
 import { Join, Squad, Stories, Tyrone, You } from "./sections";
 
 const isView = (v: string): v is View => v in TITLES;
@@ -11,6 +12,8 @@ const isView = (v: string): v is View => v in TITLES;
 export function MoonApp() {
   const [view, setView] = useState<View>("home");
   const [note, setNote] = useState("");
+  const [line, setLine] = useState("");
+  const spot = useRef("");
   const [demo, setDemo] = useState(false);
   const [still, setStill] = useState(false);
   const pulse = usePulse();
@@ -37,7 +40,7 @@ export function MoonApp() {
   useEffect(() => {
     const e = new Engine(
       { sky: sky.current!, hero: hero.current!, sheet: sheet.current!, grab: grab.current!, body: body.current!, say: bubble.current! },
-      { onView: go, onNote: setNote },
+      { onView: go, onNote: setNote, onSay: setLine },
     );
     engine.current = e;
     // Back from the Discord login, or opened on a link such as /#squad.
@@ -79,6 +82,8 @@ export function MoonApp() {
     }
     cameFrom.current ??= document.activeElement as HTMLElement | null;
     title.current?.focus({ preventScroll: true });
+    if (spot.current) engine.current?.spot(spot.current);
+    spot.current = "";
     say(...ARRIVE[view]);
   }, [view, say]);
 
@@ -126,6 +131,18 @@ export function MoonApp() {
     return () => removeEventListener("keydown", esc);
   }, [go]);
 
+  const open = (t: (typeof TILES)[number]) => {
+    if (t.id === "live") {
+      if (live) window.open(`${TIKTOK}/live`, "_blank", "noopener");
+      else {
+        setDemo(true);
+        say("This is what a LIVE night looks like.", "cheer");
+      }
+      return;
+    }
+    spot.current = t.spot ?? "";
+    go(t.view);
+  };
   const tab = Math.max(0, TABS.findIndex((t) => t.id === (view === "join" ? "home" : view)));
   return (
     <>
@@ -138,14 +155,18 @@ export function MoonApp() {
         </span>
       </div>
       <main id="hero" ref={hero} inert={view !== "home"}>
-        <div>
-          <h1>Moon Squad</h1>
+        <div className="head">
+          <h1><Wordmark /></h1>
           <p>Good people and one very odd robot.</p>
         </div>
         <div id="cta">
           {live && <LiveButton live={live} />}
           <button className="b pri" onClick={() => go("join")}>Join the Moon Squad</button>
-          <button className="b sec" onClick={() => go("squad")}>Look around</button>
+          <div className="tiles">
+            {TILES.map((t) => (
+              <button key={t.id} className={`tile i-${t.id}`} onClick={() => open(t)}><span><img src={`/icons/${t.id}.webp`} alt="" width="104" height="104" /></span><small>{t.name}</small></button>
+            ))}
+          </div>
         </div>
       </main>
       <div id="say" ref={bubble} role="status" aria-live="polite"><b /></div>
@@ -158,8 +179,8 @@ export function MoonApp() {
         </div>
         <div id="body" ref={body}>
           {view === "join" && <Join invite={DISCORD_INVITE} />}
-          {view === "squad" && <Squad pulse={pulse} me={me} go={go} demo={() => setDemo(true)} />}
-          {view === "tyrone" && <Tyrone say={ask} shrink={() => engine.current?.expand(false)} />}
+          {view === "squad" && <Squad pulse={pulse} me={me} go={go} />}
+          {view === "tyrone" && <Tyrone say={ask} line={line} shrink={() => engine.current?.expand(false)} />}
           {view === "stories" && <Stories />}
           {view === "you" && <You me={me} setMe={setMe} refresh={refresh} say={say} go={go} />}
         </div>
@@ -168,10 +189,19 @@ export function MoonApp() {
       <nav id="tabs" aria-label="Main">
         <i style={{ "--t": tab } as CSSProperties} />
         {TABS.map((t, i) => (
-          <button key={t.id} onClick={() => go(t.id)} aria-current={i === tab ? "page" : undefined}>{t.icon}{t.name}</button>
+          <button key={t.id} onClick={() => go(t.id)} aria-current={i === tab ? "page" : undefined}><img src={`/icons/${t.id}.webp`} alt="" width="104" height="104" /><span>{t.name}</span></button>
         ))}
       </nav>
     </>
+  );
+}
+
+/** Drawn flat straight away. When the scene is ready, solid letters take its place. */
+function Wordmark() {
+  return (
+    <svg viewBox={`0 0 1000 ${TITLE_H}`} role="img" aria-label="Moon Squad">
+      {LETTERS.map((l, i) => <path key={i} d={l.d} transform={`translate(${l.x} ${TITLE_H - l.y}) scale(1 -1)`} />)}
+    </svg>
   );
 }
 
