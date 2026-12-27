@@ -229,7 +229,8 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
     set('home', home[0], Math.min((home[1] - home[0]) / 3.46, W * .315)); const s = card - 150;
     set('tyrone', 150, Math.min(s / 1.25, W * .5)); set('join', 150, Math.min(s / 1.5, W * .42)); set('stories', 150, Math.min(s / 1.7, W * .4)); set('you', 150, Math.min(s / 1.65, W * .4)); set('squad', 150 + s * .3, Math.min(s / 2.85, W * .22));
   }
-  const goal = () => { const g = VIEWS[wide ? 'wide' : 'tall'][view].slice(); if (wide && Hh < 480) { g[0] *= 1.16; g[5] += .05; } if (wide && view !== 'home') g[4] = g[4] * (W - panel) / W; return g; };
+  const between = (x) => { const rail = Hh < 480 ? 88 : 104; return (rail + x * (W - panel - rail)) / W; }; // the sky left between the menu and the card
+  const goal = () => { const g = VIEWS[wide ? 'wide' : 'tall'][view].slice(); if (wide && Hh < 480) { g[0] *= 1.16; g[5] += .05; } if (wide && view !== 'home') g[4] = between(g[4]); return g; };
   function aim(shift) {
     const [d, el, az, ty0, sx, sy] = cur, e = clamp(el + orb.el, -.16, 1.1), a = az + orb.az;
     cam.position.set(Math.sin(a) * Math.cos(e) * d, ty0 + Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d); cam.lookAt(0, ty0, 0);
@@ -237,9 +238,9 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
   }
   function placeSky() { // put earth and the crew where they read well on this screen
     const keep = cur.slice(), oz = orb.az, oe = orb.el; orb.az = orb.el = 0;
-    const put = (vw, x, y, dist) => { VIEWS[wide ? 'wide' : 'tall'][vw].forEach((q, i) => cur[i] = q); if (wide && vw === 'squad') cur[4] *= (W - panel) / W; aim(true); return new T.Vector3(x * 2 - 1, 1 - y * 2, .5).unproject(cam).sub(cam.position).normalize().multiplyScalar(dist).add(cam.position); };
+    const put = (vw, x, y, dist) => { VIEWS[wide ? 'wide' : 'tall'][vw].forEach((q, i) => cur[i] = q); if (wide && vw === 'squad') cur[4] = between(cur[4]); aim(true); return new T.Vector3(x * 2 - 1, 1 - y * 2, .5).unproject(cam).sub(cam.position).normalize().multiplyScalar(dist).add(cam.position); };
     const e = wide ? put('home', .885, .20, 200) : put('home', .945, .635, 200); earth.position.copy(e); earth.scale.setScalar(wide ? 13.5 : 10.5);
-    const c = wide ? put('squad', .37 * (W - panel) / W, .40, 60) : put('squad', .67, VIEWS.tall.squad[5] * .58, 60); crew.position.copy(c); crew.lookAt(cam.position); crew.scale.setScalar(wide ? 11.5 : 4.3);
+    const c = wide ? put('squad', between(.37), .40, 60) : put('squad', .67, VIEWS.tall.squad[5] * .58, 60); crew.position.copy(c); crew.lookAt(cam.position); crew.scale.setScalar(wide ? 11.5 : 4.3);
     keep.forEach((q, i) => cur[i] = q); orb.az = oz; orb.el = oe;
   }
   function resize(w, h, isWide, pw = 0, home = null, card = 0) {
@@ -255,13 +256,14 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
   dist = (Math.PI + .02) * -R + R * TAU;
   let sinceIdle = 0, steam = 0, dustAcc = 0;
   function step(dt) {
+    fade = Math.min(1, fade + dt * 1.4); if (still) dt = 0; // paused: time stops, tabs still work
     t += dt; starU.t.value = t; const g = goal();
-    for (let i = 0; i < 6; i++) { if (calm) { cur[i] = g[i]; continue; } const k = i === 4 || i === 5 ? 62 : 34, c = 2 * Math.sqrt(k) * .94; const n = Math.max(1, Math.ceil(dt / .016)); for (let j = 0; j < n; j++) { const h = dt / n; vv[i] += (-(cur[i] - g[i]) * k - vv[i] * c) * h; cur[i] += vv[i] * h; } }
+    for (let i = 0; i < 6; i++) { if (calm || still) { cur[i] = g[i]; vv[i] = 0; continue; } const k = i === 4 || i === 5 ? 62 : 34, c = 2 * Math.sqrt(k) * .94; const n = Math.max(1, Math.ceil(dt / .016)); for (let j = 0; j < n; j++) { const h = dt / n; vv[i] += (-(cur[i] - g[i]) * k - vv[i] * c) * h; cur[i] += vv[i] * h; } }
     if (!orb.down) { orb.az += orb.vz * dt; orb.el += orb.ve * dt; const f = Math.exp(-dt * 3.2); orb.vz *= f; orb.ve *= f; const back = 1 - Math.exp(-dt * (view === 'home' ? .5 : 1.4)); orb.az -= orb.az * back; orb.el -= orb.el * back; }
     // riding
     boost = Math.max(0, boost - dt * .55); stop = Math.max(0, stop - dt); const cruise = calm ? 0 : view === 'tyrone' ? .9 : view === 'home' ? 1.35 : 1.15, speed = stop > 0 ? .0 : cruise + boost * 4.2; const r = ty.update(dt, speed, calm); dist += ty.state.v * dt;
     const a = -dist / R; spin.rotation.x = a; const u = ((a + Math.PI) / TAU % 1 + 1) % 1, gh = hAt(u, .5), gf = hAt(u + .35 / (TAU * R), .5), gb = hAt(u - .35 / (TAU * R), .5); ty.root.position.y = gh + .008; ty.root.rotation.x = -Math.atan2(gb - gf, .7) * .5; skyG.rotation.x = a * .12;
-    liveT += ((live ? 1 : 0) - liveT) * (1 - Math.exp(-dt * 1.7)); starU.live.value = liveT; auroraLight.intensity = .25 + liveT * 1.7; crewT += ((view === 'squad' ? 1 : 0) - crewT) * (1 - Math.exp(-dt * 1.9)); starU.crew.value = crewT; crew.visible = crewT > .01;
+    liveT += ((live ? 1 : 0) - liveT) * (still ? 1 : 1 - Math.exp(-dt * 1.7)); starU.live.value = liveT; auroraLight.intensity = .25 + liveT * 1.7; crewT += ((view === 'squad' ? 1 : 0) - crewT) * (still ? 1 : 1 - Math.exp(-dt * 1.9)); starU.crew.value = crewT; crew.visible = crewT > .01;
     globe.rotation.y += dt * .012; const fl = 1 + Math.sin(t * 9.1) * .03 + Math.sin(t * 5.3) * .03; for (const [m, k] of halos) m.material.opacity = k * fl * (1 + liveT * .5);
     // his eyes follow you, then wander
     sinceIdle += dt; if (sinceIdle > 3.5) { lookAt.x = Math.sin(t * .37) * .5 + (view === 'home' && wide ? .15 : .25); lookAt.y = Math.sin(t * .53) * .25; } ty.state.lookX = lookAt.x; ty.state.lookY = lookAt.y;
@@ -272,7 +274,7 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
       pg.attributes.position.needsUpdate = pg.attributes.a.needsUpdate = true;
       shT -= dt * (1 + liveT * 3); if (shT < 0) { shT = 6 + Math.random() * 9; shA = 1; sh.position.set(-60 + Math.random() * 60, 42 + Math.random() * 30, -120); sh.rotation.z = -.35 - Math.random() * .4; } if (shA > 0) { shA -= dt * 1.5; sh.translateX(dt * 95); sh.material.uniforms.k.value = Math.sin(Math.max(0, shA) * Math.PI); sh.visible = shA > 0; }
     }
-    fade = Math.min(1, fade + dt * 1.4); aim(true);
+    aim(true);
   }
   function draw() {
     gl.setRenderTarget(full); gl.render(scene, cam);
@@ -281,7 +283,7 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
     bl(lo[0], lo[1], 1); blur.uniforms.m.value = lo[0].texture; blur.uniforms.d.value.set(0, 0); pass(blur, lo[2]); bl(lo[2], lo[3], 1); bl(lo[2], lo[3], 2);
     fin.uniforms.m.value = full.texture; fin.uniforms.b.value = lo[0].texture; fin.uniforms.c.value = lo[2].texture; fin.uniforms.t.value = t % 7; fin.uniforms.fade.value = fade; pass(fin, null);
   }
-  let live = false, slow = 0, n = 0;
+  let live = false, still = false, slow = 0, n = 0;
   return {
     resize, step, draw, ty,
     tune(ms) { // drop resolution a little if the device is struggling
@@ -291,7 +293,7 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
     setLive(b) { live = b; if (b) { boost = 1; ty.act('cheer'); } },
     look(x, y) { lookAt.x = x; lookAt.y = y; sinceIdle = 0; },
     orbit(dx, dy) { orb.az -= dx; orb.el += dy; }, hold(b, vx = 0, vy = 0) { orb.down = b; if (!b) { orb.vz = -vx; orb.ve = vy; } },
-    go() { boost = 1.3; }, rest(s) { stop = s; }, say(s) { ty.state.talk = s; },
+    setStill(b) { still = b; }, go() { boost = 1.3; }, rest(s) { stop = s; }, say(s) { ty.state.talk = s; },
     headAt() { ty.head.getWorldPosition(tmp); tmp.y += 1.36; tmp.project(cam); return [(tmp.x + 1) / 2 * W, (1 - tmp.y) / 2 * Hh]; },
     hit(x, y) { ty.root.getWorldPosition(tmp); const p = (yy) => { const q = new T.Vector3(tmp.x, tmp.y + yy, tmp.z).project(cam); return [(q.x + 1) / 2 * W, (1 - q.y) / 2 * Hh]; }; const a = p(0), b = p(3.4), h = a[1] - b[1]; return Math.abs(x - (a[0] + b[0]) / 2) < h * .36 && y > b[1] && y < a[1]; },
     dispose() { gl.setAnimationLoop(null); gl.dispose(); },

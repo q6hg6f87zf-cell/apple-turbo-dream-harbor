@@ -11,6 +11,8 @@ export type World = {
   look(x: number, y: number): void;
   orbit(dx: number, dy: number): void;
   hold(down: boolean, vx?: number, vy?: number): void;
+  /** Freeze the scene. Looking around and changing tabs still work. */
+  setStill(on: boolean): void;
   go(): void;
   say(seconds: number): void;
   headAt(): [number, number];

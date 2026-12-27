@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import type { Pulse } from "../lib/squad/contract";
 import { ARRIVE, DISCORD_INVITE, TABS, TIKTOK, TITLES, type View } from "./content";
 import { useMe, usePulse } from "./data";
@@ -12,6 +12,7 @@ export function MoonApp() {
   const [view, setView] = useState<View>("home");
   const [note, setNote] = useState("");
   const [demo, setDemo] = useState(false);
+  const [still, setStill] = useState(false);
   const pulse = usePulse();
   const { me, setMe, refresh } = useMe();
   const engine = useRef<Engine | null>(null);
@@ -21,6 +22,8 @@ export function MoonApp() {
   const grab = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const cameFrom = useRef<HTMLElement | null>(null);
   const live = pulse?.live ?? null;
 
   const here = useRef(view);
@@ -45,7 +48,7 @@ export function MoonApp() {
       if (auth !== "ok") setNote("Discord login didn't go through. Try again.");
     }
     const fromHash = () => {
-      const h = location.hash.slice(1);
+      const h = location.hash.slice(1) || "home";
       if (isView(h)) setView(h);
     };
     fromHash();
@@ -60,9 +63,50 @@ export function MoonApp() {
   useEffect(() => {
     here.current = view;
     engine.current?.show(view);
-    if (location.hash.slice(1) !== view && !(view === "home" && !location.hash)) history.replaceState(null, "", `#${view}`);
-    if (view !== "home") say(...ARRIVE[view]);
+    // The phone's Back button closes an open card, as it would in an app.
+    const at = location.hash.slice(1) || "home";
+    if (at !== view) {
+      if (view === "home") {
+        if (history.state?.card) history.back();
+        else history.replaceState(null, "", "/");
+      } else if (at === "home") history.pushState({ ...history.state, card: true }, "", `#${view}`);
+      else history.replaceState(history.state, "", `#${view}`);
+    }
+    if (view === "home") {
+      cameFrom.current?.focus({ preventScroll: true });
+      cameFrom.current = null;
+      return;
+    }
+    cameFrom.current ??= document.activeElement as HTMLElement | null;
+    title.current?.focus({ preventScroll: true });
+    say(...ARRIVE[view]);
   }, [view, say]);
+
+  useEffect(() => {
+    try {
+      setStill(localStorage.getItem("still") === "1");
+    } catch {
+      // Private browsing: it just starts moving.
+    }
+  }, []);
+  useEffect(() => engine.current?.setStill(still), [still]);
+  const pause = () => {
+    setStill(!still);
+    try {
+      localStorage.setItem("still", still ? "0" : "1");
+    } catch {
+      // Not remembered, still works.
+    }
+  };
+
+  // Asking for a trick while paused means you want to see it.
+  const ask: typeof say = (line, move) => {
+    if (still && move) {
+      engine.current?.setStill(false);
+      pause();
+    }
+    say(line, move);
+  };
 
   // The sky changes when Brent really goes LIVE. The demo button borrows it for a moment.
   const isLive = Boolean(live);
@@ -88,7 +132,10 @@ export function MoonApp() {
       <canvas id="sky" ref={sky} role="img" aria-label="Tyrone, a one-wheeled robot with a television for a head, riding across a small moon. Drag to look around, tap him to say hello." />
       <div className="top">
         <span className="note" role="status">{note}</span>
-        {(live || demo) && <span className="pill">{live ? "LIVE now" : "LIVE night preview"}</span>}
+        <span className="right">
+          {(live || demo) && <span className="pill">{live ? "LIVE now" : "LIVE night preview"}</span>}
+          <button className="pause" onClick={pause} aria-label={still ? "Play the scene" : "Pause the scene"}><Icon d={still ? "M8 5.5l11 6.5-11 6.5z" : "M8.5 5.5v13M15.5 5.5v13"} /></button>
+        </span>
       </div>
       <main id="hero" ref={hero} inert={view !== "home"}>
         <div>
@@ -106,20 +153,20 @@ export function MoonApp() {
       <aside id="sheet" ref={sheet} aria-labelledby="ttl" inert={view === "home"}>
         <div id="grab" ref={grab}>
           <button className="bar" aria-label="Expand or shrink this card" onClick={() => engine.current?.toggle()} />
-          <h2 id="ttl">{TITLES[view]}</h2>
+          <h2 id="ttl" ref={title} tabIndex={-1}>{TITLES[view]}</h2>
           <button id="x" aria-label="Close" onClick={() => go("home")}><span><Icon d="M5 5l14 14M19 5L5 19" /></span></button>
         </div>
         <div id="body" ref={body}>
           {view === "join" && <Join invite={DISCORD_INVITE} />}
           {view === "squad" && <Squad pulse={pulse} me={me} go={go} demo={() => setDemo(true)} />}
-          {view === "tyrone" && <Tyrone say={say} shrink={() => engine.current?.expand(false)} />}
+          {view === "tyrone" && <Tyrone say={ask} shrink={() => engine.current?.expand(false)} />}
           {view === "stories" && <Stories />}
           {view === "you" && <You me={me} setMe={setMe} refresh={refresh} say={say} go={go} />}
         </div>
       </aside>
       <div id="fade" />
       <nav id="tabs" aria-label="Main">
-        <i style={{ transform: `translateX(${tab * 100}%)` }} />
+        <i style={{ "--t": tab } as CSSProperties} />
         {TABS.map((t, i) => (
           <button key={t.id} onClick={() => go(t.id)} aria-current={i === tab ? "page" : undefined}>{t.icon}{t.name}</button>
         ))}

@@ -29,6 +29,7 @@ export class Engine {
   private sayH = 0;
   private heroEnd = 0;
   private live = false;
+  private still = false;
   private taps = 0;
   private raf = 0;
   private last = 0;
@@ -60,6 +61,7 @@ export class Engine {
       w.setView(this.view);
       this.size3d();
       if (this.live) w.setLive(true);
+      w.setStill(this.still);
       setTimeout(() => !this.dead && this.view === "home" && !this.live && this.say("Howdy. Tap me, I don't bite.", "wave"), 1500);
     } catch (e) {
       console.error("[scene]", e);
@@ -80,8 +82,8 @@ export class Engine {
   layout() {
     this.W = innerWidth;
     this.H = innerHeight;
-    this.wide = this.W >= 900 || (this.W > this.H * 1.25 && this.W >= 640);
-    this.panel = this.wide ? Math.round(Math.min(430, Math.max(300, this.W * 0.36))) : 0;
+    this.wide = this.W >= 840 || (this.W > this.H * 1.25 && this.W >= 640);
+    this.panel = this.wide ? 8 * Math.round(Math.min(440, Math.max(304, this.W * 0.36)) / 8) : 0;
     this.root.classList.toggle("wide", this.wide);
     this.root.style.setProperty("--pw", `${this.panel}px`);
     const h1 = this.p.hero.querySelector("h1");
@@ -109,7 +111,7 @@ export class Engine {
     if (!this.world || !top || !cta) return;
     const y = this.p.hero.offsetTop;
     this.heroEnd = y + top.offsetTop + top.offsetHeight;
-    this.world.resize(this.W, this.H, this.wide, this.wide ? this.panel + 18 : 0, [y + top.offsetTop + top.offsetHeight + 80, y + cta.offsetTop - 14], this.H - (this.sheetH - this.mid));
+    this.world.resize(this.W, this.H, this.wide, this.wide ? this.panel + 24 : 0, [y + top.offsetTop + top.offsetHeight + 80, y + cta.offsetTop - 14], this.H - (this.sheetH - this.mid));
   }
 
   // ---- what React asks for ----
@@ -123,6 +125,7 @@ export class Engine {
     this.root.classList.toggle("away", v !== "home");
     this.p.body.scrollTop = 0;
     this.expand(v === "you" && !this.wide && this.H < 760);
+    this.paint(); // visible now, so its title can take focus
     this.world?.setView(v);
     if (v === "home") this.sayFor = 0;
   }
@@ -140,8 +143,13 @@ export class Engine {
     this.sayH = this.p.say.offsetHeight;
     this.sayFor = 2.6 + line.length * 0.055;
     this.world?.say(Math.min(2.4, line.length * 0.045));
+    if (this.still) return;
     if (move === "go") this.world?.go();
     else if (move) this.world?.ty.act(move);
+  }
+  setStill(on: boolean) {
+    this.still = on;
+    this.world?.setStill(on);
   }
   setLive(on: boolean) {
     if (on === this.live) return;
@@ -151,7 +159,7 @@ export class Engine {
 
   // ---- the card ----
   private closed() {
-    return this.wide ? this.panel + 60 : this.sheetH + 30;
+    return this.wide ? this.panel + 64 : this.sheetH + 30;
   }
   private rest() {
     return this.view === "home" ? this.closed() : this.wide || this.big ? 0 : this.mid;
@@ -305,9 +313,9 @@ export class Engine {
     s.opacity = String(this.sayShown < 0.02 ? 0 : this.sayShown);
     if (this.sayShown < 0.02 || !this.world) return;
     const [hx, hy] = this.world.headAt();
-    const right = (this.wide && this.view !== "home" ? this.W - this.panel - 34 : this.W) - this.sayW - 14;
-    const x = Math.min(right, Math.max(14, hx - this.sayW / 2));
-    const y = Math.max(this.view === "home" && !this.wide ? this.heroEnd + 6 : this.H < 480 ? 8 : 64, hy - this.sayH - 14);
+    const right = (this.wide && this.view !== "home" ? this.W - this.panel - 40 : this.W) - this.sayW - 16;
+    const x = Math.min(right, Math.max(this.wide ? 120 : 16, hx - this.sayW / 2));
+    const y = Math.max(this.view === "home" && !this.wide ? this.heroEnd + 6 : this.H < 480 ? 8 : 72, hy - this.sayH - 14);
     s.setProperty("--tail", `${Math.min(this.sayW - 26, Math.max(26, hx - x))}px`);
     s.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${0.86 + 0.14 * this.sayShown})`;
   }
