@@ -4,7 +4,7 @@ import { allow } from "@/lib/home/accounts.server";
 import { MARKS } from "@/lib/home/fire";
 import { splitNotes } from "@/lib/home/docs";
 import { jotDown } from "@/lib/home/docs.server";
-import { amend, dropSticker, endPoll, hear, hush, listen, mark, newPoll, newSticker, pin, report, search, seat, settle, speak, stickers, vote } from "@/lib/home/fire.server";
+import { amend, dropSticker, endPoll, hear, hush, listen, mark, newPoll, newSticker, pin, report, search, seat, settle, shared, speak, stickers, vote } from "@/lib/home/fire.server";
 import { eyesOn } from "@/lib/home/media.server";
 import { members } from "@/lib/home/guard.server";
 import { brief, EVERYONE_PER_DAY, think } from "@/lib/home/talk.server";
@@ -21,6 +21,7 @@ export const Route = createFileRoute("/api/home/fire")({
       GET: members("fire", async ({ request, sql, me }) => {
         const q = new URL(request.url).searchParams;
         if (q.has("stickers")) return json({ stickers: await stickers(sql, me) });
+        if (q.has("shared")) return json({ said: await shared(sql, me, num(q.get("before"))) });
         if (q.get("find")) return json({ said: await search(sql, me, String(q.get("find"))) });
         return json(await listen(sql, me, { after: num(q.get("after")), before: num(q.get("before")), around: num(q.get("around")) }));
       }),

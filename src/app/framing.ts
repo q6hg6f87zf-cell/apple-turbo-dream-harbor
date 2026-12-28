@@ -18,6 +18,13 @@ export type Shot = { photo: CanvasImageSource & { width: number; height: number 
 /** Everything that sits around the photo, before there is one. */
 type Empty = Omit<Shot, "photo" | "cut" | "frame"> & { photo: null };
 
+/** A backdrop out of one colour, such as Georgie's paint: deep at the edges, bright behind the head. */
+export function backdropOf(back: string): { a: string; b: string; c: string; dot: string } {
+  if (!/^#[0-9a-f]{6}$/i.test(back)) return BACKDROPS[back] ?? BACKDROPS.void;
+  const n = parseInt(back.slice(1), 16);
+  const mix = (k: number, w: number) => `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * k + 255 * w)).join(" ")})`;
+  return { a: mix(0.1, 0), b: mix(0.42, 0), c: mix(0.9, 0.08), dot: mix(0.4, 0.6) };
+}
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
 export const START: Frame = { zoom: 1, x: 0, y: 0, turn: 0 };
 /** Zoom 1 fills the opening. You can go out until the whole photo floats inside it, and in to four times. */
@@ -35,7 +42,7 @@ const safe = (ring: Ring) => Math.min(1, 46 / Math.max(ring.open + 0.6, ring.rea
 export function draw(c: CanvasRenderingContext2D, size: number, s: Shot | Empty, side = s.ring ? size * safe(s.ring) : size) {
   const mid = size / 2;
   const r = s.ring ? ((s.ring.open + 0.6) / 100) * side : size / 2;
-  const bg = BACKDROPS[s.back] ?? BACKDROPS.void;
+  const bg = backdropOf(s.back);
   c.clearRect(0, 0, size, size);
   c.imageSmoothingQuality = "high";
   const g = c.createRadialGradient(mid, mid * 0.9, size * 0.04, mid, mid, size * (s.ring ? 0.56 : 0.72));

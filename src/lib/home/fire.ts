@@ -17,14 +17,14 @@ export type Said = {
   marks: Partial<Record<Mark, [count: number, mine: boolean]>>;
   edited?: boolean;
   pinned?: boolean;
-  media?: { id: string; kind: "photo" | "voice"; w: number; h: number; seconds: number };
+  media?: { id: string; kind: "photo" | "voice" | "file"; w: number; h: number; seconds: number; name?: string; bytes?: number };
   sticker?: { id: string; media: string; name: string };
   poll?: Poll;
   /** Something being celebrated: the page words it in the reader's own language. */
   event?: Cheer;
 };
 export type Poll = { id: string; question: string; options: { text: string; votes: number; mine: boolean }[]; voters: number; many: boolean; secret: boolean; endsAt: string; over: boolean };
-export type Cheer = { kind: "club" | "lives" | "streak" | "critters" | "legendary" | "birthday" | "event" | "soon" | "draw" | "poll" | "welcome" | "episode"; u?: string; name?: string; n?: number; what?: string; more?: string };
+export type Cheer = { kind: "club" | "lives" | "streak" | "critters" | "legendary" | "birthday" | "event" | "soon" | "draw" | "poll" | "welcome" | "episode"; u?: string; name?: string; n?: number; what?: string; more?: string; /** The newcomer's Georgie, as he looked walking in. */ mini?: Mini };
 export type Sticker = { id: string; media: string; name: string; by: string; mine: boolean };
 export type Fire = { pinned: Said | null; said: Said[]; rev: number; here: { n: number; faces: Someone[] } };
 export const MOST_SAID = 800;

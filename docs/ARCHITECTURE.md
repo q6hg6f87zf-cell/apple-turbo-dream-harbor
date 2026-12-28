@@ -13,8 +13,10 @@ TikTok LIVE ──► Euler Stream ──► a listener on Vercel ──► Post
 `src/lib/live/ear.server.ts` opens the socket, `hear.ts` turns messages into counts, `live_take()` stores a batch in one go, `live_boards()` works out the standings.
 
 - **Shifts.** Vercel's free plan stops a job after five minutes, so a listener works for about four and lets the next one start before it leaves. A lease in `live_ear` means only one counts at a time.
-- **Who calls the next shift?** Any member's browser. The public pulse says `knock: true` when nobody is listening and it's time to look, and the page answers with `POST /api/live/listen`. So **a LIVE is only counted while at least one member has the site open.** Brent's desk on a laptop is enough.
+- **Who calls the next shift?** The one that's ending calls `/api/live/relay`, which starts the next. Vercel stops a site calling itself after four or five hops, so two more things keep it going: any member's browser (the public pulse says `knock: true` when it's time to look), and, if it's set up, a free outside timer such as cron-job.org opening `/api/live/relay` once a minute. With the timer, a LIVE is found and counted with nobody on the site. The address needs no password: it takes nothing and tells nothing.
 - **Nothing counts twice.** Every message id is remembered for two days, so overlapping shifts and dropped lines are safe.
+- **Gifts are a ledger** (`live_gift`, written by `gift_take()`). One streak is one line, known by room, sender, gift and TikTok's own group id. It counts from the first tap and its number only ever goes up, so a lost "that's the last one" message can't lose the gift and a repeat can't double it. Each line keeps who, their @, the gift, coins each, how many, TikTok's time, and the raw numbers it came with. A gift to a guest is kept and shown, and never counted for the host. A write that fails is tried again with the next batch.
+- **Checking the count.** TikTok sends its own running total for the room. It's kept beside ours (`live_room.theirs`), and only the host sees both.
 - **He isn't LIVE?** Euler closes the socket straight away and we look again in 100 seconds, while somebody is on the site.
 - **Receipts:** comments, gifts, follows, shares and how many were watching are kept for members to look back on (see below). A link code typed in the chat is masked before it's stored.
 - **Points** are the same sum Tyrone used, in `live_points()`. `POINTS` in `content.tsx` says it in words. Guest minutes, Heart Me levels and titles aren't scored here.
@@ -90,17 +92,30 @@ Links are refused except TikTok, YouTube, Spotify and this site. Writers take do
 
 **Not only words.** Photos, GIFs, stickers and voice messages go into `squad_media`, checked by what's inside the file (`media.server.ts`), 2.9 MB each. Photos are redrawn in the browser first, which drops where and when they were taken. Somebody's upload is only readable by them until it's been said or made into a sticker. Polls hold up to six answers and end by themselves. `event` on a message is a celebration: the page words it, so everybody reads it in their own language.
 
+**Files.** PDF, Word, Excel, PowerPoint, text, CSV and MP3, 2.9 MB each, known by what's inside them and always handed over as a download, never opened in the page. "Pictures and files" is everything that's been shared.
+
+**The welcome** is said once per member, when they finish the interview (`greet()`, `hello.ts`). It only uses what they chose to show, and the page puts it into the reader's language from its parts.
+
 **Tyrone's announcements** come from `cry()` in `town.server.ts`: birthdays, Moon Points clubs, LIVEs, streaks, legendary critters, events, finished polls and official draws. It runs every few minutes while anybody's on the site. Each has a key in `squad_cheer`, so it can't happen twice.
 
 ## Receipts, and other people's LIVEs
 
-`ear.server.ts` listens for a *desk*: Brent's, or a member's. A member switches theirs on under Live, then proves it once by typing their code in their own LIVE; until that code is seen, nothing about the room is kept. Only `MEMBER_LIVES` of them are watched at a time (3 unless set). A member's LIVE makes receipts and can fill a draw. It never adds Moon Points.
+`ear.server.ts` listens for a *desk*: Brent's, or a member's. A member switches theirs on under Live, then proves it once by typing their code in their own LIVE; until that code is seen, nothing about the room is kept. After that it stays on until they switch it off. `MEMBER_LIVES` of them are watched at a time (5 unless set) and the rest take turns; looks are spread out to stay inside Euler's free plan. A member's LIVE makes receipts, adds up under Totals and can fill a draw. It never adds Moon Points.
+
+**Totals** (`totals.ts`, `totals()` and `ledger()` in `receipts.server.ts`, `src/app/Totals.tsx`): any dates up to 180 days apart, in the reader's own time zone, next to the same number of days before. Only the host can read them, and Tyrone gets the last 30 days in that host's private chat. Coins are TikTok's price for a gift. Diamonds are a guess at half, and say so, because TikTok doesn't publish its rate.
 
 `receipts.server.ts` reads them back. Somebody hiding from the boards shows as "A quiet star" to everybody but themselves and the host. Hosts can delete a LIVE's receipts.
 
 ## Draws
 
-`draws.ts` is the sums (wheel, knockout wheel, hat, balls), with the dice passed in. The server draws once, with real random numbers, and stores the result; `src/app/spin.ts` only acts it out. The balls work like the NHL's: every entry holds the same number of combinations, worked out from a stored code anybody can check. Gift rules are read straight from the receipts, one LIVE at a time. An official winner goes to the campfire when the show ends.
+`draws.ts` is the sums (wheel, knockout wheel, hat, balls), shared by the server and every browser; `src/app/spin.ts` only acts out a result that's already stored.
+
+- **Who's in it.** Entries are filled from the ledger, one LIVE at a time, or by a free word in the chat, or typed by the host. People are known by their TikTok account, never by a name. `tied()` joins that to a member, and a host can say "Is this @x in the squad?" when somebody typed is a member.
+- **Lock, then draw.** Locking deals the numbers and freezes the list, and everybody can see it. Drawing sets a start time a few seconds ahead, so everybody watches the same show together.
+- **The balls:** every entry holds the same number of sets, so chance is exactly in proportion to entries. Sets nobody holds are spun again.
+- **Fair, and provable.** A secret is made with the draw and only its SHA-256 (`seal`) is shown. Afterwards the secret comes out, and "Check it now" works the whole draw out again in the reader's own browser. How many times a list was reopened is shown too.
+- An official winner goes to the campfire when the show ends.
+- Real prizes: the free word is on from the start, on purpose. Prize draws people can only pay to enter are against the law in many places, and TikTok has its own giveaway rules. The site can't decide that for a host.
 
 ## Soul and memory
 
@@ -122,7 +137,9 @@ The app is written in English. `lang.ts` swaps the words on the page from `words
 
 **Brent's rings are never resized or re-saved.** He uploads a PNG or WebP in the Rings app; the exact bytes go into Postgres in pieces (`squad_ring_part`), are checked against a SHA-256 before they show up, and are checked again in every browser that loads them. Only the little shelf picture is a copy.
 
-`src/app/framing.ts` is the bot's portrait engine: framing, glass, and lifting somebody off their background with a small Google model on their own device. "Save it for TikTok" makes the picture as big as the ring itself and copies the ring in dot for dot, as a PNG. The site keeps only a 720-pixel copy to show next to a name. No rings are drawn by code: only Brent adds them.
+`src/app/framing.ts` is the bot's portrait engine: framing, glass, and lifting somebody off their background with a small Google model on their own device. "Save it for TikTok" makes the picture as big as the ring itself and copies the ring in dot for dot, as a PNG. The site keeps only a 720-pixel copy to show next to a name. No rings are drawn by code: only Brent adds them. The backdrop inside one can match Georgie's paint, trim or eyes, or be any colour.
+
+**Collections** (`squad_ring_set`): Brent opens them and retires them. A retired one moves to the vault, where anybody can look; whoever already made a picture with one of its rings (`squad_ring_worn`) can go on using it.
 
 ## Getting in
 
@@ -150,6 +167,12 @@ What people answered goes to two places: Brent's desk, and their own page for on
 ## Talking to Tyrone
 
 A full chat, not a side box. `/api/home/talk` streams from Grok when `XAI_API_KEY` is set: 60 messages a day each, 1,500 for everyone, no limit for Brent. Conversations are kept per account (`squad_thread`, `squad_turn`) and the member can delete them. He is told who he's talking to, what's going on, and what the pages of anyone they mention already show. Nothing private goes in.
+
+**Under the chat** (`pocket.ts`, `Pockets.tsx`): Goals, Notes, Memory and Sketch. In private chats only, he can add to them by ending a reply with `[[goal: ...]]`, `[[note: ...]]` or `[[done: ...]]`, taken out by `splitNotes()` like the memory ones. A sketch is sent to him as a picture.
+
+## Dressing a page
+
+`flair` in `shape.ts`: what a page is made of, what drifts past, the strip under a name, and who sits on a picture. The last two travel with a member's Georgie, so they show wherever he does. They're bought or earned like everything else in `goods.ts`, and the server checks. Social links use each company's own mark (`brands.ts`, from Simple Icons).
 
 ## Tyrone's own sender (optional)
 
@@ -189,7 +212,7 @@ Errors from browsers (`oops()` in `api.ts`) and from the server (`members()` in 
 | `TIKTOK_HANDLE` | Vercel, optional | whose LIVEs to watch, if not `fancybannock_` |
 | `EULER_WEBHOOK_SECRET` | Vercel, optional | for Euler's "he's LIVE" call |
 | `SQUAD_OWNER_CODE` | Vercel | a long secret Brent types once under You, to open his desk |
-| `MEMBER_LIVES` | Vercel, optional | how many members' LIVEs to watch at once (3) |
+| `MEMBER_LIVES` | Vercel, optional | how many members' LIVEs to watch at once (5) |
 | `XAI_API_KEY` | Vercel, optional | lets people talk to Tyrone |
 | `GROK_CHAT_MODEL` | Vercel, optional | which Grok to use |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Vercel | "Continue with Discord", and linking it |

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MARKS, MOST_SAID, type Fire as Room, type Mark, type Said } from "../lib/home/fire";
 import { findFire, fire, getFire, mediaUrl, sendMedia } from "./api";
-import { Face, Icon } from "./bits";
+import { Face, Icon, plate } from "./bits";
 import type { Engine } from "./engine";
 import { draft } from "./now";
-import { CheerCard, Pic, PollCard, PollSheet, Recorder, shrink, StickerSheet, Voice, WHY } from "./share";
+import { CheerCard, FileCard, FILES, keep, MOST_FILE, Pic, PollCard, PollSheet, Recorder, Shared, shrink, StickerSheet, Voice, WHY } from "./share";
 
 const MARK: Record<Mark, string> = { heart: "❤️", laugh: "😂", moon: "🌙", fire: "🔥", wow: "😮" };
 const MARK_NAME: Record<Mark, string> = { heart: "Love", laugh: "Ha", moon: "Moon", fire: "Fire", wow: "Wow" };
@@ -27,7 +27,7 @@ function Text({ body, go }: { body: string; go(p: string): void }) {
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(document.documentElement.lang || [], { hour: "numeric", minute: "2-digit" });
 const day = (iso: string) => { const d = new Date(iso); const n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5); if (n === 0 || n === 1) { const w = new Intl.RelativeTimeFormat(document.documentElement.lang || "en", { numeric: "auto" }).format(-n, "day"); return w.charAt(0).toUpperCase() + w.slice(1); } return d.toLocaleDateString(document.documentElement.lang || [], { weekday: "long", month: "long", day: "numeric" }); };
 
-type Held = { kind: "photo"; url: string; blob: Blob; w: number; h: number } | { kind: "sticker"; id: string; url: string; name: string };
+type Held = { kind: "file"; url: string; blob: Blob; name: string } | { kind: "photo"; url: string; blob: Blob; w: number; h: number } | { kind: "sticker"; id: string; url: string; name: string };
 /** Everybody round one fire. Say Tyrone's name and he pulls up a chair. */
 export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: string; go(p: string): void; say: Engine["say"]; onSeen(id: number): void }) {
   const [said, setSaid] = useState<Said[] | null>(null);
@@ -39,6 +39,8 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
   const [pinned, setPinned] = useState<Said | null>(null);
   const [change, setChange] = useState<Said | null>(null);
   const [glow, setGlow] = useState(0);
+  const [box2, setBox2] = useState(false);
+  const papers = useRef<HTMLInputElement>(null);
   /** Looking at an older stretch, with a gap between it and now. */
   const [away, setAway] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -170,6 +172,16 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
     hold({ kind: "photo", url: URL.createObjectURL(p.blob), blob: p.blob, w: p.w, h: p.h });
     box.current?.focus();
   };
+  const paper = (f?: File) => {
+    if (!f) return;
+    setTray("");
+    if (f.type.startsWith("image/")) return void photo(f);
+    if (!FILES.some((x) => f.name.toLowerCase().endsWith(x))) return setNote("That kind of file can't go up here. PDFs, Word, Excel, PowerPoint, text files and MP3s can.");
+    if (f.size > MOST_FILE) return setNote("That one's over 2.9 MB, which is as much as fits. Try a smaller copy.");
+    setNote("");
+    hold({ kind: "file", url: "", blob: f, name: f.name });
+    box.current?.focus();
+  };
   const send = async () => {
     const body = text.trim();
     if ((!body && !held) || busy.current) return;
@@ -190,6 +202,11 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
       const up = await sendMedia(held.blob, { w: held.w, h: held.h });
       if (up.ok) sent = await put(body, { media: up.id });
       else setNote(WHY[up.error] ?? WHY.unavailable);
+    } else if (held?.kind === "file") {
+      setNote("Sending your file.");
+      const up = await sendMedia(held.blob, { name: held.name });
+      if (up.ok) sent = await put(body, { media: up.id });
+      else setNote(up.error === "file" ? "That file isn't what its name says it is, so it can't go up." : WHY[up.error] ?? WHY.unavailable);
     } else sent = await put(body, held ? { sticker: held.id } : {});
     busy.current = false;
     setGoing(false);
@@ -209,6 +226,8 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
   // Names to finish for them, from whoever's about.
   const half = /(?:^|\s)@([a-z0-9_]{0,20})$/i.exec(text)?.[1]?.toLowerCase();
   const names = half === undefined ? [] : [...new Map([...(here?.faces ?? []), ...(said ?? []).flatMap((s) => (s.from ? [s.from] : []))].map((p) => [p.u, p])).values()].filter((p) => p.u !== me && (p.u.startsWith(half) || p.name.toLowerCase().startsWith(half))).slice(0, 5);
+  /** Georgies we've already got to hand, by whose they are. */
+  const faces = new Map([...(here?.faces ?? []), ...(said ?? []).flatMap((s) => (s.from ? [s.from] : []))].map((p) => [p.u, p.mini]));
   const shown = (said ?? []).filter((s) => !s.gone || s.re || s.mine);
   return (
     <div className="fire">
@@ -216,6 +235,7 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
         {find === null ? (
           <>
             {pinned ? <button className="pinned2" onClick={() => void jump(pinned.id)}><Icon d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" /><span><b translate="no">{pinned.from?.name ?? "Tyrone"}</b> <span translate="no">{pinned.body || pinned.poll?.question || "\u2026"}</span></span></button> : <span />}
+            <button className="round" aria-label="Pictures and files" onClick={() => setBox2(true)}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5h.01" /></button>
             <button className="round" aria-label="Search the campfire" onClick={() => setFind("")}><Icon d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.2 16.2L21 21" /></button>
           </>
         ) : (
@@ -240,14 +260,15 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
           return (
             <div key={s.id} id={`s${s.id}`} className={`wrap${glow === s.id ? " glow" : ""}`}>
               {newDay && <h3 className="day" translate="no">{day(s.at)}</h3>}
-              {s.event && !s.gone ? <article className="msg event"><CheerCard e={s.event} body={s.body} go={go} /><button className="tap2" aria-label="React" aria-expanded={pick === s.id} onClick={() => setPick(pick === s.id ? 0 : s.id)}>{marks.length ? null : <Icon d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4c0 5.2-7 9.6-7 9.6z" />}</button>{marks.length > 0 && <div className="marks">{marks.map((m) => <button key={m} aria-pressed={s.marks[m]![1]} aria-label={`${MARK_NAME[m]}, ${s.marks[m]![0]}`} onClick={() => mark(s, m)}>{MARK[m]} {s.marks[m]![0]}</button>)}</div>}</article> : (
+              {s.event && !s.gone ? <article className="msg event"><CheerCard e={s.event} body={s.body} go={go} mini={faces.get(s.event.u ?? "") ?? s.event.mini} wave={s.event.u && s.event.u !== me ? () => { setTo(s); setText((t) => t || `@${s.event!.u} `); box.current?.focus(); } : undefined} /><button className="tap2" aria-label="React" aria-expanded={pick === s.id} onClick={() => setPick(pick === s.id ? 0 : s.id)}>{marks.length ? null : <Icon d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4c0 5.2-7 9.6-7 9.6z" />}</button>{marks.length > 0 && <div className="marks">{marks.map((m) => <button key={m} aria-pressed={s.marks[m]![1]} aria-label={`${MARK_NAME[m]}, ${s.marks[m]![0]}`} onClick={() => mark(s, m)}>{MARK[m]} {s.marks[m]![0]}</button>)}</div>}</article> : (
               <article className={`msg${s.sticker && !s.gone ? " stick" : ""}${s.mine ? " own" : ""}${run ? " run" : ""}${s.from ? "" : " tyrone"}`}>
                 {!s.mine && <button className="who" tabIndex={run ? -1 : 0} onClick={() => go(`@${s.from?.u ?? "tyrone"}`)} aria-label={s.from?.name ?? "Tyrone"}>{!run && <Face u={s.from?.u ?? "tyrone"} face={s.from?.face} mini={s.from?.mini} />}</button>}
                 <div className="bub">
-                  {!run && !s.mine && <header><b translate="no" className={s.from ? `k-${s.from.ink}` : "k-mint"}>{s.from?.name ?? "Tyrone"}</b>{s.from?.owner && <em>Brent</em>}{!s.from && <em>Steward</em>}<time translate="no">{clock(s.at)}</time></header>}
+                  {!run && !s.mine && <header><b translate="no" className={s.from ? plate(s.from.ink, s.from.mini) : "k-mint"}>{s.from?.name ?? "Tyrone"}</b>{s.from?.owner && <em>Brent</em>}{!s.from && <em>Steward</em>}<time translate="no">{clock(s.at)}</time></header>}
                   {s.re && <button className="re" onClick={() => void jump(s.re!.id)}><b translate="no">{s.re.name}</b> <span translate="no">{s.re.body || "\u2026"}</span></button>}
                   {s.gone ? <p className="soft">Taken down.</p> : s.thinking ? <div className="wait" aria-label="Tyrone is thinking"><i /><i /><i /></div> : <button className="tap" aria-label="Reply, react or report" aria-expanded={pick === s.id} onClick={() => setPick(pick === s.id ? 0 : s.id)} />}
                   {!s.gone && s.media?.kind === "photo" && <Pic m={s.media} name={s.from?.name ?? "Tyrone"} />}
+                  {!s.gone && s.media?.kind === "file" && <FileCard m={s.media} />}
                   {!s.gone && s.media?.kind === "voice" && <Voice url={mediaUrl(s.media.id)} seconds={s.media.seconds} seed={s.id} />}
                   {!s.gone && s.sticker && <img className="stk" src={mediaUrl(s.sticker.media)} alt={s.sticker.name} loading="lazy" />}
                   {!s.gone && s.poll && <PollCard p={s.poll} mine={s.mine || owner} again={() => quick.current()} />}
@@ -260,6 +281,7 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
                 <div className={`menu${s.mine ? " own" : ""}`}>
                   <span>{MARKS.map((m) => <button key={m} aria-label={MARK_NAME[m]} onClick={() => mark(s, m)}>{MARK[m]}</button>)}</span>
                   <button onClick={() => reply(s)}>Reply</button>
+                  {s.media && s.media.kind !== "voice" && <button onClick={() => { setPick(0); void keep(s.media!).then((ok) => !ok && setNote("That didn't download. Try again.")); }}>{s.media.kind === "file" ? "Save the file" : "Save the picture"}</button>}
                   {s.body && <button onClick={() => { void navigator.clipboard?.writeText(s.body); setPick(0); }}>Copy</button>}
                   {s.mine && s.body && Date.now() - Date.parse(s.at) < 3_600_000 && <button onClick={() => { hold(null); setChange(s); setTo(null); setText(s.body); setPick(0); box.current?.focus(); }}>Fix it</button>}
                   {owner && <button onClick={() => void act(s, { do: "pin", on: !s.pinned }, s.pinned ? "Unpinned, boss." : "Pinned it up, boss.")}>{s.pinned ? "Unpin" : "Pin it"}</button>}
@@ -278,8 +300,8 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
         {to && <div className="to"><span>Replying to <b translate="no">{to.from?.name ?? "Tyrone"}</b></span><button type="button" aria-label="Don't reply" onClick={() => setTo(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button></div>}
         {held && (
           <div className="holding">
-            <img src={held.url} alt={held.kind === "photo" ? "Photo ready to send" : held.name} className={held.kind} />
-            <span><b>{held.kind === "photo" ? "Ready when you are" : "Sticker ready"}</b><small>{going ? "Sending" : "Add some words, or just press Send."}</small></span>
+            {held.kind === "file" ? <i className="filedot"><Icon d="M6 3h8l4 4v14H6zM14 3v4h4" /></i> : <img src={held.url} alt={held.kind === "photo" ? "Photo ready to send" : held.name} className={held.kind} />}
+            <span>{held.kind === "file" ? <b translate="no">{held.name}</b> : <b>{held.kind === "photo" ? "Ready when you are" : "Sticker ready"}</b>}<small>{going ? "Sending" : "Add some words, or just press Send."}</small></span>
             <button type="button" aria-label="Take it off" disabled={going} onClick={() => { hold(null); setNote(""); }}><Icon d="M5 5l14 14M19 5L5 19" /></button>
           </div>
         )}
@@ -288,11 +310,13 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
         {tray === "more" && (
           <div className="bring">
             <button type="button" onClick={() => file.current?.click()}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5h.01" />Photo or GIF</button>
+            <button type="button" onClick={() => papers.current?.click()}><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 16.5h6" />File</button>
             <button type="button" onClick={() => setTray("stickers")}><Icon d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6zM20 13h-4a3 3 0 0 0-3 3v4M9 9.5h.01M14.5 9.5h.01" />Sticker</button>
             <button type="button" onClick={() => setTray("voice")}><Icon d="M12 4a2.6 2.6 0 0 1 2.6 2.6v5a2.6 2.6 0 0 1-5.2 0v-5A2.6 2.6 0 0 1 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V21" />Voice</button>
             <button type="button" onClick={() => setTray("poll")}><Icon d="M5 20V11M12 20V4M19 20v-6" />Poll</button>
           </div>
         )}
+        <input ref={papers} type="file" accept={FILES.join(",")} hidden onChange={(e: { target: HTMLInputElement }) => { paper(e.target.files?.[0]); e.target.value = ""; }} />
         <input ref={file} type="file" accept="image/*" hidden onChange={(e: { target: HTMLInputElement }) => { void photo(e.target.files?.[0]); e.target.value = ""; }} />
         {tray === "voice" ? <Recorder close={() => setTray("")} send={async (b, seconds) => { const up = await sendMedia(b, { seconds }); if (!up.ok) return setNote(WHY[up.error] ?? WHY.unavailable); if (await put("", { media: up.id })) setTray(""); }} /> :
         <div className="line">
@@ -303,6 +327,7 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
           <button className="go2" aria-label="Send" disabled={going || (!text.trim() && !held)}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
         </div>}
       </form>
+      {box2 && <Shared close={() => setBox2(false)} jump={(n) => void jump(n)} />}
       {tray === "stickers" && <StickerSheet owner={owner} close={() => setTray("")} send={(s) => { hold({ kind: "sticker", id: s.id, url: mediaUrl(s.media), name: s.name }); setTray(""); setNote(""); }} />}
       {tray === "poll" && <PollSheet close={() => setTray("")} done={() => { setTray(""); stuck.current = true; quick.current(); }} />}
     </div>

@@ -57,10 +57,13 @@ export const CARD_SLOTS = ["frame", "scene", "foil", "title"] as const;
 export type MiniSlot = (typeof MINI_SLOTS)[number];
 /** What a playground is made of. Things that stand in it are `prop`, and there can be plenty of those. */
 export const PORCH_SLOTS = ["place", "border", "air"] as const;
+/** How your page looks to whoever's visiting, and your name and picture all over the site. */
+export const PAGE_SLOTS = ["panel", "fx", "plate", "perch"] as const;
+export type PageSlot = (typeof PAGE_SLOTS)[number];
 export type CardSlot = (typeof CARD_SLOTS)[number];
 export type PorchSlot = (typeof PORCH_SLOTS)[number];
-export type Slot = MiniSlot | CardSlot | PorchSlot | "prop";
-export const SLOT_NAME: Record<Slot, string> = { finish: "Paint", eyes: "Eyes", top: "Antenna", hat: "Hat", back: "Back", wheel: "Wheel", aura: "Aura", frame: "Frame", scene: "Scene", foil: "Foil", title: "Title", place: "Place", border: "Border", air: "Weather", prop: "Things" };
+export type Slot = MiniSlot | CardSlot | PorchSlot | PageSlot | "prop";
+export const SLOT_NAME: Record<Slot, string> = { finish: "Paint", eyes: "Eyes", top: "Antenna", hat: "Hat", back: "Back", wheel: "Wheel", aura: "Aura", frame: "Frame", scene: "Scene", foil: "Foil", title: "Title", place: "Place", border: "Border", air: "Weather", prop: "Things", panel: "Page", fx: "In the air", plate: "Name", perch: "Picture" };
 const free: Need = { free: true };
 const row = (slot: Slot, list: [string, string, Need][]): Item[] => list.map(([id, name, need]) => ({ id: `${slot}:${id}`, slot, name, need }));
 /** The first of each slot is what everybody starts with. */
@@ -76,6 +79,11 @@ export const GOODS: Item[] = [
   ...row("scene", [["moon", "My moon", free], ["peaks", "Mountains", { dust: 40 }], ["campfire", "Campfire", { dust: 60 }], ["aurora", "Aurora", { points: 500 }], ["creek", "The creek", { critter: "creek-otter" }], ["sunrise", "Sunrise", { lives: 10 }], ["storm", "Storm", { streak: 14 }], ["nebula", "Nebula", { points: 5000 }]]),
   ...row("foil", [["soft", "Soft", free], ["waves", "Waves", { dust: 50 }], ["stars", "Starfield", { dust: 90 }], ["cracked", "Cracked ice", { points: 1000 }], ["prism", "Full prism", { points: 20000 }]]),
   ...row("title", [["none", "No title", free], ["regular", "Trail Regular", { critters: 5 }], ["streak", "Hot Streak", { streak: 3 }], ["runner", "Moon Runner", { run: 400 }], ["ears", "Good Ears", { trail: 9 }], ["porch", "Porch Regular", { lives: 10 }], ["tracker", "Night Tracker", { critter: "black-wolf" }], ["halfmoon", "Half Moon", { points: 500 }], ["journal", "Full Field Journal", { critters: 31 }], ["legend", "Moon Legend", { points: 50000 }]]),
+  // ---- somebody's page ----
+  ...row("panel", [["night", "Night sky", free], ["glass", "Tinted glass", { dust: 60 }], ["cedar", "Cedar planks", { dust: 100 }], ["birch", "Birch bark", { dust: 120 }], ["plaid", "Lumberjack plaid", { dust: 100 }], ["ice", "River ice", { dust: 130 }], ["brass", "Brass and rivets", { dust: 160 }], ["quilt", "Grandma's quilt", { lives: 12 }], ["wires", "Tyrone's insides", { maps: 5 }], ["deep", "Deep space", { points: 3000 }], ["opal", "Moon opal", { points: 15000 }]]),
+  ...row("fx", [["none", "Nothing", free], ["snow", "Snowfall", { dust: 70 }], ["fireflies", "Fireflies", { dust: 100 }], ["leaves", "Maple leaves", { dust: 90 }], ["embers", "Embers", { dust: 90 }], ["rain", "Rain", { dust: 80 }], ["meteors", "Shooting stars", { dust: 150 }], ["moths", "Moths to a light", { critter: "aurora-moth" }], ["jellies", "Moon jellies", { critter: "moon-jelly" }], ["aurora", "Northern lights", { points: 2000 }]]),
+  ...row("plate", [["none", "Plain", free], ["ember", "Embers", { dust: 80 }], ["river", "River", { dust: 80 }], ["pines", "Pines at dusk", { dust: 90 }], ["plaid", "Plaid", { dust: 70 }], ["birch", "Birch", { dust: 90 }], ["stars", "Starfield", { dust: 120 }], ["aurora", "Northern lights", { streak: 10 }], ["gold", "Gold leaf", { points: 1500 }], ["opal", "Moon opal", { points: 8000 }]]),
+  ...row("perch", [["none", "Nobody", free], ["antlers", "Antlers", { dust: 110 }], ["toque", "Toque", { dust: 80 }], ["dish", "Satellite dish", { dust: 90 }], ["moons", "Little moons", { points: 1000 }], ["flies", "Fireflies", { streak: 7 }]]),
   // ---- the playground ----
   ...row("place", [["peaks", "The mountains", free], ["pines", "Deep woods", free], ["lake", "Northern lake", { dust: 80 }], ["village", "Snowed-in village", { dust: 120 }], ["desert", "Red desert", { dust: 90 }], ["beach", "Palm beach", { dust: 100 }], ["farm", "The farm", { dust: 90 }], ["city", "City rooftops", { dust: 140 }], ["harbour", "Lighthouse point", { dust: 130 }], ["falls", "Canyon falls", { critters: 7 }], ["moon", "On the moon", { points: 500 }], ["station", "Space station", { maps: 7 }]]),
   ...row("border", [["brass", "Brass", free], ["wood", "Old barn wood", free], ["rope", "Rope", { dust: 40 }], ["iron", "Black iron", { dust: 50 }], ["bulbs", "String lights", { dust: 90 }], ["ice", "Icicles", { dust: 90 }], ["vines", "Vines", { dust: 80 }], ["neon", "Neon tube", { dust: 120 }], ["candy", "Candy cane", { dust: 60 }], ["stars", "Starry gold", { maps: 3 }], ["silver", "Moon silver", { points: 1000 }], ["prism", "Prism", { points: 20000 }]]),
@@ -86,6 +94,8 @@ export const item = (id: string) => GOODS.find((g) => g.id === id);
 export const inSlot = (slot: Slot) => GOODS.filter((g) => g.slot === slot);
 
 export function owns(id: string, s: Stats): boolean {
+  // Any critter you've found can sit on your picture.
+  if (id.startsWith("perch:c-")) return Boolean(critter(id.slice(8))) && (s.owner || s.critters.includes(id.slice(8)));
   const g = item(id);
   if (!g) return false;
   if (s.owner || g.need.free || s.got.includes(id)) return true;

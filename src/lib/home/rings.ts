@@ -15,14 +15,24 @@ export type Ring = {
   open: number;
   reach: number;
   shipped: boolean;
+  /** Put away by itself. Only Brent sees these. */
   retired: boolean;
+  at: string;
+  /** Made a picture with it. Keeps working for them after the collection's retired. */
+  worn: boolean;
+  /** How many people have. */
+  wearers: number;
 };
+/** Brent's words about a collection. Rings with no collection are always out. */
+export type RingSet = { name: string; about: string; openedAt: string; retiredAt: string; place: number };
+/** Out on the shelf, or theirs already. */
+export const canWear = (r: Ring, sets: RingSet[]) => !r.retired && (r.worn || !sets.find((s) => s.name === r.shelf)?.retiredAt);
 /** One piece of a file: a server here can't take or send much more than 4 MB at a time. */
 export const PART = 2_700_000;
 export const RING_MOST = 40 * 1024 * 1024;
 export const MIN_SIDE = 512;
 export const MAX_SIDE = 4096;
-export function readRing(v: unknown): Omit<Ring, "id" | "shipped" | "retired"> | null {
+export function readRing(v: unknown): Omit<Ring, "id" | "shipped" | "retired" | "at" | "worn" | "wearers"> | null {
   const r = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const n = (x: unknown, lo: number, hi: number) => (typeof x === "number" && x >= lo && x <= hi ? x : null);
   const [side, bytes, open, reach] = [n(r.side, MIN_SIDE, MAX_SIDE), n(r.bytes, 100, RING_MOST), n(r.open, 5, 49.9), n(r.reach, 5, 50)];

@@ -79,6 +79,8 @@ type Row = { id: string; username: string; is_owner: boolean; hidden: boolean; d
 export const COLS = "a.id, a.username, a.is_owner, a.hidden, a.discord_id, coalesce(a.person_key, m.person_key) as person_key, a.profile, a.page, a.met_at is not null as met, a.claim, a.settings, a.proven, a.email, a.email_ok, a.pass_hash is not null as has_password, (select f.stamp from squad_face f where f.account_id = a.id) as face";
 export const FROM = "squad_account a left join squad_member m on m.discord_id = a.discord_id and m.active";
 export type { Row };
+/** Joins an account `a` to a TikTok person: the one they proved, or the one Discord has for them if they never needed to. */
+export const tied = (key: string) => `(a.person_key = ${key} or (a.person_key is null and a.discord_id is not null and exists (select 1 from squad_member m where m.discord_id = a.discord_id and m.active and m.person_key = ${key})))`;
 /** What to show next to a name: their photo if they chose it, else their mini. */
 export const faceFor = (look: Look, face: string | null | undefined) => (look.show === "photo" && face ? face : undefined);
 export const account = (r: Row): Account => ({ id: r.id, username: r.username, owner: r.is_owner, hidden: r.hidden, discordId: r.discord_id, personKey: r.person_key, profile: readProfile(r.profile), look: readLook(r.page), met: r.met, face: r.face ?? undefined, claim: r.person_key ? "" : r.claim, settings: readSettings(r.settings), proven: r.proven, email: r.email ?? "", emailOk: r.email_ok, hasPassword: r.has_password });
@@ -209,7 +211,7 @@ export async function readHome(sql: Sql, a: Account): Promise<Home> {
     standingOf(sql, a.personKey),
     a.discordId ? sql.query<{ id: string; claim: string }>("select id, claim from hollow_tyrone_memory where discord_id = $1 order by created_at desc limit 50", [a.discordId]) : Promise.resolve([]),
   ]);
-  return { state: "in", username: a.username, owner: a.owner, profile: a.profile, look: a.look, hidden: a.hidden, discord: Boolean(a.discordId), face: a.face, claim: a.claim, starKey: a.personKey ?? sha(a.id).slice(0, 18), standing, memories, settings: a.settings, mail: { to: a.email, ok: a.emailOk, on: Boolean(process.env.RESEND_API_KEY?.trim()) }, password: a.hasPassword, stars: chart(a.profile.birth) };
+  return { state: "in", username: a.username, owner: a.owner, profile: a.profile, look: a.look, hidden: a.hidden, discord: Boolean(a.discordId), face: a.face, claim: a.claim, proven: a.proven, starKey: a.personKey ?? sha(a.id).slice(0, 18), standing, memories, settings: a.settings, mail: { to: a.email, ok: a.emailOk, on: Boolean(process.env.RESEND_API_KEY?.trim()) }, password: a.hasPassword, stars: chart(a.profile.birth) };
 }
 
 // ---- pages ----

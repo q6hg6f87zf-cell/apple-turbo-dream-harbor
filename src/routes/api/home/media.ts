@@ -12,6 +12,8 @@ export const Route = createFileRoute("/api/home/media")({
         const m = /^[0-9a-f-]{36}$/.test(id) ? await loadMedia(sql, id, me.id) : null;
         if (!m) return json({ error: "nobody" }, 404);
         const head: Record<string, string> = { "Content-Type": m.mime, "Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'", "Accept-Ranges": "bytes" };
+        // Files are always handed over to be saved, never opened on the site itself.
+        if (m.name) head["Content-Disposition"] = `attachment; filename="${m.name.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(m.name)}`;
         // Safari only plays sound it can ask for in pieces.
         const want = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("range") ?? "");
         if (!want) return new Response(new Uint8Array(m.body), { headers: head });

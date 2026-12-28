@@ -8,6 +8,7 @@ import { TIKTOK } from "./content";
 import type { Engine } from "./engine";
 import { useSpot } from "./spot";
 import { Box, Lever } from "./fields";
+import { Totals } from "./Totals";
 import { Page } from "./Win";
 
 type Say = Engine["say"];
@@ -21,7 +22,7 @@ export function Live({ pulse, home, eggs, claim, say, go }: { pulse: Pulse | nul
   const live = pulse?.live;
   const week = pulse?.week;
   const drop = pulse?.drop;
-  const [tab, setTab] = useState<"now" | "past" | "mine">("now");
+  const [tab, setTab] = useState<"now" | "past" | "sums" | "mine">("now");
   useSpot(`live.${tab}`);
   const [open, setOpen] = useState("");
   const [rooms, setRooms] = useState<{ brent: RoomRow[]; squad: RoomRow[]; watch: Watch } | null | undefined>(undefined);
@@ -31,8 +32,8 @@ export function Live({ pulse, home, eggs, claim, say, go }: { pulse: Pulse | nul
   const on = [...(rooms?.brent ?? []), ...(rooms?.squad ?? [])].filter((r) => r.on);
   return (
     <Page className="live">
-      <Pick label="LIVE" value={tab} options={[["now", "Now"], ["past", "Receipts"], ["mine", "My LIVE"]]} onPick={setTab} />
-      {tab === "past" ? <Past rooms={rooms} open={setOpen} /> : tab === "mine" ? <Mine watch={rooms?.watch} rooms={rooms?.squad.filter((r) => r.mine) ?? []} open={setOpen} load={load} say={say} go={go} /> : (<>
+      <Pick label="LIVE" value={tab} options={[["now", "Now"], ["past", "Receipts"], ["sums", "Totals"], ["mine", "My LIVE"]]} onPick={setTab} />
+      {tab === "sums" ? <Totals open={setOpen} go={go} start={() => setTab("mine")} /> : tab === "past" ? <Past rooms={rooms} open={setOpen} /> : tab === "mine" ? <Mine watch={rooms?.watch} rooms={rooms?.squad.filter((r) => r.mine) ?? []} open={setOpen} load={load} say={say} go={go} /> : (<>
       <div className={`air${live ? " on" : ""}`}>
         <img src="/icons/live.webp" alt="" />
         <h3>{live ? "Brent is LIVE" : "Nobody's on the air"}</h3>
@@ -83,7 +84,7 @@ function Past({ rooms, open }: { rooms: { brent: RoomRow[]; squad: RoomRow[] } |
     </>
   );
 }
-const EARS: Record<string, string> = { nokey: "", new: "Ready. He'll look for your LIVE within a few minutes.", listening: "You're LIVE and he's watching.", next: "You're LIVE and he's watching.", shift: "You're LIVE and he's watching.", relieved: "You're LIVE and he's watching.", off: "Ready and waiting. You weren't LIVE last time he looked.", ended: "Your last LIVE is saved below.", badkey: "TikTok's turning him away right now. Brent can fix that.", busy: "He's watching as many LIVEs as he can right now.", lost: "The line to TikTok dropped. He'll try again shortly.", claim: "He can see you, but he needs that code first." };
+const EARS: Record<string, string> = { nokey: "", new: "Ready. He's on his way over to look.", listening: "You're LIVE and he's watching.", next: "You're LIVE and he's watching.", shift: "You're LIVE and he's watching.", relieved: "You're LIVE and he's watching.", off: "Ready and waiting. You weren't LIVE last time he looked.", ended: "Your last LIVE is saved below.", badkey: "TikTok's turning him away right now. Brent can fix that.", busy: "He's watching as many LIVEs as he can right now.", lost: "The line to TikTok dropped. He'll try again shortly.", claim: "He can see you, but he needs that code first." };
 function Mine({ watch, rooms, open, load, say, go }: { watch?: Watch; rooms: RoomRow[]; open(id: string): void; load(): Promise<void>; say: Say; go: Go }) {
   const [note, setNote] = useState("");
   if (!watch) return <p className="soft" role="status">Warming up the antenna.</p>;
@@ -97,7 +98,7 @@ function Mine({ watch, rooms, open, load, say, go }: { watch?: Watch; rooms: Roo
   return (
     <>
       <h3>Have Tyrone watch your LIVE</h3>
-      <p>Same as he does for Brent: real comments, gifts, viewers and who showed up. It doesn't add to the Moon Standings.</p>
+      <p>Same as he does for Brent: every comment, gift, like, share and new follower, and who showed up. It all adds up under Totals. It doesn't add to the Moon Standings.</p>
       <Lever on={watch.on} flip={(on) => void flip(on)}>Watch my LIVEs{watch.host && <> <span translate="no">(@{watch.host})</span></>}</Lever>
       {note && <p className="trouble" role="alert">{note}</p>}
       {!watch.host && <div className="stack"><button className="b sec" onClick={() => go("you")}>Add my TikTok</button></div>}
@@ -109,6 +110,8 @@ function Mine({ watch, rooms, open, load, say, go }: { watch?: Watch; rooms: Roo
         </>
       )}
       {watch.on && EARS[state] && <p className="fine" role="status">{EARS[state]}</p>}
+      {watch.on && !["listening", "next", "relieved"].includes(watch.state) && <button className="b pri wide-b" onClick={() => void flip(true)}>I'm LIVE right now</button>}
+      {watch.on && watch.proven && <p className="fine">It stays on until you switch it off. He looks for you every ten minutes or so, and that button brings him straight over.</p>}
       {watch.on && <p className="fine">Everybody in the squad can see its receipts. Tell your viewers Tyrone's in the room. You can delete any LIVE afterwards.</p>}
       <p className="fine">Running a loveaway? Start one in <button className="link" onClick={() => go("draws")}>Draws</button> and gifts from your LIVE can fill the list by themselves.</p>
       {rooms.length > 0 && <><h3>Your LIVEs so far</h3><ul className="rooms">{rooms.map((r) => <Row key={r.id} r={r} open={open} />)}</ul></>}
@@ -156,7 +159,7 @@ function OneRoom({ id, owner, back, go, say }: { id: string; owner: boolean; bac
       <Pick label="Sort by" value={by} options={[["coins", "Gifts"], ["comments", "Comments"], ["likes", "Likes"]]} onPick={setBy} />
       <ol className="guests">{guests.slice(0, all ? 500 : 10).map((g, i) => <One key={g.key} g={g} n={i + 1} go={go} />)}</ol>
       {guests.length > 10 && <button className="b sec wide-b" onClick={() => setAll(!all)}>{all ? "Just the top ten" : "Show everybody"}</button>}
-      {d.gifts.length > 0 && <><h3>What was sent</h3><ul className="gifts">{d.gifts.map((g) => <li key={g.name}><b translate="no">{g.name}</b><span translate="no">×{num(g.many)}</span><small><span translate="no">{num(g.coins)}</span> coins</small></li>)}</ul></>}
+      {d.gifts.length > 0 && <><h3>What was sent</h3><ul className="gifts">{d.gifts.map((g) => <li key={g.name}>{g.pic && <img src={g.pic} alt="" loading="lazy" referrerPolicy="no-referrer" />}<b translate="no">{g.name}</b><span translate="no">×{num(g.many)}</span><small><span translate="no">{num(g.coins)}</span> coins</small></li>)}</ul></>}
       <h3>As it happened</h3>
       <Box label="Find a word or a name" value={find} onChange={setFind} type="search" autoComplete="off" />
       <div className="kinds"><Pick label="Show" value={kind} options={[["", "All"], ["c", "Comments"], ["g", "Gifts"], ["f", "Follows"], ["s", "Shares"]]} onPick={setKind} /></div>
@@ -168,6 +171,7 @@ function OneRoom({ id, owner, back, go, say }: { id: string; owner: boolean; bac
       ))}</ul> : <p className="soft">Nothing like that in this one.</p>}
       {more && <button className="b sec wide-b" onClick={() => void next()}>Earlier</button>}
       <p className="fine">Straight from TikTok as it happened. If the line dropped for a moment, those seconds are missing.</p>
+      {Boolean(d.theirs) && <p className="fine">{`TikTok's own counter for this LIVE last said ${num(d.theirs!)}. We counted ${num(r.coins)}. Only you can see this line.`}</p>}
       {(r.mine || (owner && r.name === "Brent")) && !r.on && <div className="stack"><button className="b sec bad" onClick={async () => { if (!sure) return setSure(true); await roomDo({ drop: r.id }); say("Shredded, partner.", "nod"); back(); }}>{sure ? "Delete this receipt, for good?" : "Delete this receipt"}</button></div>}
     </Page>
   );
@@ -177,7 +181,7 @@ function One({ g, n, go }: { g: Guest; n: number; go: Go }) {
   return (
     <li className={g.me ? "me" : undefined}><button disabled={!g.u} onClick={() => go(`@${g.u}`)}>
       <span className="rank" translate="no">{n}</span>{g.mini ? <Face u={g.u!} face={g.face} mini={g.mini} /> : <i className="mug star" />}
-      <span className="txt"><b translate="no">{g.name}</b><span>{what.map(([v, w], i) => <span key={w}>{i > 0 && ", "}<span translate="no">{num(v)}</span> <span>{w}</span></span>)}{g.follows > 0 && <span>{what.length > 0 && ", "}<span>followed</span></span>}</span></span>
+      <span className="txt"><b translate="no">{g.name}</b>{g.at && <span translate="no">@{g.at}</span>}<span>{what.map(([v, w], i) => <span key={w}>{i > 0 && ", "}<span translate="no">{num(v)}</span> <span>{w}</span></span>)}{g.follows > 0 && <span>{what.length > 0 && ", "}<span>followed</span></span>}</span></span>
     </button></li>
   );
 }

@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Thread, Turn } from "../lib/home/shape";
 import type { Move } from "../scene/world.js";
-import { ask, findTalk, forgetThread, getThread, getThreads, isPractice, mediaUrl, sendMedia } from "./api";
+import { ask, findTalk, fire, forgetThread, getThread, getThreads, isPractice, mediaUrl, sendMedia } from "./api";
 import { ago, Icon } from "./bits";
 import { Box } from "./fields";
 import { STARTERS, TRICKS } from "./content";
 import type { Engine } from "./engine";
 import { draft } from "./now";
+import { Goals, leftToday, MemorySheet, Notes, Pockets, Sketch, usePocket, type Which } from "./Pockets";
 import { shrink, WHY } from "./share";
 import { MOON, pick } from "./voice";
 
@@ -18,12 +19,14 @@ type Ear = { start(): void; stop(): void; lang: string; interimResults: boolean;
 const earMaker = () => (typeof window === "undefined" ? undefined : ((window as unknown as Record<string, unknown>).SpeechRecognition ?? (window as unknown as Record<string, unknown>).webkitSpeechRecognition)) as (new () => Ear) | undefined;
 
 /** Talking to Tyrone. The whole screen is his: he's right there above the words, and he moves while he talks. */
-export function Chat({ name, act, mumble, go, first, onFirst }: { name: string; /** Something to ask him the moment this opens. */ first: string; onFirst(): void; act: Engine["say"]; mumble(seconds: number): void; go(p: string): void }) {
+export function Chat({ name, act, mumble, go, first, onFirst, memory }: { /** What he remembers, ready to open in a sheet. */ memory: ReactNode; name: string; /** Something to ask him the moment this opens. */ first: string; onFirst(): void; act: Engine["say"]; mumble(seconds: number): void; go(p: string): void }) {
   const [lines, setLines] = useState<Line[]>(desk.lines);
   const [text, setText] = useState(() => draft.get("chat"));
   useEffect(() => { draft.set("chat", text); }, [text]);
   const [photo, setPhoto] = useState<{ id: string; url: string } | null>(null);
   const [note, setNote] = useState("");
+  const [which, setWhich] = useState<Which | "">("");
+  const { p: pock, act: pocketAct, load: turnOut } = usePocket();
   const [find, setFind] = useState("");
   const [hits, setHits] = useState<Awaited<ReturnType<typeof findTalk>> | null>(null);
   useEffect(() => { if (!find.trim()) return setHits(null); let old = false; const t = setTimeout(() => void findTalk(find.trim()).then((h) => !old && setHits(h)), 300); return () => { old = true; clearTimeout(t); }; }, [find]);
@@ -80,8 +83,8 @@ export function Chat({ name, act, mumble, go, first, onFirst }: { name: string; 
     b.style.height = `${Math.min(b.scrollHeight, 148)}px`;
   }, [text]);
 
-  const send = async (said: string) => {
-    const pic = photo;
+  const send = async (said: string, drawn?: { id: string; url: string }) => {
+    const pic = drawn ?? photo;
     const mine = said.trim() || (pic ? "What do you make of this?" : "");
     if (!mine || busy) return;
     setPhoto(null);
@@ -104,6 +107,7 @@ export function Chat({ name, act, mumble, go, first, onFirst }: { name: string; 
       mumble(0.5);
     }, ctrl.signal, pic?.id);
     if (r.noted) setNote("Tyrone wrote something in your memory.");
+    if (r.did?.length) { setNote(DID[r.did[0]] ?? ""); void turnOut(); }
     stop.current = null;
     const line = { "enough for today": MOON.enough, asleep: MOON.asleep, practice: MOON.practice }[r.error ?? ""] ?? (r.error ? MOON.asleep : null);
     if (line && !got) {
@@ -129,6 +133,17 @@ export function Chat({ name, act, mumble, go, first, onFirst }: { name: string; 
     setPhoto({ id: up.id, url: URL.createObjectURL(p.blob) });
     box.current?.focus();
   };
+  /** From a pocket straight into the conversation. */
+  const from = (t: string) => { setWhich(""); void send(t); };
+  const showSketch = async (b: Blob, words: string) => {
+    setWhich("");
+    setNote("Holding it up for him.");
+    const up = await sendMedia(b, { w: 1000, h: 1000 });
+    if (!up.ok) return setNote(WHY[up.error] ?? WHY.unavailable);
+    setNote("");
+    void send(words, { id: up.id, url: "" });
+  };
+  const postSketch = async (b: Blob) => { const up = await sendMedia(b, { w: 1000, h: 1000 }); return up.ok && (await fire({ do: "say", text: "", to: null, media: up.id })).ok; };
   const fresh = () => {
     stop.current?.abort();
     desk.id = null;
@@ -182,6 +197,7 @@ export function Chat({ name, act, mumble, go, first, onFirst }: { name: string; 
     }
   };
   return (
+    <>
     <section id="chat" aria-label="Talk to Tyrone" className={real ? "on" : undefined}>
       <header>
         <button aria-label="Past conversations" aria-expanded={shelf === "past"} onClick={() => setShelf(shelf === "past" ? "" : "past")}><Icon d="M4 7h16M4 12h10M4 17h13" /></button>
@@ -205,7 +221,7 @@ export function Chat({ name, act, mumble, go, first, onFirst }: { name: string; 
         ))}
         {busy && lines[lines.length - 1]?.who === "me" && <div className="tyrone wait" aria-label="Tyrone is thinking"><i /><i /><i /></div>}
       </div>
-      {(note || photo) && <div className="chatnote">{photo && <span className="held2"><img src={photo.url} alt="Photo ready to send" /><button type="button" aria-label="Take the photo off" onClick={() => setPhoto(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button></span>}{note && (note.startsWith("Tyrone wrote") ? <button className="link" onClick={() => go("memory")}>{note}</button> : <p role="status">{note}</p>)}</div>}
+      {(note || photo) && <div className="chatnote">{photo && <span className="held2"><img src={photo.url} alt="Photo ready to send" /><button type="button" aria-label="Take the photo off" onClick={() => setPhoto(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button></span>}{note && (note.startsWith("Tyrone wrote something") ? <button className="link" onClick={() => setWhich("memory")}>{note}</button> : Object.values(DID).includes(note) ? <button className="link" onClick={() => setWhich(note === DID.note ? "notes" : "goals")}>{note}</button> : <p role="status">{note}</p>)}</div>}
       <input ref={file} type="file" accept="image/*" hidden onChange={(e: { target: HTMLInputElement }) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
       {shelf === "tricks" && <div className="tricks">{TRICKS.map((t) => <button key={t.name} onClick={() => trick(t)}>{t.icon}<span>{t.name}</span></button>)}</div>}
       <form onSubmit={(e: { preventDefault(): void }) => { e.preventDefault(); void send(text); }}>
@@ -218,6 +234,7 @@ export function Chat({ name, act, mumble, go, first, onFirst }: { name: string; 
           : text.trim() || photo || !earMaker() ? <button className="go2" aria-label="Send" disabled={!text.trim() && !photo}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
           : <button type="button" className={`go2${hearing ? " hot" : ""}`} aria-label={hearing ? "Stop listening" : "Speak instead of typing"} onClick={dictate}><Icon d="M12 4a2.6 2.6 0 0 1 2.6 2.6v5a2.6 2.6 0 0 1-5.2 0v-5A2.6 2.6 0 0 1 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V21" /></button>}
       </form>
+      <Pockets open={setWhich} left={leftToday(pock)} />
       {shelf === "past" && (
         <div className="past" role="dialog" aria-label="Past conversations">
           <button className="b pri" onClick={fresh}>New conversation</button>
@@ -230,8 +247,14 @@ export function Chat({ name, act, mumble, go, first, onFirst }: { name: string; 
         </div>
       )}
     </section>
+      {which === "goals" && <Goals p={pock} act={pocketAct} ask={from} close={() => setWhich("")} />}
+      {which === "notes" && <Notes p={pock} act={pocketAct} ask={from} close={() => setWhich("")} />}
+      {which === "memory" && <MemorySheet close={() => setWhich("")}>{memory}</MemorySheet>}
+      {which === "sketch" && <Sketch show={(b, t) => void showSketch(b, t)} post={postSketch} close={() => setWhich("")} />}
+    </>
   );
 }
+const DID: Record<string, string> = { goal: "Tyrone added that to your goals.", note: "Tyrone put that in your notes.", tick: "Tyrone ticked that off your goals." };
 const hour = (h = new Date().getHours()) => (h < 5 ? "Up late" : h < 12 ? "Mornin'" : h < 17 ? "Afternoon" : "Evenin'");
 
 /** Paragraphs and simple lists. Anything else stays exactly as he wrote it. */

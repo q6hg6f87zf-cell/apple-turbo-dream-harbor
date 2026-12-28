@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join as path } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "../db";
-import { deskOf, listen as hearLive, watchMe } from "../live/ear.server";
+import { keyOf } from "../live/hear";
+import { deskOf, listen as hearLive, roomKnocks, watchMe } from "../live/ear.server";
 import { join, makeOwner, meet, openSession, readPage, saveProfile, saveSettings, setHidden, whoIs } from "./accounts.server";
 import { BLANK_MEMORY, jot, OPEN, openHalf, QUIET, safeLength, splitNotes } from "./docs";
 import { jotDown, memoryPages, readMemory, readSoul, saveMemory, saveSoul } from "./docs.server";
-import { combos, drum, readDraw, readEntries, run, type Entry } from "./draws";
-import { addEntries, draws, editDraw, entriesOf, newDraw, runDraw, tellDraw, untold } from "./draws.server";
+import { check, drum, hands, hits, lock, play, readDraw, readEntries, run, sha256, tidyEntries, type Entry } from "./draws";
+import { addEntries, draws, editDraw, entriesOf, linkEntry, lockDraw, newDraw, onNow, reopenDraw, runDraw, sentPrize, tellDraw, untold } from "./draws.server";
 import { amend, endPoll, listen, newPoll, newSticker, pin, search, speak, stickers, vote } from "./fire.server";
 import { kindOf, loadMedia, saveMedia } from "./media.server";
 import { receipt, rooms } from "./receipts.server";
@@ -80,7 +82,7 @@ test("receipts: what was said and sent, in full, and a link code never shows", a
   const [r] = await rooms(sql, me, "brent");
   assert.deepEqual([r.name, r.peak, r.comments, r.gifts, r.coins, r.follows, r.people, r.on, r.mine], ["Brent", 42, 3, 11, 1010, 1, 2, false, false]);
   const full = (await receipt(sql, me, r.id))!;
-  assert.deepEqual(full.gifts, [{ name: "Galaxy", many: 1, coins: 1000 }, { name: "Rose", many: 10, coins: 10 }]);
+  assert.deepEqual(full.gifts.map(({ name, many, coins }) => ({ name, many, coins })), [{ name: "Galaxy", many: 1, coins: 1000 }, { name: "Rose", many: 10, coins: 10 }]);
   assert.equal(full.guests[0].name, "JESS");
   assert.equal(full.guests[0].u, "jess"); // Typing the code tied the TikTok to the account.
   const said = full.moments.filter((x) => x.kind === "c").map((x) => x.body);
@@ -116,25 +118,49 @@ test("a member's LIVE is theirs alone, and only once they've proved it's theirs"
   assert.equal((await sql.query("select 1 from live_visit")).length, 0); // No Moon Standings.
   assert.equal((await sql.query("select 1 from squad_live")).length, 0);
   for (const n of ["bee1", "bee2"]) await watchMe(sql, (await rider(n)).id, true);
-  assert.equal(await watchMe(sql, (await rider("bee3")).id, true), "full");
+  assert.equal(await watchMe(sql, (await rider("bee3")).id, true), "ok");
+  // Only so many at once. The rest wait their turn, except one that's already under way.
+  process.env.MEMBER_LIVES = "2";
+  await sql.query("update room_ear set state = 'off', tried_at = 'epoch'");
+  await sql.query("update room_ear set until = now() + interval '20 seconds', state = 'listening' where account_id in (select account_id from room_ear order by account_id limit 2)");
+  assert.deepEqual(await roomKnocks(sql), []);
+  await sql.query("update room_ear set state = 'next' where state = 'listening'");
+  assert.equal((await roomKnocks(sql)).length, 2);
+  delete process.env.MEMBER_LIVES;
 });
 
 test("draws: everybody's chance is their share of the tickets, in every style", () => {
   const list: Entry[] = [{ name: "A", tickets: 6 }, { name: "B", tickets: 3 }, { name: "C", tickets: 1 }];
-  const dice = (n: number) => Math.floor(Math.random() * n);
+  const seal = sha256("a secret");
+  const deal = (style: "wheel" | "hat" | "balls", l = list) => { const d = lock(style, l, seal); assert.ok(typeof d === "object"); return d; };
   for (const s of [{ style: "wheel", knockout: false }, { style: "wheel", knockout: true }, { style: "hat", knockout: false }, { style: "balls", knockout: false }] as const) {
     const won: Record<string, number> = { A: 0, B: 0, C: 0 };
-    const N = s.style === "balls" ? 1500 : 6000;
-    for (let i = 0; i < N; i += 1) { const r = run({ ...s, winners: 1 }, list, dice, String(i)); assert.ok(typeof r === "object"); won[r.winners[0]] += 1; }
+    const d = deal(s.style);
+    const N = 3000;
+    for (let i = 0; i < N; i += 1) won[play({ ...s, winners: 1 }, d, `s${i}`).winners[0]] += 1;
     assert.ok(Math.abs(won.A / N - 0.6) < 0.05 && Math.abs(won.C / N - 0.1) < 0.035, `${s.style} ${s.knockout} ${JSON.stringify(won)}`);
   }
-  assert.deepEqual([drum(500), drum(1001), drum(1002), drum(20_000)], [[14, 4], [14, 4], [16, 5], [24, 6]]);
-  const held = combos(list, 14, 4, "seed", 100);
-  assert.equal(held.size, 1000);
-  assert.deepEqual([...combos(list, 14, 4, "seed", 100)], [...held]); // Anybody can check it.
-  const r = run({ style: "balls", knockout: false, winners: 3 }, list, dice, "x");
-  assert.ok(typeof r === "object" && new Set(r.winners).size === 3);
-  assert.equal(run({ style: "hat", knockout: false, winners: 1 }, [], dice, ""), "empty");
+  assert.deepEqual([drum(3), drum(100), drum(1001), drum(1002), drum(20_000)], [[10, 3], [14, 4], [14, 4], [16, 5], [24, 6]]);
+  // Everybody's numbers: theirs alone, in proportion, and the same for anybody who works them out.
+  const d = deal("balls");
+  const h = hands(d);
+  assert.deepEqual([...h].map(([n, c]) => [n, c.length]), [["A", 72], ["B", 36], ["C", 12]]);
+  assert.equal(new Set([...h.values()].flat()).size, 120);
+  assert.deepEqual(hands(deal("balls")), h);
+  assert.equal(hits("3-7-10", [10, 3, 1]), 2);
+  const three = run({ style: "balls", knockout: false, winners: 3 }, d, "a secret");
+  assert.equal(new Set(three.winners).size, 3);
+  for (const x of three.balls!.draws) if (x.name) assert.ok(h.get(x.name)!.includes([...x.nums].sort((a, b) => a - b).join("-")));
+  // Checking it afterwards, honest and not.
+  const how = { style: "balls", knockout: false, winners: 3, seal, deal: d, result: three } as const;
+  assert.deepEqual(check(how), { seal: true, list: true, result: true });
+  assert.deepEqual(check({ ...how, result: { ...three, winners: ["C", "B", "A"] } }).result, three.winners.join() === "C,B,A");
+  assert.equal(check({ ...how, result: { ...three, secret: "another" } }).seal, false);
+  assert.equal(check({ ...how, deal: { ...d, entries: [{ name: "A", tickets: 1 }, ...d.entries.slice(1)] } }).list, false);
+  assert.equal(lock("hat", [], seal), "empty");
+  for (const t of ["", "abc", "é".repeat(200), "x".repeat(55), "x".repeat(64)]) assert.equal(sha256(t), createHash("sha256").update(t).digest("hex"));
+  // Two people called Jess stay two people. One person in twice is still one.
+  assert.deepEqual(tidyEntries([{ id: "1", name: "Jess", at: "jess1", tickets: 2 }, { id: "2", name: "Jess", at: "jess2", tickets: 1 }, { id: "1", name: "Jessie", tickets: 3 }]).map((e) => [e.name, e.tickets]), [["Jess (@jess1)", 5], ["Jess (@jess2)", 1]]);
   assert.deepEqual(readEntries("Jess 3\n\nBob x2\nAnn, 4\nMary Jane\njess\nR2D2"), [{ name: "Jess", tickets: 4 }, { name: "Bob", tickets: 2 }, { name: "Ann", tickets: 4 }, { name: "Mary Jane", tickets: 1 }, { name: "R2D2", tickets: 1 }]);
   assert.equal(readDraw({ title: "x", style: "dice" }), null);
 });
@@ -143,14 +169,17 @@ test("gifts turn into entries by themselves: enough in one LIVE, never added up 
   const boss = await rider("brent1");
   await makeOwner(sql, boss.id);
   const me = await boss.me();
-  const id = (await newDraw(sql, me, { title: "Love away", prize: "A hoodie", style: "hat", official: true, rule: { min: 500, gift: "", each: false } }))!;
+  const id = (await newDraw(sql, me, { title: "Love away", prize: "A hoodie", style: "hat", official: true, rule: { min: 500, gift: "", each: false, word: "" } }))!;
   await live([gift(user("222", "bob"), "Lion", 300), gift(user("222", "bob"), "Rose", 200), gift(user("333", "kat"), "Rose", 499)]);
   await sql.query("update live_ear set until = 'epoch'");
   // Kat sends 499 again in another LIVE. Still not 500 in one.
   await live([gift(user("333", "kat"), "Rose", 499)].map((x) => ({ ...x, data: { ...x.data, common: { ...x.data.common, roomId: "777002" } } })));
-  assert.deepEqual((await entriesOf(sql, me, id))!.live, [{ name: "BOB", tickets: 1 }]);
-  await editDraw(sql, me, id, { rule: { min: 200, gift: "rose", each: true } });
-  assert.deepEqual((await entriesOf(sql, me, id))!.live.sort((a, b) => a.name.localeCompare(b.name)), [{ name: "BOB", tickets: 1 }, { name: "KAT", tickets: 4 }]);
+  const brief2 = (l: Entry[]) => l.map((e) => [e.name, e.at, e.tickets]).sort();
+  const first = (await entriesOf(sql, me, id))!;
+  assert.deepEqual(brief2(first.live), [["BOB", "bob", 1]]);
+  assert.deepEqual(first.close, [{ name: "KAT", at: "kat", coins: 499 }]);
+  await editDraw(sql, me, id, { rule: { min: 200, gift: "rose", each: true, word: "" } });
+  assert.deepEqual(tidyEntries((await entriesOf(sql, me, id))!.live).map((e) => [e.name, e.tickets]).sort(), [["BOB", 1], ["KAT", 4]]);
   await addEntries(sql, me, id, "Walk-in 2");
   const both = await Promise.all([runDraw(sql, me, id), runDraw(sql, me, id)]);
   const names = both.map((d) => d && typeof d === "object" && d.result!.winners[0]);
@@ -159,7 +188,8 @@ test("gifts turn into entries by themselves: enough in one LIVE, never added up 
   // Nothing at the campfire while the wheel's still turning. Then once, however many times it's asked.
   assert.equal((await sql.query("select 1 from squad_say where event ->> 'kind' = 'draw'")).length, 0);
   assert.deepEqual(await untold(sql), []);
-  await sql.query("update squad_draw set closed_at = now() - interval '5 minutes' where id = $1", [id]);
+  assert.equal(await tellDraw(sql, id), false, "not before the show's over, whoever asks");
+  await sql.query(`update squad_draw set closed_at = now() - interval '5 minutes', result = result || '{"starts":"2026-01-01T00:00:00Z"}' where id = $1`, [id]);
   assert.deepEqual(await untold(sql), [id]);
   await Promise.all([tellDraw(sql, id), tellDraw(sql, id)]);
   assert.deepEqual(await untold(sql), []);
@@ -168,13 +198,51 @@ test("gifts turn into entries by themselves: enough in one LIVE, never added up 
   assert.equal(f.said.filter((s) => s.event?.kind === "draw").length, 1);
   const kat = await (await rider("kat")).me();
   assert.equal((await draws(sql, kat)).length, 1); // Official ones are there for everybody to check.
-  const own = (await newDraw(sql, kat, { title: "Mine", style: "wheel", official: true }))!;
+  const own = (await newDraw(sql, kat, { title: "Mine", style: "wheel", official: true, seen: false }))!;
   assert.equal((await entriesOf(sql, kat, own))!.draw.official, false);
   assert.equal(await entriesOf(sql, me, own), null);
 });
 
+test("draws know who's who: same name, new name, typed or sent, on the site or not", async () => {
+  const boss = await rider("brent2");
+  await makeOwner(sql, boss.id);
+  const me = await boss.me();
+  const kat = await rider("katy");
+  await sql.query("insert into squad_person (person_key, name) values ($1, 'KAT')", [keyOf("333")]);
+  await sql.query("update squad_account set person_key = $2, proven = 'kat' where id = $1", [kat.id, keyOf("333")]);
+  const id = (await newDraw(sql, me, { title: "Who", style: "balls", rule: { min: 100, gift: "", each: true, word: "Moon me!" } }))!;
+  await live([gift(user("333", "kat"), "Lion", 200), gift({ ...user("444", "two"), nickname: "KAT" }, "Lion", 100), m("Chat", user("555", "quiet"), { content: "ok MOON ME please" }), m("Chat", user("666", "nope"), { content: "moon men" })]);
+  await addEntries(sql, me, id, "@kat 3\nWalk In 2\n@stranger");
+  const now = (await entriesOf(sql, me, id))!;
+  const list = tidyEntries([...now.typed, ...now.live]);
+  assert.deepEqual(list.map((e) => [e.name, e.at, e.u, e.tickets]), [["@kat", "kat", "katy", 5], ["Walk In", undefined, undefined, 2], ["@stranger", "stranger", undefined, 1], ["KAT", "two", undefined, 1], ["QUIET", "quiet", undefined, 1]]);
+  // A typed name that's somebody here is only ever offered, and it's the host who says yes.
+  await rider("walkin", { callName: "Walk In" });
+  const typed = (await entriesOf(sql, me, id))!.typed.find((e) => e.name === "Walk In")!;
+  assert.deepEqual([typed.u, typed.maybe], [undefined, { u: "walkin", name: "Walk In" }]);
+  assert.equal(await linkEntry(sql, await kat.me(), id, typed.n, "katy"), false);
+  assert.equal(await linkEntry(sql, me, id, typed.n, "walkin"), true);
+  assert.equal((await entriesOf(sql, me, id))!.typed.find((e) => e.name === "Walk In")!.u, "walkin");
+  // Locked: the numbers are out before anything's drawn, the secret isn't, and nothing can be slipped in.
+  const locked = await lockDraw(sql, me, id);
+  assert.ok(locked && typeof locked === "object" && locked.deal && !locked.result);
+  assert.ok(!JSON.stringify(locked).includes((await sql.query<{ secret: string }>("select secret from squad_draw where id = $1", [id]))[0].secret));
+  assert.equal(await addEntries(sql, me, id, "Late"), false);
+  const seen = (await entriesOf(sql, await kat.me(), id))!;
+  assert.equal(seen.draw.deal!.entries.find((e) => e.id === seen.me)?.name, "@kat", "she can find her own numbers");
+  assert.equal(await onNow(sql, await kat.me()).then((o) => o?.id), id);
+  assert.equal(await reopenDraw(sql, await kat.me(), id), false);
+  assert.equal(await reopenDraw(sql, me, id), true);
+  await addEntries(sql, me, id, "Late");
+  const done = await runDraw(sql, me, id);
+  assert.ok(done && typeof done === "object" && done.deal!.again === 1 && done.deal!.entries.length === 6);
+  assert.deepEqual(check(done), { seal: true, list: true, result: true });
+  assert.equal(await reopenDraw(sql, me, id), false);
+  assert.equal(await sentPrize(sql, me, id, true), true);
+});
+
 test("memory.md: two halves, his notes never show, and nothing's written over", async () => {
-  assert.deepEqual(splitNotes("Fine dog, partner. [[remember: Has a dog called Biscuit]]"), { said: "Fine dog, partner.", notes: ["Has a dog called Biscuit"] });
+  assert.deepEqual(splitNotes("Fine dog, partner. [[remember: Has a dog called Biscuit]]"), { said: "Fine dog, partner.", notes: ["Has a dog called Biscuit"], acts: [] });
   for (const cut of ["Hi there [", "Hi there [[", "Hi there [[remember: Has", "Hi there [[remember: Has a dog]"]) assert.equal("Hi there [[remember: x".slice(0, safeLength(cut)), "Hi there");
   assert.equal(safeLength("see [1] and [2] ok"), 18);
   const a = jot(BLANK_MEMORY, "Has a dog called Biscuit", "quiet")!;

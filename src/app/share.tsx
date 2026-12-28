@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import type { Mini } from "../lib/home/shape";
 import { POLL_TIMES, type Cheer, type Poll, type Said, type Sticker } from "../lib/home/fire";
-import { fire, getStickers, mediaUrl, sendMedia } from "./api";
-import { Icon, num } from "./bits";
+import { fire, getShared, getStickers, mediaUrl, sendMedia } from "./api";
+import { Icon, MiniPic, num, Pick } from "./bits";
+import { ASK, hello, NEXT } from "../lib/home/hello";
 import { Box, Drop, Lever } from "./fields";
-import { cutOut, openPhoto } from "./framing";
+import { cutOut, giveFile, openPhoto } from "./framing";
 
 /** Everything you can put on the campfire that isn't words, and how each one looks once it's there. */
 const lang = () => document.documentElement.lang || "en";
@@ -228,15 +230,61 @@ export function Voice({ url, seconds, seed }: { url: string; seconds: number; se
     </span>
   );
 }
+/** Straight to their photos on a phone, or the downloads folder on a computer, exactly as it was sent. */
+export async function keep(m: NonNullable<Said["media"]>): Promise<boolean> {
+  const b = await fetch(mediaUrl(m.id)).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+  if (!b) return false;
+  await giveFile(b, m.name || `moon-squad-${m.id.slice(0, 6)}.${{ "image/png": "png", "image/gif": "gif", "image/webp": "webp" }[b.type] ?? "jpg"}`);
+  return true;
+}
 export function Pic({ m, name }: { m: NonNullable<Said["media"]>; name: string }) {
   const [big, setBig] = useState(false);
-  const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => { if (big) box.current?.showModal(); }, [big]);
   return (
     <>
       <button className="pic" aria-label={`Open ${name}'s photo`} onClick={() => setBig(true)}><img src={mediaUrl(m.id)} alt="" loading="lazy" style={m.w && m.h ? { aspectRatio: `${m.w}/${m.h}` } : undefined} /></button>
-      {big && <dialog ref={box} className="bigpic" aria-label="Photo" onClose={() => setBig(false)} onClick={() => box.current?.close()}><img src={mediaUrl(m.id)} alt="" /></dialog>}
+      {big && <BigPic m={m} name={name} close={() => setBig(false)} />}
     </>
+  );
+}
+export function BigPic({ m, name, close, find }: { m: NonNullable<Said["media"]>; name: string; close(): void; /** Back to where it was said. */ find?: () => void }) {
+  const box = useRef<HTMLDialogElement>(null);
+  const [note, setNote] = useState("");
+  useEffect(() => { box.current?.showModal(); }, []);
+  return (
+    <dialog ref={box} className="bigpic" aria-label="Photo" onClose={close} onClick={(e) => e.target === e.currentTarget && box.current?.close()}>
+      <img src={mediaUrl(m.id)} alt="" />
+      <footer><b translate="no">{name}</b>{note && <span role="status">{note}</span>}{find && <button className="b sec" onClick={() => { box.current?.close(); find(); }}>Go to it</button>}<button className="b pri" onClick={async () => { setNote(""); setNote((await keep(m)) ? "" : "That didn't download. Try again."); }}>Save</button><button className="b sec" onClick={() => box.current?.close()}>Close</button></footer>
+    </dialog>
+  );
+}
+const kb = (n = 0) => (n > 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
+const TINT: Record<string, string> = { pdf: "#e0382e", docx: "#2f5cff", xlsx: "#1f9a58", pptx: "#e8641c", mp3: "#a04bff", csv: "#1f9a58" };
+export const FILES = [".pdf", ".docx", ".xlsx", ".pptx", ".txt", ".md", ".csv", ".mp3"];
+export const MOST_FILE = 2_900_000;
+/** A file somebody sent: what it is, how big, and one tap to keep it. */
+export function FileCard({ m }: { m: NonNullable<Said["media"]> }) {
+  const [state, setState] = useState<"" | "busy" | "bad">("");
+  const ext = /\.(\w+)$/.exec(m.name ?? "")?.[1].toLowerCase() ?? "";
+  return <button className="filecard" disabled={state === "busy"} onClick={async () => { setState("busy"); setState((await keep(m)) ? "" : "bad"); }}><i style={{ background: TINT[ext] ?? "#6a7090" }} translate="no">{ext || "file"}</i><span><b translate="no">{m.name}</b><small>{state === "busy" ? "Fetching it" : state === "bad" ? "That didn't download. Tap to try again" : <><span translate="no">{kb(m.bytes)}</span>. <span>Tap to save</span></>}</small></span><Icon d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></button>;
+}
+/** Every picture and file that's still up, so nobody has to scroll back through a month of talk to find one. */
+export function Shared({ close, jump }: { close(): void; jump(id: number): void }) {
+  const [all, setAll] = useState<Said[] | null | undefined>(undefined);
+  const [tab, setTab] = useState<"photo" | "file">("photo");
+  const [more, setMore] = useState(false);
+  const [big, setBig] = useState<Said | null>(null);
+  const load = useCallback(async (before?: number) => { const r = await getShared(before); setAll((was) => (r ? [...(before ? was ?? [] : []), ...r] : was ?? null)); setMore((r?.length ?? 0) >= 60); }, []);
+  useEffect(() => void load(), [load]);
+  const list = (all ?? []).filter((s) => s.media?.kind === tab);
+  return (
+    <Sheet title="Pictures and files" close={close}>
+      <Pick label="Show" value={tab} options={[["photo", "Pictures"], ["file", "Files"]]} onPick={setTab} />
+      {all === undefined ? <p role="status">Looking through the box.</p> : !all ? <p>Couldn't open the box. Try again in a moment.</p> : !list.length ? <p>{tab === "photo" ? "No pictures yet. Yours could be the first." : "No files yet."}</p>
+        : tab === "photo" ? <ul className="wall">{list.map((s) => <li key={s.id}><button aria-label={`Open ${s.from?.name ?? "Tyrone"}'s photo`} onClick={() => setBig(s)}><img src={mediaUrl(s.media!.id)} alt="" loading="lazy" /></button></li>)}</ul>
+        : <ul className="filelist">{list.map((s) => <li key={s.id}><FileCard m={s.media!} /><small><span translate="no">{s.from?.name}</span> <button className="link" onClick={() => { close(); jump(s.id); }}>Go to it</button></small></li>)}</ul>}
+      {more && <button className="b sec wide-b" onClick={() => void load(all?.at(-1)?.id)}>Earlier</button>}
+      {big && <BigPic m={big.media!} name={big.from?.name ?? "Tyrone"} close={() => setBig(null)} find={() => { close(); jump(big.id); }} />}
+    </Sheet>
   );
 }
 export function PollCard({ p, mine, again }: { p: Poll; mine: boolean; again(): void }) {
@@ -263,7 +311,21 @@ export function PollCard({ p, mine, again }: { p: Poll; mine: boolean; again(): 
 }
 const CHEER: Record<Cheer["kind"], string> = { club: "/icons/board.webp", lives: "/icons/live.webp", streak: "/icons/fire.webp", critters: "/critters/face/alley-fox.webp", legendary: "/critters/face/little-moon.webp", birthday: "", event: "/icons/calendar.webp", soon: "/icons/calendar.webp", draw: "/icons/draws.webp", poll: "", welcome: "/icons/squad.webp", episode: "/icons/stories.webp" };
 /** Tyrone making a fuss. Worded here, so everybody reads it in their own language. */
-export function CheerCard({ e, body, go }: { e: Cheer; body: string; go(p: string): void }) {
+export function CheerCard({ e, body, go, mini, wave }: { e: Cheer; body: string; go(p: string): void; /** The newcomer's Georgie, if we've got him. */ mini?: Mini; wave?: () => void }) {
+  if (e.kind === "welcome") {
+    const h = hello(e);
+    return (
+      <div className="cheer c-welcome hi">
+        <div className="door">{mini ? <MiniPic mini={mini} kind="full" px={320} /> : <img src="/icons/squad.webp" alt="" />}</div>
+        <h4>Welcome to the Moon Squad</h4>
+        <p>{h.open}</p>
+        {h.about && <p>{h.about}</p>}
+        <p>{NEXT}</p>
+        <p><b>{ASK}</b></p>
+        <div className="row2">{wave && <button className="b pri" onClick={wave}>Say hello</button>}{e.u && <button className="b sec" onClick={() => go(`@${e.u}`)}>{`See ${e.name}'s page`}</button>}</div>
+      </div>
+    );
+  }
   const who = <b translate="no">{e.name}</b>;
   const n = <b translate="no">{num(e.n ?? 0)}</b>;
   const what = <b translate="no">{e.what}</b>;

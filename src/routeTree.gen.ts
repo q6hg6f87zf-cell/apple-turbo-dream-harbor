@@ -31,6 +31,7 @@ import { Route as ApiHomeDrawRouteImport } from './routes/api/home/draw'
 import { Route as ApiHomeMediaRouteImport } from './routes/api/home/media'
 import { Route as ApiHomeRoomRouteImport } from './routes/api/home/room'
 import { Route as ApiHomeOopsRouteImport } from './routes/api/home/oops'
+import { Route as ApiHomePocketRouteImport } from './routes/api/home/pocket'
 import { Route as ApiHomeKnockRouteImport } from './routes/api/home/knock'
 import { Route as ApiHomeHelpRouteImport } from './routes/api/home/help'
 import { Route as ApiHomeStoriesRouteImport } from './routes/api/home/stories'
@@ -41,6 +42,7 @@ import { Route as ApiHomeFireRouteImport } from './routes/api/home/fire'
 import { Route as ApiHomeClubRouteImport } from './routes/api/home/club'
 import { Route as ApiLiveHookRouteImport } from './routes/api/live/hook'
 import { Route as ApiLiveListenRouteImport } from './routes/api/live/listen'
+import { Route as ApiLiveRelayRouteImport } from './routes/api/live/relay'
 import { Route as ApiHomeFaceRouteImport } from './routes/api/home/face'
 import { Route as ApiHomeWorldRouteImport } from './routes/api/home/world'
 import { Route as ApiSquadPulseRouteImport } from './routes/api/squad/pulse'
@@ -158,6 +160,11 @@ const ApiHomeOopsRoute = ApiHomeOopsRouteImport.update({
   path: '/api/home/oops',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHomePocketRoute = ApiHomePocketRouteImport.update({
+  id: '/api/home/pocket',
+  path: '/api/home/pocket',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHomeKnockRoute = ApiHomeKnockRouteImport.update({
   id: '/api/home/knock',
   path: '/api/home/knock',
@@ -206,6 +213,11 @@ const ApiLiveHookRoute = ApiLiveHookRouteImport.update({
 const ApiLiveListenRoute = ApiLiveListenRouteImport.update({
   id: '/api/live/listen',
   path: '/api/live/listen',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLiveRelayRoute = ApiLiveRelayRouteImport.update({
+  id: '/api/live/relay',
+  path: '/api/live/relay',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHomeFaceRoute = ApiHomeFaceRouteImport.update({
@@ -262,6 +274,7 @@ export interface FileRoutesByFullPath {
   '/api/home/media': typeof ApiHomeMediaRoute
   '/api/home/room': typeof ApiHomeRoomRoute
   '/api/home/oops': typeof ApiHomeOopsRoute
+  '/api/home/pocket': typeof ApiHomePocketRoute
   '/api/home/knock': typeof ApiHomeKnockRoute
   '/api/home/help': typeof ApiHomeHelpRoute
   '/api/home/stories': typeof ApiHomeStoriesRoute
@@ -272,6 +285,7 @@ export interface FileRoutesByFullPath {
   '/api/home/club': typeof ApiHomeClubRoute
   '/api/live/hook': typeof ApiLiveHookRoute
   '/api/live/listen': typeof ApiLiveListenRoute
+  '/api/live/relay': typeof ApiLiveRelayRoute
   '/api/home/face': typeof ApiHomeFaceRoute
   '/api/home/world': typeof ApiHomeWorldRoute
   '/api/squad/pulse': typeof ApiSquadPulseRoute
@@ -302,6 +316,7 @@ export interface FileRoutesByTo {
   '/api/home/media': typeof ApiHomeMediaRoute
   '/api/home/room': typeof ApiHomeRoomRoute
   '/api/home/oops': typeof ApiHomeOopsRoute
+  '/api/home/pocket': typeof ApiHomePocketRoute
   '/api/home/knock': typeof ApiHomeKnockRoute
   '/api/home/help': typeof ApiHomeHelpRoute
   '/api/home/stories': typeof ApiHomeStoriesRoute
@@ -312,6 +327,7 @@ export interface FileRoutesByTo {
   '/api/home/club': typeof ApiHomeClubRoute
   '/api/live/hook': typeof ApiLiveHookRoute
   '/api/live/listen': typeof ApiLiveListenRoute
+  '/api/live/relay': typeof ApiLiveRelayRoute
   '/api/home/face': typeof ApiHomeFaceRoute
   '/api/home/world': typeof ApiHomeWorldRoute
   '/api/squad/pulse': typeof ApiSquadPulseRoute
@@ -343,6 +359,7 @@ export interface FileRoutesById {
   '/api/home/media': typeof ApiHomeMediaRoute
   '/api/home/room': typeof ApiHomeRoomRoute
   '/api/home/oops': typeof ApiHomeOopsRoute
+  '/api/home/pocket': typeof ApiHomePocketRoute
   '/api/home/knock': typeof ApiHomeKnockRoute
   '/api/home/help': typeof ApiHomeHelpRoute
   '/api/home/stories': typeof ApiHomeStoriesRoute
@@ -353,6 +370,7 @@ export interface FileRoutesById {
   '/api/home/club': typeof ApiHomeClubRoute
   '/api/live/hook': typeof ApiLiveHookRoute
   '/api/live/listen': typeof ApiLiveListenRoute
+  '/api/live/relay': typeof ApiLiveRelayRoute
   '/api/home/face': typeof ApiHomeFaceRoute
   '/api/home/world': typeof ApiHomeWorldRoute
   '/api/squad/pulse': typeof ApiSquadPulseRoute
@@ -385,6 +403,7 @@ export interface FileRouteTypes {
     | '/api/home/media'
     | '/api/home/room'
     | '/api/home/oops'
+    | '/api/home/pocket'
     | '/api/home/knock'
     | '/api/home/help'
     | '/api/home/stories'
@@ -395,6 +414,7 @@ export interface FileRouteTypes {
     | '/api/home/club'
     | '/api/live/hook'
     | '/api/live/listen'
+    | '/api/live/relay'
     | '/api/home/face'
     | '/api/home/world'
     | '/api/squad/pulse'
@@ -425,6 +445,7 @@ export interface FileRouteTypes {
     | '/api/home/media'
     | '/api/home/room'
     | '/api/home/oops'
+    | '/api/home/pocket'
     | '/api/home/knock'
     | '/api/home/help'
     | '/api/home/stories'
@@ -435,6 +456,7 @@ export interface FileRouteTypes {
     | '/api/home/club'
     | '/api/live/hook'
     | '/api/live/listen'
+    | '/api/live/relay'
     | '/api/home/face'
     | '/api/home/world'
     | '/api/squad/pulse'
@@ -465,6 +487,7 @@ export interface FileRouteTypes {
     | '/api/home/media'
     | '/api/home/room'
     | '/api/home/oops'
+    | '/api/home/pocket'
     | '/api/home/knock'
     | '/api/home/help'
     | '/api/home/stories'
@@ -475,6 +498,7 @@ export interface FileRouteTypes {
     | '/api/home/club'
     | '/api/live/hook'
     | '/api/live/listen'
+    | '/api/live/relay'
     | '/api/home/face'
     | '/api/home/world'
     | '/api/squad/pulse'
@@ -506,6 +530,7 @@ export interface RootRouteChildren {
   ApiHomeMediaRoute: typeof ApiHomeMediaRoute
   ApiHomeRoomRoute: typeof ApiHomeRoomRoute
   ApiHomeOopsRoute: typeof ApiHomeOopsRoute
+  ApiHomePocketRoute: typeof ApiHomePocketRoute
   ApiHomeKnockRoute: typeof ApiHomeKnockRoute
   ApiHomeHelpRoute: typeof ApiHomeHelpRoute
   ApiHomeStoriesRoute: typeof ApiHomeStoriesRoute
@@ -516,6 +541,7 @@ export interface RootRouteChildren {
   ApiHomeClubRoute: typeof ApiHomeClubRoute
   ApiLiveHookRoute: typeof ApiLiveHookRoute
   ApiLiveListenRoute: typeof ApiLiveListenRoute
+  ApiLiveRelayRoute: typeof ApiLiveRelayRoute
   ApiHomeFaceRoute: typeof ApiHomeFaceRoute
   ApiHomeWorldRoute: typeof ApiHomeWorldRoute
   ApiSquadPulseRoute: typeof ApiSquadPulseRoute
@@ -680,6 +706,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHomeOopsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/home/pocket': {
+      id: '/api/home/pocket'
+      path: '/api/home/pocket'
+      fullPath: '/api/home/pocket'
+      preLoaderRoute: typeof ApiHomePocketRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/home/knock': {
       id: '/api/home/knock'
       path: '/api/home/knock'
@@ -750,6 +783,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiLiveListenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/live/relay': {
+      id: '/api/live/relay'
+      path: '/api/live/relay'
+      fullPath: '/api/live/relay'
+      preLoaderRoute: typeof ApiLiveRelayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/home/face': {
       id: '/api/home/face'
       path: '/api/home/face'
@@ -818,6 +858,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHomeMediaRoute: ApiHomeMediaRoute,
   ApiHomeRoomRoute: ApiHomeRoomRoute,
   ApiHomeOopsRoute: ApiHomeOopsRoute,
+  ApiHomePocketRoute: ApiHomePocketRoute,
   ApiHomeKnockRoute: ApiHomeKnockRoute,
   ApiHomeHelpRoute: ApiHomeHelpRoute,
   ApiHomeStoriesRoute: ApiHomeStoriesRoute,
@@ -828,6 +869,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHomeClubRoute: ApiHomeClubRoute,
   ApiLiveHookRoute: ApiLiveHookRoute,
   ApiLiveListenRoute: ApiLiveListenRoute,
+  ApiLiveRelayRoute: ApiLiveRelayRoute,
   ApiHomeFaceRoute: ApiHomeFaceRoute,
   ApiHomeWorldRoute: ApiHomeWorldRoute,
   ApiSquadPulseRoute: ApiSquadPulseRoute,

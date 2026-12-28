@@ -1,4 +1,4 @@
-import { EMPTY_MINI, type Between, type Dot, type Ink, type Mini, type Tie } from "../lib/home/shape";
+import { EMPTY_MINI, type Between, type Dot, type Flair, type Ink, type Mini, type Tie } from "../lib/home/shape";
 
 /** People who don't exist, for the practice copy only, so the map can show what it does. The real site never loads them. */
 const one = (u: string, name: string, lat: number, lon: number, where: string, ink: Ink, mini: Partial<Mini>, w: number, ties: [number, number][] = [], owner = false) => ({ dot: { u, name, lat, lon, where, ink, mini: { ...EMPTY_MINI, ...mini }, owner, me: false } satisfies Dot, w, with: ties });
@@ -18,6 +18,9 @@ export const MADE_UP: { dot: Dot; w: number; with: [number, number][] }[] = [
   one("mags", "Mags", 53.3, -7.6, "Ireland", "gold", { paint: "#0f9a58", trim: "#ffb52e", glow: "#8dffcf", hat: "tophat", top: "heart" }, 0.15, [[5, 0.5]]),
   one("cove", "Cove", 45.1, -63.2, "Nova Scotia, Canada", "mint", { paint: "#2352e0", trim: "#ff5a70", glow: "#ff8ab4", hat: "phones", finish: "carbon" }, 0.3, [[3, 0.45], [0, 0.25]]),
 ];
+/** Pages dressed with things from the shop, so there's something to look at. */
+export const DRESSED: Record<string, Partial<Flair>> = { practice_brent: { panel: "brass", fx: "aurora", plate: "gold", perch: "antlers" }, juniper: { panel: "opal", fx: "jellies", plate: "opal", perch: "moons" }, tuck: { panel: "cedar", fx: "fireflies", plate: "pines", perch: "c-porch-cat" }, maple_jo: { panel: "plaid", fx: "leaves", plate: "plaid", perch: "toque" }, wren: { panel: "deep", fx: "moths", plate: "aurora", perch: "c-aurora-moth" }, bayou: { panel: "wires", fx: "rain", plate: "river", perch: "dish" }, prairie: { panel: "birch", fx: "snow", plate: "birch", perch: "c-snowy-owl" }, kiri: { panel: "ice", fx: "snow", plate: "stars" }, dusty: { panel: "quilt", fx: "embers", plate: "ember", perch: "flies" } };
+for (const m of MADE_UP) { const f = DRESSED[m.dot.u]; if (f?.perch) m.dot.mini.perch = f.perch; if (f?.plate) m.dot.mini.plate = f.plate; }
 const some = (w: number): Between | null => (w ? { lives: Math.round(w * 22), last: new Date(Date.now() - 86_400_000 * 2).toISOString(), mentions: Math.round(w * 9), gifts: w > 0.6 ? 2 : 0, notes: Math.round(w * 3), fives: Math.round(w * 6) } : null);
 const apart = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => { const r = Math.PI / 180; return Math.round(6371 * Math.acos(Math.min(1, Math.sin(a.lat * r) * Math.sin(b.lat * r) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.cos((a.lon - b.lon) * r)))); };
 export function madeUpTie(who: string, you?: Dot): Tie | null {

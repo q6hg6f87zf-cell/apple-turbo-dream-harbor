@@ -12,6 +12,7 @@ import { Chat } from "./Chat";
 import { MoonClub } from "./Club";
 import { ALL, APPS, MOVED, START_LAYOUT, TIKTOK, type App } from "./content";
 import { usePulse } from "./data";
+import { StylePage } from "./Flair";
 import { Draws } from "./Draws";
 import { Engine } from "./engine";
 import { Fire } from "./Fire";
@@ -63,6 +64,9 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   const [seen, setSeen] = useState(0);
   const [clubTab, setClubTab] = useState<"mine" | "more">("mine");
   const [asked, setAsked] = useState("");
+  const [toDraw, setToDraw] = useState("");
+  /** The part of You that dresses your page. */
+  const [styling, setStyling] = useState(false);
   const [edit, setEdit] = useState(false);
   const [picking, setPicking] = useState(false);
   const [party, setParty] = useState("");
@@ -107,7 +111,8 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     engine.current?.show(to === "tyrone" ? "tyrone" : "home");
   }, []);
   const go = useCallback((p: string) => {
-    const to = readPlace(p);
+    if (p === "style" || p === "you") setStyling(p === "style");
+    const to = readPlace(p === "style" ? "you" : p);
     if (!to || to === now.current) return;
     if (to === "home") {
       const n = depth();
@@ -279,13 +284,13 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p.startsWith("@")) return <Page><PorchPage who={p.slice(1)} say={say} go={go} onSky={setSky}><AboutTyrone /></PorchPage></Page>;
     switch (p as App) {
       case "world": return <WorldMap still={still} live={isLive} say={say} go={go} refresh={refresh} />;
-      case "tyrone": return <Chat name={name} act={trick} mumble={mumble} go={go} first={asked} onFirst={() => setAsked("")} />;
+      case "tyrone": return <Chat memory={<Memory home={home} refresh={refresh} say={say} />} name={name} act={trick} mumble={mumble} go={go} first={asked} onFirst={() => setAsked("")} />;
       case "fire": return <Fire owner={home.owner} me={home.username} go={go} say={say} onSeen={sawFire} />;
-      case "you": return <You home={home} refresh={refresh} say={say} go={go} live={isLive} />;
+      case "you": return styling && openPurse ? <StylePage look={look} name={name} username={home.username} face={look.show === "photo" ? home.face : undefined} stats={stats} dust={openPurse.bag.dust} buy={buy} onSaved={refresh} say={say} go={go} /> : <You home={home} refresh={refresh} say={say} go={go} live={isLive} />;
       case "calendar": return <Calendar owner={home.owner} say={say} go={go} />;
       case "stars": return <Stars home={home} refresh={refresh} say={say} ask={(q) => { setAsked(q); go("tyrone"); }} />;
       case "memory": return <Memory home={home} refresh={refresh} say={say} />;
-      case "draws": return <Draws owner={home.owner} say={say} go={go} />;
+      case "draws": return <Draws key={toDraw} start={toDraw} owner={home.owner} proven={home.proven} say={say} go={go} />;
       case "settings": return <Settings home={home} widgets={placed.widgets} setWidgets={setWidgets} resetHome={() => void keepLayout(START_LAYOUT)} still={still} pause={pause} refresh={refresh} say={say} />;
       case "live": return <Live pulse={pulse} home={home} eggs={left?.live ?? 0} claim={async () => { if (await act({ do: "live" })) say("Attendance noted, partner. In egg form."); }} say={say} go={go} />;
       case "board": return <Standings pulse={pulse} standing={home.standing} name={name} go={go} />;
@@ -309,7 +314,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   const [mine, setMine] = useState("/icons/you.webp");
   useEffect(() => { let old = false; void snap({ ...look.mini, aura: "none" }, "face", 208).then((u) => !old && setMine(u), () => undefined); return () => { old = true; }; }, [look.mini]);
   const art = (a: App) => (a === "mini" ? mine : a === "folks" ? "/icons/squad.webp" : a === "club" ? "/critters/face/alley-fox.webp" : `/icons/${a}.webp`);
-  const launch = (a: App) => { if (a === "club") setClubTab("mine"); if (a === "help") setStuckIn(""); go(a); };
+  const launch = (a: App) => { if (a === "club") setClubTab("mine"); if (a === "help") setStuckIn(""); if (a === "draws") setToDraw(""); go(a); };
   const face = (a: App) => (a === "you" ? <Face u={home.username} face={look.show === "photo" ? home.face : undefined} mini={look.mini} /> : <img src={art(a)} alt="" width="104" height="104" draggable={false} />);
   return (
     <div className={opened ? "os opened" : "os"}>
@@ -329,6 +334,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
         </div>
         <div id="cta">
           {live && <LiveButton live={live} />}
+          {!live && town?.draw && <button className="drawnow" onClick={() => { setToDraw(town.draw!.id); go("draws"); }}><img src="/icons/draws.webp" alt="" /><span><b translate="no">{town.draw.title}</b><small>{town.draw.starts ? "The draw's on right now" : "The draw's about to start"}</small></span><em>Watch</em></button>}
           <HomeGrid layout={placed} edit={edit} setEdit={setEdit} save={(l) => void keepLayout(l)} art={face} badge={badge} open={launch} onWidgets={() => setPicking(true)} hidden={opened}
             widgets={<Widgets on={placed.widgets} home={home} now={town} pulse={pulse} bag={purse?.bag ?? null} left={left} act={async (a, line) => { const g = await act(a); if (g) say(line, "cheer"); }} go={go} club={() => { setClubTab("more"); go("club"); }} />} />
         </div>

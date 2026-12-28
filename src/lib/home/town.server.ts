@@ -3,7 +3,7 @@ import type { Sql } from "@/lib/db";
 import { roomKnocks } from "@/lib/live/ear.server";
 import { putSetting, setting, type Account } from "./accounts.server";
 import { readBag } from "./bag";
-import { tellDraw, untold } from "./draws.server";
+import { onNow, tellDraw, untold } from "./draws.server";
 import { cheer } from "./fire.server";
 import { critter, CRITTERS } from "./goods";
 import { roomsOn, type RoomRow } from "./receipts.server";
@@ -12,7 +12,7 @@ import { readLook, readProfile, tidy, type Mini } from "./shape";
 
 /** What's on, what's coming, and Tyrone's shouts at the campfire. */
 export type Happening = { id: string; kind: "event" | "birthday"; title: string; about: string; link: string; at: string; going: number; mine: boolean; u?: string; mini?: Mini; face?: string };
-export type Now = { v: string; said: number; last: { name: string; body: string } | null; rooms: RoomRow[]; next: Happening[]; knocks: string[]; /** Tickets with something new in them. */ help: { mine: number; desk: number } };
+export type Now = { v: string; said: number; last: { name: string; body: string } | null; rooms: RoomRow[]; next: Happening[]; knocks: string[]; /** A draw that's about to start or going on right now. */ draw: { id: string; title: string; host: string; starts: string | null; official: boolean } | null; /** Tickets with something new in them. */ help: { mine: number; desk: number } };
 const CLUB = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000];
 const LIVES = [10, 25, 50, 100, 250, 500];
 const STREAK = [7, 30, 100, 365];
@@ -76,9 +76,9 @@ export async function cry(sql: Sql, now = Date.now()) {
   return told;
 }
 export async function readNow(sql: Sql, me: Account, said: number): Promise<Now> {
-  const [rooms, next, knocks, help, last] = await Promise.all([roomsOn(sql, me), happenings(sql, me, 30), roomKnocks(sql), helpDots(sql, me),
+  const [rooms, next, knocks, help, draw, last] = await Promise.all([roomsOn(sql, me), happenings(sql, me, 30), roomKnocks(sql), helpDots(sql, me), onNow(sql, me),
     sql.query<{ name: string | null; body: string; what: string }>("select a.profile ->> 'callName' as name, left(s.body, 120) as body, case when s.poll_id is not null then 'poll' when s.media_id is not null then 'photo' when s.sticker_id is not null then 'sticker' else '' end as what from squad_say s left join squad_account a on a.id = s.account_id where not s.gone and not s.thinking and (a.id is null or not a.banned) order by s.id desc limit 1")]);
-  return { v: (process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 12), said, last: last[0] ? { name: last[0].name ?? "Tyrone", body: last[0].body || ({ poll: "Started a poll", photo: "Sent a photo", sticker: "Sent a sticker" }[last[0].what] ?? "") } : null, rooms, next: next.slice(0, 6), knocks, help };
+  return { v: (process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 12), said, last: last[0] ? { name: last[0].name ?? "Tyrone", body: last[0].body || ({ poll: "Started a poll", photo: "Sent a photo", sticker: "Sent a sticker" }[last[0].what] ?? "") } : null, rooms, next: next.slice(0, 6), knocks, draw, help };
 }
 export async function saveEvent(sql: Sql, raw: Record<string, unknown>) {
   const title = tidy(raw.title, 80);

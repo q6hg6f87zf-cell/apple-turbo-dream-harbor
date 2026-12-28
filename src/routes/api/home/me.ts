@@ -5,6 +5,7 @@ import { getSql } from "@/lib/db";
 import { env } from "@/lib/env.server";
 import { discordConfigured, readRiderSession, requestIsSecure } from "@/lib/auth/discord-native.server";
 import { allow, leaveForGood, linkDiscord, makeOwner, meet, newPassword, provedEmail, readHome, rightPassword, setEmail, renewSession, saveLook, sessionCookie, saveProfile, saveSettings, setHidden, tokenOf, whoIs } from "@/lib/home/accounts.server";
+import { greet } from "@/lib/home/fire.server";
 import { isPreview, members } from "@/lib/home/guard.server";
 import { mailOn, sendCode, useCode } from "@/lib/home/mail.server";
 import { readDoor, type Home } from "@/lib/home/shape";
@@ -40,7 +41,9 @@ export const Route = createFileRoute("/api/home/me")({
         }
         if (body.done === true) {
           const gap = await meet(sql, me);
-          return gap ? json({ error: "check", field: gap }, 422) : json({ ok: true });
+          if (gap) return json({ error: "check", field: gap }, 422);
+          await greet(sql, me).catch((e: unknown) => console.error("[hello]", e instanceof Error ? e.message : "failed"));
+          return json({ ok: true });
         }
         if (body.leave === "for good") {
           await leaveForGood(sql, me.id);

@@ -6,15 +6,19 @@ import { STORIES } from "./content";
 import { dayOf, play, readBag, statsOf, type Act, type Facts } from "../lib/home/bag";
 import { DROP_MINUTES, type Drop } from "../lib/home/drops";
 import { BLANK_MEMORY } from "../lib/home/docs";
-import { readDraw, readEntries, run, tidyEntries, type Draw, type Entry } from "../lib/home/draws";
+import { lock, readDraw, readEntries, run, sha256, shown, type Draw, type Entry } from "../lib/home/draws";
+import type { OneDraw, Typed } from "../lib/home/draws.server";
 import type { Receipt, RoomRow } from "../lib/home/receipts.server";
+import { engaged, readSpan, type Fan, type Sent, type Totals } from "../lib/home/totals";
 import { SOUL_MD } from "../lib/home/soul";
 import type { Happening, Now } from "../lib/home/town.server";
 import { MARKS, readFire, readPoll, summons, type Fire, type Mark, type Said, type Sticker } from "../lib/home/fire";
-import { readRing, type Ring } from "../lib/home/rings";
+import { readRing, type Ring, type RingSet } from "../lib/home/rings";
+import { readGoal, readJot, tally, type Goal, type Jot, type Pocket } from "../lib/home/pocket";
+import { welcome } from "../lib/home/hello";
 import type { Standing } from "../lib/home/shape";
 import type { Board, BoardRow, Category, Period } from "../lib/squad/contract";
-import { stage, type Club, type Done, type Page1, type Reply, type Typed, type Watch } from "./api";
+import { stage, type Case, type Club, type Done, type Page1, type Reply, type Watch } from "./api";
 import { readAsk, readWords, type State, type Ticket } from "../lib/home/tickets";
 import { SHELVES } from "../lib/home/shelves";
 import { MADE_UP } from "./made-up";
@@ -25,7 +29,10 @@ import { MOON, pick } from "./voice";
  * made-up people. Nothing here runs on the real site.
  */
 export const STANDING: Standing = { points: 1240, lives: 12, rank: 6, squadRank: 5, week: { points: 86, rank: 4 } };
-const state: { drop: Drop | null; live: boolean; said: Said[]; next: number; rings: { ring: Ring; blob: Blob; url: string }[]; bits: { id: string; ring: unknown; parts: Uint8Array[] } | null; edits: Record<string, Partial<Ring>>; files: Map<string, string>; stickers: Sticker[]; draws: { draw: Draw; typed: Typed[]; live: Entry[] }[]; events: Happening[]; soul: string; watch: boolean; stories: Story[]; films: Map<string, string>; opened: number; best: Record<string, number> } = { drop: null, live: false, said: [], next: 100, rings: [], bits: null, edits: {}, files: new Map(), stickers: [], draws: [], events: [], soul: SOUL_MD, watch: false, stories: [], films: new Map(), opened: 0, best: {} };
+const state: { sets: RingSet[]; names: Map<string, { name: string; bytes: number }>; drop: Drop | null; live: boolean; said: Said[]; next: number; rings: { ring: Ring; blob: Blob; url: string }[]; bits: { id: string; ring: unknown; parts: Uint8Array[] } | null; edits: Record<string, Partial<Ring>>; files: Map<string, string>; stickers: Sticker[]; draws: { draw: Draw; typed: Typed[]; live: Entry[]; secret: string; auto?: number }[]; events: Happening[]; soul: string; watch: boolean; stories: Story[]; films: Map<string, string>; opened: number; best: Record<string, number> } = { sets: [{ name: "The first two", about: "The ones that started it. Drawn the week the site went up.", openedAt: "2026-01-02T00:00:00Z", retiredAt: "", place: 0 }, { name: "Winter 2025", about: "Drawn in one long weekend with the power out. They were only ever going to be around for the season.", openedAt: "2025-12-01T00:00:00Z", retiredAt: "2026-03-20T00:00:00Z", place: 1 }], names: new Map(), drop: null, live: false, said: [], next: 100, rings: [], bits: null, edits: {}, files: new Map(), stickers: [], draws: [], events: [], soul: SOUL_MD, watch: false, stories: [], films: new Map(), opened: 0, best: {} };
+/** A practice goal carries its own ticks. */
+export type KeptGoal = Pick<Goal, "id" | "title" | "kind" | "target" | "due" | "finished" | "by"> & { ticks: Record<string, number> };
+export type KeptPocket = { goals: KeptGoal[]; jots: Jot[] };
 const facts = (): Facts => ({ points: STANDING.points, lives: STANDING.lives, sessions: ["practice-live"], drop: state.drop && state.drop.until > Date.now() ? state.drop.id : null, owner: Boolean(stage.read()?.owner), seed: stage.read()?.username ?? "" });
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const someone = (u: string) => { const d = MADE_UP.find((m) => m.dot.u === u)!.dot; return { u: d.u, name: d.name, mini: d.mini, ink: d.ink, owner: d.owner }; };
@@ -38,6 +45,8 @@ function room(): Said[] {
     state.said.push(line(null, "Three, partner. I don't drink it and I can tell. Your spoon's been in the same mug since sunrise, Maple Jo.", 57, { re: { id: q.id, name: "Maple Jo", body: q.body }, marks: { laugh: [4, false], fire: [1, false] } }), line("wren", "Hatched an Aurora Moth last night. I'm never being humble again.", 22, { marks: { wow: [2, false], moon: [2, false] } }), line("bayou", "@wren screenshot or it didn't happen", 20));
     state.said.push(line(null, "Wren has a Little Moon. My sensors are still arguing about it.", 18, { event: { kind: "legendary", u: "wren", name: "Wren", what: "Little Moon" } }));
     state.said.push(line("maple_jo", "", 12, { poll: { id: "p1", question: "What are we playing on Friday?", options: [{ text: "Fortnite", votes: 4, mine: false }, { text: "Minecraft", votes: 6, mine: false }, { text: "Cards, like civilised people", votes: 3, mine: false }], voters: 13, many: false, secret: false, endsAt: new Date(Date.now() + 5 * 36e5).toISOString(), over: false } }));
+    const k = stage.read();
+    if (k?.hello) { const w = welcome(k.profile, k.look, k.username, k.username.length); state.said.push(line(null, w.body, 0, { event: w.event })); }
   }
   return state.said;
 }
@@ -94,7 +103,7 @@ export const pretend = {
       const re = all.find((s) => s.id === b.to);
       const last = all.at(-1);
       const me = { u: k.username, name: k.profile.callName, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, ink: k.look.ink, owner: Boolean(k.owner) };
-      const s = line(null, body, 0, { mine: true, from: me, re: re ? { id: re.id, name: re.from?.name ?? "Tyrone", body: re.body } : null, ...(b.media && { media: { id: b.media, kind: b.media.startsWith("voice") ? "voice" as const : "photo" as const, w: 0, h: 0, seconds: 0 } }), ...(st && { sticker: { id: st.id, media: st.media, name: st.name } }) });
+      const s = line(null, body, 0, { mine: true, from: me, re: re ? { id: re.id, name: re.from?.name ?? "Tyrone", body: re.body } : null, ...(b.media && { media: { id: b.media, kind: b.media.startsWith("voice") ? "voice" as const : b.media.startsWith("file") ? "file" as const : "photo" as const, w: 0, h: 0, seconds: 0, ...state.names.get(b.media) } }), ...(st && { sticker: { id: st.id, media: st.media, name: st.name } }) });
       all.push(s);
       return { ok: true, id: s.id, woke: Boolean(body) && summons(body, { toTyrone: Boolean(re && !re.from), talking: Boolean(last && !last.from) }) };
     }
@@ -132,10 +141,29 @@ export const pretend = {
     }
     return { ok: true };
   },
+  /** Goals and notes live with the practice account, so they're there after a reload. */
+  pocket(today: string): Pocket {
+    const p = stage.read()?.pocket;
+    return { goals: (p?.goals ?? []).map((g) => ({ ...g, ...tally(g, Object.entries(g.ticks).map(([day, n]) => ({ day, n })), today) })).sort((a, b) => Number(Boolean(a.finished)) - Number(Boolean(b.finished))), jots: [...(p?.jots ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.at.localeCompare(a.at)) };
+  },
+  async onPocket(b: Record<string, unknown>): Promise<Reply> {
+    const k = stage.read();
+    if (!k) return { ok: false, error: "guest" };
+    const p = k.pocket ?? { goals: [], jots: [] };
+    const day = String(b.day);
+    if (b.do === "goal") { const g = readGoal(b); if (!g) return { ok: false, error: "check" }; p.goals.push({ id: `g${Date.now()}`, ...g, due: g.due ?? "", ticks: {}, finished: "", by: "me" }); }
+    if (b.do === "tick") { const g = p.goals.find((x) => x.id === b.id); if (g) { const at = b.on === false && !g.ticks[day] ? Object.keys(g.ticks).filter((d) => g.ticks[d]).sort().at(-1) ?? day : day; g.ticks[at] = Math.max(0, (g.ticks[at] ?? 0) + (b.on === false ? -1 : 1)); if (g.kind === "once") g.finished = Object.values(g.ticks).reduce((n, x) => n + x, 0) >= g.target ? ago(0) : ""; } }
+    if (b.do === "dropgoal") p.goals = p.goals.filter((g) => g.id !== b.id);
+    if (b.do === "note") { const body = readJot(b.body); if (!body) return { ok: false, error: "check" }; const j = p.jots.find((x) => x.id === b.id); if (j) Object.assign(j, { body, at: ago(0) }); else p.jots.push({ id: `n${Date.now()}`, body, pinned: false, at: ago(0), by: "me" }); }
+    if (b.do === "pinnote") { const j = p.jots.find((x) => x.id === b.id); if (j) j.pinned = b.on === true; }
+    if (b.do === "dropnote") p.jots = p.jots.filter((x) => x.id !== b.id);
+    stage.write({ ...k, pocket: p });
+    return { ok: true, ...pretend.pocket(day) };
+  },
   stickers: () => state.stickers,
   media: (id: string) => state.files.get(id) ?? "",
-  keepMedia(b: Blob) { const id = `${b.type.startsWith("audio") ? "voice" : "pic"}${Date.now()}`; state.files.set(id, URL.createObjectURL(b)); return id; },
-  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [], help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
+  keepMedia(b: Blob, name?: string) { const id = `${name ? "file" : b.type.startsWith("audio") ? "voice" : "pic"}${Date.now()}`; if (name) state.names.set(id, { name, bytes: b.size }); state.files.set(id, URL.createObjectURL(b)); return id; },
+  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [], draw: null, help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
   calendar(): Happening[] {
     const day = (n: number, h = 12) => { const d = new Date(Date.now() + n * 864e5); d.setHours(h, 0, 0, 0); return d.toISOString(); };
     const who = (u: string, n: number): Happening => { const d = someone(u); return { id: `b:${u}`, kind: "birthday", title: d.name, about: "", link: "", at: day(n), going: 0, mine: false, u, mini: d.mini }; };
@@ -163,6 +191,56 @@ export const pretend = {
     const row = (id: string, u: string, days: number, on: boolean, k: number): RoomRow => { const d = someone(u); return { id, u, host: u, name: u === "practice_brent" ? "Brent" : d.name, mini: d.mini, on, startedAt: new Date(Date.now() - days * 864e5 - 7e6).toISOString(), endedAt: on ? null : new Date(Date.now() - days * 864e5).toISOString(), viewers: on ? 38 * k : 0, peak: 61 * k, likes: 4200 * k, comments: 310 * k, shares: 22 * k, follows: 9 * k, gifts: 47 * k, coins: 1830 * k, people: 74 * k, mine: false }; };
     return { brent: [row("tt_1", "practice_brent", 1, false, 3), row("tt_2", "practice_brent", 3, false, 2)], squad: [row("tt_3", "maple_jo", 0, true, 1), row("tt_4", "tuck", 2, false, 1)], watch: { on: state.watch, proven: false, host: stage.read()?.profile.tiktok ?? "", code: "PR4C71", able: true, state: state.watch ? "listening" : "off" } };
   },
+  /** Half a year of made-up LIVEs, the same every time, so every date range adds up. */
+  evenings() {
+    const roll = (n: number) => { let h = Math.imul(n ^ 0x9e3779b9, 2654435761); h ^= h >>> 15; h = Math.imul(h, 2246822507); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
+    const folk = [...MADE_UP.slice(1, 13).map((m) => ({ name: m.dot.name, at: m.dot.u.replace("_", "."), u: m.dot.u as string | undefined, mini: m.dot.mini as Fan["mini"] })), ...["trucker_dale", "quietkev", "Jess", "northern.lee", "banjo_bill", "moss", "Heather", "roo", "Ozzy", "pip", "La Nuit", "Sam"].map((name) => ({ name, at: name.toLowerCase().replace(/[^a-z_.]/g, ""), u: undefined, mini: undefined }))];
+    const SHOP: [string, number][] = [["Rose", 1], ["Heart Me", 1], ["Finger Heart", 5], ["Doughnut", 30], ["Hat and Mustache", 99], ["Corgi", 299], ["Money Gun", 500], ["Galaxy", 1000]];
+    const start = Math.floor(Date.now() / 864e5);
+    return Array.from({ length: 200 }, (_, ago) => start - ago).filter((d) => roll(d) < [0.2, 0.15, 0.3, 0.4, 0.3, 0.9, 0.8][(d + 4) % 7]).map((d) => {
+      const minutes = 60 + Math.floor(roll(d * 3) * 120);
+      const at = d * 864e5 - 20 * 36e5;
+      const good = (0.6 + roll(d * 5)) * ((d + 4) % 7 > 4 ? 1.5 : 1) * (1 + (d - start + 200) / 300);
+      const here = folk.map((p, i) => ({ p, i })).filter(({ i }) => roll(d * 31 + i) < 0.75 - i * 0.022);
+      const gifts = here.flatMap(({ p, i }) => (roll(d * 77 + i) < 0.5 ? [0, 1].slice(0, 1 + Math.floor(roll(d * 13 + i) * 2)).map((k): Sent => { const g = SHOP[Math.min(7, Math.floor(roll(d * 19 + i * 7 + k) ** 2 * 8 * Math.min(1, good)))]; const many = g[1] > 100 ? 1 : 1 + Math.floor(roll(d * 23 + i + k) * 30); return { id: `${d}-${i}-${k}`, at: new Date(at + minutes * 6e4 * roll(d + i * 11 + k)).toISOString(), name: p.name, handle: p.at, ...(p.u && { u: p.u }), gift: g[0], pic: "", each: g[1], many, coins: g[1] * many, to: null, live: "tt_1", going: false }; }) : []));
+      const each = here.map(({ p, i }) => ({ p, i, comments: Math.floor(roll(d * 41 + i) * 30), likes: Math.floor(roll(d * 43 + i) * 900), shares: Math.floor(roll(d * 47 + i) * 2.3), follows: roll(d * 53 + i) < 0.05 ? 1 : 0 }));
+      return { day: new Date(at).toISOString().slice(0, 10), at, minutes, gifts, each, peak: Math.round(here.length * 2.4 * good) };
+    });
+  },
+  totals(q: { from: string; to: string; tz: string }): Totals | null {
+    const s = readSpan({ get: (k) => q[k as "from"] ?? null });
+    if (!s) return null;
+    const every = pretend.evenings();
+    const sums = (from: string, to: string) => {
+      const L = every.filter((l) => l.day >= from && l.day <= to);
+      const all = <T,>(f: (l: (typeof every)[number]) => T[]) => L.flatMap(f);
+      const add = (k: "comments" | "likes" | "shares" | "follows") => all((l) => l.each).reduce((n, e) => n + e[k], 0);
+      const gone = new Set(every.filter((l) => l.day < from).flatMap((l) => l.each.map((e) => e.i)));
+      const here = new Set(all((l) => l.each).map((e) => e.i));
+      const G = all((l) => l.gifts);
+      return { L, G, sum: { lives: L.length, minutes: L.reduce((n, l) => n + l.minutes, 0), people: here.size, fresh: [...here].filter((i) => !gone.has(i)).length, comments: add("comments"), likes: add("likes"), shares: add("shares"), follows: add("follows"), gifts: G.reduce((n, g) => n + g.many, 0), coins: G.reduce((n, g) => n + g.coins, 0), givers: new Set(G.map((g) => g.name)).size, peak: Math.max(0, ...L.map((l) => l.peak)) }, gone };
+    };
+    const now = sums(s.from, s.to);
+    const was = sums(s.was.from, s.was.to);
+    const row = (l: (typeof every)[number]) => ({ comments: l.each.reduce((n, e) => n + e.comments, 0), likes: l.each.reduce((n, e) => n + e.likes, 0), follows: l.each.reduce((n, e) => n + e.follows, 0), shares: l.each.reduce((n, e) => n + e.shares, 0), coins: l.gifts.reduce((n, g) => n + g.coins, 0), gifts: l.gifts.reduce((n, g) => n + g.many, 0), people: l.each.length });
+    const fans = new Map<number, Fan>();
+    for (const l of [...now.L].reverse()) for (const e of l.each) { const f = fans.get(e.i) ?? { key: `${e.i}`, name: e.p.name, at: e.p.at, ...(e.p.u && { u: e.p.u, mini: e.p.mini }), coins: 0, gifts: 0, comments: 0, likes: 0, shares: 0, follows: 0, lives: 0, best: 0, score: 0, last: "", fresh: !now.gone.has(e.i) }; const g = l.gifts.filter((x) => x.name === e.p.name); f.comments += e.comments; f.likes += e.likes; f.shares += e.shares; f.follows += e.follows; f.lives += 1; f.coins += g.reduce((n, x) => n + x.coins, 0); f.gifts += g.reduce((n, x) => n + x.many, 0); f.best = Math.max(f.best, ...g.map((x) => x.coins)); f.last = new Date(l.at).toISOString(); f.score = engaged(f); fans.set(e.i, f); }
+    const gifts = new Map<string, Totals["gifts"][number]>();
+    for (const g of now.G) { const x = gifts.get(g.gift) ?? { name: g.gift, pic: "", each: g.each, many: 0, coins: 0 }; x.many += g.many; x.coins += g.coins; gifts.set(g.gift, x); }
+    const week = new Map<number, Totals["week"][number]>();
+    for (const l of now.L) { const wd = new Date(`${l.day}T12:00:00Z`).getUTCDay(); const w = week.get(wd) ?? { wd, lives: 0, coins: 0, people: 0, peak: 0 }; const r = row(l); w.lives += 1; w.coins += r.coins; w.people += r.people; w.peak = Math.max(w.peak, l.peak); week.set(wd, w); }
+    return {
+      from: s.from, to: s.to, tz: s.tz, sum: now.sum, was: was.sum.lives ? was.sum : null, since: every.at(-1)!.day,
+      days: now.L.map((l) => ({ d: l.day, lives: 1, minutes: l.minutes, peak: l.peak, ...row(l) })).reverse(), fans: [...fans.values()], gifts: [...gifts.values()].sort((a, b) => b.coins - a.coins),
+      joined: now.L.flatMap((l) => l.each.filter((e) => e.follows).map((e) => ({ name: e.p.name, at: e.p.at, ...(e.p.u && { u: e.p.u }), when: new Date(l.at).toISOString() }))), lives: now.L.map((l, i) => ({ id: `tt_${1 + (i % 2)}`, startedAt: new Date(l.at).toISOString(), minutes: l.minutes, peak: l.peak, ...row(l) })), week: [...week.values()].sort((a, b) => a.wd - b.wd),
+    };
+  },
+  ledger(q: { from: string; to: string; by: string; find: string; skip: number; all?: boolean }): { sent: Sent[]; more: boolean } {
+    const f = q.find.toLowerCase().replace(/^@/, "");
+    const g = pretend.evenings().filter((l) => l.day >= q.from && l.day <= q.to).flatMap((l) => l.gifts).filter((x) => `${x.name} ${x.handle} ${x.gift}`.toLowerCase().includes(f)).sort((a, b) => (q.by === "coins" || q.by === "each" || q.by === "many" ? b[q.by] - a[q.by] : 0) || (q.by === "old" ? a.at.localeCompare(b.at) : b.at.localeCompare(a.at)));
+    const n = q.all ? 20_000 : 60;
+    return { sent: g.slice(q.skip, q.skip + n), more: g.length > q.skip + n };
+  },
   async onRoom(b: Record<string, unknown>): Promise<Reply> { if (typeof b.watch === "boolean") state.watch = b.watch; return { ok: true }; },
   receipt(id: string, q: { find?: string; kind?: string }): Receipt | null {
     const all = pretend.rooms();
@@ -174,7 +252,7 @@ export const pretend = {
     const at = (i: number) => new Date(Date.parse(r.startedAt) + i * 97_000).toISOString();
     const moments = Array.from({ length: 60 }, (_, i) => { const p = people[(i * 7) % 12]; const g = i % 4 === 2 ? GIFTS[(i * 5) % 8] : null; const f = i % 15 === 7; return { id: `${i}`, kind: (g ? "g" : f ? "f" : i % 17 === 3 ? "s" : "c") as "c" | "g" | "f" | "s", name: p.name, u: p.u, mini: p.mini, host: false, body: g ? g[0] : f || i % 17 === 3 ? "" : TALK[(i * 3) % 10], coins: g ? g[1] * (1 + (i % 3)) : 0, many: g ? 1 + (i % 3) : 1, at: at(i) }; }).reverse();
     const tot = (n: string) => moments.filter((m) => m.kind === "g" && m.body === n).reduce((s, m) => s + m.many, 0);
-    return { room: r, crowd: Array.from({ length: 58 }, (_, i) => [i * 2, Math.round(r.peak * (0.35 + 0.6 * Math.sin(i / 19) + 0.08 * Math.sin(i * 1.7)))] as [number, number]).map(([a, b]) => [a, Math.max(3, Math.min(r.peak, b))]), guests: people.map((p, i) => ({ key: p.u, name: p.name, u: p.u, mini: p.mini, comments: 41 - i * 3, likes: 900 - i * 62, shares: i % 3, follows: i % 5 === 4 ? 1 : 0, gifts: Math.max(0, 9 - i), coins: Math.max(0, 1400 - i * i * 24), me: false })), gifts: GIFTS.map(([name, c]) => ({ name, many: tot(name), coins: tot(name) * c })).filter((g) => g.many).sort((a, b) => b.coins - a.coins), moments: moments.filter((m) => (!q.kind || m.kind === q.kind) && (!q.find || `${m.name} ${m.body}`.toLowerCase().includes(q.find.toLowerCase()))), more: false };
+    return { room: r, crowd: Array.from({ length: 58 }, (_, i) => [i * 2, Math.round(r.peak * (0.35 + 0.6 * Math.sin(i / 19) + 0.08 * Math.sin(i * 1.7)))] as [number, number]).map(([a, b]) => [a, Math.max(3, Math.min(r.peak, b))]), guests: people.map((p, i) => ({ key: p.u, name: p.name, u: p.u, mini: p.mini, comments: 41 - i * 3, likes: 900 - i * 62, shares: i % 3, follows: i % 5 === 4 ? 1 : 0, gifts: Math.max(0, 9 - i), coins: Math.max(0, 1400 - i * i * 24), me: false })), gifts: GIFTS.map(([name, c]) => ({ name, pic: "", each: c, many: tot(name), coins: tot(name) * c })).filter((g) => g.many).sort((a, b) => b.coins - a.coins), moments: moments.filter((m) => (!q.kind || m.kind === q.kind) && (!q.find || `${m.name} ${m.body}`.toLowerCase().includes(q.find.toLowerCase()))), more: false };
   },
   checks: (): Check[] => [
     { id: "db", name: "Database", state: "good", note: "On the real site this says how fast it answers and how full it is." }, { id: "grok", name: "Tyrone's thinking", state: "off", note: "Add XAI_API_KEY in Vercel. Until then he only has his tricks." },
@@ -247,44 +325,73 @@ export const pretend = {
     return { ok: true };
   },
   draws() {
-    if (!state.draws.length) state.draws.push({ draw: { id: "d1", u: "practice_brent", host: "Brent", title: "Christmas loveaway", about: "500 coins or more in one LIVE gets you in.", prize: "A Moon Squad hoodie", style: "balls", knockout: false, winners: 1, official: true, rule: { min: 500, gift: "", each: true }, openedAt: ago(4000), closedAt: null, result: null, mine: true }, typed: [], live: [["Juniper", 9], ["Tuck", 4], ["Maple Jo", 7], ["Wren", 3], ["Bayou", 1], ["Heather", 2]].map(([name, tickets]) => ({ name: String(name), tickets: Number(tickets) })) });
-    return { draws: state.draws.map((d) => d.draw), gifts: ["Rose", "Heart Me", "Money Gun", "Galaxy"] };
+    if (!state.draws.length) {
+      const people: [string, string | null, string, number][] = [["Juniper", "juniper", "juniper.pines", 9], ["Maple Jo", "maple_jo", "maplejo", 7], ["trucker_dale", null, "trucker_dale", 5], ["Tuck", "tuck", "tuck.tt", 4], ["Wren", "wren", "wrenbird", 3], ["Jess", null, "jess.on.the.moon", 2], ["Jess", null, "jesss_88", 2], ["Bayou", "bayou", "bayou.b", 1]];
+      const live = people.map(([name, u, at, tickets]): Entry => ({ id: `t:${at}`, name, at, ...(u && { u }), tickets, live: true }));
+      const make = (id: string, u: string, host: string, title: string, more: Partial<Draw>, list: Entry[], auto?: number) => { const secret = `practice-${id}-${Math.random()}`; state.draws.push({ secret, auto, typed: [], live: list, draw: { id, u, host, title, about: "", prize: "", style: "balls", knockout: false, winners: 1, official: false, seen: true, rule: null, openedAt: ago(4000), closedAt: null, sentAt: null, seal: sha256(secret), deal: null, result: null, mine: false, ...more } }); };
+      const k = stage.read();
+      const me: Entry = { id: "me", name: k?.profile.callName ?? "You", u: k?.username, ...(k?.profile.tiktok && { at: k.profile.tiktok }), tickets: 6, live: true };
+      make("d1", "practice_brent", "Brent", "Christmas loveaway", { about: "500 coins or more in one LIVE gets you in, or say the word for free.", prize: "A Moon Squad hoodie", official: true, mine: Boolean(k?.owner), rule: { min: 500, gift: "", each: true, word: "moon me" } }, k?.owner ? live : [...live, me]);
+      make("d2", "maple_jo", "Maple Jo", "Fresh jam draw", { prize: "Two jars of saskatoon jam", winners: 2 }, [...live.slice(0, 6), me], 14_000);
+      const d2 = state.draws[1];
+      const deal = lock("balls", d2.live, d2.draw.seal);
+      if (typeof deal === "object") d2.draw.deal = deal;
+    }
+    return { draws: state.draws.map((d) => ({ ...d.draw, ...(d.draw.deal?.entries.some((e) => e.id === "me") && { you: d.draw.result?.winners.includes(d.draw.deal.entries.find((e) => e.id === "me")!.name) ? "won" as const : "in" as const }) })), gifts: ["Rose", "Heart Me", "Money Gun", "Galaxy"] };
   },
-  draw: (id: string) => { const d = state.draws.find((x) => x.draw.id === id); return d ? structuredClone(d) : null; },
+  draw(id: string): OneDraw | null {
+    const d = (pretend.draws(), state.draws.find((x) => x.draw.id === id));
+    if (!d) return null;
+    // Maple Jo's starts by itself a little while after you sit down, so there's one to watch.
+    if (d.auto && !d.draw.result) { if (d.auto < 1e6) d.auto += Date.now(); if (Date.now() > d.auto && d.draw.deal) { const r = run(d.draw, d.draw.deal, d.secret); Object.assign(d.draw, { result: r, closedAt: r.at }); } }
+    return { ...structuredClone({ draw: d.draw, typed: d.draw.deal ? [] : d.typed, live: d.draw.deal ? [] : d.live }), close: !d.draw.deal && d.draw.rule ? [{ name: "Heather", at: "heather.w", coins: 430 }, { name: "quietkev", at: "quietkev", coins: 212 }] : [], me: "me", now: Date.now() };
+  },
   async onDraw(b: Record<string, unknown>): Promise<Reply> {
     const k = stage.read();
     if (b.do === "new") {
       const r = readDraw(b);
       if (!r || !k) return { ok: false, error: "check" };
       const id = `d${Date.now()}`;
-      state.draws.unshift({ draw: { id, u: k.username, host: k.profile.callName, ...r, official: r.official && Boolean(k.owner), openedAt: ago(0), closedAt: null, result: null, mine: true }, typed: [], live: [] });
+      const secret = `practice-${id}-${Math.random()}`;
+      state.draws.unshift({ secret, draw: { id, u: k.username, host: k.profile.callName, ...r, official: r.official && Boolean(k.owner), openedAt: ago(0), closedAt: null, sentAt: null, seal: sha256(secret), deal: null, result: null, mine: true }, typed: [], live: [] });
       return { ok: true, id };
     }
     const d = state.draws.find((x) => x.draw.id === b.id);
     if (!d) return { ok: false, error: "nobody" };
-    if (b.do === "add") { const l = readEntries(b.text); if (!l.length) return { ok: false, error: "check" }; d.typed.push(...l.map((e, i) => ({ ...e, id: `${Date.now()}${i}` }))); }
-    if (b.do === "entry") d.typed = Number(b.tickets) > 0 ? d.typed.map((e) => (e.id === b.entry ? { ...e, tickets: Number(b.tickets) } : e)) : d.typed.filter((e) => e.id !== b.entry);
-    if (b.do === "edit") Object.assign(d.draw, readDraw({ ...d.draw, ...b }));
+    const open = !d.draw.deal;
+    if (b.do === "add" && open) {
+      const l = readEntries(b.text);
+      if (!l.length) return { ok: false, error: "check" };
+      d.typed.push(...l.map((e, i): Typed => { const m = MADE_UP.find((x) => x.dot.u === (e.at ?? e.name.toLowerCase()) || x.dot.name.toLowerCase() === e.name.toLowerCase())?.dot; const known = d.live.find((x) => e.at && x.at === e.at); return { ...e, id: known?.id ?? e.id ?? `n:${e.name.toLowerCase()}`, ...(known?.u && { u: known.u }), n: `${Date.now()}${i}`, ...(m && !known?.u && { maybe: { u: m.u, name: m.name } }) }; }));
+    }
+    if (b.do === "entry" && open) d.typed = Number(b.tickets) > 0 ? d.typed.map((e) => (e.n === b.entry ? { ...e, tickets: Number(b.tickets) } : e)) : d.typed.filter((e) => e.n !== b.entry);
+    if (b.do === "link" && open) d.typed = d.typed.map((e) => (e.n === b.entry ? { ...e, u: String(b.u), id: `u:${String(b.u)}`, maybe: undefined } : e));
+    if (b.do === "edit" && open) Object.assign(d.draw, readDraw({ ...d.draw, ...b }));
+    if (b.do === "sent") d.draw.sentAt = b.on === false ? null : ago(0);
+    if (b.do === "open" && !d.draw.result && d.draw.deal) { d.draw.deal = null; (d as { again?: number }).again = ((d as { again?: number }).again ?? 0) + 1; }
     if (b.do === "drop") state.draws = state.draws.filter((x) => x !== d);
-    if (b.do === "run") {
-      const r = run(d.draw, tidyEntries([...d.typed, ...d.live]), (n) => Math.floor(Math.random() * n), String(Math.random()));
-      if (typeof r === "string") return { ok: false, error: r };
-      Object.assign(d.draw, { result: r, closedAt: r.at });
-      return { ok: true, draw: d.draw };
+    if (b.do === "lock" || b.do === "run") {
+      if (d.draw.result) return { ok: false, error: "closed" };
+      if (!d.draw.deal) { const deal = lock(d.draw.style, [...d.typed, ...d.live].map(({ id, name, tickets, at, u, live }) => ({ id, name, tickets, ...(at && { at }), ...(u && { u }), ...(live && { live }) })), d.draw.seal, (d as { again?: number }).again ?? 0); if (typeof deal === "string") return { ok: false, error: deal }; d.draw.deal = deal; }
+      if (b.do === "run") { const r = run(d.draw, d.draw.deal, d.secret); Object.assign(d.draw, { result: r, closedAt: r.at }); }
+      return { ok: true, draw: structuredClone(d.draw), now: Date.now() };
     }
     if (b.do === "tell") {
       const r = d.draw.result;
-      if (r && d.draw.official) room().push(line(null, `${d.draw.title}: the winner is ${r.winners.join(", ")}!`, 0, { event: { kind: "draw", name: r.winners.join(", "), what: d.draw.title, more: d.draw.prize } }));
+      if (r && shown(r, Date.now() + 3000) && d.draw.official) room().push(line(null, `${d.draw.title}: the winner is ${r.winners.join(", ")}!`, 0, { event: { kind: "draw", name: r.winners.join(", "), what: d.draw.title, more: d.draw.prize } }));
     }
     return { ok: true };
   },
-  async rings(): Promise<Ring[]> {
+  async rings(): Promise<Case> {
     const shipped: Ring[] = [
-      { id: "harvest-moon", name: "Harvest Moon", about: "", shelf: "", mime: "image/webp", side: 1254, bytes: 433214, sha: "659bb8d2bf1f82b1495ce58f4bd912d99bfbad70344186590b46bd5f2888e6ce", open: 31, reach: 47, shipped: true, retired: false },
-      { id: "ravens-midnight", name: "Raven's Midnight", about: "", shelf: "", mime: "image/webp", side: 1254, bytes: 440950, sha: "8a6d9d80a80b013d95d82701d3ac00763f6d4d941c7fe5f900ba7c6dc2c84b20", open: 31, reach: 44.5, shipped: true, retired: false },
+      { id: "harvest-moon", name: "Harvest Moon", about: "", shelf: "", mime: "image/webp", side: 1254, bytes: 433214, sha: "659bb8d2bf1f82b1495ce58f4bd912d99bfbad70344186590b46bd5f2888e6ce", open: 31, reach: 47, shipped: true, retired: false, at: "2026-01-02T00:00:00Z", worn: true, wearers: 14 },
+      { id: "ravens-midnight", name: "Raven's Midnight", about: "", shelf: "", mime: "image/webp", side: 1254, bytes: 440950, sha: "8a6d9d80a80b013d95d82701d3ac00763f6d4d941c7fe5f900ba7c6dc2c84b20", open: 31, reach: 44.5, shipped: true, retired: false, at: "2026-01-01T00:00:00Z", worn: false, wearers: 9 },
     ];
-    const all = [...state.rings.map((r) => r.ring), ...shipped].map((r) => ({ ...r, ...state.edits[r.id] }));
-    return stage.read()?.owner ? all : all.filter((r) => !r.retired);
+    // Two made-up collections out of the same two pictures, so there's a vault to look in.
+    const old = shipped.map((r, i): Ring => ({ ...r, name: ["First Frost", "Long Night"][i], shelf: "Winter 2025", at: "2025-12-01T00:00:00Z", worn: i === 0, wearers: [31, 22][i] }));
+    const all: Ring[] = [...state.rings.map((r) => ({ ...r.ring, ...state.edits[r.ring.id] })), ...shipped.map((r) => ({ ...r, shelf: "The first two", ...state.edits[r.id] })), ...old];
+    for (const r of all) if (r.shelf && !state.sets.some((s) => s.name === r.shelf)) state.sets.unshift({ name: r.shelf, about: "", openedAt: ago(0), retiredAt: "", place: 0 });
+    return { rings: stage.read()?.owner ? all : all.filter((r) => !r.retired), sets: state.sets.map((s) => ({ ...s })) };
   },
   ringUrl: (id: string) => state.rings.find((r) => r.ring.id === id)?.url ?? "",
   ringBlob: (id: string) => state.rings.find((r) => r.ring.id === id)!.blob,
@@ -293,12 +400,19 @@ export const pretend = {
     if (b.do === "new" && readRing(b.ring)) state.bits = { id: `mine-${Date.now()}`, ring: b.ring, parts: [] };
     else if (b.do === "part" && state.bits) state.bits.parts[Number(b.n)] = Uint8Array.from(atob(String(b.data)), (c) => c.charCodeAt(0));
     else if (b.do === "finish" && state.bits) {
-      const r = { ...readRing(state.bits.ring)!, id, shipped: false, retired: false };
+      const r = { ...readRing(state.bits.ring)!, id, shipped: false, retired: false, at: ago(0), worn: false, wearers: 0 };
       const blob = new Blob(state.bits.parts as BlobPart[], { type: r.mime });
       state.rings.unshift({ ring: r, blob, url: URL.createObjectURL(blob) });
     } else if (b.do === "edit") {
       const c = Object.fromEntries(Object.entries(b).filter(([k, v]) => ["name", "about", "shelf", "retired"].includes(k) && v !== undefined));
       state.edits[id] = { ...state.edits[id], ...c };
+    } else if (b.do === "wore") state.edits[id] = { ...state.edits[id], worn: true };
+    else if (b.do === "set") {
+      const s = state.sets.find((x) => x.name === b.name);
+      if (!s) return { ok: false, error: "ring" };
+      if (typeof b.about === "string") s.about = b.about;
+      if (typeof b.retired === "boolean") s.retiredAt = b.retired ? ago(0) : "";
+      if (typeof b.to === "string" && b.to && b.to !== s.name) { for (const r of (await pretend.rings()).rings) if (r.shelf === s.name) state.edits[r.id] = { ...state.edits[r.id], shelf: b.to }; s.name = b.to; }
     } else if (b.do === "drop") state.rings = state.rings.filter((r) => r.ring.id !== id);
     else return { ok: false, error: "ring" };
     return { ok: true, id: state.bits?.id ?? id };

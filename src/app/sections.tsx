@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { SOUL_MD } from "../lib/home/soul";
 import { countryName, REGIONS } from "../lib/home/places";
-import type { Ring } from "../lib/home/rings";
+import { canWear, type Ring } from "../lib/home/rings";
 import type { Home, Profile } from "../lib/home/shape";
 import type { Check } from "../lib/home/check.server";
 import type { Oops } from "../lib/home/oops.server";
@@ -53,7 +53,7 @@ export function You({ home, refresh, say, go, live }: { home: Extract<Home, { st
   };
   // Opens straight away. The rings turn up in it as soon as they're out of the case.
   const [rings, setRings] = useState<Ring[] | null>(null);
-  const picture = async () => setRings(((await getRings()) ?? []).filter((r) => !r.retired));
+  const picture = async () => { const c = await getRings(); setRings(c ? c.rings.filter((r) => canWear(r, c.sets)) : []); };
   const saved = useCallback(() => void refresh(), [refresh]);
   return (
     <Page className="you">
@@ -61,7 +61,7 @@ export function You({ home, refresh, say, go, live }: { home: Extract<Home, { st
         <button className="ownpic" onClick={() => void picture()} aria-label="Change your picture"><Face u={home.username} face={home.look.show === "photo" ? home.face : undefined} mini={home.look.mini} /><i aria-hidden="true"><Icon d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 10.2a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z" /></i></button>
         <div>
           <b>{name}</b><span className="soft">@{home.username}</span>
-          <div className="row2"><button className="b pri" onClick={() => go(`@${home.username}`)}>See my page</button></div>
+          <div className="row2"><button className="b pri" onClick={() => go(`@${home.username}`)}>See my page</button><button className="b sec" onClick={() => go("style")}>Style it</button></div>
         </div>
       </div>
       <div className="row2 pairup"><button className="b sec" onClick={() => void picture()}>{home.face ? "Change my picture" : "Add my picture"}</button><button className="b sec" onClick={() => go("mini")}>Change my Georgie</button></div>

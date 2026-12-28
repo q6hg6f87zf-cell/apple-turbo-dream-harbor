@@ -7,8 +7,10 @@ import { Room } from "./hear";
  * Brent's LIVEs, watched by the site itself.
  *
  * Vercel lets one job run for five minutes, so listeners work in shifts: each holds a lease, listens for about four
- * minutes and lets the next one start before it stops. Any member with the site open calls the next shift (see `knock`
- * in the pulse). Message ids are remembered, so the overlap is never counted twice.
+ * minutes and lets the next one start before it stops. Three things can start the next one, and one is enough: the shift
+ * that's ending calls `/api/live/relay` itself, any member with the site open (see `knock` in the pulse), or an outside
+ * timer pointed at the same address. Vercel stops a job that keeps calling itself after a few rounds, which is why the
+ * first alone won't do. Message ids are remembered, so the overlap is never counted twice.
  */
 const SHIFT = 262_000;
 const CALL_NEXT = 215_000;
@@ -16,6 +18,8 @@ const FLUSH = 5_000;
 const LEASE = "25 seconds";
 /** How long to wait before looking again when he wasn't on. */
 const REST = 100;
+/** Seconds between looks for a member's LIVE, for each member who's switched on. Keeps the whole squad to about 700 looks a day. */
+const LOOK = 125;
 
 export const liveKey = () => (process.env.TIKTOK_SIGN_API_KEY || process.env.SIGN_API_KEY || process.env.EULER_API_KEY || "").trim();
 export const liveHost = () => (process.env.TIKTOK_HANDLE || "fancybannock_").trim().replace(/^@/, "").toLowerCase();
@@ -23,9 +27,11 @@ export const liveHost = () => (process.env.TIKTOK_HANDLE || "fancybannock_").tri
 /** Whose LIVE. Brent's counts towards the Moon Standings; a member's is theirs alone. */
 export type Desk = { id: string | null; host: string; /** False until they've typed their code in their own LIVE. Nothing is kept before that. */ proven: boolean };
 const BRENT = (): Desk => ({ id: null, host: liveHost(), proven: true });
+/** Switched on: for good once the TikTok's proven theirs, for six hours while it isn't. */
+const ON = "(always or on_until > now())";
 const at = (d: Desk) => (d.id ? { t: "room_ear", w: "account_id = $1::uuid", v: d.id } : { t: "live_ear", w: "id = $1::integer", v: "1" });
 /** Every member LIVE costs the site a listener, so only a few run at once. */
-export const roomsAtOnce = () => Math.max(0, Number(process.env.MEMBER_LIVES ?? 3) || 0);
+export const roomsAtOnce = () => Math.max(0, Number(process.env.MEMBER_LIVES ?? 5) || 0);
 
 export type EarState = { on: boolean; state: string; triedAt: string | null; note: string };
 export async function readEar(sql: Sql, d: Desk = BRENT()): Promise<EarState & { knock: boolean }> {
@@ -44,40 +50,65 @@ async function clockIn(sql: Sql, d: Desk, me: string, now: boolean) {
   const e = at(d);
   return (await sql.query(
     `update ${e.t} set holder = $2, until = now() + interval '${LEASE}', tried_at = now(), state = 'listening', note = ''
-     where ${e.w} and (until < now() or state = 'next') and ($3 or state in ('next', 'shift') or tried_at < now() - make_interval(secs => $4::int))${d.id ? " and on_until > now()" : ""} returning holder`,
+     where ${e.w} and (until < now() or state = 'next') and ($3 or state in ('next', 'shift') or tried_at < now() - make_interval(secs => $4::int))${d.id ? ` and ${ON}` : ""} returning holder`,
     [e.v, me, now, REST])).length > 0;
 }
 const say = (sql: Sql, d: Desk, me: string, state: string, note: string, hold: boolean) => {
   const e = at(d);
-  return sql.query(`update ${e.t} set state = $3, note = $4, until = case when $5 then now() + interval '${LEASE}' else now() end where ${e.w} and holder = $2${d.id ? " and on_until > now()" : ""} returning holder`, [e.v, me, state, note.slice(0, 200), hold]);
+  return sql.query(`update ${e.t} set state = $3, note = $4, until = case when $5 then now() + interval '${LEASE}' else now() end where ${e.w} and holder = $2${d.id ? ` and ${ON}` : ""} returning holder`, [e.v, me, state, note.slice(0, 200), hold]);
 };
-/** A member switches Tyrone on for their own LIVE, or off again. It turns itself off after six hours. */
+/**
+ * A member switches Tyrone on for their own LIVE, or off again. Once their TikTok's proven he stays on until they say otherwise:
+ * a page of totals is no good if half the LIVEs are missing because somebody forgot a switch.
+ */
 export async function watchMe(sql: Sql, id: string, on: boolean): Promise<"ok" | "full"> {
-  if (on) {
-    const others = Number((await sql.query<{ n: unknown }>("select count(*) as n from room_ear where on_until > now() and account_id <> $1", [id]))[0].n);
-    if (others >= roomsAtOnce()) return "full";
-  }
-  await sql.query("insert into room_ear (account_id, on_until) values ($1, case when $2 then now() + interval '6 hours' else now() end) on conflict (account_id) do update set on_until = excluded.on_until, tried_at = 'epoch', state = 'new'", [id, on]);
+  if (on && !roomsAtOnce()) return "full";
+  await sql.query(`insert into room_ear (account_id, on_until, always) values ($1, case when $2 then now() + interval '6 hours' else now() end, $2 and exists (select 1 from squad_account where id = $1 and proven <> ''))
+    on conflict (account_id) do update set on_until = excluded.on_until, always = excluded.always, tried_at = 'epoch', state = 'new'`, [id, on]);
   if (!on) await sql.query("update live_room set is_live = false, ended_at = coalesce(ended_at, now()) where account_id = $1 and is_live", [id]);
   return "ok";
 }
 export async function deskOf(sql: Sql, id: string): Promise<Desk | null> {
-  const r = (await sql.query<{ proven: string; said: string | null; on: boolean }>("select a.proven, a.profile ->> 'tiktok' as said, e.on_until > now() as on from squad_account a join room_ear e on e.account_id = a.id where a.id = $1 and not a.banned", [id]))[0];
+  const r = (await sql.query<{ proven: string; said: string | null; on: boolean }>("select a.proven, a.profile ->> 'tiktok' as said, (e.always or e.on_until > now()) as on from squad_account a join room_ear e on e.account_id = a.id where a.id = $1 and not a.banned", [id]))[0];
   const host = (r?.proven || r?.said || "").toLowerCase();
   return r?.on && host ? { id, host, proven: Boolean(r.proven) } : null;
 }
-/** Member LIVEs that need somebody to start the next shift. */
+/** Every member who's switched on. */
+export async function desks(sql: Sql): Promise<Desk[]> {
+  return (await sql.query<{ id: string; proven: string; said: string | null }>("select a.id, a.proven, a.profile ->> 'tiktok' as said from squad_account a join room_ear e on e.account_id = a.id where (e.always or e.on_until > now()) and not a.banned limit 500"))
+    .map((r) => ({ id: r.id, host: (r.proven || r.said || "").toLowerCase(), proven: Boolean(r.proven) }));
+}
+/** Whoever's turn it is. Safe for anybody to call as often as they like: the leases decide, and an idle look waits `idle` seconds. */
+export async function relay(sql: Sql, idle = 240): Promise<Desk[]> {
+  if (!liveKey()) return [];
+  const due: Desk[] = [];
+  const e = (await sql.query<{ ok: boolean }>("select (until < now() or state = 'next') and (state in ('next', 'shift', 'lost') or tried_at < now() - make_interval(secs => $1::int)) as ok from live_ear where id = 1", [idle]))[0];
+  if (e?.ok) due.push(BRENT());
+  for (const id of await roomKnocks(sql)) { const d = await deskOf(sql, id); if (d) due.push(d); }
+  return due;
+}
+/** Asks the site for the next shift. It's a favour, not a promise: if nothing comes of it, a visitor's browser does the same job. */
+async function callNextShift() {
+  const at = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  if (at && process.env.VERCEL_ENV === "production") await fetch(`https://${at}/api/live/relay`, { method: "POST", signal: AbortSignal.timeout(8_000) }).catch(() => undefined);
+}
+/**
+ * Member LIVEs that need somebody to go and listen. One that's already under way always gets its next shift. The rest wait their turn:
+ * only so many at once, and each look costs one of the day's connections, so the more people there are the longer between looks.
+ */
 export async function roomKnocks(sql: Sql): Promise<string[]> {
   if (!liveKey()) return [];
   return (await sql.query<{ id: string }>(
-    "select account_id::text as id from room_ear where on_until > now() and (until < now() or state = 'next') and (state in ('next', 'shift') or tried_at < now() - make_interval(secs => $1::int)) limit 5", [REST])).map((r) => r.id);
+    `with on_ as (select * from room_ear where ${ON}), n as (select count(*) as all_, count(*) filter (where until > now()) as busy from on_)
+     select account_id::text as id from on_, n where (until < now() or state = 'next') and (state in ('next', 'shift', 'new') or (n.busy < $1 and tried_at < now() - make_interval(secs => greatest(600, n.all_ * $2)::int)))
+     order by state in ('next', 'shift') desc, tried_at limit 5`, [roomsAtOnce(), LOOK])).map((r) => r.id);
 }
 
 type Close = { code: number; reason: string };
-type Opts = { desk?: Desk; now?: boolean; open?: (url: string) => WebSocket; shift?: number; callNext?: number; flush?: number };
+type Opts = { desk?: Desk; now?: boolean; open?: (url: string) => WebSocket; /** Called once, when it's time for somebody else to take over. */ hand?: () => Promise<void>; shift?: number; callNext?: number; flush?: number };
 
 /** Resolves when the shift is over. Returns how it ended, or null if somebody else already had the job. */
-export async function listen(sql: Sql, { desk = BRENT(), now = false, open = (u) => new WebSocket(u), shift = SHIFT, callNext = CALL_NEXT, flush = FLUSH }: Opts = {}): Promise<string | null> {
+export async function listen(sql: Sql, { desk = BRENT(), now = false, open = (u) => new WebSocket(u), hand = callNextShift, shift = SHIFT, callNext = CALL_NEXT, flush = FLUSH }: Opts = {}): Promise<string | null> {
   const key = liveKey();
   if (!key) return null;
   const me = randomBytes(8).toString("hex");
@@ -86,10 +117,16 @@ export async function listen(sql: Sql, { desk = BRENT(), now = false, open = (u)
   const left = () => shift - (Date.now() - started);
   let heard = false;
   let end = "shift";
+  let handed = false;
+  const calling = () => {
+    const yes = Date.now() - started > callNext;
+    if (yes && !handed) { handed = true; setTimeout(() => void hand(), 300); }
+    return yes;
+  };
   try {
     for (let tries = 0; left() > 8_000 || tries === 0; tries += 1) {
       const room = new Room(desk.host);
-      const close = await sit(sql, desk, me, room, open(address(key, desk.host)), { left, flush, calling: () => Date.now() - started > callNext, onFirst: async (id, at) => {
+      const close = await sit(sql, desk, me, room, open(address(key, desk.host)), { left, flush, calling, onFirst: async (id, at) => {
         heard = true;
         if (!desk.id && Date.now() - at < 30 * 60_000) await holler(sql, id).catch(() => 0);
       } });
@@ -125,9 +162,17 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
     let boards = 0;
     const began = Date.now();
     let proven = desk.proven;
+    /** Heard but not written down yet. If the database hiccups they wait here, so nothing's lost, and writing one twice is harmless. */
+    const waiting: ReturnType<Room["take"]>[] = [];
+    let misses = 0;
     const save = async () => {
-      const got = room.take();
+      const now = room.take();
+      if (now.events.length || now.moments.length || now.gifts.length || now.ties.length || now.claims.length || !waiting.length) waiting.push(now);
       if (!room.id) return;
+      while (waiting.length) { await write(waiting[0]); waiting.shift(); }
+      misses = 0;
+    };
+    const write = async (got: ReturnType<Room["take"]>) => {
       const id = `tt_${room.id}`;
       const startedAt = room.startedAt || began;
       const all = { session: id, startedAt, viewers: room.viewers, likes: room.likes };
@@ -136,6 +181,7 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
       if (!proven) proven = await deskOf(sql, desk.id!).then((d) => Boolean(d?.proven && d.host === desk.host));
       // Nobody can point Tyrone at a stranger: a member's LIVE isn't kept until they've proved it's theirs.
       if (proven) await sql.query("select room_take($1::jsonb)", [JSON.stringify({ ...all, account: desk.id, host: desk.host, events: got.moments })]);
+      if (proven && (got.gifts.length || room.theirs)) await sql.query("select gift_take($1::jsonb)", [JSON.stringify({ session: id, ours: !desk.id, theirs: room.theirs, gifts: got.gifts })]);
       if (first) {
         first = false;
         await o.onFirst(id, startedAt);
@@ -165,6 +211,10 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
           done(over);
         }
       } catch (error) {
+        misses += 1;
+        // One bad write is worth another go in a few seconds. A database that's really gone isn't.
+        if (misses < 8 && !over) return;
+        if (misses < 8) { setTimeout(() => void tick(), 1_000); return; }
         clearInterval(timer);
         fail(error);
       } finally {
@@ -185,12 +235,13 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
 export async function claim(sql: Sql, c: { code: string; key: string; handle: string }) {
   const who = await sql.query<{ id: string }>("select id from squad_account where claim = $1 and not banned", [c.code]);
   if (who.length !== 1) return false;
-  await sql.query("insert into squad_person (person_key, name) values ($1, $2) on conflict do nothing", [c.key, c.handle]);
+  await sql.query("insert into squad_person (person_key, name, handle) values ($1, $2, $2) on conflict (person_key) do update set handle = excluded.handle", [c.key, c.handle]);
   // One star, one page. Whoever proves it last holds it.
   await sql.query("update squad_account set person_key = null where person_key = $1 and id <> $2", [c.key, who[0].id]);
   await sql.query(
     `update squad_account set person_key = $1, proven = $3::text, claim = upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6)),
        profile = profile || jsonb_build_object('tiktok', $3::text, 'noTiktok', false) where id = $2`, [c.key, who[0].id, c.handle]);
+  await sql.query("update room_ear set always = true where account_id = $1 and on_until > now()", [who[0].id]);
   return true;
 }
 

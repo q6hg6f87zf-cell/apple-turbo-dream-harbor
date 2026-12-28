@@ -1,8 +1,27 @@
-import { tidyEntries, type Result } from "../lib/home/draws";
+import { BEAT, wheelBeat, type Deal, type Entry, type Result } from "../lib/home/draws";
 
 /** The three shows. The winner's already been picked on the server; these only ever act it out. */
 export type Show = { stop(): void; /** Straight to the end. */ skip(): void };
-type Tell = { onSay(line: string, name?: string): void; onDone(): void };
+/** `clock` is seconds since the show began, the same for everybody watching, so somebody who opens it late or comes back to the tab lands on the same ball. */
+type Tell = { clock(): number; onSay(line: string, name?: string): void; onDone(): void; /** Which balls are out so far, and of which go. */ onCall?(go: number, nums: number[]): void };
+/** Catching up is done in silence. */
+let quiet = false;
+function drive(clock: () => number, step: (dt: number) => void, paint: () => void, over: () => boolean) {
+  let spent = 0;
+  let raf = 0;
+  const go = () => {
+    const behind = clock() - spent;
+    quiet = behind > 0.4;
+    for (let b = behind; b > 0 && !over(); b -= 0.04) step(Math.min(0.04, b));
+    quiet = false;
+    if (behind > 0) spent += behind;
+    if (over()) return;
+    paint();
+    raf = requestAnimationFrame(go);
+  };
+  raf = requestAnimationFrame(go);
+  return () => cancelAnimationFrame(raf);
+}
 export const COLOURS = ["#ff4f7a", "#ffb52e", "#2ad0a0", "#3a86ff", "#a04bff", "#ff7a2a", "#ff6ac0", "#18a8c8", "#8fc93a", "#e0383e"];
 const TAU = Math.PI * 2;
 const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
@@ -16,6 +35,7 @@ function fit(c: HTMLCanvasElement) {
 let ears: AudioContext | null = null;
 /** A wooden tick, or a pop. Quiet, and only after a tap has let sound start. */
 export function tick(f = 1200, loud = 0.05, long = 0.03) {
+  if (quiet) return;
   try {
     ears ??= new AudioContext();
     const o = ears.createOscillator();
@@ -81,14 +101,13 @@ export function drawWheel(c: HTMLCanvasElement, list: Slice[], turn: number) {
   x.beginPath(); x.moveTo(-15 * k, -r - 16 * k); x.lineTo(15 * k, -r - 16 * k); x.lineTo(0, -r + 17 * k); x.closePath(); x.fill(); x.stroke();
   x.restore();
 }
-export const slices = (r: Result["entries"]): Slice[] => { const n = r.length; return r.map((e, i) => ({ ...e, c: COLOURS[i === n - 1 && n > 1 && i % COLOURS.length === 0 ? 4 : i % COLOURS.length] })); };
+export const slices = (r: Entry[]): Slice[] => { const n = r.length; return r.map((e, i) => ({ ...e, c: COLOURS[i === n - 1 && n > 1 && i % COLOURS.length === 0 ? 4 : i % COLOURS.length] })); };
 
-export function wheel(c: HTMLCanvasElement, res: Result, knockout: boolean, { onSay, onDone }: Tell): Show {
-  let pot = slices(tidyEntries(res.entries));
+export function wheel(c: HTMLCanvasElement, deal: Deal, res: Result, knockout: boolean, { clock, onSay, onDone }: Tell): Show {
+  let pot = slices(deal.entries.map((e) => ({ ...e })));
   const { steps } = res;
-  const slow = Math.min(steps.length, knockout ? 4 : 10);
-  const quick = steps.length - slow;
-  const each = quick ? Math.min(0.85, 11 / quick) : 0;
+  const beat = wheelBeat(steps.length, knockout);
+  const { quick, each } = beat;
   let i = 0;
   let turn = 0;
   let from = 0;
@@ -96,10 +115,10 @@ export function wheel(c: HTMLCanvasElement, res: Result, knockout: boolean, { on
   let t = 0;
   let long = 1;
   let hold = 0;
-  let last = performance.now();
-  let raf = 0;
   let was = "";
+  let line: [string, string?] | null = null;
   let over = false;
+  let stop: () => void = () => undefined;
   const drop = (name: string) => { const e = pot.find((p) => p.name === name); if (!e) return; if (knockout) e.tickets -= 1; if (!knockout || e.tickets < 1) pot = pot.filter((p) => p !== e); };
   const aim = () => {
     const name = steps[i];
@@ -110,56 +129,54 @@ export function wheel(c: HTMLCanvasElement, res: Result, knockout: boolean, { on
     from = turn % TAU;
     to = -a + TAU * (Math.ceil((from + a) / TAU) + Math.floor(spins));
     if (to < from) to += TAU;
-    long = i < quick ? each : knockout ? 3.4 : 5.6;
+    long = i < quick ? each : beat.spin;
     t = 0;
   };
   const end = () => {
     if (over) return;
     over = true;
-    cancelAnimationFrame(raf);
+    stop();
     for (; i < steps.length; i += 1) if (knockout || i < steps.length - 1) drop(steps[i]);
     drawWheel(c, pot, turn);
     onDone();
   };
   const under = () => { const total = pot.reduce((n, e) => n + e.tickets, 0); let a = ((-turn % TAU) + TAU) % TAU; for (const e of pot) { a -= (e.tickets / total) * TAU; if (a <= 0) return e.name; } return pot[0]?.name ?? ""; };
-  const go = (now: number) => {
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    if (hold > 0) { hold -= dt; if (hold <= 0) { if (knockout || i < steps.length - 1) drop(steps[i]); i += 1; if (i >= steps.length) return end(); aim(); } }
-    else {
-      t += dt / long;
+  const next = () => { if (knockout || i < steps.length - 1) drop(steps[i]); i += 1; if (i >= steps.length) end(); else aim(); };
+  const step = (dt: number) => {
+    for (let left = dt; left > 1e-9 && !over;) {
+      if (hold > 0) { const d = Math.min(hold, left); hold -= d; left -= d; if (hold < 1e-9) { hold = 0; next(); } continue; }
+      const d = Math.min((1 - t) * long, left);
+      t += d / long;
+      left -= d;
       turn = from + (to - from) * ease(Math.min(1, t));
-      const name = under();
-      if (name !== was) { was = name; tick(900 + Math.random() * 300, 0.035); if (i >= quick) onSay(name); }
-      if (t >= 1) {
-        const name2 = steps[i];
-        onSay(knockout ? (pot.find((p) => p.name === name2)!.tickets > 1 ? "Loses one entry" : "Out") : "Winner", name2);
-        tick(knockout ? 300 : 700, 0.09, 0.16);
-        hold = i < quick ? 0.001 : knockout ? 0.9 : i === steps.length - 1 ? 0.6 : 1.4;
-        // Hundreds of quick ones: do several a frame, so a big knockout still ends today.
-        if (i < quick && each < 0.05) for (let n = Math.ceil(dt / Math.max(each, 0.001)); n > 1 && i < quick - 1; n -= 1) { drop(steps[i]); i += 1; }
-      }
+      if (i >= quick || each > 0.05) { const name = under(); if (name !== was) { was = name; tick(900 + Math.random() * 300, 0.035); if (i >= quick) line = [name]; } }
+      if (t < 1 - 1e-9) continue;
+      const name = steps[i];
+      line = [knockout ? (pot.find((p) => p.name === name)!.tickets > 1 ? "Loses one entry" : "Out") : "Winner", name];
+      tick(knockout ? 300 : 700, 0.09, 0.16);
+      if (i < quick) next();
+      else hold = i === steps.length - 1 ? beat.last : beat.hold;
     }
-    drawWheel(c, pot, turn);
-    raf = requestAnimationFrame(go);
   };
-  if (!steps.length || calm()) { i = 0; end(); return { stop: () => undefined, skip: () => undefined }; }
+  const paint = () => { drawWheel(c, pot, turn); if (line) onSay(...line); line = null; };
+  if (!steps.length || calm()) { const w = setTimeout(end, Math.max(0, -clock() * 1000)); paint(); return { stop: () => clearTimeout(w), skip: end }; }
   aim();
-  raf = requestAnimationFrame(go);
-  return { stop: () => cancelAnimationFrame(raf), skip: end };
+  stop = drive(clock, step, paint, () => over);
+  return { stop, skip: end };
 }
 
 type Ball = { n: number; x: number; y: number; vx: number; vy: number; r: number; a: number; out: number };
-export function balls(c: HTMLCanvasElement, res: Result, { onSay, onDone }: Tell): Show {
-  const { n, k: take, draws } = res.balls!;
+export function balls(c: HTMLCanvasElement, deal: Deal, res: Result, { clock, onSay, onDone, onCall }: Tell): Show {
+  const { n, k: take } = deal;
+  const { draws } = res.balls!;
   let set: Ball[] = [];
   let d = 0;
   let got = 0;
   let wait = 0;
   let t = 0;
-  let last = performance.now();
-  let raf = 0;
+  let told = false;
   let over = false;
+  let stop: () => void = () => undefined;
   const fresh = () => { set = Array.from({ length: n }, (_, i) => { const a = Math.random() * TAU; const q = Math.sqrt(Math.random()) * 0.7; return { n: i + 1, x: Math.cos(a) * q, y: Math.sin(a) * q, vx: 0, vy: 0, r: 0.125, a: Math.random() * TAU, out: 0 }; }); got = 0; };
   const paint = () => {
     const [w, h, u] = fit(c);
@@ -199,7 +216,7 @@ export function balls(c: HTMLCanvasElement, res: Result, { onSay, onDone }: Tell
   const end = () => {
     if (over) return;
     over = true;
-    cancelAnimationFrame(raf);
+    stop();
     d = draws.length - 1;
     fresh();
     for (const b of set) if (draws[d].nums.includes(b.n)) b.out = 1;
@@ -230,33 +247,45 @@ export function balls(c: HTMLCanvasElement, res: Result, { onSay, onDone }: Tell
       if (v < 0) { a.vx += nx * v * 0.9; a.vy += ny * v * 0.9; b.vx -= nx * v * 0.9; b.vy -= ny * v * 0.9; }
     }
   };
-  const go = (now: number) => {
-    const real = Math.min(0.04, (now - last) / 1000);
-    last = now;
+  const step = (real: number) => {
     // A miss goes by quicker than a win.
-    const pace = draws[d].name ? 1 : 2.6;
-    const dt = real * pace;
-    t += dt;
+    const { name } = draws[d];
+    const dt = real * (name ? 1 : BEAT.miss);
     move(real / 2, wait > 0 ? 0.35 : 1);
     move(real / 2, wait > 0 ? 0.35 : 1);
     for (const b of set) if (b.out && b.out < 1) b.out = Math.min(1, b.out + dt * 1.3);
-    if (wait > 0) { wait -= dt; if (wait <= 0) { if (d >= draws.length - 1) return end(); d += 1; t = 0.4; fresh(); } }
-    else if (t > (got ? 1.25 : 2.4)) {
-      t = 0;
-      const b = set.find((q) => q.n === draws[d].nums[got])!;
-      b.out = 0.001;
-      got += 1;
-      tick(500 + got * 160, 0.09, 0.12);
-      onSay(draws[d].nums.slice(0, got).join("  "));
-      if (got === take) { wait = 2.2; const { name } = draws[d]; setTimeout(() => !over && onSay(name ? "Winner" : "Nobody left holds those. The balls go back in.", name ?? undefined), 800 / pace); }
+    if (wait > 0) {
+      wait -= dt;
+      if (!told && wait < BEAT.hold - 0.8) { told = true; onSay(name ? "Winner" : "Nobody left holds those. The balls go back in.", name ?? undefined); if (name) tick(1100, 0.1, 0.3); }
+      if (wait > 0) return;
+      if (d >= draws.length - 1) return end();
+      d += 1;
+      t = BEAT.first - BEAT.again - wait;
+      wait = 0;
+      fresh();
+      onCall?.(d, []);
+      return;
     }
-    paint();
-    raf = requestAnimationFrame(go);
+    t += dt;
+    const due = got ? BEAT.gap : BEAT.first;
+    if (t < due) return;
+    t -= due;
+    const b = set.find((q) => q.n === draws[d].nums[got])!;
+    b.out = 0.001;
+    got += 1;
+    tick(500 + got * 160, 0.09, 0.12);
+    const so = draws[d].nums.slice(0, got);
+    onSay(so.join("  "));
+    onCall?.(d, so);
+    if (got === take) { wait = BEAT.hold; told = false; }
   };
   fresh();
-  if (calm()) { end(); return { stop: () => undefined, skip: () => undefined }; }
-  raf = requestAnimationFrame(go);
-  return { stop: () => { over = true; cancelAnimationFrame(raf); }, skip: end };
+  if (calm()) { paint(); const w = setTimeout(end, Math.max(0, -clock() * 1000)); return { stop: () => clearTimeout(w), skip: end }; }
+  // Before it starts, the balls are already tumbling.
+  const idle = setInterval(() => { if (clock() >= 0) return clearInterval(idle); move(1 / 60, 0.7); move(1 / 60, 0.7); paint(); }, 33);
+  const halt = drive(clock, step, paint, () => over);
+  stop = () => { clearInterval(idle); halt(); };
+  return { stop: () => { over = true; stop(); }, skip: end };
 }
 /** Paper stars, for whoever won. */
 export function confetti(c: HTMLCanvasElement): () => void {

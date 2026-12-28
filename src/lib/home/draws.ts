@@ -1,30 +1,86 @@
 /** Three ways to pick a winner. Pure sums: the caller brings the dice, so the server can use real ones and the tests can load them. */
 export type Style = "wheel" | "hat" | "balls";
-export type Entry = { name: string; tickets: number };
-/** How LIVE gifts become entries. `min` is coins in one LIVE; gifts from different LIVEs are never added together. */
-export type Rule = { min: number; gift: string; each: boolean };
+/** `id` is the person, whatever they're called today. `at` is their TikTok name, `u` their page here if they have one, `live` came in by itself. */
+export type Entry = { id?: string; name: string; tickets: number; at?: string; u?: string; live?: boolean };
+/** How a LIVE fills the list. `min` is coins in one LIVE, 0 for no gift rule; different LIVEs are never added together. `word` gets anybody who says it one entry, for free. */
+export type Rule = { min: number; gift: string; each: boolean; word: string };
+/** The list, frozen, and for the balls who holds what: `each` combinations an entry, of `k` balls out of `n`. */
+export type Deal = { at: string; entries: Entry[]; seed: string; n: number; k: number; each: number; /** How many times it was opened up again before this. */ again: number };
 export type Result = {
   at: string;
+  /** When the show starts, for everybody at once, and how long it runs, in seconds. */
+  starts: string;
+  long: number;
   winners: string[];
   /** The wheel and the hat: every name in the order it came up. On a knockout wheel these are the ones who went out. */
   steps: string[];
-  /** The balls: how many are in the drum, how many come out, what fixes who holds which numbers, and each draw. */
-  balls?: { n: number; k: number; seed: string; each: number; draws: { nums: number[]; name: string | null }[] };
-  entries: Entry[];
+  balls?: { draws: { nums: number[]; name: string | null }[] };
+  /** What picked it. Secret until now; its fingerprint has been on show since the draw was made. */
+  secret: string;
 };
 /** A whole number from 0 up to, not including, `n`. */
 export type Dice = (n: number) => number;
-export type Draw = { id: string; u: string; host: string; title: string; about: string; prize: string; style: Style; knockout: boolean; winners: number; official: boolean; rule: Rule | null; openedAt: string; closedAt: string | null; result: Result | null; mine: boolean };
+export type Draw = { id: string; u: string; host: string; title: string; about: string; prize: string; style: Style; knockout: boolean; winners: number; official: boolean; seen: boolean; rule: Rule | null; openedAt: string; closedAt: string | null; sentAt: string | null; seal: string; deal: Deal | null; result: Result | null; mine: boolean; /** On the list of draws: whether you were in it, and whether you won. */ you?: "in" | "won" };
 export const MOST_TICKETS = 20_000;
 
-/** One line per name, whatever case it was typed in. */
+/** SHA-256, small and plain, so the server and any browser work out the very same thing. */
+export function sha256(text: string): string {
+  const b = [...new TextEncoder().encode(text)];
+  const bits = b.length * 8;
+  b.push(0x80);
+  while (b.length % 64 !== 56) b.push(0);
+  for (let i = 7; i >= 0; i -= 1) b.push(Math.floor(bits / 2 ** (i * 8)) & 255);
+  const h = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  const w = new Array<number>(64);
+  const r = (x: number, n: number) => (x >>> n) | (x << (32 - n));
+  for (let at = 0; at < b.length; at += 64) {
+    for (let i = 0; i < 64; i += 1) {
+      if (i < 16) w[i] = (b[at + i * 4] << 24) | (b[at + i * 4 + 1] << 16) | (b[at + i * 4 + 2] << 8) | b[at + i * 4 + 3];
+      else { const [p, q] = [w[i - 15], w[i - 2]]; w[i] = (w[i - 16] + (r(p, 7) ^ r(p, 18) ^ (p >>> 3)) + w[i - 7] + (r(q, 17) ^ r(q, 19) ^ (q >>> 10))) | 0; }
+    }
+    let [A, B, C, D, E, F, G, H] = h;
+    for (let i = 0; i < 64; i += 1) {
+      const x = (H + (r(E, 6) ^ r(E, 11) ^ r(E, 25)) + ((E & F) ^ (~E & G)) + K[i] + w[i]) | 0;
+      const y = ((r(A, 2) ^ r(A, 13) ^ r(A, 22)) + ((A & B) ^ (A & C) ^ (B & C))) | 0;
+      [H, G, F, E, D, C, B, A] = [G, F, E, (D + x) | 0, C, B, A, (x + y) | 0];
+    }
+    [A, B, C, D, E, F, G, H].forEach((v, i) => { h[i] = (h[i] + v) | 0; });
+  }
+  return h.map((v) => (v >>> 0).toString(16).padStart(8, "0")).join("");
+}
+const K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+/** Dice made from the secret and the locked list. Fair to the last ticket: a roll that would favour the low numbers is thrown again. */
+export function loaded(secret: string, seed: string): Dice {
+  let i = 0;
+  let pool: number[] = [];
+  return (n) => {
+    const top = Math.floor(4294967296 / n) * n;
+    for (;;) {
+      if (!pool.length) { const h = sha256(`${secret}:${seed}:${i++}`); pool = Array.from({ length: 8 }, (_, j) => parseInt(h.slice(j * 8, j * 8 + 8), 16)); }
+      const v = pool.shift()!;
+      if (v < top) return v % n;
+    }
+  };
+}
+
+/** One line per person. Two people called Jess stay two people, and get told apart; one Jess whose gifts and typed entries both count is still one. */
 export function tidyEntries(list: Entry[]): Entry[] {
   const m = new Map<string, Entry>();
   for (const e of list) {
-    const k = e.name.trim().toLowerCase();
+    const name = e.name.trim();
+    const k = e.id ?? `n:${name.toLowerCase()}`;
     const was = m.get(k);
-    if (was) was.tickets += e.tickets;
-    else if (k && e.tickets > 0) m.set(k, { name: e.name.trim(), tickets: e.tickets });
+    if (was) { was.tickets += e.tickets; if (e.at) was.at ??= e.at; if (e.u) was.u ??= e.u; if (e.live) was.live = true; }
+    else if (name && e.tickets > 0) m.set(k, { ...e, name });
+  }
+  const used = new Set<string>();
+  const twice = new Map<string, number>();
+  for (const e of m.values()) twice.set(e.name.toLowerCase(), (twice.get(e.name.toLowerCase()) ?? 0) + 1);
+  for (const e of m.values()) {
+    let as = twice.get(e.name.toLowerCase())! > 1 && e.at ? `${e.name} (@${e.at})` : e.name;
+    for (let i = 2; used.has(as.toLowerCase()); i += 1) as = `${e.name} (${i})`;
+    used.add(as.toLowerCase());
+    e.name = as;
   }
   return [...m.values()];
 }
@@ -34,9 +90,9 @@ function pull(pot: Entry[], dice: Dice): string {
   return pot.find((e) => (n -= e.tickets) < 0)!.name;
 }
 const choose = (n: number, k: number) => { let r = 1; for (let i = 0; i < k; i += 1) r = (r * (n - i)) / (i + 1); return Math.round(r); };
-/** Fourteen balls, four out, 1,001 combinations: the way the NHL does it. Bigger pots get a bigger drum. */
-export const drum = (tickets: number): [n: number, k: number] => ([[14, 4], [16, 5], [20, 5]] as [number, number][]).find(([n, k]) => choose(n, k) >= tickets) ?? [24, 6];
-/** Who holds which numbers. Worked out from the seed alone, so anybody can check it afterwards. */
+/** The smallest drum with enough combinations that hardly any are left over, so the balls rarely land on numbers nobody holds. */
+export const drum = (tickets: number): [n: number, k: number] => ([[10, 3], [14, 4], [16, 5], [20, 5]] as [number, number][]).find(([n, k]) => { const c = choose(n, k); return c >= tickets && (Math.floor(c / tickets) * tickets) / c >= 0.85; }) ?? [24, 6];
+/** Who holds which numbers. Worked out from the locked list alone, so anybody can check it. */
 export function combos(entries: Entry[], n: number, k: number, seed: string, each: number): Map<string, string> {
   const all: string[] = [];
   const walk = (from: number, got: number[]) => { if (got.length === k) { all.push(got.join("-")); return; } for (let i = from; i <= n; i += 1) walk(i + 1, [...got, i]); };
@@ -50,29 +106,44 @@ export function combos(entries: Entry[], n: number, k: number, seed: string, eac
   for (const e of entries) for (let i = 0; i < e.tickets * each; i += 1) out.set(all[at++], e.name);
   return out;
 }
-export function run(d: { style: Style; knockout: boolean; winners: number }, list: Entry[], dice: Dice, seed: string, now = Date.now()): Result | "empty" | "many" {
+/** Everybody's own numbers, by name, each written "3-7-12". */
+export function hands(d: Deal): Map<string, string[]> {
+  const out = new Map<string, string[]>(d.entries.map((e) => [e.name, []]));
+  if (d.n) for (const [nums, name] of combos(d.entries, d.n, d.k, d.seed, d.each)) out.get(name)!.push(nums);
+  return out;
+}
+/** How many of a combination's numbers are among the balls. */
+export const hits = (combo: string, balls: number[]) => combo.split("-").filter((x) => balls.includes(Number(x))).length;
+const listed = (entries: Entry[]) => entries.map((e) => `${e.name}\t${e.tickets}`).join("\n");
+/** Closes the list and deals the numbers. Everything in here can be shown to everybody before a single ball drops. */
+export function lock(style: Style, list: Entry[], seal: string, again = 0, now = Date.now()): Deal | "empty" | "many" {
   const entries = tidyEntries(list);
   const total = entries.reduce((n, e) => n + e.tickets, 0);
   if (!entries.length) return "empty";
   if (total > MOST_TICKETS) return "many";
+  const [n, k] = style === "balls" ? drum(total) : [0, 0];
+  return { at: new Date(now).toISOString(), entries, seed: sha256(`${seal}\n${listed(entries)}`), n, k, each: n ? Math.floor(choose(n, k) / total) : 0, again };
+}
+type How = { style: Style; knockout: boolean; winners: number };
+/** The draw itself. Everything follows from the locked list and the secret, so it comes out the same for anybody who works it out again. */
+export function play(d: How, deal: Deal, secret: string): Pick<Result, "winners" | "steps" | "balls"> {
+  const dice = loaded(secret, deal.seed);
+  const { entries } = deal;
   const want = Math.min(d.winners, entries.length);
-  const base = { at: new Date(now).toISOString(), entries };
   if (d.style === "balls") {
-    const [n, k] = drum(total);
-    const each = Math.floor(choose(n, k) / total);
-    const held = combos(entries, n, k, seed, each);
+    const held = combos(entries, deal.n, deal.k, deal.seed, deal.each);
     const draws: { nums: number[]; name: string | null }[] = [];
     const winners: string[] = [];
     while (winners.length < want && draws.length < 400) {
-      const drumful = Array.from({ length: n }, (_, i) => i + 1);
-      const nums = Array.from({ length: k }, () => drumful.splice(dice(drumful.length), 1)[0]);
+      const drumful = Array.from({ length: deal.n }, (_, i) => i + 1);
+      const nums = Array.from({ length: deal.k }, () => drumful.splice(dice(drumful.length), 1)[0]);
       // Numbers nobody holds, or somebody who's already won: the balls go back in.
       const name = held.get([...nums].sort((a, b) => a - b).join("-")) ?? null;
       const fresh = name !== null && !winners.includes(name);
       draws.push({ nums, name: fresh ? name : null });
       if (fresh) winners.push(name);
     }
-    return { ...base, winners, steps: [], balls: { n, k, seed, each, draws } };
+    return { winners, steps: [], balls: { draws } };
   }
   const pot = entries.map((e) => ({ ...e }));
   const steps: string[] = [];
@@ -85,35 +156,61 @@ export function run(d: { style: Style; knockout: boolean; winners: number }, lis
       steps.push(name);
       if (!e.tickets) pot.splice(pot.indexOf(e), 1);
     }
-    return { ...base, winners: pot.map((e) => e.name), steps };
+    return { winners: pot.map((e) => e.name), steps };
   }
   while (steps.length < want) {
     const name = pull(pot, dice);
     steps.push(name);
     pot.splice(pot.findIndex((e) => e.name === name), 1);
   }
-  return { ...base, winners: steps, steps };
+  return { winners: steps, steps };
+}
+/** Seconds of countdown before the show, so everybody watching has time to look up. */
+export const COUNTDOWN = 8;
+/** The timing of the balls: until the first one, between them, and the pause at the end. A miss goes by quicker than a win. */
+export const BEAT = { first: 2.4, again: 2, gap: 1.25, hold: 2.2, miss: 2.6 };
+export const wheelBeat = (steps: number, knockout: boolean) => { const slow = Math.min(steps, knockout ? 4 : 10); const quick = steps - slow; return { slow, quick, each: quick ? Math.min(0.85, 11 / quick) : 0, spin: knockout ? 3.4 : 5.6, hold: knockout ? 0.9 : 1.4, last: knockout ? 0.9 : 0.6 }; };
+export function howLong(d: How, r: Pick<Result, "steps" | "balls">, k: number): number {
+  if (r.balls) return r.balls.draws.reduce((t, x, i) => t + ((i ? BEAT.again : BEAT.first) + (k - 1) * BEAT.gap + BEAT.hold) / (x.name ? 1 : BEAT.miss), 0);
+  if (d.style === "hat") return 1.7 + r.steps.length * 3;
+  const b = wheelBeat(r.steps.length, d.knockout);
+  return b.quick * b.each + b.slow * (b.spin + b.hold) - b.hold + b.last;
+}
+export function run(d: How, deal: Deal, secret: string, now = Date.now()): Result {
+  const got = play(d, deal, secret);
+  return { at: new Date(now).toISOString(), starts: new Date(now + COUNTDOWN * 1000).toISOString(), long: Math.ceil(howLong(d, got, deal.k)), ...got, secret };
+}
+/** The show's over: safe to say who won. */
+export const shown = (r: Result, now = Date.now()) => now >= Date.parse(r.starts) + r.long * 1000;
+/** Does the whole thing over again from what's public, and says which parts hold up. */
+export function check(d: How & { seal: string; deal: Deal | null; result: Result | null }): { seal: boolean; list: boolean; result: boolean } {
+  if (!d.deal || !d.result) return { seal: false, list: false, result: false };
+  const again = play(d, d.deal, d.result.secret);
+  const flat = (r: Pick<Result, "winners" | "steps" | "balls">) => JSON.stringify([r.winners, r.steps, r.balls?.draws.map((x) => [x.nums, x.name]) ?? null]);
+  return { seal: sha256(d.result.secret) === d.seal, list: sha256(`${d.seal}\n${listed(d.deal.entries)}`) === d.deal.seed, result: flat(again) === flat(d.result) };
 }
 const word = (v: unknown, n: number) => (typeof v === "string" ? [...v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim()].slice(0, n).join("") : ""); // eslint-disable-line no-control-regex
 export function readRule(v: unknown): Rule | null {
   const r = (v && typeof v === "object" ? v : null) as Record<string, unknown> | null;
   if (!r) return null;
   const min = typeof r.min === "number" && r.min >= 1 && r.min <= 1_000_000 ? Math.trunc(r.min) : 0;
-  return min ? { min, gift: word(r.gift, 40), each: r.each === true } : null;
+  const say = word(r.word, 24).toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "").trim();
+  return min || say ? { min, gift: min ? word(r.gift, 40) : "", each: min > 0 && r.each === true, word: say } : null;
 }
 export function readDraw(v: Record<string, unknown>) {
   const title = word(v.title, 80);
   const style = (["wheel", "hat", "balls"] as const).find((s) => s === v.style);
   if (!title || !style) return null;
   const n = Number(v.winners);
-  return { title, style, about: word(v.about, 400), prize: word(v.prize, 120), knockout: style === "wheel" && v.knockout === true, winners: Number.isInteger(n) && n >= 1 && n <= 10 ? n : 1, official: v.official === true, rule: readRule(v.rule) };
+  return { title, style, about: word(v.about, 400), prize: word(v.prize, 120), knockout: style === "wheel" && v.knockout === true, winners: Number.isInteger(n) && n >= 1 && n <= 10 ? n : 1, official: v.official === true, seen: v.seen !== false, rule: readRule(v.rule) };
 }
-/** "Jess 3", "Jess x3", "Jess, 3" or just "Jess", one to a line. */
+/** "Jess 3", "@jess x3", "Jess, 3" or just "Jess", one to a line. */
 export function readEntries(v: unknown): Entry[] {
   if (typeof v !== "string") return [];
   return tidyEntries(v.split(/\n/).slice(0, 2000).flatMap((line) => {
     const m = /^(.*?)(?:[\s,:;]+x?\s*(\d{1,5})\s*|\s*[x×]\s*(\d{1,5})\s*)?$/i.exec(word(line, 80));
     const name = word(m?.[1], 60).replace(/[,:;]+$/, "");
-    return name ? [{ name, tickets: Math.min(10_000, Math.max(1, Number(m?.[2] ?? m?.[3] ?? 1))) }] : [];
+    const at = /^@([\w.]{2,24})$/.exec(name)?.[1].toLowerCase();
+    return name ? [{ ...(at && { id: `h:${at}`, at }), name, tickets: Math.min(10_000, Math.max(1, Number(m?.[2] ?? m?.[3] ?? 1))) }] : [];
   }));
 }

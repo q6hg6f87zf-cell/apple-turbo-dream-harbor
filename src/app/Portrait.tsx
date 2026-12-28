@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import type { Ring } from "../lib/home/rings";
 import type { Mini } from "../lib/home/shape";
-import { dropFace, ringThumb, saveFace } from "./api";
+import { dropFace, ring as onRing, ringThumb, saveFace } from "./api";
 import { Icon, snap } from "./bits";
 import { Lever } from "./fields";
-import { BACKDROPS, cutOut, draw, finish, finishFull, giveFile, openArt, openPhoto, settle, START, tame, type Frame } from "./framing";
+import { backdropOf, BACKDROPS, cutOut, draw, finish, finishFull, giveFile, openArt, openPhoto, settle, START, tame, type Frame } from "./framing";
 import { MOON, pick } from "./voice";
 
 const TOOLS = ["Rings", "Backdrop", "Finish"] as const;
+/** Straight off their own Georgie, so the picture goes with him. */
+const GEORGIE = [["paint", "Georgie's paint"], ["trim", "Georgie's trim"], ["glow", "Georgie's eyes"]] as const;
 /** Make your picture: pick a photo, frame it with your fingers, choose a ring. */
 export function Portrait({ has, rings, first, mini, onDone, onClose }: { has: boolean; rings: Ring[]; /** The ring they tapped. */ first?: Ring | null; mini: Mini; onDone(line: string, show: "photo" | "mini"): void; onClose(): void }) {
   const box = useRef<HTMLDialogElement>(null);
@@ -129,6 +131,7 @@ export function Portrait({ has, rings, first, mini, onDone, onClose }: { has: bo
     const r = await saveFace(finish(s));
     setBusy(false);
     if (!r.ok) return setNote(r.error === "slow down" ? "That's plenty of pictures for one day, partner." : "That didn't save. Try again in a moment.");
+    if (ring) void onRing({ do: "wore", id: ring.id });
     onDone(pick("face", MOON.face), "photo");
   };
   const download = async () => {
@@ -138,6 +141,7 @@ export function Portrait({ has, rings, first, mini, onDone, onClose }: { has: bo
     setNote("Making the full-size one.");
     const how = await finishFull(s).then((b) => giveFile(b, `moon-squad-${ring?.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") ?? "picture"}.png`)).catch(() => null);
     setBusy(false);
+    if (how && ring) void onRing({ do: "wore", id: ring.id });
     setNote(how === null ? "That one was too big for this device. Try it on a computer." : how === "saved" ? "Saved. Now set it as your picture on TikTok." : "");
   };
   return (
@@ -171,7 +175,7 @@ export function Portrait({ has, rings, first, mini, onDone, onClose }: { has: bo
       )}
       {tool === "Backdrop" && (
         <>
-          <div className="rings">{Object.entries(BACKDROPS).map(([k, b]) => <button key={k} aria-pressed={back === k} onClick={() => setBack(k)}><i style={{ background: `radial-gradient(circle at 50% 40%,${b.c},${b.b} 55%,${b.a})` }} /><span>{b.name}</span></button>)}</div>
+          <div className="rings">{GEORGIE.map(([k, name]) => { const b = backdropOf(mini[k]); return <button key={k} aria-pressed={back === mini[k]} onClick={() => setBack(mini[k])}><i style={{ background: `radial-gradient(circle at 50% 40%,${b.c},${b.b} 55%,${b.a})` }} /><span>{name}</span></button>; })}<label className="anyc"><i style={{ background: "conic-gradient(#ff4f7a,#ffb52e,#5cffb0,#3a86ff,#a04bff,#ff4f7a)" }} /><span>Any colour</span><input type="color" value={/^#/.test(back) ? back : "#3a86ff"} onChange={(e: { target: { value: string } }) => setBack(e.target.value.toLowerCase())} /></label>{Object.entries(BACKDROPS).map(([k, b]) => <button key={k} aria-pressed={back === k} onClick={() => setBack(k)}><i style={{ background: `radial-gradient(circle at 50% 40%,${b.c},${b.b} 55%,${b.a})` }} /><span>{b.name}</span></button>)}</div>
           <div className="row"><Lever on={lifted} flip={(on) => !busy && void lift(on)}>Lift me off my background</Lever></div>
         </>
       )}

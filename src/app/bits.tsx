@@ -23,7 +23,7 @@ export const Icon = ({ d }: { d: string }) => (
 
 type Shot = { pic: Promise<string>; wants: number };
 const shots = new Map<string, Shot>();
-function shot(mini: Mini, kind: "face" | "full", px: number): Shot {
+function shot({ perch: _p, plate: _q, ...mini }: Mini, kind: "face" | "full", px: number): Shot {
   const key = `${kind}${px}${JSON.stringify(mini)}`;
   let s = shots.get(key);
   if (!s) {
@@ -43,7 +43,7 @@ export const snap = (mini: Mini, kind: "face" | "full" = "face", px = 176) => sh
 export function MiniPic({ mini, kind = "face", px = 176, className = "" }: { mini: Mini; kind?: "face" | "full"; px?: number; className?: string }) {
   const el = useRef<HTMLImageElement>(null);
   const [src, setSrc] = useState("");
-  const key = JSON.stringify(mini);
+  const key = JSON.stringify({ ...mini, perch: undefined, plate: undefined });
   useEffect(() => {
     let old = false;
     let mine: Shot | null = null;
@@ -55,13 +55,26 @@ export function MiniPic({ mini, kind = "face", px = 176, className = "" }: { min
   return <img ref={el} className={`mini ${className}${src ? "" : " soon"}`} src={src || BLANK} alt="" draggable={false} />;
 }
 const BLANK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'/%3E";
-/** Somebody's picture: their mini, or their photo if that's what they chose to show. */
+/** Somebody's picture: their mini, or their photo if that's what they chose to show. Whatever's sitting on it comes too. */
 export function Face({ u, face, mini }: { u: string; face?: string; mini?: Mini }) {
   const [bad, setBad] = useState(false);
   const url = u === "tyrone" ? "/icons/tyrone.webp" : bad ? "" : faceOf(u, face);
-  if (!url && mini) return <MiniPic mini={mini} className="mug" />;
-  return <img className="mug" src={url || "/icons/you.webp"} alt="" loading="lazy" draggable={false} onError={() => !bad && setBad(true)} />;
+  const pic = !url && mini ? <MiniPic mini={mini} className="mug" /> : <img className="mug" src={url || "/icons/you.webp"} alt="" loading="lazy" draggable={false} onError={() => !bad && setBad(true)} />;
+  return mini?.perch ? <span className={`perched${url ? " round1" : ""}`}>{pic}<Perch k={mini.perch} /></span> : pic;
 }
+/** A critter from Moon Club, or something of their own, sat on the edge of a picture. */
+export function Perch({ k }: { k: string }) {
+  if (k.startsWith("c-")) return <img className="pq pq-c" src={`/critters/${k.slice(2)}.webp`} alt="" loading="lazy" draggable={false} />;
+  if (k === "moons" || k === "flies") return <i className={`pq pq-${k}`} aria-hidden="true"><u /><u /><u /></i>;
+  const art: Record<string, ReactNode> = {
+    antlers: <g fill="none" stroke="url(#hide)" strokeWidth="6" strokeLinecap="round"><path d="M40 34C34 26 22 24 16 10M27 22C20 22 14 20 9 15M33 27c-2-6-2-12 1-19" /><path d="M60 34c6-8 18-10 24-24M73 22c7 0 13-2 18-7M67 27c2-6 2-12-1-19" /></g>,
+    toque: <><path d="M20 34c0-20 12-28 30-28s30 8 30 28z" fill="#c4182f" /><path d="M31 34c0-14 3-22 9-26M50 34V6M69 34c0-14-3-22-9-26" stroke="#8d0d20" strokeWidth="3" fill="none" /><rect x="15" y="28" width="70" height="13" rx="6.5" fill="#fff3da" /><circle cx="50" cy="6" r="8" fill="#fff3da" /></>,
+    dish: <><path d="M50 36V26" stroke="#8a4a1c" strokeWidth="6" /><path d="M24 6c2 18 16 28 36 24z" fill="url(#hide)" /><path d="M42 18l14-12" stroke="#ffe6ae" strokeWidth="4" strokeLinecap="round" /><circle cx="58" cy="5" r="5" fill="#ff4f7a" className="blip" /></>,
+  };
+  return art[k] ? <svg className="pq pq-s" viewBox="0 0 100 44" aria-hidden="true"><defs><linearGradient id="hide" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffe6ae" /><stop offset="1" stopColor="#a8642c" /></linearGradient></defs>{art[k]}</svg> : null;
+}
+/** How a name's written: on the strip they picked, or in their own ink if it's plain. */
+export const plate = (ink: string, m?: Mini) => (m?.plate ? `np np-${m.plate}` : `k-${ink}`);
 
 /** A number that rolls to its next value instead of jumping. */
 export function Count({ to }: { to: number }) {

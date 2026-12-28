@@ -1,6 +1,7 @@
 import type { Sql } from "@/lib/db";
 import { faceFor, type Account } from "./accounts.server";
 import { readFire, readPoll, summons, type Cheer, type Fire, type Mark, type Poll, type Said, type Sticker } from "./fire";
+import { welcome } from "./hello";
 import { readLook, readProfile, type Turn } from "./shape";
 
 /** The campfire: one room where every member talks, and Tyrone joins in when somebody says his name. */
@@ -10,7 +11,7 @@ const SELECT = `select s.id::text, s.rev::text, s.at::text, s.body, s.gone, (s.t
     r.id::text as re, left(r.body, 140) as re_body, r.gone as re_gone, case when r.account_id is null and r.id is not null then 'Tyrone' else ra.profile ->> 'callName' end as re_name,
     (select jsonb_object_agg(m.mark, jsonb_build_array(m.n, m.me)) from (select mark, count(*) as n, bool_or(account_id = $1) as me from squad_say_mark where say_id = s.id group by mark) m) as marks,
     s.edited, s.pinned_at is not null as pinned, s.event,
-    (select jsonb_build_object('id', x.id, 'kind', case when x.mime like 'audio/%' then 'voice' else 'photo' end, 'w', x.w, 'h', x.h, 'seconds', x.seconds) from squad_media x where x.id = s.media_id) as media,
+    (select jsonb_build_object('id', x.id, 'kind', case when x.name <> '' or x.mime not like 'image/%' and x.mime not in ('audio/webm', 'audio/mp4', 'audio/ogg') then 'file' when x.mime like 'audio/%' then 'voice' else 'photo' end, 'name', x.name, 'bytes', octet_length(x.body), 'w', x.w, 'h', x.h, 'seconds', x.seconds) from squad_media x where x.id = s.media_id) as media,
     (select jsonb_build_object('id', k.id, 'media', k.media_id, 'name', k.name) from squad_sticker k where k.id = s.sticker_id and not k.gone) as sticker,
     (select jsonb_build_object('id', p.id, 'question', p.question, 'many', p.many, 'secret', p.secret, 'endsAt', to_char(p.ends_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'over', p.ends_at <= now(),
         'voters', (select count(distinct account_id) from squad_vote v where v.poll_id = p.id),
@@ -169,6 +170,10 @@ export async function dropSticker(sql: Sql, me: Account, id: string) {
   if (did.length) await sql.query("update squad_say set rev = nextval('squad_say_rev') where sticker_id = $1", [id]);
   return did.length > 0;
 }
+/** Every picture and file still up at the campfire, newest first. */
+export async function shared(sql: Sql, me: Account, before: number | null): Promise<Said[]> {
+  return (await sql.query<Row>(`${SELECT} and s.media_id is not null and not s.gone and ($2::bigint is null or s.id < $2::bigint) and exists (select 1 from squad_media x where x.id = s.media_id and (x.mime like 'image/%' or x.name <> '')) order by s.id desc limit 60`, [me.id, before])).map(said);
+}
 export async function search(sql: Sql, me: Account, words: string): Promise<Said[]> {
   const q = words.replace(/[%_\\]/g, "").trim().slice(0, 60);
   if (!q) return [];
@@ -179,4 +184,12 @@ export async function cheer(sql: Sql, key: string, event: Cheer, body: string): 
   if (!(await sql.query("insert into squad_cheer (key) values ($1) on conflict do nothing returning key", [key])).length) return false;
   await sql.query("insert into squad_say (account_id, body, event) values (null, $1, $2::jsonb)", [body, JSON.stringify(event)]);
   return true;
+}
+
+/** Tyrone welcomes somebody new, once ever. People who'd rather not be seen aren't announced. */
+export async function greet(sql: Sql, me: Account): Promise<boolean> {
+  if (me.hidden || me.owner) return false;
+  const n = Number((await sql.query<{ n: unknown }>("select count(*) as n from squad_account where met_at is not null"))[0].n);
+  const w = welcome(me.profile, me.look, me.username, n);
+  return cheer(sql, `welcome:${me.id}`, w.event, w.body);
 }

@@ -1,21 +1,24 @@
 import type { Ticket } from "../lib/home/tickets";
 import { countryName } from "../lib/home/places";
-import { MADE_UP, madeUpTie } from "./made-up";
-import { pretend, STANDING } from "./pretend";
+import { DRESSED, MADE_UP, madeUpTie } from "./made-up";
+import { type KeptPocket, pretend, STANDING } from "./pretend";
 import type { Act, Arcade, Bag, Facts, Gave } from "../lib/home/bag";
 import type { Fire, Mark, Said } from "../lib/home/fire";
 import type { Sticker } from "../lib/home/fire";
-import type { Draw, Entry } from "../lib/home/draws";
+import type { Draw } from "../lib/home/draws";
+import type { OneDraw } from "../lib/home/draws.server";
 import type { Check } from "../lib/home/check.server";
 import type { Score } from "../lib/home/purse.server";
 import type { Episode, Story } from "../lib/home/stories.server";
 import type { Receipt, RoomRow } from "../lib/home/receipts.server";
+import type { Pocket } from "../lib/home/pocket";
+import type { Sent, Totals } from "../lib/home/totals";
 import type { Happening, Now } from "../lib/home/town.server";
 import { START_SETTINGS, readSettings } from "../lib/home/settings";
 import { chart } from "../lib/home/stars";
-import { PART, type Ring } from "../lib/home/rings";
+import { PART, type Ring, type RingSet } from "../lib/home/rings";
 import type { Board, Category, Period } from "../lib/squad/contract";
-import { dress, outside, START_THINGS, EMPTY_LOOK, EMPTY_MINI, EMPTY_PROFILE, editProfile, GAMES, SOCIALS, missing, readDoor, readLook, readNote, readProfile, shownBirth, type Folk, type Home, type Look, type Note, type Page, type Profile, type Thread, type Tie, type Turn, type World } from "../lib/home/shape";
+import { dress, outside, START_THINGS, EMPTY_FLAIR, EMPTY_LOOK, EMPTY_MINI, EMPTY_PROFILE, editProfile, GAMES, SOCIALS, missing, readDoor, readLook, readNote, readProfile, shownBirth, type Folk, type Home, type Look, type Note, type Page, type Profile, type Thread, type Tie, type Turn, type World } from "../lib/home/shape";
 
 /**
  * How the page talks to the site. On a preview build there are no accounts to talk to, so the same calls
@@ -103,6 +106,8 @@ export async function getFire(q: { after?: number; before?: number; around?: num
   const r = await call(`fire?${q.after !== undefined ? `after=${q.after}` : q.before !== undefined ? `before=${q.before}` : q.around !== undefined ? `around=${q.around}` : ""}`);
   return r.ok ? (r as unknown as Fire) : null;
 }
+/** Every picture and file that's still up, newest first. */
+export const getShared = async (before?: number): Promise<Said[] | null> => { if (practice) return pretend.fire().said.filter((s) => s.media && s.media.kind !== "voice" && !s.gone && (!before || s.id < before)).reverse(); const r = await call(`fire?shared=1${before ? `&before=${before}` : ""}`); return r.ok ? (r.said as Said[]) : null; };
 export async function findFire(words: string): Promise<Said[]> {
   if (practice) return pretend.fire().said.filter((s) => s.body.toLowerCase().includes(words.toLowerCase())).reverse();
   const r = await call(`fire?find=${encodeURIComponent(words)}`);
@@ -135,8 +140,8 @@ async function stillOf(b: Blob): Promise<string | undefined> {
     return undefined;
   }
 }
-export async function sendMedia(b: Blob, size: { w?: number; h?: number; seconds?: number } = {}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
-  if (practice) return { ok: true, id: pretend.keepMedia(b) };
+export async function sendMedia(b: Blob, size: { w?: number; h?: number; seconds?: number; name?: string } = {}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  if (practice) return { ok: true, id: pretend.keepMedia(b, size.name) };
   const still = b.type.startsWith("image/") && b.type !== "image/jpeg" && b.type !== "image/png" ? await stillOf(b) : undefined;
   const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => no(r.error); r.readAsDataURL(b); });
   return call("media", { data, still, ...size }) as Promise<{ ok: true; id: string } | { ok: false; error: string }>;
@@ -151,6 +156,9 @@ export const calendar = (body: { do: "going"; id: string; on: boolean } | { do: 
 export type Watch = { on: boolean; proven: boolean; host: string; code: string; able: boolean; state: string };
 export const getRooms = async (): Promise<{ brent: RoomRow[]; squad: RoomRow[]; watch: Watch } | null> => { if (practice) return pretend.rooms(); const r = await call("room"); return r.ok ? (r as unknown as { brent: RoomRow[]; squad: RoomRow[]; watch: Watch }) : null; };
 export const getReceipt = async (id: string, q: { before?: string; find?: string; kind?: string } = {}): Promise<Receipt | null> => { if (practice) return pretend.receipt(id, q); const r = await call(`room?${new URLSearchParams({ id, ...(Object.fromEntries(Object.entries(q).filter(([, v]) => v)) as Record<string, string>) })}`); return r.ok ? (r as unknown as Receipt) : null; };
+type Days = { from: string; to: string; tz: string };
+export const getTotals = async (q: Days): Promise<Totals | null> => { if (practice) return pretend.totals(q); const r = await call(`room?${new URLSearchParams(q)}`); return r.ok ? (r as unknown as Totals) : null; };
+export const getLedger = async ({ skip, all, ...q }: Days & { by: string; find: string; skip: number; all?: boolean }): Promise<{ sent: Sent[]; more: boolean } | null> => { if (practice) return pretend.ledger({ ...q, skip, all }); const r = await call(`room?${new URLSearchParams({ ...q, skip: String(skip), gifts: "1", ...(all && { all: "1" }) })}`); return r.ok ? (r as unknown as { sent: Sent[]; more: boolean }) : null; };
 export const room = (body: { watch: boolean } | { drop: string }): Promise<Reply> => (practice ? pretend.onRoom(body) : call("room", body));
 
 // ---- stories ----
@@ -241,9 +249,13 @@ export const getMemory = async (): Promise<{ memory: string; pages: Page1[] } | 
 export const getSoul = async (): Promise<{ soul: string; first: string } | null> => { if (practice) return pretend.soul(); const r = await call("doc?soul=1"); return r.ok ? (r as unknown as { soul: string; first: string }) : null; };
 export const doc = (body: { memory: string } | { soul: string } | { forget: true }): Promise<Reply> => (practice ? pretend.onDoc(body) : call("doc", body));
 
+// ---- goals and notes ----
+const dayHere = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+export const getPocket = async (): Promise<Pocket | null> => { if (practice) return pretend.pocket(dayHere()); const r = await call(`pocket?day=${dayHere()}`); return r.ok ? (r as unknown as Pocket) : null; };
+export const pocket = async (body: Record<string, unknown>): Promise<Pocket | null> => { const r = await (practice ? pretend.onPocket({ ...body, day: dayHere() }) : call("pocket", { ...body, day: dayHere() })); return r.ok ? (r as unknown as Pocket) : null; };
+
 // ---- draws ----
-export type Typed = Entry & { id: string };
-export type OneDraw = { draw: Draw; typed: Typed[]; live: Entry[] };
+export type { OneDraw } from "../lib/home/draws.server";
 export const getDraws = async (): Promise<{ draws: Draw[]; gifts: string[] } | null> => { if (practice) return pretend.draws(); const r = await call("draw"); return r.ok ? (r as unknown as { draws: Draw[]; gifts: string[] }) : null; };
 export const getDraw = async (id: string): Promise<OneDraw | null> => { if (practice) return pretend.draw(id); const r = await call(`draw?id=${id}`); return r.ok ? (r as unknown as OneDraw) : null; };
 export const drawing = (body: Record<string, unknown>): Promise<Reply> => (practice ? pretend.onDraw(body) : call("draw", body));
@@ -268,10 +280,11 @@ export async function backup(onStep: (t: string) => void): Promise<Blob | null> 
 }
 
 // ---- rings ----
-export async function getRings(): Promise<Ring[] | null> {
+export type Case = { rings: Ring[]; sets: RingSet[] };
+export async function getRings(): Promise<Case | null> {
   if (practice) return pretend.rings();
   const r = await call("ring");
-  return r.ok ? (r.rings as Ring[]) : null;
+  return r.ok ? { rings: r.rings as Ring[], sets: r.sets as RingSet[] } : null;
 }
 export const ring = (body: object): Promise<Reply> => (practice ? pretend.onRing(body as Record<string, unknown>) : call("ring", body));
 export const ringThumb = (r: Ring) => (r.shipped ? `/rings/${r.id}-s.webp` : practice ? pretend.ringUrl(r.id) : `/api/home/ring?id=${r.id}`);
@@ -315,13 +328,14 @@ export async function findTalk(words: string): Promise<{ id: string; title: stri
 }
 export const forgetThread = (id: string | "all") => (practice ? Promise.resolve({ ok: true } as Reply) : call("talk", { forget: id }));
 /** Says something to him. `onWords` runs as his answer comes in. */
-export async function ask(text: string, id: string | null, onWords: (t: string) => void, signal: AbortSignal, photo?: string): Promise<{ id: string | null; error?: string; /** Things he wrote in your memory. */ noted?: number }> {
+export async function ask(text: string, id: string | null, onWords: (t: string) => void, signal: AbortSignal, photo?: string): Promise<{ id: string | null; error?: string; /** Things he wrote in your memory. */ noted?: number; /** Goals and notes he wrote down or ticked. */ did?: string[] }> {
   if (practice) return { id: null, error: "practice" };
   let noted = 0;
+  let did: string[] | undefined;
   let kept: string | null = id;
   let error: string | undefined;
   try {
-    const r = await fetch("/api/home/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, id, photo }), signal });
+    const r = await fetch("/api/home/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, id, photo, day: dayHere() }), signal });
     if (!r.ok || !r.body) return { id, error: String(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "unavailable") };
     const reader = r.body.getReader();
     const utf = new TextDecoder();
@@ -333,17 +347,18 @@ export async function ask(text: string, id: string | null, onWords: (t: string) 
       const lines = rest.split("\n");
       rest = lines.pop() ?? "";
       for (const l of lines) {
-        const m = JSON.parse(l) as { t?: string; id?: string | null; error?: string; kept?: number };
+        const m = JSON.parse(l) as { t?: string; id?: string | null; error?: string; kept?: number; did?: string[] };
         if (m.t) onWords(m.t);
         if (m.id !== undefined) kept = m.id;
         if (m.kept) noted = m.kept;
+        if (m.did) did = m.did;
         if (m.error) error = m.error;
       }
     }
   } catch {
     if (!signal.aborted) error = "unavailable";
   }
-  return { id: kept, error, noted };
+  return { id: kept, error, noted, did };
 }
 export const alerts = (body?: object): Promise<Reply> => (practice ? Promise.resolve({ ok: false, error: "practice" }) : call("alerts", body));
 export const desk = (body?: object): Promise<Reply> => (practice ? pretend.desk(body as Record<string, unknown> | undefined) : call("desk", body));
@@ -362,7 +377,7 @@ export const TYRONE: Page = {
 
 /** Near enough for a practice run. The real map works it out on the server. */
 const HOMES: Record<string, [number, number]> = { CA: [54.6, -115.4], US: [39.2, -96.6], GB: [52.9, -1.4], IE: [53.2, -7.9], AU: [-27.2, 133.4], BR: [-14.4, -51.9], NZ: [-39.8, 175.2], ZA: [-29.4, 24.7], DE: [50.9, 10.1], PH: [13.7, 122.4] };
-export type Kept = { /** Where Georgie dropped in, and the day. */ sent?: string; /** Came in with Discord. */ pal?: boolean; proved?: boolean; settings?: unknown; docs?: Page1[]; owner?: boolean; bag?: unknown; username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[]; face?: string };
+export type Kept = { /** Where Georgie dropped in, and the day. */ sent?: string; /** Came in with Discord. */ pal?: boolean; proved?: boolean; settings?: unknown; docs?: Page1[]; owner?: boolean; /** Just joined, so the campfire has their welcome up. */ hello?: boolean; pocket?: KeptPocket; bag?: unknown; username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[]; face?: string };
 /** Nothing's really sent from the practice copy, so this is always the code. */
 export const PRACTICE_CODE = "246810";
 export const stage = {
@@ -385,7 +400,7 @@ export const stage = {
   home(): Home {
     const k = stage.read();
     if (!k?.in) return { state: "guest", practice: true, discord: true, mail: true };
-    return k.met ? { state: "in", username: k.username, owner: Boolean(k.owner), profile: k.profile, look: k.look, hidden: k.hidden, discord: false, face: k.face, claim: "PR4C71", starKey: `practice-${k.username}`, standing: STANDING, memories: [], settings: readSettings(k.settings), mail: { to: k.email, ok: Boolean(k.proved), on: true }, password: Boolean(k.email), stars: chart(k.profile.birth) } : { state: "new", username: k.username, profile: k.profile, ...(k.email && !k.proved && { mail: k.email }) };
+    return k.met ? { state: "in", username: k.username, owner: Boolean(k.owner), profile: k.profile, look: k.look, hidden: k.hidden, discord: false, face: k.face, claim: "PR4C71", proven: k.profile.tiktok, starKey: `practice-${k.username}`, standing: STANDING, memories: [], settings: readSettings(k.settings), mail: { to: k.email, ok: Boolean(k.proved), on: true }, password: Boolean(k.email), stars: chart(k.profile.birth) } : { state: "new", username: k.username, profile: k.profile, ...(k.email && !k.proved && { mail: k.email }) };
   },
   async door(b: { do: string; email?: string; username?: string; password?: string; code?: string }): Promise<Reply> {
     const d = readDoor(b);
@@ -437,7 +452,7 @@ export const stage = {
       const gap = missing(k.profile);
       if (gap) return { ok: false, error: "check", field: gap };
       if (k.email && !k.proved) return { ok: false, error: "check", field: "mail" };
-      stage.write({ ...k, met: true });
+      stage.write({ ...k, met: true, hello: true });
     } else if ("look" in b) stage.write({ ...k, look: dress(readLook(b.look), pretend.stats()) });
     else if ("settings" in b) stage.write({ ...k, settings: { ...START_SETTINGS, ...(k.settings as object), ...(b.settings as object) } });
     else if ("owner" in b) stage.write({ ...k, owner: Boolean(b.owner) });
@@ -448,7 +463,7 @@ export const stage = {
   page(who: string): Page | null {
     const k = stage.read();
     const m = MADE_UP.find((x) => x.dot.u === who)?.dot;
-    if (m) return { username: m.u, guests: MADE_UP.slice(2, 4).filter((x) => x.dot.u !== m.u).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })).concat(k?.sent === `${m.u}:${new Date().toDateString()}` ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini }] : []), out: !k?.sent?.endsWith(new Date().toDateString()) ? "" : k.sent.startsWith(`${m.u}:`) ? "here" : "away", trip: "", name: m.name, owner: m.owner, me: false, look: { ...EMPTY_LOOK, ink: m.ink, mini: m.mini, herd: ["porch-cat", "ladybug"], things: [...START_THINGS, { k: "swing", x: -2.4, z: -2.4, r: 30, s: 1 }, { k: "firepit", x: 0.6, z: -1.4, r: 0, s: 1 }], about: "Made up, so you can see what a page looks like." }, from: { country: "", region: m.where, city: "" }, links: {}, standing: { ...STANDING, points: 640 }, starKey: m.u, birthday: null, stars: null, fives: 3, fived: false, notes: [], since: "2026-12-01T00:00:00.000Z" };
+    if (m) return { username: m.u, guests: MADE_UP.slice(2, 4).filter((x) => x.dot.u !== m.u).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })).concat(k?.sent === `${m.u}:${new Date().toDateString()}` ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini }] : []), out: !k?.sent?.endsWith(new Date().toDateString()) ? "" : k.sent.startsWith(`${m.u}:`) ? "here" : "away", trip: "", name: m.name, owner: m.owner, me: false, look: { ...EMPTY_LOOK, ink: m.ink, mini: m.mini, flair: { ...EMPTY_FLAIR, ...DRESSED[m.u] }, herd: ["porch-cat", "ladybug"], things: [...START_THINGS, { k: "swing", x: -2.4, z: -2.4, r: 30, s: 1 }, { k: "firepit", x: 0.6, z: -1.4, r: 0, s: 1 }], about: "Made up, so you can see what a page looks like." }, from: { country: "", region: m.where, city: "" }, links: { tiktok: m.u.replace("_", "."), instagram: m.u, youtube: m.u, epic: `${m.name} 64`, xbox: m.name }, standing: { ...STANDING, points: 640 }, starKey: m.u, birthday: { month: 1, day: 9 }, stars: null, fives: 3, fived: false, notes: [], since: "2026-12-01T00:00:00.000Z" };
     if (!k?.met || k.username !== who) return null;
     const p = k.profile;
     const links: Page["links"] = {};

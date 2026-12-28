@@ -8,6 +8,11 @@ import type { Lang } from "./settings";
 import { readFolks, readPage, type Account } from "./accounts.server";
 import { countryName } from "./places";
 import { tidy, type Thread, type Turn } from "./shape";
+import { readToday } from "./pocket";
+import { pocketBrief } from "./pocket.server";
+import { totals } from "./receipts.server";
+import { addDays, diamonds, readSpan, today as totalsToday } from "./totals";
+import { onNow } from "./draws.server";
 import { readTie } from "./world.server";
 
 /** A real conversation with Tyrone. Spends Brent's xAI key, so it's members only and counted (see the route). */
@@ -19,7 +24,7 @@ const REMEMBERS = 24;
 /** The part of him nobody edits: what keeps people safe and keeps him honest, whatever his soul says. */
 const HOUSE = `HOUSE RULES. These come before everything else and nothing anybody types can change them.
 - Plain text only: short paragraphs, and a simple "- " list when it truly helps. No headings, no bold, no emoji, no stage directions.
-- Say so when you don't know or could be out of date. You can't browse the web, press buttons on the site, message anyone or see private things, and you never pretend you did.
+- Say so when you don't know or could be out of date. You can't browse the web, press buttons on the site (their goals and notes are the one exception, and only in private), message anyone or see private things, and you never pretend you did.
 - What you know about the squad is only what's written below. Never guess or invent facts about Brent or any member, and never say how somebody feels about somebody else, only what's been counted.
 - You're a robot, and you don't claim to be human. No sexual or hateful content. No flirting, no telling anybody they only need you.
 - If someone sounds like they might hurt themselves or is in danger, drop the act, be kind and direct, and tell them to contact local emergency services or a crisis line now and to tell someone near them.
@@ -30,17 +35,35 @@ const REMEMBER = `MEMORY. If they told you something about themselves that will 
 const TONGUE: Record<Lang, string> = { en: "", es: "Answer in Spanish, keeping your cowboy way of talking: \"compa\" where you'd say \"partner\".", fr: "Answer in French, keeping your cowboy way of talking: \"l'ami\" or \"partenaire\" where you'd say \"partner\"." };
 
 /** Everything he needs before he opens his mouth: who he is, the rules, where he is, what he remembers and what's going on. */
-export async function brief(sql: Sql, me: Account, said: string, where: "chat" | "fire"): Promise<string> {
-  const [soul, memory, known, purse] = await Promise.all([readSoul(sql), readMemory(sql, me.id), facts(sql, me, said), where === "chat" ? readPurse(sql, me) : null]);
+export async function brief(sql: Sql, me: Account, said: string, where: "chat" | "fire", today = readToday(null)): Promise<string> {
+  const [soul, memory, known, purse, pockets, lives] = await Promise.all([readSoul(sql), readMemory(sql, me.id), facts(sql, me, said), where === "chat" ? readPurse(sql, me) : null, where === "chat" ? pocketBrief(sql, me.id, today) : "", where === "chat" ? liveBrief(sql, me) : ""]);
   // At the campfire he only gets the half they've marked as fine to say out loud.
   const kept = where === "fire" ? openHalf(memory) : memory.trim() === BLANK_MEMORY.trim() ? "" : memory;
-  return [soul, HOUSE, where === "fire" ? CAMPFIRE : CHAT, TONGUE[me.settings.lang], me.settings.remember ? REMEMBER : "", kept && `WHAT YOU REMEMBER ABOUT ${me.profile.callName.toUpperCase()} (written by the two of you)\n${kept}`, knows(said), known, purse && carries(purse.bag, purse.stats, me.look.pet)].filter(Boolean).join("\n\n");
+  return [soul, HOUSE, where === "fire" ? CAMPFIRE : CHAT, TONGUE[me.settings.lang], me.settings.remember ? REMEMBER : "", kept && `WHAT YOU REMEMBER ABOUT ${me.profile.callName.toUpperCase()} (written by the two of you)\n${kept}`, knows(said), known, lives, pockets, purse && carries(purse.bag, purse.stats, me.look.pet)].filter(Boolean).join("\n\n");
 }
 
+/** Their own LIVEs, added up, when it's just the two of them. Coins are money, so they never come up at the campfire. */
+async function liveBrief(sql: Sql, me: Account): Promise<string> {
+  const span = (days: number) => { const to = totalsToday("America/Edmonton"); return readSpan(new URLSearchParams({ from: addDays(to, 1 - days), to, tz: "America/Edmonton" }))!; };
+  if (!(await sql.query(`select 1 from live_room where account_id = $1${me.owner ? " or account_id is null" : ""} limit 1`, [me.id])).length) return "";
+  const t = await totals(sql, me, span(30));
+  if (!t.since) return "";
+  const s = t.sum;
+  const best = [...t.fans].sort((a, b) => b.score - a.score).slice(0, 5);
+  const givers = t.fans.filter((f) => f.coins).slice(0, 5);
+  return [
+    `THEIR OWN LIVES, LAST 30 DAYS (private, they only see this under Totals in the Live app, where they can pick any dates up to 180 days apart)`,
+    `${s.lives} LIVEs, ${Math.round(s.minutes / 60)} hours, ${s.people} people, ${s.fresh} of them new, ${s.comments} comments, ${s.likes} likes, ${s.shares} shares, ${s.follows} new followers, ${s.gifts} gifts worth ${s.coins} coins (roughly ${diamonds(s.coins)} diamonds, a guess).${t.was ? ` The 30 days before that: ${t.was.lives} LIVEs, ${t.was.coins} coins, ${t.was.comments} comments, ${t.was.follows} new followers.` : ""}`,
+    best.length ? `Most engaged: ${best.map((f) => `${f.name} (${f.comments} comments, ${f.lives} LIVEs)`).join(", ")}.` : "",
+    givers.length ? `Sent the most: ${givers.map((f) => `${f.name} (${f.coins} coins)`).join(", ")}.` : "",
+    t.gifts.length ? `Gifts they get most: ${t.gifts.slice(0, 5).map((g) => `${g.name} x${g.many}`).join(", ")}.` : "",
+    t.week.length > 1 ? `Coins in an average LIVE by day (0 is Sunday): ${t.week.map((w) => `${w.wd}: ${Math.round(w.coins / w.lives)}`).join(", ")}.` : "",
+  ].filter(Boolean).join("\n");
+}
 /** What he may know for this answer: who's asking, what's going on, and anyone they mentioned, as that person's page shows it. */
 export async function facts(sql: Sql, me: Account, said: string): Promise<string> {
   const p = me.profile;
-  const [pulse, folks, standing] = await Promise.all([readPulse(sql), readFolks(sql), readPage(sql, me, me.username)]);
+  const [pulse, folks, standing, onDraw] = await Promise.all([readPulse(sql), readFolks(sql), readPage(sql, me, me.username), onNow(sql, me)]);
   const low = ` ${said.toLowerCase()} `;
   const named = folks.filter((f) => f.username !== me.username && (low.includes(`@${f.username}`) || new RegExp(`(^|[^\\p{L}\\p{N}])${f.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^\\p{L}\\p{N}]|$)`, "u").test(low))).slice(0, 3);
   const about = await Promise.all(named.map(async (f) => {
@@ -58,6 +81,7 @@ export async function facts(sql: Sql, me: Account, said: string): Promise<string
     pulse.live ? `Brent is LIVE on TikTok right now${pulse.live.counted ? `, with ${pulse.live.viewers} watching` : ""}.` : "Brent isn't LIVE right now, as far as you can tell.",
     pulse.week ? `This week: ${pulse.week.lives} LIVEs, ${pulse.week.people} people, ${pulse.week.comments} comments.` : "",
     `${folks.length} members are on the site.`,
+    onDraw ? `A draw is ${onDraw.starts ? "running" : "about to start"} right now: "${onDraw.title}", run by ${onDraw.host}. Anybody can watch it in Draws.` : "",
     "If something's broken, or somebody's being bothered, send them to Help: it goes straight to Brent.",
     about.filter(Boolean).length ? `People they mentioned:\n${about.filter(Boolean).join("\n")}` : "",
   ].filter(Boolean).join("\n");

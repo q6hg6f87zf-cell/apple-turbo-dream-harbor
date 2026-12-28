@@ -27,10 +27,11 @@ export function jot(md: string, line: string, where: "open" | "quiet"): string |
   return `${base.slice(0, at)}\n${mine.trim() ? `${mine.trim()}\n` : ""}- ${said}\n${after ? `\n${after}` : ""}`;
 }
 /** His notes to himself come at the end of what he says, and never reach the screen. */
-export function splitNotes(all: string): { said: string; notes: string[] } {
+export function splitNotes(all: string): { said: string; notes: string[]; /** Goals and notes he's writing down for them. */ acts: { kind: string; text: string }[] } {
   const notes: string[] = [];
-  const said = all.replace(/\[\[\s*remember\s*:\s*([^\]]{3,300})\]\]/gi, (_, n: string) => { notes.push(n.trim()); return ""; }).replace(/\[\[[^\]]*$/, "").trimEnd();
-  return { said, notes: notes.slice(0, 3) };
+  const acts: { kind: string; text: string }[] = [];
+  const said = all.replace(/\[\[\s*(remember|goal|note|done)\s*:\s*([^\]]{2,600})\]\]/gi, (_, k: string, n: string) => { const kind = k.toLowerCase(); if (kind === "remember") notes.push(n.trim()); else acts.push({ kind, text: n.trim() }); return ""; }).replace(/\[\[[^\]]*$/, "").trimEnd();
+  return { said, notes: notes.slice(0, 3), acts: acts.slice(0, 3) };
 }
 /** How much of what's arrived so far is safe to show: everything up to where a note might be starting. */
 export function safeLength(all: string) {

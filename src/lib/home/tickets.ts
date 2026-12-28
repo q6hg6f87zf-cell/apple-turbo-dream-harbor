@@ -23,7 +23,7 @@ const ANYWHERE = [
 ];
 const IN: Record<string, Topic[]> = {
   home: [t("moving", "Moving apps or folders", "I tried to move an app on my home screen and "), t("widgets", "A widget is wrong", "One of my widgets isn't right. It shows ")],
-  live: [t("not-counted", "A LIVE I was at wasn't counted", "I was in a LIVE and it isn't on my list. It was on ", "counted"), t("no-alert", "I didn't get the LIVE alert", "Brent went LIVE and I wasn't told. My phone is ", "alerts"), t("my-live", "Adding my own LIVE", "I tried to add my own LIVE and ")],
+  live: [t("gift", "A gift wasn't counted", "I sent this gift and it isn't there. The gift, how many, and when: "), t("total", "My totals look wrong", "My LIVE totals look wrong. The dates I picked were ", "totals"), t("not-counted", "A LIVE I was at wasn't counted", "I was in a LIVE and it isn't on my list. It was on ", "counted"), t("no-alert", "I didn't get the LIVE alert", "Brent went LIVE and I wasn't told. My phone is ", "alerts"), t("my-live", "Adding my own LIVE", "I tried to add my own LIVE and ")],
   fire: [t("wont-send", "My message won't send", "I tried to send something at the campfire and it didn't go through. It was "), t("photo", "A photo or sticker won't upload", "I tried to share a picture and "), t("tyrone-quiet", "Tyrone didn't answer", "I called Tyrone over and he didn't answer. I said ", "call-tyrone")],
   tyrone: [t("tyrone-quiet", "Tyrone didn't answer", "I asked Tyrone something and nothing came back. I said "), t("tyrone-wrong", "Tyrone got something wrong", "Tyrone told me something that isn't right. He said "), t("mic", "The microphone doesn't work", "I pressed the microphone and ")],
   club: [t("hatch", "An egg didn't hatch right", "I hatched an egg and "), t("missing-critter", "A critter is missing", "I had this critter and now I don't: "), t("drop", "I missed an egg drop", "There was an egg drop and I couldn't get mine. ", "eggs")],
@@ -35,7 +35,7 @@ const IN: Record<string, Topic[]> = {
   calendar: [t("time", "The time looks wrong", "The time shown for this event looks wrong: ")],
   world: [t("pin", "My light's in the wrong place", "On the map, my light is in the wrong place. It should be near ", "map"), t("slow", "It's slow on my phone", "The world runs slowly for me. My phone is ")],
   settings: [t("language", "The translation is wrong", "This was translated wrong: "), t("alerts", "Alerts won't switch on", "I tried to turn alerts on and ", "alerts")],
-  draws: [t("entry", "My entry's missing", "I should be in this draw and I'm not: ")],
+  draws: [t("entry", "My entry's missing", "I should be in this draw and I'm not: ", "draws"), t("numbers", "My numbers look wrong", "Something's off with my numbers in this draw: ", "fair"), t("prize", "I won and nothing came", "I won this and I'm still waiting for it: ")],
   board: [t("rank", "My place looks wrong", "My place in the standings looks wrong because ", "points")],
 };
 const IDEAS = [

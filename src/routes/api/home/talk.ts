@@ -4,6 +4,8 @@ import { allow } from "@/lib/home/accounts.server";
 import { members } from "@/lib/home/guard.server";
 import { jotDown } from "@/lib/home/docs.server";
 import { safeLength, splitNotes } from "@/lib/home/docs";
+import { readToday } from "@/lib/home/pocket";
+import { tyroneDid } from "@/lib/home/pocket.server";
 import { eyesOn } from "@/lib/home/media.server";
 import { answer, begin, brief, dropThread, EVERYONE_PER_DAY, find, PER_DAY, recent, say, think, threads, turnsOf, undo } from "@/lib/home/talk.server";
 
@@ -31,12 +33,13 @@ export const Route = createFileRoute("/api/home/talk")({
         const pic = photo ? await eyesOn(sql, photo, me.id) : null;
         const text = say(body.text) || (pic ? "(sent a photo)" : "");
         const id = idIn(body.id);
+        const today = readToday(body.day);
         if (!text) return json({ error: "say something" }, 422);
         if (!process.env.XAI_API_KEY?.trim()) return json({ error: "asleep" }, 409);
         if (!me.owner && !(await allow(sql, `talk:${me.id}`, PER_DAY, 1440))) return json({ error: "enough for today" }, 429);
         if (!(await allow(sql, "talk:everyone", EVERYONE_PER_DAY, 1440))) return json({ error: "enough for today" }, 429);
         const before = id ? await recent(sql, me.id, id) : [];
-        const known = await brief(sql, me, [...before.slice(-4).map((t) => t.text), text].join("\n"), "chat");
+        const known = await brief(sql, me, [...before.slice(-4).map((t) => t.text), text].join("\n"), "chat", today);
         const at = await begin(sql, me.id, id, text, pic ? photo : null);
         if (!at) return json({ error: "nobody" }, 404);
         const out = new TextEncoder();
@@ -62,9 +65,11 @@ export const Route = createFileRoute("/api/home/talk")({
               put({ error: all ? "cut off" : "asleep" });
             }
             // Kept even if they stopped him halfway, so the thread reads the way it happened.
-            const { said, notes } = splitNotes(all);
+            const { said, notes, acts } = splitNotes(all);
             if (said.length > sent) put({ t: said.slice(sent) });
             if (me.settings.remember) await jotDown(sql, me.id, notes, "quiet").catch(() => undefined);
+            const did = acts.length ? await tyroneDid(sql, me.id, acts, today).catch(() => []) : [];
+            if (did.length) put({ did });
             await (said.trim() ? answer(sql, at, said.trim()) : undo(sql, at)).catch((e: unknown) => console.error("[talk]", e instanceof Error ? e.message : "not kept"));
             if (!said.trim()) put({ id });
             else if (notes.length && me.settings.remember) put({ kept: notes.length });
