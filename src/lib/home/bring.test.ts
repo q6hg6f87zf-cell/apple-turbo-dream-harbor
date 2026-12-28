@@ -57,3 +57,9 @@ test("a file goes along with the words and comes apart again", () => {
   assert.equal(pullFile(big).file!.body.length, MOST_PAPER);
   assert.equal(plainly("x.html", "<style>p{}</style><p>Hi <b>there</b></p><script>bad()</script>"), "Hi there");
 });
+
+test("what they make public goes where he can say it, and the rest stays between them", () => {
+  const lines = [{ part: "likes" as const, text: "Loves ice fishing", open: true }, { part: "likes" as const, text: "Hates raisins" }, { part: "us" as const, text: "Has a cat called Toast", open: true }, { part: "us" as const, text: "Is saving for a truck" }];
+  const said = openHalf(addBrought("", lines).memory);
+  assert.ok(said.includes("ice fishing") && said.includes("Toast") && !said.includes("raisins") && !said.includes("truck"));
+});

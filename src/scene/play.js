@@ -253,7 +253,7 @@ export async function makePlayground(canvas, opts) {
     // If a phone can't keep up it gets fewer dots to paint, then plainer fur, then shadows that move every other frame. A phone saving its
     // battery runs at thirty a second on purpose, so that isn't counted as struggling.
     if (real > 0 && real < 5) { slow = slow * .96 + (real > .13 ? .2 : real > .042 ? .04 : 0); if (slow > .6) { slow = 0; if (ratio > 1.5) ratio = 1.5; else if (!bald) { bald = true; for (const c of cast.values()) shorn(c.o.root, true); } else if (ratio > 1.05) ratio = Math.max(1, ratio - .25); else if (every < 3) every++; } }
-    const s = fit(ratio); if (!s) return; if (s.fresh) { U.px.value = canvas.height / 2; W = s.w; H = s.h; cam.aspect = W / H; cam.updateProjectionMatrix(); }
+    const s = fit(ratio); if (!s) return; if (s.fresh || s.w !== W || s.h !== H) { /* Opening up asks for the size first, so "fresh" alone would leave the camera the wrong shape. */ U.px.value = canvas.height / 2; W = s.w; H = s.h; cam.aspect = W / H; cam.updateProjectionMatrix(); }
     const next = door.shift(); if (next) next.visible = true;
     gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = Boolean(next) || s.fresh || ++count % every === 0;
     // One bad moment in one little scene never stops the rest of the place.

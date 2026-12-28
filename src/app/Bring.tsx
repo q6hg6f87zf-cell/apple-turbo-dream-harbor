@@ -12,12 +12,14 @@ export function Bring({ page, keep, close }: { page: string; keep(memory: string
   const [copied, setCopied] = useState(false);
   const [got, setGot] = useState("");
   const [off, setOff] = useState<Set<string>>(new Set());
+  /** The ones he may bring up in front of people. Nothing is until they say so. */
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const [state, setState] = useState<"" | "busy" | "stuck">("");
   const [note, setNote] = useState("");
   const words = useRef<HTMLTextAreaElement>(null);
   const read = useMemo(() => readBrought(got), [got]);
   const fresh = useMemo(() => newOnes(page, read.lines), [page, read]);
-  const wanted = fresh.filter((l) => !off.has(l.text));
+  const wanted = fresh.filter((l) => !off.has(l.text)).map((l) => ({ ...l, open: open.has(l.text) }));
   const { memory, left } = useMemo(() => addBrought(page, wanted), [page, wanted]);
   const copy = async () => {
     try { await navigator.clipboard.writeText(ask); setCopied(true); } catch {
@@ -28,6 +30,8 @@ export function Bring({ page, keep, close }: { page: string; keep(memory: string
   };
   const paste = async () => { try { const t = await navigator.clipboard.readText(); if (t.trim()) { setGot(t); setNote(""); } else setNote("There's nothing copied yet."); } catch { setNote("Your browser won't let me. Hold your finger on the box and press Paste."); } };
   const flip = (t: string) => setOff((s) => { const n = new Set(s); if (n.has(t)) n.delete(t); else n.add(t); return n; });
+  const show = (l: string[], yes: boolean) => setOpen((s) => { const n = new Set(s); for (const t of l) if (yes) n.add(t); else n.delete(t); return n; });
+  const out = wanted.filter((l) => l.open).length;
   return (
     <Sheet title="Bring your memory with you" close={close} busy={state === "busy"} className="bringover">
       <p>Been talking to another AI? It already knows you. Ask it to write that down, and Tyrone won't have to start from nothing.</p>
@@ -47,14 +51,16 @@ export function Bring({ page, keep, close }: { page: string; keep(memory: string
       {fresh.length > 0 && (
         <section>
           <h3>Tick what he keeps</h3>
-          <p className="fine">All of it's just between you and Tyrone. If something's fine for the campfire, you can move it after.</p>
+          <p className="fine"><b>Private</b> <span>is just you and Tyrone.</span> <b>Public</b> <span>means he can mention it at the campfire. Tap to switch.</span></p>
           {PARTS.filter((p) => fresh.some((l) => l.part === p.id)).map((p) => (
             <fieldset key={p.id} className="keepers"><legend>{p.name}</legend>
-              {fresh.filter((l) => l.part === p.id).map((l) => <label key={l.text}><input type="checkbox" checked={!off.has(l.text)} onChange={() => flip(l.text)} /><span translate="no">{l.text}</span></label>)}
+              {fresh.filter((l) => l.part === p.id).length > 1 && (() => { const l = fresh.filter((x) => x.part === p.id).map((x) => x.text); const all = l.every((t) => open.has(t)); return <button type="button" className="link allof" onClick={() => show(l, !all)}>{all ? "Make them all private" : "Make them all public"}</button>; })()}
+              {fresh.filter((l) => l.part === p.id).map((l) => <div key={l.text} className={off.has(l.text) ? "skip" : undefined}><label><input type="checkbox" checked={!off.has(l.text)} onChange={() => flip(l.text)} /><span translate="no">{l.text}</span></label><button type="button" className="who4" disabled={off.has(l.text)} aria-pressed={open.has(l.text)} aria-label={open.has(l.text) ? "Public. Tap to make it private." : "Private. Tap to make it public."} onClick={() => show([l.text], !open.has(l.text))}><Icon d={open.has(l.text) ? "M12 21c-4 0-6.5-2.5-6.5-6 0-3 2-4.5 3-7 .8 1 1.2 2 1.3 3C11.5 9 12 6 11 3c4 2 7.5 6.500 7.500 11.500C18.500 18.500 16 21 12 21z" : "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"} />{open.has(l.text) ? "Public" : "Private"}</button></div>)}
             </fieldset>
           ))}
           {read.shed > 0 && <p className="fine" role="status">{read.shed === 1 ? "One line looked like a password or an ID number, so I left it out." : `${read.shed} lines looked like passwords or ID numbers, so I left them out.`}</p>}
           {left > 0 && <p className="trouble">{`His page is nearly full. ${left} of these won't fit, so untick what matters least.`}</p>}
+          <p className="fine" role="status">{`${out} public, ${wanted.length - out} private`}</p>
           <button className="b pri wide-b" disabled={!wanted.length || state === "busy" || left > 0} onClick={async () => { setState("busy"); if (await keep(memory)) return close(); setState("stuck"); }}>{state === "busy" ? "Writing it down" : wanted.length === 1 ? "Give him this one" : `Give him these ${wanted.length}`}</button>
           {state === "stuck" && <p className="trouble" role="alert">That didn't save. Nothing's lost, try again in a moment.</p>}
         </section>

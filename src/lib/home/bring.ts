@@ -4,8 +4,8 @@ import { MOST_LINE, MOST_MEMORY, PARTS, readMemo, writeMemo, type Memo, type Mem
  * Bringing what another AI already knows about somebody over to Tyrone. They copy a prompt into whichever one they use,
  * paste the answer back here, look it over line by line, and only what they tick goes on their page.
  *
- * Everything arrives private. Another AI was told these things in private, so nothing here is ever fit for the campfire
- * until the person says so themselves.
+ * Everything starts private. Another AI was told these things in private, so nothing here is ever fit for the campfire
+ * until the person says so themselves, line by line or a section at a time.
  */
 export const ASK = `I'm setting up a new assistant called Tyrone and I want him to know me the way you do. Go through everything you remember about me: your saved memories, my custom instructions, and our past conversations. Then write it down for him.
 
@@ -82,7 +82,7 @@ export const askIn = (lang: string) => (lang.startsWith("es") ? ASK_ES : lang.st
 /** Where they might have been talking until now. */
 export const OTHERS: [string, string][] = [["ChatGPT", "https://chatgpt.com/"], ["Gemini", "https://gemini.google.com/app"], ["Claude", "https://claude.ai/new"], ["Grok", "https://grok.com/"], ["Copilot", "https://copilot.microsoft.com/"], ["Meta AI", "https://www.meta.ai/"]];
 
-export type Brought = { part: Part; text: string };
+export type Brought = { part: Part; text: string; /** They've said it's fine to bring up at the campfire. */ open?: boolean };
 /** Things nobody should have written down anywhere, however they got into the answer. */
 const NEVER = [
   /\b(?:\d[ -]?){13,19}\b/, // cards
@@ -143,14 +143,16 @@ export function newOnes(md: string, lines: Brought[]): Brought[] {
   const have = PARTS.flatMap((p) => m[p.id].map((x) => plain(x.text)));
   return lines.filter((l) => { const t = plain(l.text); return !have.some((h) => h === t || (t.length > 9 && h.includes(t))); });
 }
-/** Puts them on the page, private, until it's full. `left` is how many there was no room for. */
+/** Puts them on the page until it's full, private unless they've opened it up. `left` is how many there was no room for. */
 export function addBrought(md: string, lines: Brought[]): { memory: string; left: number } {
   const m: Memory = readMemo(md);
   let left = 0;
   for (const l of newOnes(md, lines)) {
-    const memo: Memo = { text: l.text, quiet: true };
-    m[l.part].push(memo);
-    if (writeMemo(m).length > MOST_MEMORY - 40) { m[l.part].pop(); left += 1; }
+    const memo: Memo = { text: l.text, quiet: !l.open };
+    // "Just between us" can't hold anything public, so that goes with the campfire notes.
+    const part: Part = l.open && l.part === "us" ? "fire" : l.part;
+    m[part].push(memo);
+    if (writeMemo(m).length > MOST_MEMORY - 40) { m[part].pop(); left += 1; }
   }
   return { memory: writeMemo(m), left };
 }

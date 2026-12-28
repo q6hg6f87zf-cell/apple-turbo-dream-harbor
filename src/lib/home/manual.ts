@@ -148,7 +148,7 @@ export const MANUAL: Entry[] = [
   e("memory", "Memory", "Everything Tyrone remembers about you, in plain words.",
     "It starts with what you told him when you joined, then fills up as you talk: likes and dislikes, squad lore, campfire notes, and what's just between you two.",
     "There are two pages: what's fine to mention at the campfire, and what's just between you two. Tap a line to change it, or move it to the other page to change who may hear it.",
-    "Bring your memory from another AI copies a prompt for you. Give it to ChatGPT, Gemini, Claude or whoever knows you, paste back what it says, and tick what Tyrone gets to keep. All of it starts out just between you two.",
+    "Bring your memory from another AI copies a prompt for you. Give it to ChatGPT, Gemini, Claude or whoever knows you, paste back what it says, and tick what Tyrone gets to keep. Next to each line, tap Private or Public: private is just you and him, public means he can mention it at the campfire. Everything starts private, and one tap switches a whole section.",
     "Anything you tell him in private stays private, unless you say it's fine to share. He fixes lines that go out of date and lets go of ones that are over.",
     "The whole page, a copy to keep, and every earlier version are at the bottom."),
   e("settings", "Settings", "Language, widgets, privacy and your account.",
