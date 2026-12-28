@@ -4,8 +4,9 @@ import { canWear, type Ring } from "../lib/home/rings";
 import type { Home, Profile } from "../lib/home/shape";
 import type { Check } from "../lib/home/check.server";
 import type { Oops } from "../lib/home/oops.server";
-import { pictureLedger, backup, change, desk, doc, getRings, getSoul, runChecks, isPractice, listen, type Souls } from "./api";
+import { pictureLedger, backup, change, desk, doc, getLessons, getRings, getSoul, runChecks, isPractice, listen, type Souls } from "./api";
 import type { Ledger } from "../lib/home/images.server";
+import type { Lesson } from "../lib/home/lessons";
 import { ago, Face, Fold, Icon, MiniPic, num, Pick } from "./bits";
 import { FoilCard } from "./cards";
 import { TIKTOK, WORKS } from "./content";
@@ -156,7 +157,7 @@ function Launch({ oops, clear }: { oops: Oops[]; clear(): void }) {
   );
 }
 const usd = (n: number) => `US$${n.toFixed(2)}`;
-const KIND: Record<string, string> = { chat: "Private chats", campfire: "Campfire answers", fix: "Fix Prompt", file: "Answers about files", film: "Videos" };
+const KIND: Record<string, string> = { chat: "Private chats", campfire: "Campfire answers", fix: "Fix Prompt", file: "Answers about files", film: "Videos", look: "Looking things up", words: "Translations" };
 /** Who's made what, what it came to by xAI's own count, and who the daily limit doesn't apply to. */
 function Bill({ people, act, go }: { people: string[]; act(body: object, line: string): Promise<{ ok: boolean }>; go: Go }) {
   const [l, setL] = useState<Ledger | null | undefined>(undefined);
@@ -229,6 +230,7 @@ function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
       <Bill people={d.people.filter((p) => !p.banned).map((p) => p.username)} act={act} go={go} />
       <h3>What Tyrone reads</h3>
       <Papers2 say={say} />
+      <Lessons say={say} />
       <h3>Keep a copy of everything</h3>
       <Backup />
       <h3>Counting your LIVEs</h3>
@@ -266,7 +268,24 @@ function OwnerCode({ refresh }: { refresh(): Promise<void> }) {
   );
 }
 /** The two pages Brent writes for him: who he is (soul.md), and how he helps people with their LIVEs (skills.md). */
-const PAPERS = { soul: ["soul.md", "Who he is. He reads it before every word, at the campfire and in private.", "I feel different, boss. Good different."], skills: ["skills.md", "How he goes about helping somebody with their LIVEs. He reads it whenever a member asks about their own.", "Got it, boss. I'll coach like that from here on."], film: ["film.md", "How he makes a video: the plan, what good looks like, and the checklist for his own stills. He reads it for every one.", "Lights, camera. I'll shoot like that from here on."] } as const;
+const PAPERS = { soul: ["soul.md", "Who he is. He reads it before every word, at the campfire and in private.", "I feel different, boss. Good different."], skills: ["skills.md", "How he goes about helping somebody with their LIVEs. He reads it whenever a member asks about their own.", "Got it, boss. I'll coach like that from here on."], film: ["film.md", "How he makes a video: the plan, what good looks like, and the checklist for his own stills. He reads it for every one.", "Lights, camera. I'll shoot like that from here on."], library: ["library.md", "The squad's own book: LIVE rules, people, history, inside jokes, words you use. He looks things up in it when somebody asks, in private and at the campfire, so keep out anything the squad shouldn't hear. You can also just tell him: \"put this in the library\".", "Shelved, boss. I'll know it by heart."] } as const;
+/** What he's taught himself from his own videos, with a way to switch one off or add your own. */
+function Lessons({ say }: { say: Say }) {
+  const [all, setAll] = useState<Lesson[] | null>(null);
+  const [text, setText] = useState("");
+  const [bad, setBad] = useState(false);
+  const act = async (b: { learn: string } | { lesson: number; off: boolean }) => { const r = await doc(b); setBad(!r.ok); if (r.ok) setAll(r.lessons as Lesson[]); return r.ok; };
+  if (!all) return <><p><b>What he's learned about videos</b> A line he leaves himself each time something breaks or he fixes one of his own stills. He reads the top ones before the next video.</p><div className="stack"><button className="b sec" onClick={() => void getLessons().then(setAll)}>Read his lessons</button></div></>;
+  return (
+    <>
+      <p><b>What he's learned about videos</b> He reads the first 14 that are on. Videos you mark "Have him learn from this one" go in front of him too.</p>
+      {all.length ? <ul className="learned">{all.map((l) => <li key={l.id} className={l.off ? "off" : undefined}><span translate="no">{l.body}</span><small>{l.origin === "brent" ? "From you" : l.times > 1 ? `Came up ${l.times} times` : l.origin === "saw" ? "Saw it in his stills" : "Something broke"}</small><button aria-pressed={!l.off} onClick={() => void act({ lesson: l.id, off: !l.off })}>{l.off ? "Off" : "On"}</button></li>)}</ul> : <p className="fine">Nothing yet. They'll turn up as he makes videos.</p>}
+      <Box label="Teach him something yourself" value={text} onChange={setText} maxLength={200} placeholder="Keep whoever it's about big in the frame" />
+      {bad && <p className="trouble" role="alert">That one didn't go in. One plain sentence about making videos works best.</p>}
+      <div className="stack"><button className="b sec" disabled={!text.trim()} onClick={async () => { if (await act({ learn: text })) { setText(""); say("Noted, boss.", "nod"); } }}>Add it</button></div>
+    </>
+  );
+}
 function Papers2({ say }: { say: Say }) {
   const [all, setAll] = useState<Souls | null>(null);
   const [on, setOn] = useState<keyof typeof PAPERS | "">("");
@@ -274,7 +293,7 @@ function Papers2({ say }: { say: Say }) {
   const [bad, setBad] = useState(false);
   const read = async (k: keyof typeof PAPERS) => { const r = all ?? (await getSoul()); if (r) { setAll(r); setText(r[k]); setOn(k); setBad(false); } };
   if (!on || !all) return <>{(Object.keys(PAPERS) as (keyof typeof PAPERS)[]).map((k) => <div key={k}><p><b translate="no">{PAPERS[k][0]}</b> {PAPERS[k][1]}</p><div className="stack"><button className="b sec" onClick={() => void read(k)}>{`Read ${PAPERS[k][0]}`}</button></div></div>)}</>;
-  const first = { soul: all.first, skills: all.firstSkills, film: all.firstFilm }[on];
+  const first = { soul: all.first, skills: all.firstSkills, film: all.firstFilm, library: all.firstLibrary }[on];
   return (
     <>
       <label className="paper"><b translate="no">{PAPERS[on][0]}</b><span>Change it, tap Save it, and he changes everywhere from his next answer, even part-way through a conversation.</span><textarea translate="no" rows={16} value={text} onChange={(e: { target: { value: string } }) => setText(e.target.value)} /></label>

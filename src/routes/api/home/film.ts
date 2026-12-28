@@ -4,6 +4,7 @@ import { allow } from "@/lib/home/accounts.server";
 import { MOST_SECS, MOST_SECS_OWNER, plainFilm, readBrief, readSecs, readShape, type FilmWhy } from "@/lib/home/films";
 import { beat, boardOf, dropFilm, filmBy, filmQuota, filmsOnTheWay, finish, fixBrief, holdFilm, keepPlan, lookAt, makePlan, mendScene, noteFilm, showFilm, writeScene, writeScore, type Whole } from "@/lib/home/films.server";
 import { members } from "@/lib/home/guard.server";
+import { rate, teach } from "@/lib/home/lessons.server";
 import { FIXES_A_DAY, FIXES_AN_HOUR } from "@/lib/home/images";
 import { fixAllowed, onTeam, spent } from "@/lib/home/images.server";
 import { oops } from "@/lib/home/oops.server";
@@ -62,6 +63,10 @@ export const Route = createFileRoute("/api/home/film")({
         return json({ on: xaiOn(), quota, making });
       }),
       POST: members("film", async ({ sql, me, body }) => {
+        // Saying what you think of one isn't asking for anything, so it works even with the key out.
+        const it = uuid(body.id);
+        if (it && body.do === "rate") return (await rate(sql, me, it, body.liked, body.because)) ? json({ ok: true }) : json({ error: "gone" }, 404);
+        if (it && body.do === "teach") return (await teach(sql, me, it, body.on === true)) ? json({ ok: true }) : json({ error: "gone" }, 404);
         if (!xaiOn()) return json({ error: "asleep" }, 503);
         const n = Number.isInteger(body.n) ? Number(body.n) : 0;
         if (body.do === "fix") {

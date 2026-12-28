@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { gifLine, pullGif } from "../lib/home/gifs";
 import { fileLine, isOpened, MOST_FILE_MB, MOST_PAPER, OPENED, PAPERS, PAPERS_A_DAY, PAPERS_AT_ONCE, paperLines, plainly, pullFile, pullPapers, type Paper } from "../lib/home/papers";
 import { filmLine, LONG_SECS, MOST_SECS, MOST_SECS_OWNER, plainFilm, secsIn, pullFilm, pullReel, type FilmOrder } from "../lib/home/films";
-import { pieces, unmarkedDocs } from "../lib/make/page";
+import { hasDoc, pieces, unmarkedDocs } from "../lib/make/page";
+import { lookedLine, pullLooked } from "../lib/home/look";
+import { pullLive } from "../lib/home/recap";
+import { Places } from "./Places";
 import { pictureLine, plainOrder, pullPicture, type Order } from "../lib/home/images";
 import type { Mini, Thread, Turn } from "../lib/home/shape";
 import { forTyrone, pinUp } from "./walls";
@@ -44,7 +47,9 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
   const [papers, setPapers] = useState<{ n: number; name: string; far: number; got: Paper | null }[]>([]);
   const uploading = papers.some((p) => !p.got);
   /** The bar's set to make a picture, or a video, out of whatever's typed next. */
-  const [lens, setLens] = useState<"" | "image" | "film">("");
+  const [lens, setLens] = useState<"" | "image" | "film" | "look">("");
+  /** He's gone to look something up, and where. */
+  const [away, setAway] = useState<"" | "web" | "x">("");
   const [cut, setCut] = useState<Pick<FilmOrder, "shape" | "secs"> & { was?: string }>({ shape: "9:16", secs: 10 });
   const [note, setNote] = useState("");
   const [which, setWhich] = useState<Which | "">("");
@@ -108,7 +113,7 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
     b.style.height = `${Math.min(b.scrollHeight, 148)}px`;
   }, [text]);
 
-  const send = async (said: string, drawn?: { id: string; url: string }) => {
+  const send = async (said: string, drawn?: { id: string; url: string }, looking = false) => {
     const pic = drawn ?? photo;
     const handed = drawn ? [] : papers.flatMap((p) => (p.got ? [p.got] : []));
     const words = said.trim() || (pic ? "What do you make of this?" : paper || handed.length ? "Have a read of this." : "");
@@ -134,7 +139,9 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
       put(next);
       got = next;
       mumble(0.5);
-    }, ctrl.signal, pic?.id, handed);
+    }, ctrl.signal, pic?.id, handed, { asked: looking, gone: setAway });
+    setAway("");
+    if (r.from?.length && got) put(got + lookedLine(r.from));
     if (r.noted) setNote("Tyrone wrote something in your memory.");
     if (r.did?.length) { setNote(DID[r.did[0]] ?? ""); void turnOut(); }
     stop.current = null;
@@ -296,7 +303,7 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
     setLens("");
   };
   const reshoot = (was: ReelWork) => { const n = desk.n; const w = startReel(was, desk.id, (t) => { if (desk.n === n) desk.id = t; }); if (w) setLines((l) => l.map((x) => (x.reel === was.key ? { ...x, reel: w.key } : x))); };
-  const press = () => (lens === "image" ? develop() : lens === "film" ? shootIt() : void send(text));
+  const press = () => (lens === "look" ? (setLens(""), void send(text, undefined, true)) : lens === "image" ? develop() : lens === "film" ? shootIt() : void send(text));
   /** Asking for a document is only asking. This starts the sentence, so nobody has to wonder how. */
   const paperwork = () => { setShelf(""); setLens(""); setText((t) => t || `${tr("Make me a PDF of")} `); requestAnimationFrame(() => { const b = box.current; b?.focus(); b?.setSelectionRange(b.value.length, b.value.length); }); };
   const develop = () => {
@@ -383,15 +390,16 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
           const asked = l.who === "tyrone" && l.photo ? pullPicture(lines[i - 1]?.text ?? "") : null;
           if (work || (l.who === "tyrone" && l.photo)) return <div key={l.work ?? l.photo} className="tyrone pic3"><PictureCard work={work} photo={l.photo} prompt={work?.prompt ?? asked?.prompt ?? ""} ratio={work?.ratio ?? asked?.ratio ?? "1:1"} still={still} grew={() => { const el = list.current; if (el && stuck.current) el.scrollTop = el.scrollHeight; }} again={redo} edit={reword} /></div>;
           const reel = l.who === "tyrone" ? pullReel(l.text) : null;
-          if (l.reel || reel) return <div key={l.reel ?? reel} className="tyrone pic3"><FilmCard work={l.reel ? reels.works.get(l.reel) : undefined} id={reel ?? undefined} still={still} grew={() => { const el = list.current; if (el && stuck.current) el.scrollTop = el.scrollHeight; }} again={reshoot} edit={(id, shape, secs) => filmOn({ id, shape, secs })} /></div>;
+          if (l.reel || reel) return <div key={l.reel ?? reel} className="tyrone pic3"><FilmCard work={l.reel ? reels.works.get(l.reel) : undefined} id={reel ?? undefined} owner={owner} still={still} grew={() => { const el = list.current; if (el && stuck.current) el.scrollTop = el.scrollHeight; }} again={reshoot} edit={(id, shape, secs) => filmOn({ id, shape, secs })} /></div>;
           return (
             <div key={i} className={`${l.who}${l.aside ? " aside" : ""}`}>
               {l.photo && <img className="mypic" src={mediaUrl(l.photo)} alt="Your photo" loading="lazy" />}{l.who === "me" ? pullPicture(l.text) ? <Asked text={l.text} /> : pullFilm(l.text) ? <AskedFilm text={l.text} /> : <Mine text={l.text} still={still} /> : <Told text={l.text} aside={l.aside} still={still} writing={busy && i === lines.length - 1} grew={() => { const el = list.current; if (el && i === lines.length - 1) el.scrollTop = el.scrollHeight; }} />}
-              {l.who === "tyrone" && !l.aside && !(busy && i === lines.length - 1) && <button className="copy" aria-label="Copy what he said" onClick={() => void navigator.clipboard?.writeText(unmarkedDocs(l.text)).then(() => { setCopied(i); setTimeout(() => setCopied(-1), 1600); })}>{copied === i ? "Copied" : <Icon d="M9 9h10v10H9zM5 15V5h10" />}</button>}
+              {l.who === "tyrone" && !l.aside && !(busy && i === lines.length - 1) && <button className="copy" aria-label="Copy what he said" onClick={() => void navigator.clipboard?.writeText(unmarkedDocs(pullLooked(l.text).said)).then(() => { setCopied(i); setTimeout(() => setCopied(-1), 1600); })}>{copied === i ? "Copied" : <Icon d="M9 9h10v10H9zM5 15V5h10" />}</button>}
+              {!busy && !lens && i === lines.length - 1 && moreToIt(l) && <button className="gofurther" onClick={() => void send(tr("Tell me more about that."))}>Tell me more</button>}
             </div>
           );
         })}
-        {busy && lines[lines.length - 1]?.who === "me" && <div className="tyrone wait" aria-label="Tyrone is thinking"><i /><i /><i /></div>}
+        {busy && lines[lines.length - 1]?.who === "me" && <div className="tyrone wait" role="status" aria-label={away ? undefined : "Tyrone is thinking"}><i /><i /><i />{away && <span>{away === "x" ? "Checking what people are posting" : "Looking it up"}</span>}</div>}
       </div>
       {(note || photo || paper || papers.length > 0) && <div className="chatnote">{papers.map((p) => <span key={p.n} className={`paperchip${p.got ? "" : " going"}`} style={{ "--far": p.far } as Record<string, number>}><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 15.500h6" /><b translate="no">{p.name}</b>{!p.got && <small role="status">{p.far < 1 ? "Sending" : "Opening"}</small>}<button type="button" aria-label="Take the file off" onClick={() => setPapers((l) => l.filter((x) => x.n !== p.n))}><Icon d="M5 5l14 14M19 5L5 19" /></button></span>)}{paper && <span className="paperchip"><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 15.500h6" /><b translate="no">{paper.name}</b><button type="button" aria-label="Take the file off" onClick={() => { setPaper(null); setNote(""); }}><Icon d="M5 5l14 14M19 5L5 19" /></button></span>}{photo && <span className="held2"><img src={photo.url} alt="Photo ready to send" /><button type="button" aria-label="Take the photo off" onClick={() => setPhoto(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button></span>}{note && (note.startsWith("Tyrone wrote something") ? <button className="link" onClick={() => setWhich("memory")}>{note}</button> : Object.values(DID).includes(note) ? <button className="link" onClick={() => setWhich(note === DID.note ? "notes" : "goals")}>{note}</button> : <p role="status">{note}</p>)}</div>}
       <input ref={file} type="file" accept="image/*" hidden onChange={(e: { target: HTMLInputElement }) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
@@ -401,6 +409,7 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
           <button role="menuitem" className="first" onClick={lensOn}><Icon d="M4 5h16v14H4zM4 16l4.500-4.500 3.500 3.500 2.500-2.500L20 18M15.500 9.500h.01" /><span><b>Create an image</b><small>{paused ? "Closed for upgrades" : quota && nextSize(quota) ? leftLine(quota, nextSize(quota)!) : quota ? "None left today" : "Say what you want to see"}</small></span></button>
           <button role="menuitem" onClick={() => filmOn()}><Icon d="M4 6h11v12H4zM15 10l5-3v10l-5-3z" /><span><b>Create a video</b><small>{reels.paused ? "Closed for upgrades" : reelsLeft(reels.quota) || "He writes it, your phone films it"}</small></span></button>
           <button role="menuitem" onClick={paperwork}><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6" /><span><b>Make a document</b><small>PDF, Word or Excel, yours to save</small></span></button>
+          <button role="menuitem" onClick={() => { setShelf(""); setNote(""); setLens("look"); box.current?.focus(); }}><Icon d="M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM3.500 12h17M12 3.500c2.500 2.300 3.700 5.200 3.700 8.500s-1.200 6.200-3.700 8.500c-2.500-2.300-3.700-5.200-3.700-8.500s1.200-6.200 3.700-8.500z" /><span><b>Look something up</b><small>News, scores, prices, anything on the web</small></span></button>
           <button role="menuitem" className="after" onClick={() => { setShelf(""); file.current?.click(); }}><Icon d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4zM12 10.200a3.200 3.200 0 1 0 0 6.400 3.200 3.200 0 0 0 0-6.400z" /><span><b>Add a photo</b><small>Take one or pick one, and he'll have a look</small></span></button>
           <button role="menuitem" onClick={() => { setShelf(""); doc.current?.click(); }}><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 15.500h6" /><span><b>Add a file</b><small>PDF, Word, Excel, slides or notes</small></span></button>
           <button role="menuitem" onClick={() => setShelf("gifs")}><i translate="no">GIF</i><span><b>Send a GIF</b><small>From the squad's own</small></span></button>
@@ -409,14 +418,15 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
       {shelf === "picture" && <Maker again={seed} make={picture} close={() => { setSeed(null); setShelf((s) => (s === "picture" ? "" : s)); }} />}
       {shelf === "gifs" && <GifSheet ours close={() => setShelf("")} send={(g) => { setShelf(""); if ("own" in g) void send(`${text.trim()}\n${gifLine(g.own)}`); }} />}
       {lens === "film" && <div className="lens forfilm" role="status"><i /><p><b>{cut.was ? "Change the video" : "Create a video"}</b>{reels.quota && <small>{reelsLeft(reels.quota)}</small>}</p><button type="button" className="x" aria-label="Never mind the video" onClick={() => setLens("")}><Icon d="M5 5l14 14M19 5L5 19" /></button><FilmLens owner={owner} o={cut} set={(o) => setCut({ ...cut, ...o })} /><div className="reelhelp"><button type="button" disabled={fixing || !text.trim()} onClick={() => void fixIt()}><Icon d="M5 19L15 9M14 4l1 2.5L17.5 7.5 15 8.5 14 11 13 8.5 10.5 7.5 13 6.5zM19 12l.6 1.4L21 14l-1.4.6L19 16l-.6-1.4L17 14l1.4-.6z" />{fixing ? "Fixing" : "Fix Prompt"}</button>{rough && !fixing && <button type="button" onClick={() => { setText(rough); setRough(""); setNote(""); }}>Put mine back</button>}{!cut.was && STARS.map((s) => <button type="button" key={s} aria-pressed={stars.includes(s)} onClick={() => setStars((l) => (l.includes(s) ? l.filter((x) => x !== s) : [...l, s]))}>{s}</button>)}</div></div>}
+      {lens === "look" && <div className="lens forlook" role="status"><i /><p><b>Look something up</b><small>He checks the web before he answers</small></p><button type="button" className="x" aria-label="Never mind looking it up" onClick={() => setLens("")}><Icon d="M5 5l14 14M19 5L5 19" /></button></div>}
       {lens === "image" && <div className="lens" role="status"><i /><p><b>Create an image</b>{quota && nextSize(quota) && <small>{leftLine(quota, nextSize(quota)!)}</small>}</p><button type="button" onClick={options}>Options</button><button type="button" className="x" aria-label="Never mind the image" onClick={() => setLens("")}><Icon d="M5 5l14 14M19 5L5 19" /></button></div>}
       <form className={lens ? "lit" : undefined} onSubmit={(e: { preventDefault(): void }) => { e.preventDefault(); press(); }}>
-        <button type="button" className="plus" hidden={lens === "film"} aria-label={lens ? "Add a photo for it to go by" : "Make or add something"} aria-expanded={shelf === "plus"} onClick={() => (lens ? file.current?.click() : setShelf(shelf === "plus" ? "" : "plus"))}><Icon d="M12 5v14M5 12h14" /></button>
-        <textarea ref={box} rows={1} value={text} maxLength={8000} aria-label="Say something to Tyrone" placeholder={hearing ? "I'm listening, partner" : lens === "film" ? (cut.was ? "What should change?" : "Describe your video") : lens ? "Describe your image" : "Talk to Tyrone"} enterKeyHint="send"
+        <button type="button" className="plus" hidden={lens === "film" || lens === "look"} aria-label={lens ? "Add a photo for it to go by" : "Make or add something"} aria-expanded={shelf === "plus"} onClick={() => (lens ? file.current?.click() : setShelf(shelf === "plus" ? "" : "plus"))}><Icon d="M12 5v14M5 12h14" /></button>
+        <textarea ref={box} rows={1} value={text} maxLength={8000} aria-label="Say something to Tyrone" placeholder={hearing ? "I'm listening, partner" : lens === "film" ? (cut.was ? "What should change?" : "Describe your video") : lens === "look" ? "What should he look up?" : lens ? "Describe your image" : "Talk to Tyrone"} enterKeyHint="send"
           onChange={(e: { target: { value: string } }) => setText(e.target.value)}
           onKeyDown={(e: { key: string; shiftKey: boolean; nativeEvent: { isComposing?: boolean }; preventDefault(): void }) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); press(); } }} />
         {busy ? <button type="button" className="go2" aria-label="Stop him" onClick={() => stop.current?.abort()}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg></button>
-          : text.trim() || photo || paper || papers.length || !earMaker() ? <button className="go2" aria-label={lens ? "Make it" : "Send"} disabled={lens ? !text.trim() || (lens === "film" ? reels.busy : baking) : uploading || (!text.trim() && !photo && !paper && !papers.length)}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
+          : text.trim() || photo || paper || papers.length || !earMaker() ? <button className="go2" aria-label={lens && lens !== "look" ? "Make it" : "Send"} disabled={lens ? !text.trim() || (lens === "film" ? reels.busy : lens === "image" && baking) : uploading || (!text.trim() && !photo && !paper && !papers.length)}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
           : <button type="button" className={`go2${hearing ? " hot" : ""}`} aria-label={hearing ? "Stop listening" : "Speak instead of typing"} onClick={dictate}><Icon d="M12 4a2.6 2.6 0 0 1 2.6 2.6v5a2.6 2.6 0 0 1-5.2 0v-5A2.6 2.6 0 0 1 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V21" /></button>}
       </form>
       <Pockets open={setWhich} left={leftToday(pock)} />
@@ -424,7 +434,7 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
         <div className="past" role="dialog" aria-label="Past conversations">
           <button className="b pri" onClick={fresh}>New conversation</button>
           {threads.length > 0 && <Box label="Search what you've said" type="search" value={find} onChange={setFind} autoComplete="off" />}
-          {hits ? <ul>{hits.map((h, i) => <li key={i}><button onClick={() => { setFind(""); void open(h.id); }}><b translate="no">{pullPicture(h.text)?.prompt ?? pullFilm(h.text)?.brief ?? unmarkedDocs(pullPapers(h.text).said || h.text)}</b><small translate="no">{h.title}</small></button></li>)}{!hits.length && <li><p className="soft">Nothing about that yet.</p></li>}</ul> : threads.length ? <ul>{threads.map((t) => <li key={t.id} className={t.id === desk.id ? "here" : undefined}><button onClick={() => void open(t.id)}><b translate="no">{t.title}</b><small>{ago(t.at)}</small></button><button className={sure === t.id ? "sure" : undefined} aria-label={`Forget "${t.title}"`} onClick={() => void forget(t.id)}>{sure === t.id ? "Sure?" : <Icon d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7" />}</button></li>)}</ul> : <p className="soft">{isPractice() ? "Conversations are kept on the real site, not here." : "Nothing here yet. Say something and I'll remember it."}</p>}
+          {hits ? <ul>{hits.map((h, i) => <li key={i}><button onClick={() => { setFind(""); void open(h.id); }}><b translate="no">{pullPicture(h.text)?.prompt ?? pullFilm(h.text)?.brief ?? unmarkedDocs(pullLive(pullLooked(pullPapers(h.text).said || h.text).said).said)}</b><small translate="no">{h.title}</small></button></li>)}{!hits.length && <li><p className="soft">Nothing about that yet.</p></li>}</ul> : threads.length ? <ul>{threads.map((t) => <li key={t.id} className={t.id === desk.id ? "here" : undefined}><button onClick={() => void open(t.id)}><b translate="no">{t.title}</b><small>{ago(t.at)}</small></button><button className={sure === t.id ? "sure" : undefined} aria-label={`Forget "${t.title}"`} onClick={() => void forget(t.id)}>{sure === t.id ? "Sure?" : <Icon d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7" />}</button></li>)}</ul> : <p className="soft">{isPractice() ? "Conversations are kept on the real site, not here." : "Nothing here yet. Say something and I'll remember it."}</p>}
           {threads.length > 1 && <button className="b sec" onClick={() => void forget("all")}>{sure === "all" ? "Tap again to forget them all" : "Forget every conversation"}</button>}
           <button className="b sec" onClick={() => go("memory")}>What he remembers about me</button>
           <button className="b sec" onClick={() => go("@tyrone")}>About Tyrone</button>
@@ -447,7 +457,9 @@ const PAPER_WHY: Record<string, string> = {
   asleep: "My thinking's switched off till Brent plugs it in. Come back soon, partner.",
   unavailable: "That didn't send. Try again.",
 };
-const DID: Record<string, string> = { goal: "Tyrone added that to your goals.", note: "Tyrone put that in your notes.", tick: "Tyrone ticked that off your goals." };
+const DID: Record<string, string> = { goal: "Tyrone added that to your goals.", note: "Tyrone put that in your notes.", tick: "Tyrone ticked that off your goals.", library: "Tyrone wrote that in the squad library." };
+/** A short answer with something behind it gets a way to hear the rest. Small talk, documents, questions back and long answers don't. */
+const moreToIt = (l: Line) => { if (l.who !== "tyrone" || l.aside || hasDoc(l.text)) return false; const t = pullLooked(l.text).said.trim(); return t.length > 110 && t.length < 900 && !/[?\uff1f]\W*$/.test(t); };
 const hour = (h = new Date().getHours()) => (h < 5 ? "Up late" : h < 12 ? "Mornin'" : h < 17 ? "Afternoon" : "Evenin'");
 
 const BOLD = /\*\*([^*\n]+)\*\*/;
@@ -477,14 +489,15 @@ function blocks(text: string): Block[] {
 }
 /** What they said, with the GIF they sent under it. */
 function Mine({ text, still }: { text: string; still: boolean }) {
-  const { said: all, papers } = pullPapers(text);
+  const { said: all, papers } = pullPapers(pullLive(text).said);
   const { said, file } = pullFile(all);
   const { text: t, gif } = pullGif(said);
   return <>{papers.map((p) => <span key={p.id} className="paperchip"><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 15.500h6" /><b translate="no">{p.name}</b></span>)}{file && <span className="paperchip"><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 15.500h6" /><b translate="no">{file.name}</b></span>}{t && <p translate="no">{t}</p>}{gif && <GifPic g={gif} still={still} />}</>;
 }
 /** What he said, with any documents in it as cards. */
 function Told({ text, aside, still, writing, grew }: { text: string; aside?: boolean; still: boolean; writing: boolean; grew(): void }) {
-  return <>{pieces(text).map((p, i) => (typeof p === "string" ? <div key={i} className="words" translate={aside ? undefined : "no"}><Words text={p} still={still} /></div> : <DocCard key={i} d={p} writing={writing} grew={grew} />))}</>;
+  const { said, from } = pullLooked(text);
+  return <>{pieces(said).map((p, i) => (typeof p === "string" ? <div key={i} className="words" translate={aside ? undefined : "no"}><Words text={p} still={still} /></div> : <DocCard key={i} d={p} writing={writing} grew={grew} />))}<Places from={from} /></>;
 }
 function Words({ text, still = false }: { text: string; still?: boolean }) {
   return (

@@ -9,6 +9,7 @@ import type { Engine } from "./engine";
 import { useSpot } from "./spot";
 import { Box, Lever } from "./fields";
 import { tr } from "./lang";
+import { liveLine } from "../lib/home/recap";
 import { Totals } from "./Totals";
 import { Page } from "./Win";
 
@@ -29,7 +30,7 @@ export function Live({ pulse, home, eggs, claim, say, go, ask }: { /** Something
   const [rooms, setRooms] = useState<{ brent: RoomRow[]; squad: RoomRow[]; watch: Watch } | null | undefined>(undefined);
   const load = useCallback(async () => setRooms(await getRooms()), []);
   useEffect(() => { void load(); const t = setInterval(() => { if (!document.hidden) void load(); }, 20_000); return () => clearInterval(t); }, [load]);
-  if (open) return <OneRoom id={open} owner={home.owner} back={() => { setOpen(""); void load(); }} go={go} say={say} />;
+  if (open) return <OneRoom id={open} owner={home.owner} back={() => { setOpen(""); void load(); }} go={go} say={say} ask={ask} />;
   const on = [...(rooms?.brent ?? []), ...(rooms?.squad ?? [])].filter((r) => r.on);
   return (
     <Page className="live">
@@ -137,7 +138,7 @@ function Mine({ watch, rooms, open, load, say, go, ask }: { ask(q: string): void
 }
 
 /** One LIVE, start to finish. While it's on, it fills itself in. */
-function OneRoom({ id, owner, back, go, say }: { id: string; owner: boolean; back(): void; go: Go; say: Say }) {
+function OneRoom({ id, owner, back, go, say, ask }: { ask(q: string): void; id: string; owner: boolean; back(): void; go: Go; say: Say }) {
   const [d, setD] = useState<Receipt | null | undefined>(undefined);
   const [kind, setKind] = useState<"" | "c" | "g" | "f" | "s">("");
   const [find, setFind] = useState("");
@@ -172,6 +173,7 @@ function OneRoom({ id, owner, back, go, say }: { id: string; owner: boolean; bac
       <header className="rhead"><span className={`who${r.on ? " on" : ""}`}>{r.mini ? <Face u={r.u ?? ""} face={r.face} mini={r.mini} /> : <img className="mug" src="/icons/live.webp" alt="" />}</span><div><h3 translate="no">{r.name}</h3><p translate="no">{dated(r.startedAt)}, {long(r)}</p></div>{r.on && <em>LIVE</em>}</header>
       <Figures items={[...(r.on ? [["watching now", r.viewers] as [string, number]] : []), ["most at once", r.peak], ["people", r.people], ["comments", r.comments], ["likes", r.likes], ["gifts", r.gifts], ["coins", r.coins], ["new follows", r.follows], ["shares", r.shares]]} />
       {d.crowd.length > 2 && <Crowd points={d.crowd} />}
+      <div className="stack"><button className="b pri" onClick={() => ask(liveLine(tr("Give me a recap of this LIVE."), r.id))}>Get Tyrone's recap</button></div>
       <h3>Who showed up</h3>
       <Pick label="Sort by" value={by} options={[["coins", "Gifts"], ["comments", "Comments"], ["likes", "Likes"]]} onPick={setBy} />
       <ol className="guests">{guests.slice(0, all ? 500 : 10).map((g, i) => <One key={g.key} g={g} n={i + 1} go={go} />)}</ol>

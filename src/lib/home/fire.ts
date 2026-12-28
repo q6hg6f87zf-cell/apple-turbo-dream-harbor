@@ -22,6 +22,8 @@ export type Said = {
   sticker?: { id: string; media: string; name: string };
   gif?: Gif;
   poll?: Poll;
+  /** Where Tyrone looked, when he went and checked. */
+  places?: string[];
   /** Something being celebrated: the page words it in the reader's own language. */
   event?: Cheer;
 };

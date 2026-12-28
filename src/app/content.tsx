@@ -30,7 +30,7 @@ export const POINTS: [string, string][] = [
 ];
 
 /** Ways to start talking to him. */
-export const STARTERS = ["Who are you, exactly?", "Tell me something about the squad", "Write me a comment for the LIVE", "Tell me a joke"];
+export const STARTERS = ["Who are you, exactly?", "What did I miss on the last LIVE?", "Write me a comment for the LIVE", "Tell me a joke"];
 /** How he's really put together, in plain words. Source: tyrone-bot README. */
 export const WORKS: [string, string][] = [
   ["He listens", "To you, and to Brent's TikTok LIVEs."],

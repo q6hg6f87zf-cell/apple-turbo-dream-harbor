@@ -228,7 +228,7 @@ export const fixAllowed = async (sql: Sql, me: Account, hour: number, day: numbe
 
 // ---- for Brent's desk ----
 /** One more answer on somebody's tab. Never worth failing over. */
-export async function spent(sql: Sql, account: string, kind: "chat" | "campfire" | "fix" | "file" | "film", ticks: number, now = Date.now()) {
+export async function spent(sql: Sql, account: string, kind: "chat" | "campfire" | "fix" | "file" | "film" | "look" | "words", ticks: number, now = Date.now()) {
   await sql.query("insert into squad_spend as s (account_id, day, kind, n, ticks) values ($1, $2::date, $3, 1, $4) on conflict (account_id, day, kind) do update set n = s.n + 1, ticks = s.ticks + excluded.ticks", [account, dayIn(limits().zone, now), kind, Math.round(ticks)]).catch(() => undefined);
 }
 export async function ledger(sql: Sql, now = Date.now()) {

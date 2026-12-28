@@ -73,13 +73,17 @@ ANSWER WITH ONE JSON OBJECT AND NOTHING ELSE:
 - If the brief asks for something that can't be made decent (sexual content, gore, hate, a real person, passing something off as real), plan the nearest decent thing. If there's nothing decent in it, answer with exactly: NO`;
 
 const read = (skills: string[]) => skills.map((k) => SKILLS[k] && `### SKILL: ${k}\n${SKILLS[k]}`).filter(Boolean).join("\n\n");
+/** What he's learned so far, and a scene to measure up to: see lessons.server.ts. */
+export type Study = { notes: string; model: string };
+const LESSON = `- After the code, on a line of its own, leave yourself one thing to remember for every film after this: LESSON: then a plain sentence under 25 words. It's about how to draw, move, light or code things in general. Nothing about this film, its story or who asked for it.`;
 /** Then he writes one scene of it. */
-export const author = (book: string, skills: string[]) => `${ROOM}
+export const author = (book: string, skills: string[], study: Study = { notes: "", model: "" }) => `${ROOM}
 
 THE USER'S MESSAGE is JSON: "plan" (the whole film), "scene" (the number of the one you're writing, counting from 0), "seconds" (how long it runs), "shape", and sometimes "opening" (the code of scene 0, already written) or "previous" (an older version of this very scene) with "change", or "error" (what went wrong when "previous" was run). ${TRUST}
 - Write that one scene and nothing of the others. It fills its whole length.
 - With "opening": the same characters, colours and light, so copy the parts that draw them. Everything else is this scene's own.
 - With "previous" and "error": fix what broke, change nothing else, and give back the whole scene.
+  ${LESSON.slice(2)}
 - With "previous" and "change": make the change and keep the rest.
 - If the plan has more than one scene, sound() is only for things that make a noise on screen, landing on the frame. The music's written afterwards. If there's one scene, write the music here too.
 - Scenes are cut together. If the plan's "next" says anything but a plain cut, draw your half of it in your last or first half second.
@@ -87,14 +91,17 @@ THE USER'S MESSAGE is JSON: "plan" (the whole film), "scene" (the number of the 
 THE PLAYBOOK
 ${book}
 
-${read(skills) || EXAMPLE}`;
+${read(skills) || (study.model ? "" : EXAMPLE)}
+
+${[study.notes, study.model].filter(Boolean).join("\n\n")}`.trimEnd();
 /** He looks at what he made before anybody else does. */
-export const looker = (book: string, skills: string[]) => `${author(book, skills)}
+export const looker = (book: string, skills: string[], study?: Study) => `${author(book, skills, study)}
 
 RIGHT NOW YOU'RE CHECKING YOUR OWN WORK. "previous" is a scene you wrote. The first picture is six stills from start to finish. The second is six in a row, a tenth of a second apart, so you can see how things move. "facts" was measured from them.
 Go down the checklist, honestly, the way a stranger holding a phone would see it. Look hardest for: too dark, floating or cut-through things, somebody too small or cut off, a camera that never moves, motion without weight, big empty areas.
 - If a stranger would be impressed as it is, answer with exactly: GOOD
-- Otherwise fix it: change whatever needs changing, however much that is, and give back the whole scene as one \`\`\`js block. The idea, the characters and the length stay the same.`;
+- Otherwise fix it: change whatever needs changing, however much that is, and give back the whole scene as one \`\`\`js block. The idea, the characters and the length stay the same.
+${LESSON}`;
 /** The music, once everything else is timed. */
 export const scorer = (book: string) => `${ROOM}
 
@@ -143,7 +150,7 @@ export function readPlan(said: string, secs: number): Plan | null {
 /** The code out of his answer. */
 export function readCode(said: string): { title: string; code: string } | null {
   const m = /```(?:js|javascript|jsx|ts)?\s*\n([\s\S]*?)(?:\n```|$)/i.exec(said);
-  const code = (m ? m[1] : /\breturn\s*\{[\s\S]*\bdraw\b/.test(said) ? said : "").trim();
+  const code = (m ? m[1] : /\breturn\s*\{[\s\S]*\bdraw\b/.test(said) ? said.replace(/^\W{0,3}LESSON\W{0,3}:.*$/im, "") : "").trim();
   if (code.length < 60 || code.length > 80_000 || !/\bdraw\b/.test(code) || !/\breturn\b/.test(code)) return null;
   const title = (/^\s*\/\/\s*title:\s*(.+)$/im.exec(code)?.[1] ?? "").replace(/[<>]/g, "").trim();
   return { title: [...title].slice(0, 70).join(""), code };

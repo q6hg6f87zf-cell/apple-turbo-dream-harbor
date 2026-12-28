@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { env } from "@/lib/env.server";
 
 /** Where Grok lives. xAI moved it here from api.x.ai; the old address still answers, and XAI_BASE_URL can point anywhere else. */
@@ -27,10 +28,19 @@ const EFFORTS = ["low", "medium", "high"];
  * GROK_EFFORT in Vercel changes it for all of it, GROK_FILM_EFFORT for videos alone.
  */
 export const effort = (own = "") => [own, env("GROK_EFFORT")?.trim() ?? ""].find((e) => EFFORTS.includes(e)) ?? "low";
+/**
+ * Every message starts with the same few pages about who he is. Sent with the same tag, xAI keeps those pages warm in one place
+ * and picks up from there, which makes him quicker to start and cheaper to run.
+ */
+const nest = (body: object) => {
+  const b = body as { messages?: { content?: unknown }[]; input?: { content?: unknown }[] };
+  const h = createHash("sha256").update(String((b.messages ?? b.input)?.[0]?.content ?? "").slice(0, 600)).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+};
 /** Asks Grok something with the thinking turned down. A model that doesn't take the setting is asked again without it, rather than failing. */
 export async function askGrok(path: "chat/completions" | "responses", body: object, signal: AbortSignal, send: typeof fetch = fetch, own = ""): Promise<Response> {
-  const go = (more: object) => send(`${xaiAt()}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: xaiKey() }, signal, body: JSON.stringify({ ...body, ...more }) });
-  const r = await go(path === "responses" ? { reasoning: { effort: effort(own) } } : { reasoning_effort: effort(own) });
+  const go = (more: object) => send(`${xaiAt()}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: xaiKey(), ...(path === "chat/completions" && { "x-grok-conv-id": nest(body) }) }, signal, body: JSON.stringify({ ...body, ...more }) });
+  const r = await go(path === "responses" ? { reasoning: { effort: effort(own) }, prompt_cache_key: nest(body) } : { reasoning_effort: effort(own) });
   return r.status === 400 && /reasoning/i.test(await r.clone().text().catch(() => "")) ? go({}) : r;
 }
 /** What an answer came to, in ticks. Ten billion of them is one US dollar. */

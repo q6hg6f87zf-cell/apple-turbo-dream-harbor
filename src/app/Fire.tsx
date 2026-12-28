@@ -6,6 +6,7 @@ import { Face, Icon, plate } from "./bits";
 import type { Engine } from "./engine";
 import { tr } from "./lang";
 import { draft } from "./now";
+import { Places } from "./Places";
 import { CheerCard, Clip, FileCard, FILES, GifPic, GifSheet, keep, MOST_FILE, Pic, PollCard, PollSheet, Recorder, Shared, shrink, StickerSheet, Voice, WHY } from "./share";
 
 const MARK: Record<Mark, string> = { heart: "❤️", laugh: "😂", moon: "🌙", fire: "🔥", wow: "😮" };
@@ -224,6 +225,15 @@ export function Fire({ owner, me, go, say, onSeen, still = false }: { still?: bo
     setPick(0);
     void fire({ do: "mark", id: s.id, mark: m, on: !mine }).then(() => quick.current());
   };
+  /** A message in the reader's own language, under the one that was written. Only they see it. */
+  const [tongues, setTongues] = useState<Record<number, { text: string; note: string }>>({});
+  const translate = async (s: Said) => {
+    setPick(0);
+    const put = (text: string, note: string) => setTongues((t) => ({ ...t, [s.id]: { text, note } }));
+    put("", "Translating.");
+    const r = await fire({ do: "tongue", id: s.id });
+    put(r.ok ? String(r.text ?? "") : "", r.ok ? "That's already in your language." : r.error === "slow down" ? "That's a lot of translating for one day. More tomorrow." : "Couldn't translate that just now. Try again in a minute.");
+  };
   const reply = (s: Said) => { setTo(s); setPick(0); box.current?.focus(); };
   // Names to finish for them, from whoever's about.
   const half = /(?:^|\s)@([a-z0-9_]{0,20})$/i.exec(text)?.[1]?.toLowerCase();
@@ -278,6 +288,8 @@ export function Fire({ owner, me, go, say, onSeen, still = false }: { still?: bo
                   {!s.gone && s.gif && <GifPic g={s.gif} still={still} />}
                   {!s.gone && s.poll && <PollCard p={s.poll} mine={s.mine || owner} again={() => quick.current()} />}
                   {!s.gone && !s.thinking && s.body && <Text body={s.body} go={go} />}
+                  {!s.gone && s.places && <Places from={s.places} />}
+                  {tongues[s.id] && !s.gone && <div className="intongue" role="status">{tongues[s.id].text ? <p translate="no">{tongues[s.id].text}</p> : <p>{tongues[s.id].note}</p>}<small>{tongues[s.id].text ? "Translated by Tyrone" : ""}</small><button onClick={() => setTongues(({ [s.id]: _, ...rest }) => rest)}>Hide</button></div>}
                   {s.edited && !s.gone && <small className="fixed">Edited</small>}
                   {marks.length > 0 && <div className="marks">{marks.map((m) => <button key={m} aria-pressed={s.marks[m]![1]} aria-label={`${MARK_NAME[m]}, ${s.marks[m]![0]}`} onClick={() => mark(s, m)}>{MARK[m]} {s.marks[m]![0]}</button>)}</div>}
                 </div>
@@ -287,6 +299,7 @@ export function Fire({ owner, me, go, say, onSeen, still = false }: { still?: bo
                   <span>{MARKS.map((m) => <button key={m} aria-label={MARK_NAME[m]} onClick={() => mark(s, m)}>{MARK[m]}</button>)}</span>
                   <button onClick={() => reply(s)}>Reply</button>
                   {s.media && s.media.kind !== "voice" && <button onClick={() => { setPick(0); void keep(s.media!).then((ok) => !ok && setNote("That didn't download. Try again.")); }}>{s.media.kind === "file" ? "Save the file" : s.media.kind === "video" ? "Save the video" : "Save the picture"}</button>}
+                  {s.body && !s.mine && <button onClick={() => void translate(s)}>Translate</button>}
                   {s.body && <button onClick={() => { void navigator.clipboard?.writeText(s.body); setPick(0); }}>Copy</button>}
                   {s.mine && s.body && Date.now() - Date.parse(s.at) < 3_600_000 && <button onClick={() => { hold(null); setChange(s); setTo(null); setText(s.body); setPick(0); box.current?.focus(); }}>Fix it</button>}
                   {owner && <button onClick={() => void act(s, { do: "pin", on: !s.pinned }, s.pinned ? "Unpinned, boss." : "Pinned it up, boss.")}>{s.pinned ? "Unpin" : "Pin it"}</button>}

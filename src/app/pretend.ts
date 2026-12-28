@@ -13,6 +13,7 @@ import { lock, readDraw, readEntries, run, sha256, shown, type Draw, type Entry 
 import type { OneDraw, Typed } from "../lib/home/draws.server";
 import type { Receipt, RoomRow } from "../lib/home/receipts.server";
 import { engaged, readSpan, type Fan, type Sent, type Totals } from "../lib/home/totals";
+import { LIBRARY_MD } from "../lib/home/library";
 import { SOUL_MD } from "../lib/home/soul";
 import type { Happening, Now } from "../lib/home/town.server";
 import { MARKS, readFire, readPoll, summons, type Fire, type Mark, type Said, type Sticker } from "../lib/home/fire";
@@ -334,7 +335,7 @@ export const pretend = {
     const first = BLANK_MEMORY.replace("dislikes\n", "dislikes\n- Coffee first, talking second\n").replace("Just between us\n", "Just between us\n- This is the practice copy, so nobody's really writing this down\n");
     return { memory: k ? withBasics(d[0]?.body ?? first, k.profile) : first, pages: d };
   },
-  soul: () => ({ soul: state.soul, first: SOUL_MD, skills: state.skills, firstSkills: SKILLS_MD, film: "# film.md\nHow Tyrone makes a film. The whole of it is on the real site.", firstFilm: "# film.md\nHow Tyrone makes a film. The whole of it is on the real site." }),
+  soul: () => ({ soul: state.soul, first: SOUL_MD, skills: state.skills, firstSkills: SKILLS_MD, film: "# film.md\nHow Tyrone makes a film. The whole of it is on the real site.", firstFilm: "# film.md\nHow Tyrone makes a film. The whole of it is on the real site.", library: LIBRARY_MD, firstLibrary: LIBRARY_MD }),
   about: () => stage.read()?.about ?? "",
   async onDoc(b: Record<string, unknown>): Promise<Reply> {
     const k = stage.read();

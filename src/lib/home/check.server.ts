@@ -7,6 +7,9 @@ import { storeSize } from "./media.server";
 import { klipy, klipyOn } from "./gifs.server";
 import { mailFrom, mailOn } from "./mail.server";
 import { pushKeys } from "./push.server";
+import type { Kind } from "./look";
+import { lookLimits } from "./look.server";
+import { thinkWith } from "./papers.server";
 import { think } from "./talk.server";
 import { bucket, link } from "./video.server";
 
@@ -31,7 +34,7 @@ async function video(send: typeof fetch): Promise<Check> {
   return r.status === 404 ? { ...c, state: "good", note: `Bucket ${b.name} answers.` } : { ...c, state: "bad", note: r.status === 403 ? "The bucket refused the key. Check the key pair and that it can read and write." : `The bucket answered ${r.status}.` };
 }
 export async function checks(sql: Sql, send: typeof fetch = fetch): Promise<Check[]> {
-  const run = async (c: Pick<Check, "id" | "name">, f: () => Promise<Check>): Promise<Check> => { try { return await soon(f()); } catch (e) { return { ...c, state: "bad", note: why(e) }; } };
+  const run = async (c: Pick<Check, "id" | "name">, f: () => Promise<Check>, ms?: number): Promise<Check> => { try { return await soon(f(), ms); } catch (e) { return { ...c, state: "bad", note: why(e) }; } };
   return Promise.all([
     run({ id: "db", name: "Database" }, async () => { const t = Date.now(); const r = (await sql.query<{ size: string; bytes: unknown }>("select pg_size_pretty(pg_database_size(current_database())) as size, pg_database_size(current_database()) as bytes"))[0]; return { id: "db", name: "Database", state: "good", note: `Answers in ${Date.now() - t} ms. It's holding ${r.size}.` }; }),
     run({ id: "grok", name: "Tyrone's thinking" }, async () => {
@@ -40,6 +43,17 @@ export async function checks(sql: Sql, send: typeof fetch = fetch): Promise<Chec
       for await (const w of think([{ who: "me", text: "Say the word ready." }], "Answer with one word.", send)) said += w;
       return { id: "grok", name: "Tyrone's thinking", state: said ? "good" : "bad", note: said ? "Grok answered." : "Grok answered with nothing. Check the key and its credit." };
     }),
+    run({ id: "look", name: "Looking things up" }, async () => {
+      const c = { id: "look", name: "Looking things up" };
+      if (!env("XAI_API_KEY")) return { ...c, state: "off", note: "Uses the same XAI_API_KEY as Tyrone's thinking." };
+      if (!lookLimits().web.all) return { ...c, state: "off", note: "SEARCHES_EVERYONE is 0 in Vercel, so he answers from what he knows." };
+      // One real look, which costs about a cent. X costs more, so it isn't tried here.
+      const used = new Set<Kind>();
+      let from: unknown[] = [];
+      let said = "";
+      for await (const w of thinkWith([{ who: "me", text: "Look on the web: what's the date of the next full moon? One short sentence." }], "Search the web once, then answer in one sentence.", [], send, undefined, { tools: [{ type: "web_search" }], max_turns: 2, saw: (k) => used.add(k), from: (l) => { from = l; } })) said += w;
+      return { ...c, state: said && used.size ? "good" : "bad", note: !said ? "Grok answered with nothing." : used.size ? `He looked, and found it${from.length ? ` in ${from.length} ${from.length === 1 ? "place" : "places"}` : ""}. X works the same way, and only when somebody asks for it.` : "Grok answered without looking. Try again, and if it keeps up, check the key may use web search at console.x.ai." };
+    }, 60_000),
     run({ id: "live", name: "TikTok LIVE" }, async () => { if (!liveKey()) return { id: "live", name: "TikTok LIVE", state: "off", note: "Add TIKTOK_SIGN_API_KEY in Vercel. Without it there are no receipts, points or alerts." }; const e = await readEar(sql); return { id: "live", name: "TikTok LIVE", state: e.state === "badkey" ? "bad" : "good", note: e.state === "badkey" ? "The connector refused the key." : "Key's there. Go LIVE for a minute with the site open to be certain." }; }),
     run({ id: "mail", name: "Email codes" }, () => mail(send)),
     run({ id: "video", name: "Story uploads" }, () => video(send)),

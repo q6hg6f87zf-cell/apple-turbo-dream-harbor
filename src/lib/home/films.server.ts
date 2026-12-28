@@ -4,6 +4,8 @@ import { env } from "@/lib/env.server";
 import { allow, type Account } from "./accounts.server";
 import { author, fixer, looker, planner, readCode, readPlan, scorer } from "./author.server";
 import { readFilmMd } from "./docs.server";
+import { readReason } from "./lessons";
+import { learnFrom, study } from "./lessons.server";
 import { FILMS_A_DAY, FILMS_EVERYONE, filmLine, LONG_SECS, looksFor, MOST_BRIEF, MOST_MENDS, MOST_TRIES, readBrief, reelLine, type Slate, type Film, type FilmOrder, type FilmQuota, type FilmWhy, type Plan, type Scene, type Shape } from "./films";
 import { limits, onTeam, paused, spent } from "./images.server";
 import { dayIn, resetAfter } from "./images";
@@ -81,10 +83,10 @@ export async function dropFilm(sql: Sql, id: string, why: FilmWhy, ticks = 0) {
   await sql.query("delete from squad_turn where thread_id = $2 and (id = $1::bigint or answers = $1::bigint)", [r.turn, r.thread]);
   await sql.query("delete from squad_thread h where h.id = $1 and not exists (select 1 from squad_turn t where t.thread_id = h.id)", [r.thread]);
 }
-type Row = { id: string; title: string; shape: Shape; secs: number; brief: string; plan: string; score: string; state: "held" | "done" | "failed"; why: FilmWhy | ""; thread: string | null; at: string; key: string; was: string | null };
+type Row = { id: string; title: string; shape: Shape; secs: number; brief: string; plan: string; score: string; state: "held" | "done" | "failed"; why: FilmWhy | ""; thread: string | null; at: string; key: string; was: string | null; liked: number; because: string; teaches: boolean };
 type SceneRow = { n: number; secs: number; code: string; tries: number; mends: number; looks: number; busy: boolean };
 export type Whole = Omit<Row, "plan"> & { plan: Plan | null; rows: SceneRow[] };
-const ROW = "select id::text, key::text, title, shape, secs, brief, plan, score, state, why, was::text, thread_id::text as thread, at::text from squad_film where account_id = $1";
+const ROW = "select id::text, key::text, title, shape, secs, brief, plan, score, state, why, liked, because, teaches, was::text, thread_id::text as thread, at::text from squad_film where account_id = $1";
 const planOf = (v: string): Plan | null => { try { return v ? (JSON.parse(v) as Plan) : null; } catch { return null; } };
 const BUSY = "5 minutes";
 async function whole(sql: Sql, r: Row): Promise<Whole> {
@@ -95,7 +97,7 @@ export async function filmBy(sql: Sql, me: Account, by: { id?: string; key?: str
   const r = (await sql.query<Row>(`${ROW} and ${by.id ? "id" : "key"} = $2::uuid`, [me.id, by.id ?? by.key]))[0];
   return r ? whole(sql, r) : null;
 }
-export const showFilm = (f: Whole): Film => ({ id: f.id, title: f.title, shape: f.shape, secs: f.secs, brief: f.brief, score: f.score, scenes: f.rows.map((x) => ({ secs: x.secs, code: x.code, looks: Math.max(0, looksFor(f.rows.length) - x.looks) })) });
+export const showFilm = (f: Whole): Film => ({ id: f.id, title: f.title, shape: f.shape, secs: f.secs, brief: f.brief, score: f.score, liked: Number(f.liked) || 0, because: readReason(f.because), teaches: Boolean(f.teaches), scenes: f.rows.map((x) => ({ secs: x.secs, code: x.code, looks: Math.max(0, looksFor(f.rows.length) - x.looks) })) });
 export const boardOf = (f: Whole): Slate | null => (f.plan ? { id: f.id, title: f.plan.title, idea: f.plan.idea, scenes: f.rows.map((x) => ({ secs: x.secs, done: Boolean(x.code) })), music: f.rows.length < 2 ? "none" : f.score ? "done" : "wanted" } : null);
 export const filmsOnTheWay = async (sql: Sql, me: Account) => Promise.all((await sql.query<Row>(`${ROW} and state = 'held' and beat_at > now() - interval '${STALE}' order by at`, [me.id])).map(async (r) => ({ key: r.key, shape: r.shape, secs: r.secs, brief: r.brief, was: r.was ?? "", thread: r.thread, at: new Date(r.at).toISOString(), board: boardOf(await whole(sql, r)) })));
 /** The last one that turned up in this conversation: what "make it slower" means. */
@@ -145,7 +147,7 @@ async function ask(system: string, user: string | Part[], { line = () => undefin
   if (!said.trim() || end === "length") return { ok: false, why: "lost", ticks, said: end === "length" ? "Grok used up all its room before it finished." : "Grok sent nothing back." };
   return { ok: true, said, ticks };
 }
-export type Wrote = { ok: true; code: string; ticks: number } | { ok: false; why: FilmWhy; ticks: number; said: string };
+export type Wrote = { ok: true; code: string; ticks: number; /** Everything he sent, with the line he left himself. */ whole: string } | { ok: false; why: FilmWhy; ticks: number; said: string };
 /** Asks for code, and if there's a slip in it that anybody could see without running it, asks once more. */
 async function code(system: string, user: object, go: Go = {}): Promise<Wrote> {
   const by = go.by ?? Date.now() + 280_000;
@@ -155,10 +157,10 @@ async function code(system: string, user: object, go: Go = {}): Promise<Wrote> {
   if (!f) return { ok: false, why: "lost", ticks: r.ticks, said: `Grok sent ${r.said.length} characters with no usable code in them: ${r.said.replace(/\s+/g, " ").slice(0, 120)}` };
   const wrong = slip(f.code);
   // No time left to put it right here? The phone finds the same slip in a moment and asks for it on a fresh clock.
-  if (!wrong || by - Date.now() < 60_000) return { ok: true, code: f.code, ticks: r.ticks };
+  if (!wrong || by - Date.now() < 60_000) return { ok: true, code: f.code, ticks: r.ticks, whole: r.said };
   const again = await ask(system, JSON.stringify({ ...user, previous: f.code, error: wrong }), { ...go, by, effort: "low" });
   const g = again.ok ? readCode(again.said) : null;
-  return { ok: true, code: g && !slip(g.code) ? g.code : f.code, ticks: r.ticks + again.ticks };
+  return { ok: true, code: g && !slip(g.code) ? g.code : f.code, ticks: r.ticks + again.ticks, whole: again.ok ? again.said : r.said };
 }
 export async function makePlan(sql: Sql, a: { brief: string; shape: Shape; secs: number; before?: Whole | null }, go: Go = {}): Promise<{ ok: true; plan: Plan; ticks: number } | { ok: false; why: FilmWhy; ticks: number; said: string }> {
   const system = planner(await readFilmMd(sql), a.secs);
@@ -190,8 +192,9 @@ export async function writeScene(sql: Sql, f: Whole, n: number, before: Whole | 
   const p = f.plan.scenes[n];
   const old = p.from !== undefined ? before?.rows[p.from]?.code : undefined;
   const opening = n > 0 ? f.rows[0].code : "";
-  const r = await code(author(await readFilmMd(sql), f.plan.skills), { plan: f.plan, scene: n, seconds: it.secs, shape: f.shape, ...(old ? { previous: old, change: f.brief } : opening && { opening }) }, { ...go, ...(tries > 1 && { effort: "low" as const }) });
+  const r = await code(author(await readFilmMd(sql), f.plan.skills, await study(sql, f.plan.skills)), { plan: f.plan, scene: n, seconds: it.secs, shape: f.shape, ...(old ? { previous: old, change: f.brief } : opening && { opening }) }, { ...go, ...(tries > 1 && { effort: "low" as const }) });
   await beat(sql, f.id, r.ticks);
+  if (r.ok) await learnFrom(sql, r.whole, "broke");
   await sql.query("update squad_film_scene set claimed_at = null, code = case when code = '' then $3 else code end where film_id = $1::uuid and n = $2", [f.id, n, r.ok ? r.code : ""]);
   return r.ok ? { ok: true } : r;
 }
@@ -212,7 +215,7 @@ export async function lookAt(sql: Sql, f: Whole, n: number, seen: { wide: string
   if (!it?.code || !f.plan) return none();
   if (!(await sql.query(`update squad_film_scene set looks = looks + 1 where film_id = $1::uuid and n = $2 and looks < ${looksFor(f.rows.length)} returning n`, [f.id, n])).length) return none();
   const text = JSON.stringify({ plan: { ...f.plan, scenes: [f.plan.scenes[n]] }, scene: n, seconds: it.secs, shape: f.shape, facts: seen.facts, previous: it.code });
-  const r = await ask(looker(await readFilmMd(sql), f.plan.skills), [{ type: "text", text }, { type: "image_url", image_url: { url: seen.wide } }, { type: "image_url", image_url: { url: seen.close } }], go);
+  const r = await ask(looker(await readFilmMd(sql), f.plan.skills, await study(sql, f.plan.skills)), [{ type: "text", text }, { type: "image_url", image_url: { url: seen.wide } }, { type: "image_url", image_url: { url: seen.close } }], go);
   await beat(sql, f.id, r.ticks);
   if (!r.ok) return none(r.said);
   const c = readCode(r.said);
@@ -221,6 +224,7 @@ export async function lookAt(sql: Sql, f: Whole, n: number, seen: { wide: string
   await sql.query("update squad_film_scene set code = $3 where film_id = $1::uuid and n = $2 and code = $4", [f.id, n, c.code, it.code]);
   it.code = c.code;
   it.looks += 1;
+  await learnFrom(sql, r.said, "saw");
   return { film: showFilm(f), better: true, said: "" };
 }
 /** It ran on a phone and fell over. Each scene gets two goes at being put right. */
@@ -228,11 +232,12 @@ export async function mendScene(sql: Sql, f: Whole, n: number, broke: string, go
   if (n < 0) { await sql.query("update squad_film set score = 'return { draw() {}, sound() { return []; } };' where id = $1::uuid", [f.id]); return showFilm({ ...f, score: "" }); }
   const it = f.rows[n];
   if (!it?.code || !(await sql.query(`update squad_film_scene set mends = mends + 1 where film_id = $1::uuid and n = $2 and mends < ${MOST_MENDS} returning n`, [f.id, n])).length) return null;
-  const r = await code(author(await readFilmMd(sql), f.plan?.skills ?? []), { plan: f.plan ?? { title: f.title, idea: f.brief }, scene: n, seconds: it.secs, shape: f.shape, previous: it.code, error: broke }, { effort: "low", ...go });
+  const r = await code(author(await readFilmMd(sql), f.plan?.skills ?? [], await study(sql, f.plan?.skills ?? [])), { plan: f.plan ?? { title: f.title, idea: f.brief }, scene: n, seconds: it.secs, shape: f.shape, previous: it.code, error: broke }, { effort: "low", ...go });
   await beat(sql, f.id, r.ticks);
   if (!r.ok) return null;
   await sql.query("update squad_film_scene set code = $3 where film_id = $1::uuid and n = $2", [f.id, n, r.code]);
   it.code = r.code;
+  await learnFrom(sql, r.whole, "broke");
   return showFilm(f);
 }
 export async function fixBrief(sql: Sql, a: { idea: string; secs: number; shape: Shape; change: boolean }, send: typeof fetch = fetch): Promise<{ brief: string; ticks: number } | null> {

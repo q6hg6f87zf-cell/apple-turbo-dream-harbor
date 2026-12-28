@@ -29,7 +29,7 @@ export async function roomsOn(sql: Sql, me: Account): Promise<RoomRow[]> {
 const WHO = `left join squad_account a on ${tied("x.person_key")} and not a.banned`;
 const HID = "(coalesce(a.hidden, false) and a.id <> $2)";
 const shown = (r: R) => { const look = r.username && !r.hid ? readLook(r.page) : null; return { name: r.hid ? "A quiet star" : String(r.name), ...(r.handle && !r.hid ? { at: String(r.handle) } : {}), ...(look && { u: String(r.username), mini: look.mini, face: faceFor(look, r.face as string | null) }) }; };
-export async function receipt(sql: Sql, me: Account, id: string, q: { before?: string; find?: string; kind?: string } = {}): Promise<Receipt | null> {
+export async function receipt(sql: Sql, me: Account, id: string, q: { before?: string; find?: string; kind?: string; /** The biggest first, not the latest. */ big?: boolean } = {}): Promise<Receipt | null> {
   const r = (await sql.query<R>(`${ROOM} where r.session_id = $2`, [me.id, id]))[0];
   if (!r) return null;
   const top = room(r, me);
@@ -41,7 +41,7 @@ export async function receipt(sql: Sql, me: Account, id: string, q: { before?: s
     q.before ? [] : sql.query<R>(`select x.*, a.username, a.page, a.id = $2 as me, ${hid} as hid, (select f.stamp from squad_face f where f.account_id = a.id) as face from live_guest x ${WHO} where x.session_id = $1 and $2::uuid is not null order by x.coins desc, x.comments desc, x.likes desc limit 300`, [id, me.id]),
     q.before ? [] : sql.query<R>("select gift as name, max(pic) as pic, max(each) as each, sum(many) as many, sum(coins) as coins from live_gift where session_id = $1 and to_name is null group by gift order by sum(coins) desc, sum(many) desc limit 60", [id]),
     sql.query<R>(`select x.*, x.at::text as t, a.username, a.page, ${hid} as hid, (select f.stamp from squad_face f where f.account_id = a.id) as face from live_moment x ${WHO}
-      where x.session_id = $1 and x.kind = any($3::text[]) and ($4::timestamptz is null or x.at < $4::timestamptz) and ($5 = '' or (x.body ilike '%' || $5 || '%' or (x.name ilike '%' || $5 || '%' and not ${hid}))) and $2::uuid is not null order by x.at desc, x.id desc limit 81`,
+      where x.session_id = $1 and x.kind = any($3::text[]) and ($4::timestamptz is null or x.at < $4::timestamptz) and ($5 = '' or (x.body ilike '%' || $5 || '%' or (x.name ilike '%' || $5 || '%' and not ${hid}))) and $2::uuid is not null order by ${q.big ? "x.coins desc, " : ""}x.at desc, x.id desc limit 81`,
     [id, me.id, kinds, q.before && !Number.isNaN(Date.parse(q.before)) ? q.before : null, tidy(q.find, 60).replace(/[%_\\]/g, "")]),
   ]);
   return {
@@ -51,6 +51,18 @@ export async function receipt(sql: Sql, me: Account, id: string, q: { before?: s
     moments: moments.slice(0, 80).map((m): Moment => ({ id: String(m.id), kind: m.kind as Moment["kind"], ...told(m), host: Boolean(m.host), body: String(m.body), coins: num(m.coins), many: num(m.many), at: iso(String(m.t)) })),
     more: moments.length > 80, ...(all && num(r.theirs) > 0 && { theirs: num(r.theirs) }),
   };
+}
+/** A handful of what was typed, from the parts of a LIVE where the chat was busiest, and when those were. */
+export async function commentsOf(sql: Sql, me: Account, id: string, start: string, mine: boolean) {
+  const hid = mine ? "false" : HID;
+  const [busy, chat] = await Promise.all([
+    sql.query<R>("select floor(extract(epoch from at - $2::timestamptz) / 600) as b, min(at)::text as t, count(*) as many from live_moment where session_id = $1 and kind = 'c' group by 1 having count(*) > 4 order by count(*) desc limit 3", [id, start]),
+    sql.query<R>(`with c as (select x.*, floor(extract(epoch from x.at - $3::timestamptz) / 600) as b from live_moment x where x.session_id = $1 and x.kind = 'c' and length(x.body) between 5 and 240),
+      q as (select b, row_number() over (order by count(*) desc) as r from c group by b),
+      p as (select c.*, q.r, row_number() over (partition by c.b order by c.host desc, length(c.body) > 14 desc, md5(c.id)) as k from c join q using (b))
+      select x.*, x.at::text as t, a.username, a.page, ${hid} as hid, null as face from p x ${WHO} where x.r <= 6 and x.k <= 11 and $2::uuid is not null order by x.at, x.id limit 60`, [id, me.id, start]),
+  ]);
+  return { busy: busy.map((b) => ({ at: iso(String(b.t)), many: num(b.many) })), chat: chat.map((c) => ({ at: iso(String(c.t)), name: shown(c).name, host: Boolean(c.host), body: String(c.body) })) };
 }
 /** A moment has its own "at", which is when. */
 const told = (r: R) => { const { at: at_, ...rest } = shown(r); return { ...rest, ...(at_ && { at_ }) }; };

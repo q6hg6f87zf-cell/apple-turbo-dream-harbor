@@ -1,10 +1,11 @@
 import type { Sql } from "@/lib/db";
 import { allow, type Account } from "./accounts.server";
+import type { Kind } from "./look";
 import type { Turn } from "./shape";
 import { fileKind, fileName } from "./media.server";
 import { docxText, pptxText, xlsxText } from "./office.server";
 import { MOST_FILE_MB, paperLines, PAPERS, PAPERS_A_DAY, PAPERS_AT_ONCE, plainly, pullPapers, type Paper } from "./papers";
-import { askGrok, chatModel, events, ticksOf, xaiAt, xaiKey } from "./xai.server";
+import { askGrok, chatModel, events, ticksOf, whyNot, xaiAt, xaiKey } from "./xai.server";
 
 /** Files for Grok to open. They pass through here on the way to xAI, and the pieces are swept up as soon as it has them. */
 const KEEP_DAYS = 30;
@@ -60,7 +61,7 @@ export async function handOver(sql: Sql, me: Account, name: string, raw: Buffer,
   const row = (await sql.query<Paper>("insert into squad_paper (account_id, name, bytes, file_id, gone_at) values ($1, $2, $3, $4, now() + make_interval(days => $5::int)) returning id::text, name", [me.id, name, raw.length, id, KEEP_DAYS]))[0];
   return { ok: true, paper: row };
 }
-type Held = Paper & { file: string };
+export type Held = Paper & { file: string };
 /** Theirs, and still there to be opened. */
 export async function papersOf(sql: Sql, account: string, ids: unknown): Promise<Held[]> {
   const l = (Array.isArray(ids) ? ids : []).filter((x): x is string => typeof x === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x)).slice(-12);
@@ -75,21 +76,31 @@ export async function takeBack(sql: Sql, account: string, ids: string[] | "all",
   return gone.length;
 }
 
-/** xAI marks where it read something with [[1]](a link). He doesn't talk like that. Holds back anything that might be turning into one. */
-export async function* unmarked(from: AsyncIterable<string>): AsyncGenerator<string> {
+/** xAI marks where it read something with [[1]](a link). He doesn't talk like that. Holds back anything that might be turning into one, and passes on where it pointed. */
+export async function* unmarked(from: AsyncIterable<string>, at_?: (url: string) => void): AsyncGenerator<string> {
   let held = "";
   for await (const t of from) {
-    held = (held + t).replace(/\s?\[\[\d+\]\]\([^)\s]*\)/g, "");
+    held = (held + t).replace(/\s?\[\[\d+\]\]\(([^)\s]*)\)/g, (_, url: string) => { at_?.(url); return ""; });
     const at = /\s?\[(?:\[(?:\d+(?:\](?:\](?:\([^)\s]*)?)?)?)?)?$|\s$/.exec(held)?.index ?? held.length;
     if (at > 0) { yield held.slice(0, at); held = held.slice(at); }
   }
   if (held) yield held;
 }
+type Ended = { usage?: unknown; citations?: unknown[]; output?: { content?: { annotations?: { url?: unknown }[] }[] }[] };
+/** What xAI may search with, and who wants to know what it did. */
+export type Looking = { tools: object[]; max_turns?: number; saw(k: Kind): void; from(urls: unknown[]): void };
+/** Is this him going off to look? xAI says it a few different ways, so this goes by what they have in common. */
+export function searching(e: Record<string, unknown>): Kind | null {
+  const it = e.item as { type?: string; name?: string; call_id?: string } | undefined;
+  const said = `${String(e.type ?? "")} ${it?.type ?? ""}`;
+  if (/x_search/.test(said) || (/custom_tool_call/.test(said) && (/^x_/.test(it?.name ?? "") || /^xs_/.test(it?.call_id ?? "")))) return "x";
+  return /web_search_call/.test(said) ? "web" : null;
+}
 /**
  * The same conversation, with the files on the table. This goes by a different door at xAI, the one where Grok can open a
  * document and look things up in it. `keep` false means xAI doesn't hold on to the conversation.
  */
-export async function* thinkWith(turns: Turn[], system: string, papers: Held[], send: typeof fetch = fetch, cost?: (ticks: number) => void): AsyncGenerator<string> {
+export async function* thinkWith(turns: Turn[], system: string, papers: Held[], send: typeof fetch = fetch, cost?: (ticks: number) => void, look?: Looking): AsyncGenerator<string> {
   const by = new Map(papers.map((p) => [p.id, p]));
   const open = new Set<string>();
   // The newest few, each where it was handed over.
@@ -101,13 +112,16 @@ export async function* thinkWith(turns: Turn[], system: string, papers: Held[], 
     return { role: "user", content: [...(t.images ?? (t.image ? [t.image] : [])).map((url) => ({ type: "input_image", image_url: url })), ...l.filter((p) => open.has(p.id)).map((p) => ({ type: "input_file", file_id: by.get(p.id)!.file })), { type: "input_text", text: [said, note].filter(Boolean).join("\n") || "Have a look at this." }] };
   };
   const input = turns.flatMap((t) => [...(t.news ? [{ role: "system", content: t.news }] : []), line(t)]);
-  const r = await askGrok("responses", { model: chatModel(), stream: true, store: false, max_output_tokens: 16_000, input: [{ role: "system", content: system }, ...input] }, AbortSignal.timeout(280_000), send);
-  if (!r.ok || !r.body) { const why = await r.text().catch(() => ""); throw new Error(/file|attachment|document/i.test(why) && r.status < 500 ? "file" : `grok ${r.status}`); }
+  const r = await askGrok("responses", { model: chatModel(), stream: true, store: false, max_output_tokens: 16_000, ...(look && { tools: look.tools, ...(look.max_turns && { max_turns: look.max_turns }) }), input: [{ role: "system", content: system }, ...input] }, AbortSignal.timeout(look ? 100_000 : 280_000), send);
+  if (!r.ok || !r.body) { const why = await r.text().catch(() => ""); throw new Error(/file|attachment|document/i.test(why) && r.status < 500 && papers.length ? "file" : `${r.status} ${whyNot(r.status, why)}`); }
+  const cited: string[] = [];
   yield* unmarked((async function* () {
     for await (const e of events(r)) {
+      const k = look && searching(e);
+      if (k) look.saw(k);
       if (e.type === "response.output_text.delta" && typeof e.delta === "string") yield e.delta;
-      if (e.type === "response.completed" || e.type === "response.incomplete") cost?.(ticksOf((e.response as { usage?: unknown } | undefined)?.usage));
+      if (e.type === "response.completed" || e.type === "response.incomplete") { const said = e.response as Ended | undefined; cost?.(ticksOf(said?.usage)); if (look) look.from(cited.length ? cited : [...(said?.output ?? []).flatMap((o) => (o.content ?? []).flatMap((c) => (c.annotations ?? []).map((a) => a.url))), ...(said?.citations ?? [])]); }
       if (e.type === "response.failed" || e.type === "error") throw new Error(/file|attachment|document/i.test(JSON.stringify(e)) ? "file" : "grok failed");
     }
-  })());
+  })(), (url) => cited.push(url));
 }

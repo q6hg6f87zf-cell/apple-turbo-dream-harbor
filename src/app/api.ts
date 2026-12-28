@@ -1,3 +1,4 @@
+import type { Lesson } from "../lib/home/lessons";
 import type { Slate, Film, FilmOrder, FilmQuota, FilmWhy } from "../lib/home/films";
 import { MOST_FILE_MB, PIECE, type Paper } from "../lib/home/papers";
 import type { Kind, Made, Making, Order, Quota, Why } from "../lib/home/images";
@@ -141,7 +142,7 @@ export async function moreGifs(q: string, page = 1): Promise<{ on: boolean; gifs
   return r.ok ? { on: Boolean(r.on), gifs: r.gifs as Gif[] } : { on: false, gifs: [] };
 }
 export type FireAct = { do: "say"; text: string; to: number | null; media?: string; sticker?: string; gif?: Gif } | { do: "wake" | "drop" | "flag"; id: number } | { do: "mark"; id: number; mark: Mark; on: boolean } | { do: "edit"; id: number; text: string } | { do: "pin"; id: number; on: boolean }
-  | { do: "poll"; question: string; options: string[]; minutes: number; many: boolean; secret: boolean } | { do: "vote"; id: string; pick: number } | { do: "endpoll" | "unsticker"; id: string } | { do: "sticker"; id: string; name: string };
+  | { do: "tongue"; id: number } | { do: "poll"; question: string; options: string[]; minutes: number; many: boolean; secret: boolean } | { do: "vote"; id: string; pick: number } | { do: "endpoll" | "unsticker"; id: string } | { do: "sticker"; id: string; name: string };
 export const fire = (body: FireAct): Promise<Reply> => (practice ? pretend.onFire(body) : call("fire", body));
 
 // ---- the Nightkiln ----
@@ -329,10 +330,15 @@ export const runChecks = async (): Promise<Check[] | null> => { if (practice) re
 export type Page1 = { id: string; body: string; by: "me" | "tyrone"; at: string };
 export const getMemory = async (): Promise<{ memory: string; pages: Page1[] } | null> => { if (practice) return pretend.memory(); const r = await call("doc"); return r.ok ? (r as unknown as { memory: string; pages: Page1[] }) : null; };
 export const getSoul = async (): Promise<Souls | null> => { if (practice) return pretend.soul(); const r = await call("doc?soul=1"); return r.ok ? (r as unknown as Souls) : null; };
-export type Souls = { soul: string; first: string; skills: string; firstSkills: string; film: string; firstFilm: string };
+export type Souls = { soul: string; first: string; skills: string; firstSkills: string; film: string; firstFilm: string; library: string; firstLibrary: string };
+/** What he's taught himself about videos. Brent's desk only. */
+export const getLessons = async (): Promise<Lesson[]> => { if (practice) return []; const r = await call("doc?lessons=1"); return r.ok ? (r.lessons as Lesson[]) : []; };
+/** What somebody thought of a video, and Brent picking one for him to learn from. */
+export const rateFilm = (id: string, liked: -1 | 0 | 1, because = ""): Promise<Reply> => (practice ? Promise.resolve({ ok: true } as Reply) : call("film", { do: "rate", id, liked, because }));
+export const teachFilm = (id: string, on: boolean): Promise<Reply> => (practice ? Promise.resolve({ ok: true } as Reply) : call("film", { do: "teach", id, on }));
 /** What somebody says their own LIVEs are like. */
 export const getAbout = async (): Promise<string | null> => { if (practice) return pretend.about(); const r = await call("doc?live=1"); return r.ok ? String(r.about ?? "") : null; };
-export const doc = (body: { memory: string } | { soul: string } | { skills: string } | { film: string } | { about: string } | { forget: true }): Promise<Reply> => (practice ? pretend.onDoc(body) : call("doc", body));
+export const doc = (body: { memory: string } | { soul: string } | { skills: string } | { film: string } | { library: string } | { learn: string } | { lesson: number; off: boolean } | { about: string } | { forget: true }): Promise<Reply> => (practice ? pretend.onDoc(body) : call("doc", body));
 
 // ---- goals and notes ----
 const dayHere = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -468,7 +474,7 @@ export async function filmStep(a: FilmStep, hear: (m: { thread?: string; lines?:
 /** Fix Prompt, for a video. */
 export const fixFilm = async (a: { idea: string; secs: number; shape: FilmOrder["shape"]; change: boolean }): Promise<Reply> => (practice ? (await practiceFilms()).fix(a.idea) : call("film", { do: "fix", ...a }));
 /** Says something to him. `onWords` runs as his answer comes in. */
-export async function ask(text: string, id: string | null, onWords: (t: string) => void, signal: AbortSignal, photo?: string, papers: Paper[] = []): Promise<{ id: string | null; error?: string; /** Things he wrote in your memory. */ noted?: number; /** Goals and notes he wrote down or ticked. */ did?: string[]; /** A picture he's decided to make. */ fire?: Order; /** A video. */ film?: FilmOrder }> {
+export async function ask(text: string, id: string | null, onWords: (t: string) => void, signal: AbortSignal, photo?: string, papers: Paper[] = [], look?: { /** They pressed "Look something up". */ asked: boolean; /** He's off looking. */ gone(where: "web" | "x"): void }): Promise<{ id: string | null; error?: string; /** Where he looked. */ from?: string[]; /** Things he wrote in your memory. */ noted?: number; /** Goals and notes he wrote down or ticked. */ did?: string[]; /** A picture he's decided to make. */ fire?: Order; /** A video. */ film?: FilmOrder }> {
   if (practice) { const f = await (await practiceFilms()).wish(text, papers); if (f) { for (const w of f.said.match(/[^\n]*\n?/g) ?? []) { if (signal.aborted) break; onWords(w); await new Promise((ok) => setTimeout(ok, 45)); } return { id: null, film: f.film }; } const w = practicePictures.wish(text, photo); if (w) { onWords(w.said); return { id: null, fire: w.fire }; } return { id: null, error: "practice" }; }
   let noted = 0;
   let did: string[] | undefined;
@@ -476,8 +482,9 @@ export async function ask(text: string, id: string | null, onWords: (t: string) 
   let film: FilmOrder | undefined;
   let kept: string | null = id;
   let error: string | undefined;
+  let from: string[] | undefined;
   try {
-    const r = await fetch("/api/home/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, id, photo, day: dayHere(), ...(papers.length && { papers: papers.map((p) => p.id) }) }), signal });
+    const r = await fetch("/api/home/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, id, photo, day: dayHere(), ...(look?.asked && { look: true }), ...(papers.length && { papers: papers.map((p) => p.id) }) }), signal });
     if (!r.ok || !r.body) return { id, error: String(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "unavailable") };
     const reader = r.body.getReader();
     const utf = new TextDecoder();
@@ -489,7 +496,9 @@ export async function ask(text: string, id: string | null, onWords: (t: string) 
       const lines = rest.split("\n");
       rest = lines.pop() ?? "";
       for (const l of lines) {
-        const m = JSON.parse(l) as { t?: string; id?: string | null; error?: string; kept?: number; did?: string[]; fire?: Order; film?: FilmOrder };
+        const m = JSON.parse(l) as { t?: string; id?: string | null; error?: string; kept?: number; did?: string[]; fire?: Order; film?: FilmOrder; look?: "web" | "x"; from?: string[] };
+        if (m.look) look?.gone(m.look);
+        if (m.from) from = m.from;
         if (m.fire) make = m.fire;
         if (m.film) film = m.film;
         if (m.t) onWords(m.t);
@@ -502,7 +511,7 @@ export async function ask(text: string, id: string | null, onWords: (t: string) 
   } catch {
     if (!signal.aborted) error = "unavailable";
   }
-  return { id: kept, error, noted, did, fire: make, film };
+  return { id: kept, error, noted, did, from, fire: make, film };
 }
 export const alerts = (body?: object): Promise<Reply> => (practice ? Promise.resolve({ ok: false, error: "practice" }) : call("alerts", body));
 export const desk = (body?: object): Promise<Reply> => (practice ? pretend.desk(body as Record<string, unknown> | undefined) : call("desk", body));

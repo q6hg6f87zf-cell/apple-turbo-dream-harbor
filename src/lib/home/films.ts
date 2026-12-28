@@ -20,7 +20,7 @@ export const MOST_BRIEF = 3000;
 export const MOST_MENDS = 2;
 export type FilmOrder = { shape: Shape; secs: number; brief: string; /** The one this is a new version of. */ was: string };
 export type Scene = { secs: number; code: string; /** Goes he has left at checking it. */ looks: number };
-export type Film = { id: string; title: string; shape: Shape; secs: number; brief: string; scenes: Scene[]; /** The music, when it was written by itself. */ score: string };
+export type Film = { id: string; title: string; shape: Shape; secs: number; brief: string; scenes: Scene[]; /** The music, when it was written by itself. */ score: string; /** What whoever asked for it thought, and why. */ liked?: number; because?: string; /** Brent's picked it for him to learn from. */ teaches?: boolean };
 /** What he worked out before writing any of it. */
 export type Plan = { title: string; idea: string; feeling: string; look: string; colours: string[]; light: string; who: string[]; music: string; skills: string[]; scenes: { secs: number; see: string; hear: string; camera: string; changes: string; next: string; /** Which scene of the earlier film it comes from. */ from?: number; same?: boolean }[]; moment: string; last: string; keep: string[] };
 /** The part of the plan people see while they wait, and how far he's got. */

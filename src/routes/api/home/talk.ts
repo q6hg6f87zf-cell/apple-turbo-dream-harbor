@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
 import { allow } from "@/lib/home/accounts.server";
 import { members } from "@/lib/home/guard.server";
-import { jotDown } from "@/lib/home/docs.server";
+import { jotDown, toLibrary } from "@/lib/home/docs.server";
 import { mayShare, safeLength, splitNotes } from "@/lib/home/docs";
 import { readToday } from "@/lib/home/pocket";
 import { tyroneDid } from "@/lib/home/pocket.server";
@@ -12,9 +12,13 @@ import { eyesOn } from "@/lib/home/media.server";
 import { plainFilm } from "@/lib/home/films";
 import { lastFilm } from "@/lib/home/films.server";
 import { PAPERS_AT_ONCE, pullFile, pullPapers } from "@/lib/home/papers";
-import { papersOf, thinkWith, withPapers } from "@/lib/home/papers.server";
+import { papersOf, withPapers } from "@/lib/home/papers.server";
+import { converse, type Found } from "@/lib/home/converse.server";
+import { looked, mayLook, NO_LOOK } from "@/lib/home/look.server";
+import { lookedLine, pullLooked } from "@/lib/home/look";
+import { pullLive } from "@/lib/home/recap";
 import { xaiOn } from "@/lib/home/xai.server";
-import { answer, begin, brief, newsFor, dropThread, EVERYONE_PER_DAY, find, PER_DAY, recent, say, think, threads, turnsOf, undo } from "@/lib/home/talk.server";
+import { answer, begin, brief, newsFor, dropThread, EVERYONE_PER_DAY, find, PER_DAY, recent, say, threads, turnsOf, undo } from "@/lib/home/talk.server";
 
 const idIn = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? v : null);
 
@@ -50,9 +54,10 @@ export const Route = createFileRoute("/api/home/talk")({
         if (!me.owner && !(await allow(sql, `talk:${me.id}`, PER_DAY, 1440))) return json({ error: "enough for today" }, 429);
         if (!(await allow(sql, "talk:everyone", EVERYONE_PER_DAY, 1440))) return json({ error: "enough for today" }, 429);
         const before = id ? await recent(sql, me.id, id) : [];
-        const known = await brief(sql, me, [...before.slice(-4).map((t) => t.text), text].join("\n"), "chat", today);
+        const look = pullFile(typed).file || (handed.length && body.look !== true) ? NO_LOOK : await mayLook(sql, me, typed, { pressed: body.look === true });
+        const known = await brief(sql, me, [...before.slice(-4).map((t) => t.text), text].join("\n"), "chat", today, look);
         const news = id ? await newsFor(sql, me, id) : "";
-        const turns = [...before, { who: "me" as const, text, image: pic ?? undefined, news }];
+        const turns = [...before, { who: "me" as const, text, image: pic ?? undefined, news }].map((t) => (t.who === "me" ? { ...t, text: pullLive(t.text).said } : t));
         const open = await papersOf(sql, me.id, turns.flatMap((t) => (t.who === "me" ? pullPapers(t.text).papers.map((p) => p.id) : [])));
         const at = await begin(sql, me.id, id, text, pic ? photo : null);
         if (!at) return json({ error: "nobody" }, 404);
@@ -65,10 +70,11 @@ export const Route = createFileRoute("/api/home/talk")({
             let all = "";
             let sent = 0;
             let ticks = 0;
+            const found: Found = { used: new Set(), from: [] };
             put({ id: at.thread });
             try {
               const count = (n: number) => { ticks = n; };
-              for await (const t of open.length ? thinkWith(turns, known, open, fetch, count) : think(turns, known, fetch, count)) {
+              for await (const t of converse(sql, me, turns, known, look, found, { papers: open, cost: count, gone: (k) => put({ look: k }) })) {
                 if (gone) break;
                 all += t;
                 // His notes to himself start with "[[". Hold back anything that might be one.
@@ -80,14 +86,19 @@ export const Route = createFileRoute("/api/home/talk")({
               console.error("[talk]", error instanceof Error ? error.message : "failed");
               put({ error: all ? "cut off" : error instanceof Error && error.message === "file" ? "file" : "asleep" });
             }
-            await spent(sql, me.id, open.length ? "file" : "chat", ticks);
+            await spent(sql, me.id, open.length ? "file" : found.used.size ? "look" : "chat", ticks);
+            await looked(sql, me, found.used).catch(() => undefined);
             // Kept even if they stopped him halfway, so the thread reads the way it happened.
-            const { said, notes, acts, fire, reel } = splitNotes(all);
+            const { said: whole, notes, acts, fire, reel } = splitNotes(all);
+            const said = pullLooked(whole).said;
+            if (found.from.length && found.used.size) put({ from: found.from });
             if (said.length > sent) put({ t: said.slice(sent) });
             const kept = me.settings.remember ? await jotDown(sql, me.id, notes, "chat", mayShare(pullFile(typed).said)).catch(() => 0) : 0;
-            const did = acts.length ? await tyroneDid(sql, me.id, acts, today).catch(() => []) : [];
+            const did: string[] = acts.length ? await tyroneDid(sql, me.id, acts, today).catch(() => []) : [];
+            // The library's pen only works in Brent's hand.
+            if (me.owner) for (const a of acts) if (a.kind === "library" && (await toLibrary(sql, a.text).catch(() => false))) did.push("library");
             if (did.length) put({ did });
-            await (said.trim() ? answer(sql, at, said.trim()) : undo(sql, at)).catch((e: unknown) => console.error("[talk]", e instanceof Error ? e.message : "not kept"));
+            await (said.trim() ? answer(sql, at, said.trim() + (found.used.size ? lookedLine(found.from) : "")) : undo(sql, at)).catch((e: unknown) => console.error("[talk]", e instanceof Error ? e.message : "not kept"));
             if (fire && said.trim()) {
               // He only says what he'd like to draw. The page asks for it the same way a person would, so every limit still counts.
               const was = fire.kind === "change" ? await lastSeen(sql, me, at.thread, pic ? photo : null).catch(() => null) : null;

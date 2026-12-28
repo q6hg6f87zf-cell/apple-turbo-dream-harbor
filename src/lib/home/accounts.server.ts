@@ -50,6 +50,8 @@ export async function allow(sql: Sql, key: string, max: number, minutes: number)
   if (Math.random() < 0.02) await sql.query("delete from squad_try where resets_at < now() - interval '1 day'");
   return num(rows[0].n) <= max;
 }
+/** How many so far, without adding one. */
+export const tried = async (sql: Sql, key: string) => num((await sql.query<{ n: unknown }>("select n from squad_try where key = $1 and resets_at > now()", [sha(key)]))[0]?.n);
 
 // ---- sessions ----
 /** `keep` is "Keep me signed in": 90 days that start over whenever they come back. Without it, the browser forgets them when it closes. */

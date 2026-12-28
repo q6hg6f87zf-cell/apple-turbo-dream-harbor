@@ -3,6 +3,7 @@ import { faceFor, type Account } from "./accounts.server";
 import { readFire, readPoll, summons, type Cheer, type Fire, type Mark, type Poll, type Said, type Sticker } from "./fire";
 import { gifTitle, pullGif, readGif } from "./gifs";
 import { welcome } from "./hello";
+import { pullLooked } from "./look";
 import { readLook, readProfile, type Turn } from "./shape";
 
 /** The campfire: one room where every member talks, and Tyrone joins in when somebody says his name. */
@@ -21,10 +22,13 @@ const SELECT = `select s.id::text, s.rev::text, s.at::text, s.body, s.gone, (s.t
   where (a.id is null or not a.banned)`;
 const said = (r: Row): Said => {
   const look = readLook(r.page);
+  // Only his own messages can say where they came from. Somebody typing the same line gets it shown as typed.
+  const mine = r.username || r.gone ? { said: r.body, from: [] } : pullLooked(r.body);
   return {
-    id: Number(r.id), at: new Date(r.at).toISOString(), body: r.gone ? "" : r.body, gone: r.gone || (!r.username && !r.body && !r.thinking && !r.event && !r.gif), thinking: r.thinking, mine: r.mine,
+    id: Number(r.id), at: new Date(r.at).toISOString(), body: r.gone ? "" : mine.said, gone: r.gone || (!r.username && !r.body && !r.thinking && !r.event && !r.gif), thinking: r.thinking, mine: r.mine,
     from: r.username ? { u: r.username, name: readProfile(r.profile).callName, mini: look.mini, face: faceFor(look, r.face), ink: look.ink, owner: Boolean(r.owner) } : null,
-    re: r.re ? { id: Number(r.re), name: r.re_name ?? "", body: r.re_gone ? "" : (r.re_body ?? "") } : null,
+    re: r.re ? { id: Number(r.re), name: r.re_name ?? "", body: r.re_gone ? "" : (r.re_body ?? "").replace(/\s*\n::looked[\s\S]*$/, "") } : null,
+    ...(mine.from.length && { places: mine.from }),
     ...(r.edited && !r.gone && { edited: true }), ...(r.pinned && !r.gone && { pinned: true }), ...(r.event && { event: r.event }),
     ...(!r.gone && r.media && { media: r.media }), ...(!r.gone && r.sticker && { sticker: r.sticker }), ...(!r.gone && r.poll && { poll: r.poll }), ...(!r.gone && readGif(r.gif) && { gif: readGif(r.gif)! }),
     marks: (r.gone ? {} : (r.marks ?? {})) as Said["marks"],
@@ -89,9 +93,9 @@ export async function seat(sql: Sql, me: Account, id: number): Promise<{ id: num
   const near = before.filter(pic);
   const re = near.find((b) => b.id === q.re);
   const photos: Seen[] = q.photo ? [{ id: q.photo, name: me.profile.callName }] : re ? [{ id: re.photo!, name: re.name ?? "Tyrone" }] : near.slice(-3).filter((b) => sure === 2 || (sure === 1 && before.indexOf(b) >= before.length - 6)).map((b) => ({ id: b.photo!, name: b.name ?? "Tyrone" }));
-  const words = (b: (typeof before)[number]) => [readGif(b.gif) ? `(sent the GIF "${gifTitle(readGif(b.gif)!)}")` : b.sticker ? `(sent the sticker "${b.sticker}")` : pic(b) ? "(sent a picture)" : b.photo ? "(sent a voice message)" : "", b.body].filter(Boolean).join(" ");
+  const words = (b: (typeof before)[number]) => [readGif(b.gif) ? `(sent the GIF "${gifTitle(readGif(b.gif)!)}")` : b.sticker ? `(sent the sticker "${b.sticker}")` : pic(b) ? "(sent a picture)" : b.photo ? "(sent a voice message)" : "", b.name === null ? pullLooked(b.body).said : b.body].filter(Boolean).join(" ");
   const aimed = before.find((b) => b.id === q.re);
-  return { id: Number(row.id), asked: aimed ? `(replying to ${aimed.name ?? "you"}: "${words(aimed).slice(0, 200)}") ${q.body}` : q.body, photos, before: before.map((b) => ({ name: b.name ?? "Tyrone", tyrone: b.name === null, body: words(b) })) };
+  return { id: Number(row.id), asked: aimed ? `(replying to ${aimed.name ?? "you"}: "${words(aimed).slice(0, 700)}") ${q.body}` : q.body, photos, before: before.map((b) => ({ name: b.name ?? "Tyrone", tyrone: b.name === null, body: words(b) })) };
 }
 /** The room as he hears it: his own words are his, everyone else's come with a name on. */
 export function hear(before: Heard[], asker: string, asked: string): Turn[] {
@@ -117,9 +121,12 @@ export async function mark(sql: Sql, me: Account, id: number, m: Mark, on: boole
 }
 /** The writer or Brent. Tyrone's own lines are Brent's to take down, or whoever asked him. */
 export async function hush(sql: Sql, me: Account, id: number) {
-  return (await sql.query(
+  const took = (await sql.query(
     "update squad_say s set gone = true, body = '', flagged = false, rev = nextval('squad_say_rev') where s.id = $1 and (s.account_id = $2 or $3 or (s.account_id is null and exists (select 1 from squad_say q where q.id = s.answers and q.account_id = $2))) returning id",
     [id, me.id, me.owner])).length > 0;
+  // What it said goes in every language, not only the one it was typed in.
+  if (took) await sql.query("delete from squad_say_tongue where say_id = $1", [id]);
+  return took;
 }
 export async function report(sql: Sql, id: number) {
   await sql.query("update squad_say set flagged = true where id = $1 and not gone", [id]);

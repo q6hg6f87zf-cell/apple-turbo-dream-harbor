@@ -1,3 +1,4 @@
+import { LOOKS_A_DAY, X_A_DAY } from "./look";
 import { ARCADE_DAILY, BEST, DAILY, EGG_PRICE, FRIENDS, MAP_DUST, PITY, PLAY_DUST, PLAYS, VISIT_DUST, type Bag } from "./bag";
 import { CRITTERS, critter, GOODS, item, ODDS, RARITIES, SLOT_NAME, WAYS, type Item, type Slot, type Stats } from "./goods";
 import { IN_FOLDER } from "./settings";
@@ -58,6 +59,7 @@ export const MANUAL: Entry[] = [
     "Tap one to see who came, who said what, and every gift: who sent it, how many, what it cost in coins and when.",
     "A gift that's sent over and over in one go is one line that keeps growing. It counts from the first tap, so a dropped line can't lose it.",
     "Gifts to a guest or to the other side of a match show up, but they don't count for the host.",
+    "Tap Get Tyrone's recap and he'll tell you how it went in a few lines.",
     "Numbers come from what TikTok shows everybody. Watching quietly doesn't show up."),
   e("live.sums", "LIVE totals", "Your own LIVEs added up, between any two dates.",
     "Pick 7 days, a month, 180 days, or your own first and last day. Up to 180 days at once, as far back as he's been listening.",
@@ -172,6 +174,7 @@ export const MANUAL: Entry[] = [
     "The plus has photos, GIFs, files, stickers, voice messages and polls. Videos Tyrone made for you get here from his chat, with the Campfire button under them. Files can be PDFs, Word, Excel, PowerPoint, text or MP3s, up to 2.9 MB.",
     "Open a picture and tap Save to keep it. The picture button at the top has everything anybody's shared.",
     "Tap a message to react, reply or report it. Old ones stay, and you can search them.",
+    "Tap a message, then Translate, to read it in the language you've set. Only you see it. Or ask Tyrone to translate something out loud, for everybody.",
     "Tyrone welcomes everybody new, once. Say hello to them."),
   e("tyrone", "Tyrone", "Just you and him.",
     "Ask him anything, including how the site works. He knows every app.",
@@ -179,12 +182,18 @@ export const MANUAL: Entry[] = [
     "Notes is for anything you want to jot down. Ask him to add a goal or a note and he'll write it for you.",
     "Memory is what he knows about you.",
     "Sketch is a pad you can build a whole collage on: draw, and add words, photos, critters and shapes. Drag anything to move it, pinch to make it bigger, smaller or turn it. Show him and he'll tell you what he sees.",
-    "Ask big questions. He's got all the room he needs, so you get the whole answer.",
-    "The plus has what he can make, an image, a video or a document, and what you can hand him: a photo, a file or a GIF.",
+    "He answers short first, so you're not kept waiting. Tap Tell me more under his answer, or just ask, and he'll go into it. Stories, documents, plans and anything else you ask him to write come whole.",
+    `He can look things up on the web: news, scores, prices, weather, whatever's changed since he was built. Ask him to look, or tap the plus, then Look something up. Where it came from shows under his answer. You get ${LOOKS_A_DAY} lookups a day, and only the times he really looks count.`,
+    `Ask what people are saying on X and he'll check there too, ${X_A_DAY} times a day. At the campfire he looks things up on the web when somebody asks him to, but not on X.`,
+    "Missed a LIVE? Ask him for a recap: the last one, yesterday's, Saturday's, or one of your own. He goes by the chat, the gifts and the counts, so he can't tell you what was said out loud. Every LIVE's receipt has a button for it too.",
+    "Ask him to translate anything, into whatever language you like.",
+    "The squad library is Brent's book about the squad: LIVE rules, who's who, history and inside jokes. Ask and he'll look it up. If it isn't written down, he'll say so instead of making it up.",
+    "The plus has what he can make, an image, a video or a document, looking something up, and what you can hand him: a photo, a file or a GIF.",
     `Add a file takes PDF, Word, Excel, PowerPoint and anything typed, up to ${MOST_FILE_MB} MB, three at once and ${PAPERS_A_DAY} a day. He opens it, reads it and answers questions about what's inside. It can't be locked with a password. The file goes to xAI for him to open and isn't kept here. It's gone from there after 30 days, or as soon as you forget the conversation.`,
     "Ask for a document and he'll write it: a PDF to print, a Word file to keep changing, an Excel sheet with sums that work, or plain text. It comes as a card. Tap it to read it, press Save to put it on your phone, and More has the other kinds and sharing at the campfire. Ask for changes and he'll write it again.",
     `Create a video has him write one in code, and your phone films it: moving light, shapes, landscapes, titles, charts, with music and never a voice. It's animation, not footage of real people or places. Pick Phone, Wide or Square and 6 to 30 seconds. You get ${FILMS_A_DAY} a day, with more at midnight in Alberta, and one that doesn't come out doesn't count.`,
     "Writing a video takes a minute or two, then keep the chat open while it films. If the code trips, he fixes it himself, twice at most. Save puts it on your phone, Sharper films it again at 1080p, Campfire shares it, and Change it makes another version: more detailed, slower, bluer, your name in it. Each new version counts as one.",
+    "He plans a video first, writes it a scene at a time, then looks over his own stills and fixes what he doesn't like. Tap Love it or Not quite underneath when it's done. He keeps notes on what went wrong and reads them before the next one, so he gets better as he goes.",
     `Create an image sets the bar to make a picture out of whatever you type next. It's made in the Nightkiln and develops right in the chat. Options has the style, the shape and the size. You get ${A_DAY["1k"]} a day at 1K, and more at midnight in Alberta. 2K is coming soon. One that doesn't come out doesn't count.`,
     "You can also ask Tyrone for a picture in your own words, and he'll light the kiln himself. It counts the same.",
     "Add up to three photos of your own to go by, or change a picture you already have: make it red, add snow, take out the car. Bring it to life, on the sketch pad, turns a drawing into a finished picture.",
@@ -228,7 +237,7 @@ const CALLED: Record<string, RegExp> = {
   folks: /folks|members?|everybody|who's here|miembros|membres/i,
   cards: /cards?\b|foil|cartas?|cartes?/i, rings: /rings?\b|vault|retired|collection|profile pic|avatar|anillo|anneau/i, stars: /zodiac|sign|horoscope|birth ?chart|signo|signe/i,
   memory: /remember|memor|forget|recuerd|souvien|chat ?gpt|gemini|copilot|other ai|another ai|import/i, settings: /paypal|donat|support (brent|the site|you|him)|chip in|donar|apoyar|faire un don|soutenir|setting|language|password|delete my|ajuste|idioma|r[eé]glage|langue/i,
-  world: /world|map|globe|mundo|mapa|monde|carte du/i, fire: /campfire|chat|sticker|gifs?\b|poll|files?\b|photos?|pictures?|upload|download|archivo|fichier|fogata|feu/i, tyrone: /you work|draw me|\bpdfs?\b|\bword (file|doc)|docx|excel|xlsx|spreadsheet|power ?point|documents?\b|documentos?|hoja de c[aá]lculo|tableur|attach|open (this|that|a|my) file|animat|animaci[oó]n|\bvideos?\b|v[ií]deos?\b|vid[ée]os?\b|\bclips?\b|film|mp4|sharper|picture maker|night ?kiln|kiln|generat|make (me )?(a |an )?(picture|image|photo)|images?\b|prompt|video maker|imagen|image\b|talk to you|how do you|goals?\b|notes?\b|sketch|draw you|remind|metas?\b|notas?|objectifs?|dessin/i, you: /my page|styl(e|ing)|banner|background|nameplate|my picture|profile|perfil|profil/i,
+  world: /world|map|globe|mundo|mapa|monde|carte du/i, fire: /campfire|chat|sticker|gifs?\b|poll|files?\b|photos?|pictures?|upload|download|archivo|fichier|fogata|feu/i, tyrone: /you work|look(ing)? (it |this |that |things? |something )?up|\bsearch|\bweb\b|internet|google|twitter|translat|traduc|tradui|recap|resumen|r[eé]sum[eé]|what did i miss|library|\blore\b|tell me more|short(er)? answers?|draw me|\bpdfs?\b|\bword (file|doc)|docx|excel|xlsx|spreadsheet|power ?point|documents?\b|documentos?|hoja de c[aá]lculo|tableur|attach|open (this|that|a|my) file|animat|animaci[oó]n|\bvideos?\b|v[ií]deos?\b|vid[ée]os?\b|\bclips?\b|film|mp4|sharper|picture maker|night ?kiln|kiln|generat|make (me )?(a |an )?(picture|image|photo)|images?\b|prompt|video maker|imagen|image\b|talk to you|how do you|goals?\b|notes?\b|sketch|draw you|remind|metas?\b|notas?|objectifs?|dessin/i, you: /my page|styl(e|ing)|banner|background|nameplate|my picture|profile|perfil|profil/i,
 };
 const want = (g: Item): string => { const n = g.need; return n.free ? "free" : n.dust !== undefined ? `${n.dust} dust` : n.points ? `${n.points} Moon Points` : n.lives ? `${n.lives} LIVEs` : n.streak ? `${n.streak}-day streak` : n.critters ? `${n.critters} different critters` : n.critter ? `find the ${critter(n.critter)?.name}` : n.run ? `${n.run} m in Moon Run` : n.hop ? `${n.hop} moons in Moon Hop` : n.maps ? `${n.maps} Star Maps solved` : `${n.trail} stars in Star Trail`; };
 /** What he knows about how the place works, for this question. A short line for every app always, and the whole page for the ones that came up. */

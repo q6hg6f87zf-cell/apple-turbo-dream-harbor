@@ -9,7 +9,11 @@ import { klipy, klipyOn } from "@/lib/home/gifs.server";
 import { spent } from "@/lib/home/images.server";
 import { eyesOn } from "@/lib/home/media.server";
 import { members } from "@/lib/home/guard.server";
-import { brief, newsFor, EVERYONE_PER_DAY, think } from "@/lib/home/talk.server";
+import { brief, newsFor, EVERYONE_PER_DAY } from "@/lib/home/talk.server";
+import { converse, type Found } from "@/lib/home/converse.server";
+import { looked, mayLook } from "@/lib/home/look.server";
+import { lookedLine, pullLooked } from "@/lib/home/look";
+import { intoTongue } from "@/lib/home/tongue.server";
 
 const id = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null);
 const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? v : null);
@@ -62,27 +66,37 @@ export const Route = createFileRoute("/api/home/fire")({
           const s = await seat(sql, me, at);
           if (!s) return json({ ok: true });
           let words = "";
+          let places = "";
           try {
             if (!process.env.XAI_API_KEY?.trim()) throw new Error("no key");
             if ((!me.owner && !(await allow(sql, `fire-tyrone:${me.id}`, 80, 1440))) || !(await allow(sql, "talk:everyone", EVERYONE_PER_DAY, 1440))) words = "That's plenty out of me for one day, partner. I'll be here tomorrow.";
             else {
-              const system = await brief(sql, me, [...s.before.slice(-4).map((b) => b.body), s.asked].join("\n"), "fire");
+              const look = await mayLook(sql, me, s.asked, { fire: true });
+              const found: Found = { used: new Set(), from: [] };
+              const system = await brief(sql, me, [...s.before.slice(-4).map((b) => b.body), s.asked].join("\n"), "fire", undefined, look);
               const turns = hear(s.before, me.profile.callName, s.asked);
               turns[turns.length - 1].news = await newsFor(sql, me, null);
-const seen = (await Promise.all(s.photos.map(async (p) => ({ ...p, url: await eyesOn(sql, p.id, me.id) })))).filter((p) => p.url);
+              const seen = (await Promise.all(s.photos.map(async (p) => ({ ...p, url: await eyesOn(sql, p.id, me.id) })))).filter((p) => p.url);
               if (seen.length) Object.assign(turns[turns.length - 1], { images: seen.map((p) => p.url!), text: `${turns[turns.length - 1].text}\n(You can see ${seen.length === 1 ? `the picture ${seen[0].name} sent` : `these pictures, oldest first, from ${seen.map((p) => p.name).join(", ")}`}. Talk about it if that's what they're asking.)` });
               let ticks = 0;
-              for await (const w of think(turns, system, fetch, (n) => { ticks = n; })) words += w;
-              await spent(sql, me.id, "campfire", ticks);
+              for await (const w of converse(sql, me, turns, system, look, found, { cost: (n) => { ticks = n; } })) words += w;
+              await spent(sql, me.id, found.used.size ? "look" : "campfire", ticks);
+              await looked(sql, me, found.used).catch(() => undefined);
+              if (found.used.size) places = lookedLine(found.from);
               const { said, notes } = splitNotes(words);
-              words = said;
+              words = pullLooked(said).said;
               if (me.settings.remember) await jotDown(sql, me.id, notes, "fire");
             }
           } catch (error) {
             console.error("[fire]", error instanceof Error ? error.message : "failed");
           }
-          await settle(sql, s.id, words.trim().replace(/^Tyrone:\s*/i, "") || AWAY);
+          const line = words.trim().replace(/^Tyrone:\s*/i, "");
+          await settle(sql, s.id, line ? line.slice(0, 4000 - places.length) + places : AWAY);
           return json({ ok: true });
+        }
+        if (body.do === "tongue") {
+          const r = await intoTongue(sql, me, at);
+          return r.ok ? json(r) : json({ error: r.error }, r.error === "slow down" ? 429 : r.error === "nobody" ? 404 : 503);
         }
         if (body.do === "mark") {
           const m = MARKS.find((x) => x === body.mark);

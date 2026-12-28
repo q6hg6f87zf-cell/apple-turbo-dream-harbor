@@ -3,6 +3,7 @@ import { FILM_MD } from "./author.server";
 import { SKILLS_MD } from "./coach";
 import { BLANK_MEMORY, isBlank, jotAll, MOST_MEMORY, readDoc, withBasics, type Jot } from "./docs";
 import type { Profile } from "./shape";
+import { LIBRARY_MD, MOST_LIBRARY, shelve } from "./library";
 import { SOUL_MD } from "./soul";
 
 /** Soul and memories. Saving writes a new page and leaves the old ones, so nothing's ever lost to a slip or an update. */
@@ -36,6 +37,21 @@ export async function saveFilmMd(sql: Sql, v: unknown) {
   if (body.length < 40) return false;
   await sql.query("insert into squad_doc (kind, body) values ('film', $1)", [body]);
   return true;
+}
+/** library.md: the squad's rules, people, history and jokes. */
+export async function readLibrary(sql: Sql) {
+  return (await sql.query<{ body: string }>("select body from squad_doc where kind = 'library' order by id desc limit 1"))[0]?.body ?? LIBRARY_MD;
+}
+export async function saveLibrary(sql: Sql, v: unknown, by: "me" | "tyrone" = "me") {
+  const body = readDoc(v, MOST_LIBRARY);
+  if (body.length < 20) return false;
+  await sql.query("insert into squad_doc (kind, body, by) values ('library', $1, $2)", [body, by]);
+  return true;
+}
+/** Something Brent asked him to write in it. */
+export async function toLibrary(sql: Sql, said: string) {
+  const next = shelve(await readLibrary(sql), said);
+  return next ? saveLibrary(sql, next, "tyrone") : false;
 }
 /** What somebody says their own LIVEs are like. Only they and Tyrone see it. */
 export const MOST_ABOUT = 2000;

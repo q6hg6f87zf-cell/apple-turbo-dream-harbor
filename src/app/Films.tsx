@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { LENGTHS, pullFilm, type FilmOrder, type Shape } from "../lib/home/films";
+import { LENGTHS, pullFilm, type Film, type FilmOrder, type Shape } from "../lib/home/films";
+import { REASONS } from "../lib/home/lessons";
 import { wide } from "../lib/home/images";
 import { safeName } from "../lib/make/page";
-import { fire, sendMedia } from "./api";
+import { fire, rateFilm, sendMedia, teachFilm } from "./api";
 import { Icon } from "./bits";
 import { anyLeft, copyOf, onShelf, roll, useReels, type ReelWork } from "./film/reelworks";
 import { giveFile } from "./framing";
@@ -59,7 +60,7 @@ function Live({ view }: { view: HTMLCanvasElement }) {
 }
 const MOST_SENT = 2_800_000;
 /** One video from start to finish: written, filmed here, then ready to play, save and share. */
-export function FilmCard({ work, id: given, still, grew, again, edit }: { work?: ReelWork; id?: string; still: boolean; grew?(): void; again?(w: ReelWork): void; /** Another version of this one. */ edit?(id: string, shape: Shape, secs: number): void }) {
+export function FilmCard({ work, id: given, still, grew, again, edit, owner = false }: { owner?: boolean; work?: ReelWork; id?: string; still: boolean; grew?(): void; again?(w: ReelWork): void; /** Another version of this one. */ edit?(id: string, shape: Shape, secs: number): void }) {
   const { films, takes, quota, busy } = useReels();
   const id = work?.film ?? given ?? "";
   const film = films.get(id);
@@ -109,10 +110,26 @@ export function FilmCard({ work, id: given, still, grew, again, edit }: { work?:
             {!take.hd && <button disabled={Boolean(take.again)} onClick={() => void sharper()}><Icon d="M4 7h16v10H4zM8 10v4M8 12h3M11 10v4M14 10v4h1.500a1.500 1.500 0 0 0 1.500-1.500v-1A1.500 1.500 0 0 0 15.500 10z" />{take.again === "hd" ? `${pct}%` : "Sharper"}</button>}
             {edit && film && <button onClick={() => edit(id, film.shape, film.secs)}><Icon d="M4 20l4-1L19 8l-3-3L5 16z" />Change it</button>}
           </div>
+          {film && <HowWasIt key={id} film={film} owner={owner} />}
           {take.mute && <p className="fine">This phone can't put the music in. Open this chat on a computer, or update iOS, and film it there.</p>}
         </>
       )}
       {note && <p className="fine" role="status">{note}{sent === "busy" && take?.again === "small" ? ` ${pct}%` : ""}</p>}
+    </div>
+  );
+}
+/** A tap or two on what they thought. It's what he learns from, and there's nothing to type. */
+function HowWasIt({ film, owner }: { film: Film; owner: boolean }) {
+  const [liked, setLiked] = useState<-1 | 0 | 1>((film.liked as -1 | 0 | 1) ?? 0);
+  const [because, setBecause] = useState(film.because ?? "");
+  const [taught, setTaught] = useState(Boolean(film.teaches));
+  const keep = (n: -1 | 0 | 1, why = "") => { setLiked(n); setBecause(why); film.liked = n; film.because = why; void rateFilm(film.id, n, why); };
+  return (
+    <div className="howwas">
+      <p>{liked === 1 ? "He'll be proud of that one." : liked === -1 ? because ? "Got it. He'll do better next time." : "What was off?" : "How'd he do?"}</p>
+      <div role="group" aria-label={tr("How'd he do?")}><button aria-pressed={liked === 1} onClick={() => keep(liked === 1 ? 0 : 1)}>Love it</button><button aria-pressed={liked === -1} onClick={() => keep(liked === -1 ? 0 : -1)}>Not quite</button></div>
+      {liked === -1 && <div role="group" aria-label={tr("What was off?")}>{Object.entries(REASONS).map(([k, words]) => <button key={k} aria-pressed={because === k} onClick={() => keep(-1, because === k ? "" : k)}>{words}</button>)}</div>}
+      {owner && <button className="link" aria-pressed={taught} onClick={() => { setTaught(!taught); film.teaches = !taught; void teachFilm(film.id, !taught); }}>{taught ? "He's learning from this one. Tap to stop." : "Have him learn from this one"}</button>}
     </div>
   );
 }
