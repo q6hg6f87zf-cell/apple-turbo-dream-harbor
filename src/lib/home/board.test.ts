@@ -94,7 +94,7 @@ test("Georgie makes one thing at a time, it costs what it says, and it's his whe
 test("every place has a letter, told in three trips, and it's only delivered once", () => {
   assert.deepEqual(LETTERS.map((l) => l.place).sort(), PLACES.map((p) => p.id).sort());
   for (const l of LETTERS) { assert.equal(l.chapters.length, 3); for (const c of l.chapters) assert.ok(c.why.length > 40 && c.end.length > 60 && c.title); assert.ok(l.letter && l.after && l.keep.name && l.keep.about); assert.ok(!/—/.test(JSON.stringify(l)), l.place); }
-  let b = bag({ dust: 0 });
+  let b = bag({ dust: 0, trips: 1, been: { pines: 3 } });
   const t0 = Date.UTC(2026, 11, 28, 18);
   const parts: (number | undefined)[] = [];
   const dust: number[] = [];
@@ -109,7 +109,7 @@ test("every place has a letter, told in three trips, and it's only delivered onc
   assert.deepEqual(parts, [1, 2, 3, undefined]);
   assert.equal(dust[2] - dust[3], LETTER_DUST);
   assert.deepEqual([nextPart({}, "lake"), nextPart({ lake: 2 }, "lake"), nextPart(b.been, "lake")], [0, 2, null]);
-  assert.equal(delivered(b.been).length, 1);
+  assert.equal(delivered(b.been).length, 2);
   assert.equal(allDone(Object.fromEntries(PLACES.map((p) => [p.id, 3]))), true);
 });
 test("Tyrone knows how the letters are going, and never gives away what they haven't got to", () => {

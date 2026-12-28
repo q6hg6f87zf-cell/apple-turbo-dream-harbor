@@ -275,7 +275,10 @@ export function dress(look: Look, s: Stats): Look {
   const flair = { ...look.flair };
   for (const k of PAGE_SLOTS) if (!owns(`${k}:${flair[k]}`, s)) flair[k] = EMPTY_FLAIR[k];
   const found = (id: string) => s.owner || s.critters.includes(id);
-  const kit = { ...look.kit, pack: owns(`pack:${look.kit.pack}`, s) ? look.kit.pack : EMPTY_KIT.pack, patch: s.owner || s.patches?.includes(look.kit.patch) ? look.kit.patch : "" };
+  const pack = owns(`pack:${look.kit.pack}`, s) ? look.kit.pack : EMPTY_KIT.pack;
+  const lv = s.gear?.[`pack:${pack}`] ?? 1;
+  const { lv: _lv, ...worn } = look.kit;
+  const kit: Kit = { ...worn, pack, patch: s.owner || s.patches?.includes(look.kit.patch) ? look.kit.patch : "", ...(lv > 1 && { lv }) };
   return { ...look, mini: carry(mini, flair, kit), kit, card, porch, flair, pet: look.pet && found(look.pet) ? look.pet : "", herd: look.herd.filter((k) => k === "none" || found(k)), things: look.things.filter((x) => x.k === "board" || (FREE_THINGS as readonly string[]).includes(x.k) || owns(`prop:${x.k}`, s)) };
 }
 export function readLook(v: unknown): Look {
@@ -286,7 +289,7 @@ export function readLook(v: unknown): Look {
   const wear = obj(c.flair);
   const flair = Object.fromEntries(PAGE_SLOTS.map((k) => [k, inSlot(k).some((g) => g.id === `${k}:${wear[k]}`) || (k === "perch" && typeof wear[k] === "string" && wear[k].startsWith("c-") && critter(wear[k].slice(2))) ? wear[k] : EMPTY_FLAIR[k]])) as Flair;
   const pack = obj(c.kit);
-  const kit: Kit = { pack: inSlot("pack").some((g) => g.id === `pack:${pack.pack}`) ? String(pack.pack) : EMPTY_KIT.pack, main: hex(pack.main, EMPTY_KIT.main), flap: hex(pack.flap, EMPTY_KIT.flap), patch: ROAD.includes(String(pack.patch)) ? String(pack.patch) : "", home: pack.home === true };
+  const kit: Kit = { pack: inSlot("pack").some((g) => g.id === `pack:${pack.pack}`) ? String(pack.pack) : EMPTY_KIT.pack, main: hex(pack.main, EMPTY_KIT.main), flap: hex(pack.flap, EMPTY_KIT.flap), patch: ROAD.includes(String(pack.patch)) ? String(pack.patch) : "", home: pack.home === true, ...(typeof pack.lv === "number" && pack.lv > 1 && { lv: Math.min(5, Math.trunc(pack.lv)) }) };
   return {
     sky: oneOf(c.sky, SKIES) ?? EMPTY_LOOK.sky,
     ink: oneOf(c.ink, INKS) ?? EMPTY_LOOK.ink,

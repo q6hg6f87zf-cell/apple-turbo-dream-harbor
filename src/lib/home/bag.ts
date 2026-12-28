@@ -1,7 +1,7 @@
 import { critter, CRITTERS, item, owns, type Rarity, type Stats, type Way } from "./goods";
 import { craft, LEARN_CRAFT, MOST_MADE, readMade, readMaking, type Made, type Making } from "./crafts";
-import { kinOf, LEARN, KIN, NO_SKILLS, readKin, readSkills, spare, TOP_SKILL, type Skill, type Skills } from "./growth";
-import { CHARMS, COST, gearLevel, legDone, legOf, legPrize, legsDone, mayBuild, openTo, partsIn, readFinds, readGear, ROAD, STORY, suited, TOP_GEAR, type Find } from "./journey";
+import { kinOf, LEARN, KIN, NO_SKILLS, readKin, readSkills, spare, TOP_KIN, TOP_SKILL, type Skill, type Skills } from "./growth";
+import { CHARMS, COST, gearLevel, legDone, legOf, legPrize, legsDone, mayBuild, openTo, partsIn, readFinds, readGear, ROAD, STORY, suited, TOP_GEAR, TREAT, TREAT_TAKES, type Find } from "./journey";
 import { away, finish, haul, LETTER_DUST, LENGTHS, MOST_TALES, PACKS, PATCH_AFTER, PLACES, readBeen, readCards, readTales, readTrip, route, settle, stopAt, type Crew, type Hours, type Stop, type Tale2, type Trip } from "./trips";
 
 /**
@@ -96,6 +96,8 @@ export type Act =
   | { do: "trip"; to: string; pal: string; h: Hours; pack: string; /** Whose keepsake goes in his pocket. */ charm?: string }
   /** Building up a pack or a keepsake: "pack:ranger", "keep:peaks". */
   | { do: "build"; id: string }
+  /** Something shiny for one of his critters, out of what he's found. */
+  | { do: "treat"; critter: string; find: Find }
   /** Telling him which way to go, or leaving it to him. */
   | { do: "way"; i: number; pick: 0 | 1 }
   | { do: "learn"; skill: Skill }
@@ -128,7 +130,7 @@ export function readBag(v: unknown): Bag {
     xp: int(b.xp), skills: readSkills(b.skills), kin: readKin(b.kin), been: readBeen(b.been), finds: readFinds(b.finds), gear: readGear(b.gear, (id) => id in PACKS), tales: readTales(b.tales), making: readMaking(b.making), made: readMade(b.made),
   };
 }
-export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, maps: b.maps, got: b.got, patches: patchesOf(b), chapters: legsDone(b.been) });
+export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, maps: b.maps, got: b.got, patches: patchesOf(b), chapters: legsDone(b.been), gear: b.gear });
 /** The places he's been to often enough to wear their patch. */
 export const patchesOf = (b: Pick<Bag, "been">) => PLACES.filter((p) => (b.been[p.id] ?? 0) >= PATCH_AFTER).map((p) => p.id);
 /** Whoever's going, as the trip sees them. */
@@ -285,6 +287,16 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
       const finds = { ...b.finds };
       for (const [k, n] of Object.entries(c.finds)) finds[k as Find] = (finds[k as Find] ?? 0) - n;
       return yes({ dust: b.dust - c.dust, finds, gear: { ...b.gear, [a.id]: at + 1 } }, { built: a.id, level: at + 1 });
+    }
+    case "treat": {
+      const have = b.finds[a.find] ?? 0;
+      if (!critter(a.critter) || !b.critters[a.critter] || !(a.find in TREAT)) return no("locked");
+      const was = kinOf(b.kin[a.critter] ?? 0);
+      if (was.level >= TOP_KIN) return no("already");
+      if (have < TREAT_TAKES) return no("dust");
+      const kin = (b.kin[a.critter] ?? 0) + TREAT[a.find];
+      const level = kinOf(kin).level;
+      return yes({ finds: { ...b.finds, [a.find]: have - TREAT_TAKES }, kin: { ...b.kin, [a.critter]: kin } }, { critter: a.critter, kin: TREAT[a.find], ...(level > was.level && { grew: level }) });
     }
     case "recall":
       return b.trip ? yes({ trip: null }, {}) : no("nothing");

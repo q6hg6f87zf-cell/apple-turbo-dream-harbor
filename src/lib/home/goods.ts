@@ -50,7 +50,7 @@ export const ODDS = Object.fromEntries(RARITIES.map((r) => [r, Math.round((CRITT
 // ---- what it takes ----
 /** One of these per item. `points` is lifetime Moon Points; `run` and `trail` are best scores in the arcade. */
 export type Need = { free?: true; dust?: number; points?: number; critters?: number; critter?: string; streak?: number; lives?: number; run?: number; trail?: number; /** Moons in Moon Hop. */ hop?: number; /** Star Maps solved. */ maps?: number; /** A chapter of Georgie's journey, every letter delivered. */ chapter?: number };
-export type Stats = { points: number; lives: number; streak: number; critters: string[]; run: number; trail: number; hop: number; maps: number; got: string[]; owner: boolean; /** Places he's been often enough to wear their patch. */ patches?: string[]; /** Chapters of his journey that are done. */ chapters?: number[] };
+export type Stats = { points: number; lives: number; streak: number; critters: string[]; run: number; trail: number; hop: number; maps: number; got: string[]; owner: boolean; /** Places he's been often enough to wear their patch. */ patches?: string[]; /** Chapters of his journey that are done. */ chapters?: number[]; /** How built up his things are. */ gear?: Record<string, number> };
 export type Item = { id: string; slot: Slot; name: string; need: Need };
 export const MINI_SLOTS = ["finish", "eyes", "top", "hat", "back", "wheel", "aura"] as const;
 export const CARD_SLOTS = ["frame", "scene", "foil", "title"] as const;

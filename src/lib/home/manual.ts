@@ -11,7 +11,7 @@ import { momentOf } from "./moments";
 import { A_DAY, FIXES_AN_HOUR } from "./images";
 import { FILMS_A_DAY } from "./films";
 import { MOST_FILE_MB, PAPERS_A_DAY } from "./papers";
-import { CARDS, LENGTHS, PACKS, placeName, PLACES } from "./trips";
+import { CARDS, LENGTHS, PACKS, placeName, PLACES, packLine } from "./trips";
 
 /**
  * How everything on the site works, once. The ? button shows the page for exactly where somebody is, and Tyrone reads the same
@@ -256,7 +256,7 @@ export function knows(said: string): string {
     zoo ? [
       `MOON CRITTERS. There are ${CRITTERS.length}. Chances from an egg: ${RARITIES.map((r) => `${r} ${ODDS[r]}%`).join(", ")}. Nobody goes more than ${PITY} hatches without something rare or better. An egg costs ${EGG_PRICE} dust, or it's free from a LIVE, an egg drop, or seven check-ins in a row. Tracks in the yard: one try a day, and the right way depends on the critter (${WAYS.map((w) => w.name.toLowerCase()).join(", ")}). Give a hint if they ask, but don't hand them the answer.`,
       `Checking in gives ${DAILY(1)} dust, up to ${DAILY(10)} on a long streak. The arcade gives up to ${ARCADE_DAILY} a day, a Star Map ${MAP_DUST(1)} or more, a visit to a friend ${VISIT_DUST}, playing with a critter ${PLAY_DUST} each for the first ${PLAYS} a day. ${FRIENDS} days of play makes friends, ${BEST} makes best friends. Nothing's for sale for real money.`,
-      `Trips: ${LENGTHS.map((l) => `${l.name.toLowerCase()} is ${l.h} h for about ${l.dust} dust and a ${Math.round(l.egg * 100)}% chance of an egg`).join("; ")}. ${PLACES.length} places, ${CARDS.length} postcards. Something happens at 1, 2 or 3 points on the way depending on the length; each way of handling it works about half the time to begin with, up to 95% with skill. Packs: ${Object.entries(PACKS).map(([k, p]) => `${item(`pack:${k}`)?.name} (${p.about.toLowerCase()})`).join(", ")}. Skills: ${SKILLS.map((k) => `${SKILL[k].name} (${SKILL[k].about.toLowerCase()})`).join(", ")}, ten levels each; critters go to level ${TOP_KIN}. The playground holds ${MAX_THINGS} things and ${MAX_HERD} critters at once.`,
+      `Trips: ${LENGTHS.map((l) => `${l.name.toLowerCase()} is ${l.h} h for about ${l.dust} dust and a ${Math.round(l.egg * 100)}% chance of an egg`).join("; ")}. ${PLACES.length} places, ${CARDS.length} postcards. Something happens at 1, 2 or 3 points on the way depending on the length; each way of handling it works about half the time to begin with, up to 95% with skill. Packs: ${Object.keys(PACKS).map((k) => `${item(`pack:${k}`)?.name} (${packLine(k).toLowerCase()})`).join(", ")}. Skills: ${SKILLS.map((k) => `${SKILL[k].name} (${SKILL[k].about.toLowerCase()})`).join(", ")}, ten levels each; critters go to level ${TOP_KIN}. The playground holds ${MAX_THINGS} things and ${MAX_HERD} critters at once.`,
       CRITTERS.map(line).join("\n"),
       `Critters change to look at as they level: ${LOOKS.map((l, i) => `${i + 1}, ${l.toLowerCase()}`).join("; ")}.`,
       `Georgie can make these for the bulletin board, one at a time: ${CRAFTS.map((c) => `${c.name.toLowerCase()} (${c.dust ? `${c.dust} dust` : "free"}, ${c.mins} min)`).join(", ")}.`,

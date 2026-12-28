@@ -125,6 +125,9 @@ export const readFinds = (v: unknown): Partial<Record<Find, number>> => Object.f
 /** Levels for packs ("pack:ranger") and keepsakes ("keep:peaks"). Anything that isn't on the list is level 1. */
 export const readGear = (v: unknown, isPack: (id: string) => boolean): Record<string, number> => Object.fromEntries(Object.entries((v && typeof v === "object" ? v : {}) as Record<string, unknown>).flatMap(([k, n]) => { const [kind, id] = k.split(":"); const lv = Math.min(TOP_GEAR, int(n)); return lv > 1 && (kind === "pack" ? isPack(id) : kind === "keep" && id in CHARMS) ? [[k, lv]] : []; }));
 export const gearLevel = (gear: Record<string, number>, id: string) => gear[id] ?? 1;
+/** Critters like shiny things as much as he does. Three of anything helps one grow up, and the further it's come the more it helps. */
+export const TREAT_TAKES = 3;
+export const TREAT: Record<Find, number> = { amber: 15, brass: 18, sunglass: 22, pearl: 26, silk: 30, iron: 36 };
 /** Can they pay for the next level? */
 export function mayBuild(level: number, dust: number, finds: Partial<Record<Find, number>>): boolean {
   const c = COST[level + 1];

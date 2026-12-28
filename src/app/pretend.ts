@@ -1,3 +1,4 @@
+import { wornOf } from "../lib/home/journey";
 import { practicePictures } from "./pretend-pictures";
 import { readGif } from "../lib/home/gifs";
 import type { Check } from "../lib/home/check.server";
@@ -45,7 +46,7 @@ const state: { sets: RingSet[]; names: Map<string, { name: string; bytes: number
 /** A practice goal carries its own ticks. */
 export type KeptGoal = Pick<Goal, "id" | "title" | "kind" | "target" | "due" | "finished" | "by"> & { ticks: Record<string, number> };
 export type KeptPocket = { goals: KeptGoal[]; jots: Jot[] };
-const facts = (): Facts => ({ points: STANDING.points, lives: STANDING.lives, sessions: ["practice-live"], drop: state.drop && state.drop.until > Date.now() ? state.drop.id : null, owner: Boolean(stage.read()?.owner), seed: stage.read()?.username ?? "" });
+const facts = (): Facts => ({ points: STANDING.points, lives: STANDING.lives, sessions: ["practice-live"], drop: state.drop && state.drop.until > Date.now() ? state.drop.id : null, owner: Boolean(stage.read()?.owner), seed: stage.read()?.username ?? "", worn: wornOf(stage.read()?.look?.mini ?? {}) });
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const someone = (u: string) => { const d = MADE_UP.find((m) => m.dot.u === u)!.dot; return { u: d.u, name: d.name, mini: d.mini, ink: d.ink, owner: d.owner }; };
 const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();

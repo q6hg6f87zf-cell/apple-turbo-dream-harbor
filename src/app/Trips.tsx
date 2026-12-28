@@ -1,26 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { crewOf, patchesOf, type Act, type Bag, type Gave } from "../lib/home/bag";
-import { critter, CRITTERS, inSlot, item, owns, type Stats } from "../lib/home/goods";
-import { grown, kinOf, SKILL, type Skill } from "../lib/home/growth";
+import { crewOf, crewOut, keepsOf, patchesOf, type Act, type Bag, type Gave } from "../lib/home/bag";
+import { critter, item, owns, type Stats } from "../lib/home/goods";
+import { SKILL, type Skill } from "../lib/home/growth";
+import { FINDS, gearLevel, legDone, legOf, LEGS, nextStop, partsIn, STORY, suited, wornOf } from "../lib/home/journey";
 import { allDone, LAST, letterFor, LETTERS, nextPart, type Letter } from "../lib/home/letters";
 import { momentOf } from "../lib/home/moments";
 import type { Kit, Mini } from "../lib/home/shape";
-import { perkLine, TALES } from "../lib/home/tales";
-import { away, CARDS, chance, FIRST, LENGTHS, oddsOf, openTo, PACKS, PATCH_AFTER, PLACES, placeName, PRIZE, STOPS, stopAt, type Card, type Hours, type Stop, type Trip } from "../lib/home/trips";
+import { away, CARDS, chance, charmLine, LENGTHS, oddsOf, PLACES, placeName, PRIZE, STOPS, stopAt, type Card, type Hours, type Stop, type Trip } from "../lib/home/trips";
 import type { Move, Stage } from "../scene/mini.js";
 import { isPractice } from "./api";
-import { BagPic, Icon, MiniPic, num, PetPic, Sheet } from "./bits";
+import { Icon, MiniPic, num, Sheet } from "./bits";
 import { sound, speak, type Mood, type Noise } from "./chirps";
 import type { Engine } from "./engine";
+import { Lever } from "./fields";
+import { Finds, gearName, Loadout, Notches } from "./Gear";
+import { Prize, Road, Seals, TICK } from "./Road";
 import { buzz } from "./sound";
 import { MiniStage, Voice } from "./Workshop";
 
 type Do = (a: Act) => Promise<Gave | null>;
 /** What each place sounds like for a second, when he's standing in front of it. */
-const AIR: Record<string, Noise> = { peaks: "wind", pines: "birds", lake: "splash", village: "bells", desert: "wind", city: "ding", station: "whoosh", falls: "splash", beach: "splash", farm: "birds", moon: "bells", harbour: "bells" };
+const AIR: Record<string, Noise> = { peaks: "wind", pines: "birds", lake: "splash", village: "bells", farm: "birds", rail: "whoosh", fair: "bells", falls: "splash", desert: "wind", ghost: "wind", drivein: "crackle", salt: "whoosh", bayou: "splash", beach: "splash", harbour: "bells", reef: "splash", city: "ding", volcano: "crackle", clouds: "wind", dish: "ding", station: "whoosh", comet: "whoosh", farside: "bells", moon: "bells" };
 const hearPlace = (id: string) => sound(AIR[id] ?? "wind");
 /** Him, packed, with whoever's riding. */
-export const packed = (mini: Mini, kit: Kit, pack: string, rider = "", grown = 1): Mini => ({ ...mini, kit: { ...kit, pack, home: true }, ...(rider && { rider, grown }) });
+export const packed = (mini: Mini, kit: Kit, pack: string, rider = "", grown = 1, lv = kit.lv ?? 1): Mini => ({ ...mini, kit: { ...kit, pack, home: true, lv }, ...(rider && { rider, grown }) });
 
 /** The front of a postcard: where he went, him, and who came along. */
 export function Front({ card, mini, kit, pack, pal }: { card: { place: string }; mini: Mini; kit: Kit; pack?: string; pal: string }) {
@@ -29,8 +32,6 @@ export function Front({ card, mini, kit, pack, pal }: { card: { place: string };
 export const until = (ms: number) => { const m = Math.max(1, Math.ceil(ms / 60_000)); return m >= 60 ? `Home in ${Math.floor(m / 60)} h ${m % 60} min` : `Home in ${m} min`; };
 const Way = ({ k }: { k: Skill }) => <em className="sk" style={{ color: SKILL[k].colour }}><Icon d={SKILL[k].icon} /><span>{SKILL[k].name}</span></em>;
 
-/** Three wax seals, one broken for each part of the story that's been told. */
-const Seals = ({ n }: { n: number }) => <span className="seals" role="img" aria-label={`Part ${Math.min(3, n)} of 3`}>{[0, 1, 2].map((i) => <i key={i} className={i < n ? "open" : undefined} />)}</span>;
 /** Why he's going: the next part of the story there, or what he goes back for once it's told. */
 function Why({ place, been }: { place: string; been: Record<string, number> }) {
   const l = letterFor(place)!;
@@ -39,73 +40,67 @@ function Why({ place, been }: { place: string; been: Record<string, number> }) {
 }
 /** What the moon wrote. */
 const Letterpaper = ({ children }: { children: string }) => <blockquote className="moonmail"><p>{children}</p><cite>The Moon</cite></blockquote>;
-const Keepsake = ({ l }: { l: Letter }) => <p className="keepsake"><img src={`/keeps/${l.place}.webp`} alt="" loading="lazy" /><span><b>{l.keep.name}</b><small>{l.keep.about}</small></span></p>;
+const Keepsake = ({ l, lv = 0 }: { l: Letter; /** What it does for him, once it's his. */ lv?: number }) => <p className="keepsake"><img src={`/keeps/${l.place}.webp`} alt="" loading="lazy" /><span><b>{l.keep.name}</b><small>{l.keep.about}</small>{lv > 0 && <em>{charmLine(l.place, lv)}</em>}</span></p>;
 
 /** Him, live, standing in front of wherever he's off to. He turns to show off what he's carrying, and always comes back round to face you. */
 function Scene({ place, look, again }: { place: string; look: Mini; /** Changes when there's something new to show off. */ again: string }) {
   const stage = useRef<Stage | null>(null);
   useEffect(() => { stage.current?.round(); }, [again]);
-  return <div className="tripstage"><img src={`/places/${place}.webp`} alt="" /><MiniStage mini={look} onStage={(s) => { stage.current = s; }} /><Voice /></div>;
+  const leg = legOf(place);
+  return <div className="tripstage"><img key={place} src={`/places/${place}.webp`} alt="" /><MiniStage mini={look} onStage={(s) => { stage.current = s; }} /><Voice /><header key={`t${place}`}><small>{leg.name}</small><b>{placeName(place)}</b></header></div>;
 }
 /** The same look for as long as nothing's changed, so a ticking clock never makes him get dressed again. */
-const usePacked = (mini: Mini, kit: Kit, pack: string, pal: string, level: number) => { const key = JSON.stringify([mini, kit]); return useMemo(() => packed(mini, kit, pack, pal, level), [key, pack, pal, level]); };
+const usePacked = (mini: Mini, kit: Kit, pack: string, pal: string, level: number, lv: number) => { const key = JSON.stringify([mini, kit]); return useMemo(() => packed(mini, kit, pack, pal, level, lv), [key, pack, pal, level, lv]); }; // eslint-disable-line react-hooks/exhaustive-deps
+const ALL = "boss-map";
+const wasAll = () => { try { return localStorage.getItem(ALL) === "1"; } catch { return false; } };
 
-type P = { bag: Bag; stats: Stats; mini: Mini; kit: Kit; act: Do; say: Engine["say"]; /** Straight to his pack in Dress up. */ paint(): void };
-export function Trips({ bag, stats, mini, kit, act, say, paint }: P) {
-  const [to, setTo] = useState(PLACES[0].id);
-  const [pal, setPal] = useState("");
-  const [pack, setPack] = useState(kit.pack);
+type P = { bag: Bag; stats: Stats; mini: Mini; kit: Kit; act: Do; say: Engine["say"]; /** Straight to his pack in Dress up, or to the rest of his clothes. */ paint(): void; dress(): void };
+export function Trips({ bag, stats, mini, kit, act, say, paint, dress }: P) {
+  const [all, setAll] = useState(() => stats.owner && wasAll());
+  const [to, setTo] = useState(() => nextStop(bag.been) ?? "moon");
+  // Whoever and whatever went last time is ready to go again.
+  const [load, setLoad] = useState(() => ({ pal: bag.critters[bag.tales.at(-1)?.pal ?? ""] ? bag.tales.at(-1)!.pal : "", pack: owns(`pack:${kit.pack}`, stats) ? kit.pack : "satchel", charm: keepsOf(bag).at(-1) ?? "" }));
   const [h, setH] = useState<Hours>(4);
   const [busy, setBusy] = useState(false);
   const [got, setGot] = useState<Gave | null>(null);
   const [now, setNow] = useState(Date.now());
   const { trip } = bag;
-  const owner = stats.owner;
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), isPractice() ? 1000 : 10_000); return () => clearInterval(t); }, []);
   // Sending him off swaps the whole page, so start it from the top.
   const out = Boolean(trip);
   useEffect(() => { document.querySelector(".georgie.page-in")?.scrollTo(0, 0); }, [out]);
-  const crew = crewOf(bag, pal, pack);
-  const look = usePacked(mini, kit, pack, pal, crew.kin);
+  const { pal, pack, charm } = load;
+  const suit = suited(to, wornOf(mini)).length;
+  const crew = crewOf(bag, pal, pack, to, charm, suit);
+  const look = usePacked(mini, kit, pack, pal, crew.kin, crew.packAt);
   const run = async (a: Act) => { setBusy(true); const g = await act(a); setNow(Date.now()); setBusy(false); return g; };
-  if (trip) return <Away {...{ trip, bag, mini, kit, now, busy }} run={run} home={(g) => { speak(g.part === 3 ? "love" : g.card || g.eggs ? "wow" : "happy"); setTimeout(() => sound("bells"), 520); buzz([12, 40, 12]); setGot(g); }} say={say} />;
-  const mine = CRITTERS.filter((c) => bag.critters[c.id]).sort((a, b) => (bag.kin[b.id] ?? 0) - (bag.kin[a.id] ?? 0));
+  if (trip) return <Away {...{ trip, bag, mini, kit, now, busy }} run={run} home={(g) => { speak(g.chapter || g.part === 3 ? "love" : g.card || g.eggs ? "wow" : "happy"); setTimeout(() => sound("bells"), 520); buzz(g.chapter ? [14, 40, 14, 40, 40] : [12, 40, 12]); setGot(g); if (g.opened) setTo(g.opened); else setTo(g.to ?? to); if (g.part === 3 && !charm && g.to) setLoad((l) => ({ ...l, charm: g.to! })); }} say={say} />;
   const o = oddsOf(h, crew);
   const long = Math.round(away(h, crew) / 60_000);
-  const next = PLACES.find((p) => !openTo(p.id, bag.trips, owner));
   const been = bag.been[to] ?? 0;
+  const parts = been < STORY ? Math.min(partsIn(h), STORY - been) : 0;
+  const card = CARDS.some((c) => c.place === to && !(c.id in bag.cards));
+  const find = legOf(to).find;
   return (
     <section className="outing">
-      <Scene place={to} look={look} again={pack + pal} />
+      <Scene place={to} look={look} again={`${pack}${pal}${crew.packAt}`} />
+      <Road key={`${bag.trips}-${legOf(to).n}`} {...{ bag, all, to, mini, kit }} pick={(id) => { setTo(id); hearPlace(id); setTimeout(() => speak("look"), 260); document.querySelector(".georgie.page-in")?.scrollTo({ top: 0, behavior: "smooth" }); }} />
       <Why place={to} been={bag.been} />
-      <h3>Where to?</h3>
-      <div className="spots2">
-        {PLACES.filter((p) => openTo(p.id, bag.trips, owner)).map((p) => (
-          <button key={p.id} aria-pressed={to === p.id} onClick={() => { setTo(p.id); hearPlace(p.id); setTimeout(() => speak("look"), 260); }}><img src={`/places/${p.id}.webp`} alt="" loading="lazy" /><b>{p.name}</b><Seals n={bag.been[p.id] ?? 0} /></button>
-        ))}
-      </div>
-      <p className="fine">{been < PATCH_AFTER && !owner ? (been ? "One more trip here and he earns its patch." : "Two trips here earn its patch for his pack.") : next ? `Every trip he comes back from opens another place. ${PLACES.length - FIRST - bag.trips} to go.` : "He's got this one's patch."}</p>
-      <h3>Who's riding along?</h3>
-      {mine.length ? (
-        <div className="pals">
-          <button aria-pressed={!pal} onClick={() => { setPal(""); speak("yes"); }}><MiniPic mini={mini} px={160} /><b>Just him</b></button>
-          {mine.map((c) => <button key={c.id} aria-pressed={pal === c.id} onClick={() => { setPal(c.id); speak("happy"); }}><PetPic id={c.id} level={kinOf(bag.kin[c.id] ?? 0).level} /><i className="lvl" translate="no">{kinOf(bag.kin[c.id] ?? 0).level}</i><b>{c.name}</b></button>)}
-        </div>
-      ) : <p className="soft">Nobody yet. Hatch a critter in Moon Club and it can ride in his pack.</p>}
-      {pal && <p className="helper"><b>{TALES[pal].job}.</b> <span>{perkLine(pal, grown(crew.kin))}</span></p>}
-      <h3>Which pack?</h3>
-      <div className="pals packs">{inSlot("pack").filter((g) => owns(g.id, stats)).map((g) => { const k = g.id.split(":")[1]; return <button key={k} aria-pressed={pack === k} onClick={() => { setPack(k); sound("thud"); setTimeout(() => speak("yes"), 180); }}><BagPic kit={{ ...kit, pack: k }} /><b>{g.name}</b></button>; })}</div>
-      <p className="helper"><span>{PACKS[pack].about}.</span> <button className="link" onClick={paint}>Paint it, or get another</button></p>
+      <h3>What he's taking</h3>
+      <Loadout {...{ bag, stats, mini, kit, act, to, load, paint, dress }} set={(l) => setLoad((was) => ({ ...was, ...l }))} />
       <h3>How long?</h3>
       <div className="chips">{LENGTHS.map((l) => <button key={l.h} aria-pressed={h === l.h} onClick={() => { setH(l.h); sound("pop"); }}>{l.name}</button>)}</div>
-      <dl className="facts">
-        <div><dt>Gone for</dt><dd>{long >= 60 ? `${Math.floor(long / 60)} h ${long % 60} min` : `${long} min`}</dd></div>
-        <div><dt>Moon Dust</dt><dd>{o.dust}</dd></div>
-        <div><dt>Chance of a postcard</dt><dd>{CARDS.some((c) => c.place === to && !(c.id in bag.cards)) ? `${Math.round(o.card * 100)}%` : "You have them all"}</dd></div>
-        <div><dt>Chance of an egg</dt><dd>{Math.round(o.egg * 1000) / 10}%</dd></div>
-      </dl>
-      <p className="fine">{STOPS[h] === 1 ? "He'll run into something on the way. You can tell him what to do, or let him work it out." : `He'll run into ${STOPS[h]} things on the way. You can tell him what to do, or let him work it out.`}</p>
-      <button className="b pri wide-b" disabled={busy} onClick={async () => { if (await run({ do: "trip", to, pal, h, pack })) { speak("proud"); setTimeout(() => sound("whoosh"), 480); say("Off he goes, partner. He packed a sandwich and he can't eat.", "wave"); } }}>Send him off</button>
+      <ul className="gains">
+        <li><Icon d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.500l3 2" /><b>{long >= 60 ? `${Math.floor(long / 60)} h ${long % 60} min` : `${long} min`}</b><small>Gone for</small></li>
+        <li><img src="/icons/dust.webp" alt="" /><b translate="no">{o.dust}</b><small>Moon Dust</small></li>
+        <li><img src={`/finds/${find}.webp`} alt="" /><b translate="no">{`${o.finds}+`}</b><small>{FINDS[find].name}</small></li>
+        <li><img src="/icons/egg.webp" alt="" /><b translate="no">{`${Math.round(o.egg * 1000) / 10}%`}</b><small>An egg</small></li>
+        <li><Icon d="M4 6h16v12H4zM14 9h3v3h-3zM7 10h4M7 13h6" /><b>{card ? <span translate="no">{`${Math.round(o.card * 100)}%`}</span> : "Got both"}</b><small>A postcard</small></li>
+        <li><Seals n={been + parts} /><b>{parts === 2 ? "Two parts" : parts ? "One part" : "All told"}</b><small>Of the story</small></li>
+      </ul>
+      <p className="fine">{crew.first ? "It's his first time out, so he'll only be ten minutes. He wants to see how it goes." : STOPS[h] === 1 ? "He'll run into something on the way. You can tell him what to do, or let him work it out." : `He'll run into ${STOPS[h]} things on the way. You can tell him what to do, or let him work it out.`}</p>
+      <button className="b pri wide-b" disabled={busy} onClick={async () => { if (await run({ do: "trip", to, pal, h, pack, charm })) { speak("proud"); setTimeout(() => sound("whoosh"), 480); say("Off he goes, partner. He packed a sandwich and he can't eat.", "wave"); } }}>{`Send him to: ${placeName(to)}`}</button>
+      {stats.owner && <div className="bossmap"><Lever on={all} flip={(on) => { setAll(on); try { localStorage.setItem(ALL, on ? "1" : ""); } catch { /* A private window. */ } if (!on) setTo(nextStop(bag.been) ?? "moon"); }}>Open every place, just for me</Lever><p className="fine">Everybody else goes one letter at a time.</p></div>}
       {got && <Back got={got} bag={bag} mini={mini} kit={kit} close={() => setGot(null)} />}
     </section>
   );
@@ -114,8 +109,8 @@ export function Trips({ bag, stats, mini, kit, act, say, paint }: P) {
 function Away({ trip, bag, mini, kit, now, busy, run, home, say }: { trip: Trip; bag: Bag; mini: Mini; kit: Kit; now: number; busy: boolean; run: Do; home(g: Gave): void; say: Engine["say"] }) {
   const back = trip.back <= now;
   const far = Math.min(1, Math.max(0.02, (now - trip.at) / (trip.back - trip.at)));
-  const crew = crewOf(bag, trip.pal, trip.pack);
-  const look = usePacked(mini, kit, trip.pack, trip.pal, crew.kin);
+  const crew = crewOut(bag, trip);
+  const look = usePacked(mini, kit, trip.pack, trip.pal, crew.kin, crew.packAt);
   const wait = back ? -1 : trip.stops.findIndex((s, i) => s.pick === undefined && stopAt(trip, i) <= now);
   const m = wait >= 0 ? momentOf(trip.stops[wait].m) : null;
   const told = trip.stops.filter((s) => s.pick !== undefined);
@@ -154,23 +149,29 @@ function Told({ s }: { s: Stop }) {
 function Back({ got, bag, mini, kit, close }: { got: Gave; bag: Bag; mini: Mini; kit: Kit; close(): void }) {
   const l = letterFor(got.to ?? "");
   const part = got.part ?? 0;
+  const parts = part ? [...Array(got.parts ?? 1).keys()].map((i) => part - (got.parts ?? 1) + i).filter((i) => i >= 0) : [];
   const last = part === 3 && allDone(bag.been);
   const card = CARDS.find((c) => c.id === got.card);
   const pal = got.pal ? critter(got.pal) : null;
+  const leg = got.chapter ? LEGS[got.chapter - 1] : null;
+  const then = got.chapter ? LEGS[got.chapter] : undefined;
   return (
     <Sheet title="Georgie's home" close={close}>
       <div className="haul">
-        {l && part > 0 && <section className="chapter"><Seals n={part} /><h3>{l.chapters[part - 1].title}</h3><p>{l.chapters[part - 1].end}</p>{part === 3 && <><Letterpaper>{l.letter}</Letterpaper><Keepsake l={l} /></>}</section>}
+        {l && parts.map((i) => <section key={i} className="chapter"><Seals n={i + 1} /><h3>{l.chapters[i].title}</h3><p>{l.chapters[i].end}</p></section>)}
+        {l && part === 3 && <section className="chapter"><Letterpaper>{l.letter}</Letterpaper><Keepsake l={l} lv={gearLevel(bag.gear, `keep:${l.place}`)} /><p className="fine">It can go along in his pocket now.</p></section>}
+        {leg && <section className="finale" style={{ "--c": leg.tint } as Record<string, string>}><small>{`Chapter ${leg.n} is done`}</small><h3>{leg.name}</h3><p>{leg.end}</p><Prize leg={leg} mini={mini} kit={kit} won />{then && <p className="nextleg" style={{ "--c": then.tint } as Record<string, string>}><small>{`Chapter ${then.n} is open`}</small><b>{then.name}</b></p>}</section>}
         {last && <section className="chapter"><h3>{LAST.title}</h3><p>{LAST.why}</p><Letterpaper>{LAST.letter}</Letterpaper></section>}
         {l && !part && <section className="chapter"><h3 translate={l.place === "moon" ? undefined : "no"}>{l.who}</h3><p>{l.after}</p></section>}
         {card ? <Full card={card} mini={mini} kit={kit} pal={got.pal ?? ""} /> : <><MiniPic mini={packed(mini, kit, kit.pack, got.pal)} kind="full" px={340} /><p>No postcard this time. He squeaked about it for a good while, so it must have been nice.</p></>}
         <ul className="gots">
           <li><img src="/icons/dust.webp" alt="" /><b translate="no">{num(got.dust ?? 0)}</b> <span>Moon Dust</span></li>
-          {got.eggs && <li><img src="/icons/egg.webp" alt="" /><b>An egg</b> <span>He sat on it the whole way.</span></li>}
+          {got.find && got.finds ? <li><img src={`/finds/${got.find}.webp`} alt="" /><b translate="no">{got.finds}</b> <span>{FINDS[got.find].name}</span></li> : null}
+          {got.eggs && <li><img src="/icons/egg.webp" alt="" /><b>{got.eggs > 1 ? `${got.eggs} eggs` : "An egg"}</b> <span>He sat on it the whole way.</span></li>}
           {got.xp && <li><MiniPic mini={mini} px={96} /><b>{`${got.xp} learned`}</b> <span>Spend it under Skills.</span></li>}
           {pal && <li><img src={`/critters/face/${pal.id}.webp`} alt="" /><b>{got.grew ? `Level ${got.grew} now` : `${got.kin} closer to growing`}</b> <span>{pal.name}</span></li>}
           {got.patch && <li><img className="patch" src={`/far/s/${got.patch}.webp`} alt="" /><b>A patch for his pack</b> <span>{placeName(got.patch)}</span></li>}
-          {got.opened && <li><img src={`/places/${got.opened}.webp`} alt="" /><b>{placeName(got.opened)}</b> <span>He can go there now.</span></li>}
+          {got.opened && !leg && <li><img src={`/places/${got.opened}.webp`} alt="" /><b>{placeName(got.opened)}</b> <span>He can go there now.</span></li>}
         </ul>
         {got.stops && got.stops.length > 0 && <><h3>How it went</h3><ul className="told">{got.stops.map((s) => <Told key={s.m} s={s} />)}</ul></>}
       </div>
@@ -184,7 +185,6 @@ export function Album({ bag, mini, kit, toTrips }: { bag: Bag; mini: Mini; kit: 
   const [open, setOpen] = useState("");
   const [read, setRead] = useState("");
   const l = read === "last" ? null : letterFor(read);
-  const met = LETTERS.filter((x) => bag.been[x.place]);
   const told = LETTERS.filter((x) => (bag.been[x.place] ?? 0) >= 3).length;
   const n = Object.keys(bag.cards).length;
   const card = CARDS.find((c) => c.id === open);
@@ -192,12 +192,14 @@ export function Album({ bag, mini, kit, toTrips }: { bag: Bag; mini: Mini; kit: 
   return (
     <section>
       <div className="tally"><h3>{told === LETTERS.length ? "Every letter's delivered" : `${told} of ${LETTERS.length} letters delivered`}</h3><i className="meter"><u style={{ width: `${Math.max(3, (told / LETTERS.length) * 100)}%` }} /></i></div>
-      <p className="soft">People say things to the moon at night. It wrote back to twelve of them, and Georgie dropped the bag on his way down. Every trip, he's looking for whoever one belongs to.</p>
-      {met.length > 0 && <ul className="post">
-        {allDone(bag.been) && <li><button onClick={() => setRead("last")}><img src="/keeps/moon.webp" alt="" loading="lazy" /><b>{LAST.title}</b><small>It's got your name on it</small></button></li>}
-        {met.map((x) => <li key={x.place}><button onClick={() => setRead(x.place)}><img src={(bag.been[x.place] ?? 0) >= 3 ? `/keeps/${x.place}.webp` : `/far/s/${x.place}.webp`} className={(bag.been[x.place] ?? 0) >= 3 ? undefined : "patch"} alt="" loading="lazy" /><b translate={x.place === "moon" ? undefined : "no"}>{x.who}</b><small>{placeName(x.place)}</small><Seals n={bag.been[x.place] ?? 0} /></button></li>)}
-      </ul>}
-      {l && <Sheet title={placeName(l.place)} close={() => setRead("")}><div className="haul">{l.chapters.slice(0, Math.min(3, bag.been[l.place] ?? 0)).map((c) => <section key={c.title} className="chapter"><h3>{c.title}</h3><p>{c.why}</p><p>{c.end}</p></section>)}{(bag.been[l.place] ?? 0) >= 3 ? <><Letterpaper>{l.letter}</Letterpaper><Keepsake l={l} /></> : <p className="soft">There's more to this one. Send him back to find out.</p>}</div></Sheet>}
+      <p className="soft">People say things to the moon at night. It wrote back to twenty-four of them, and Georgie dropped the bag on his way down. Every trip, he's looking for whoever one belongs to.</p>
+      {allDone(bag.been) && <button className="lastone" onClick={() => setRead("last")}><img src="/keeps/moon.webp" alt="" loading="lazy" /><span><b>{LAST.title}</b><small>It's got your name on it</small></span></button>}
+      {LEGS.filter((g) => g.n === 1 || g.places.some((p) => bag.been[p]) || legDone(LEGS[g.n - 2], bag.been)).map((g) => { const all = legDone(g, bag.been); return <section key={g.n} className="albumleg" style={{ "--c": g.tint } as Record<string, string>}>
+        <header><small>{`Chapter ${g.n}`}</small><h3>{g.name}</h3>{all && <Icon d={TICK} />}</header>
+        <ul className="post">{g.places.map((p) => { const x = letterFor(p)!; const n = bag.been[p] ?? 0; const lv = gearLevel(bag.gear, `keep:${p}`); return <li key={p}><button disabled={!n} onClick={() => setRead(p)}>{n >= 3 ? <img src={`/keeps/${p}.webp`} alt="" loading="lazy" /> : <img src={`/far/s/${p}.webp`} className={`patch${n ? "" : " unmet"}`} alt="" loading="lazy" />}<b translate={n && p !== "moon" ? "no" : undefined}>{n ? x.who : "Somebody"}</b><small>{n >= 3 ? gearName(`keep:${p}`) : n ? placeName(p) : "Not found yet"}</small>{n >= 3 && lv > 1 ? <Notches n={lv} /> : <Seals n={n} />}</button></li>; })}</ul>
+      </section>; })}
+      <h3>What he's found</h3><Finds bag={bag} />
+      {l && <Sheet title={placeName(l.place)} close={() => setRead("")}><div className="haul">{l.chapters.slice(0, Math.min(3, bag.been[l.place] ?? 0)).map((c) => <section key={c.title} className="chapter"><h3>{c.title}</h3><p>{c.why}</p><p>{c.end}</p></section>)}{(bag.been[l.place] ?? 0) >= 3 ? <><Letterpaper>{l.letter}</Letterpaper><Keepsake l={l} lv={gearLevel(bag.gear, `keep:${l.place}`)} /></> : <p className="soft">There's more to this one. Send him back to find out.</p>}</div></Sheet>}
       {read === "last" && <Sheet title={LAST.title} close={() => setRead("")}><div className="haul"><p>{LAST.why}</p><Letterpaper>{LAST.letter}</Letterpaper></div></Sheet>}
       <div className="tally"><h3>{n === CARDS.length ? "Every postcard there is" : `${n} of ${CARDS.length} postcards`}</h3><i className="meter"><u style={{ width: `${Math.max(3, (n / CARDS.length) * 100)}%` }} /></i></div>
       {!n && <><p className="soft">He hasn't written yet. Mostly because he hasn't been anywhere.</p><div className="stack"><button className="b pri" onClick={toTrips}>Send him somewhere</button></div></>}

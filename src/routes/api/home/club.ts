@@ -6,6 +6,7 @@ import { newest } from "@/lib/home/fire.server";
 import { WAYS } from "@/lib/home/goods";
 import { members } from "@/lib/home/guard.server";
 import { SKILLS } from "@/lib/home/growth";
+import { FIND_IDS } from "@/lib/home/journey";
 import { LENGTHS } from "@/lib/home/trips";
 import { doIt, endGame, openMap, readPurse, scores, solveMap, startGame } from "@/lib/home/purse.server";
 
@@ -22,6 +23,8 @@ function readAct(b: Record<string, unknown>): Act | null {
   const l = LENGTHS.find((x) => x.h === b.h);
   if (b.do === "trip" && l && typeof b.to === "string" && typeof b.pal === "string") return { do: "trip", to: b.to, pal: b.pal, h: l.h, pack: typeof b.pack === "string" ? b.pack : "satchel", ...(typeof b.charm === "string" && { charm: b.charm }) };
   if (b.do === "build" && typeof b.id === "string" && /^(pack|keep):[a-z]{2,20}$/.test(b.id)) return { do: "build", id: b.id };
+  const find = FIND_IDS.find((k) => k === b.find);
+  if (b.do === "treat" && find && typeof b.critter === "string") return { do: "treat", critter: b.critter, find };
   if (b.do === "way" && typeof b.i === "number") return { do: "way", i: Math.trunc(b.i), pick: b.pick === 1 ? 1 : 0 };
   const skill = SKILLS.find((k) => k === b.skill);
   if (b.do === "learn" && skill) return { do: "learn", skill };

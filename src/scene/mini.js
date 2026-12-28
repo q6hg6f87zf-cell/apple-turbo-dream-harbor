@@ -257,7 +257,7 @@ export const shootPet = (id, level, px = 160, wanted = () => true) => next(wante
 /** A pack by itself, stood where you can see the front of it. */
 export const shootBag = (kit, px = 200, wanted = () => true) => next(wanted, async ({ gl, scene, cam }) => {
   const tick = [], { makePack } = await import('./packs.js'), g = await makePack({ T, PI, col, put, flat, glow, ball, lathe, tube, slab, paint }, kit, '', tick), o = new T.Group(); o.add(g); gl.setSize(px, px, false); scene.add(o); o.rotation.y = PI - .42; tick.forEach(f => f(2.4));
-  frame(cam, { root: o }, 1.12); PX.value = px / 2; gl.render(scene, cam); scene.remove(o); const url = await develop(gl); o.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); return url;
+  frame(cam, { root: o }, kit.lv > 1 ? 1.34 : 1.12); PX.value = px / 2; gl.render(scene, cam); scene.remove(o); const url = await develop(gl); o.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); return url;
 });
 /** Where to stand to see all of one, ears and antlers too, but not the moon it's grown overhead. */
 export const frame = (cam, o, room = 1.15) => { const box = new T.Box3(), v = new T.Vector3(), b = new T.Box3(); o.root.updateWorldMatrix(true, true); o.root.traverse(x => { if (!x.isMesh || x.userData.strands || !x.material.isMeshStandardMaterial) return; x.geometry.computeBoundingBox(); box.union(b.copy(x.geometry.boundingBox).applyMatrix4(x.matrixWorld)); }); box.getCenter(v); const h = Math.max(box.max.y - box.min.y, (box.max.x - box.min.x) * .92, .3) * room, k = Math.tan(cam.fov * PI / 360); cam.position.set(0, v.y + h * .16, h / (2 * k) + (box.max.z - box.min.z) * .4); cam.lookAt(0, v.y, 0); cam.updateProjectionMatrix(); return h; };

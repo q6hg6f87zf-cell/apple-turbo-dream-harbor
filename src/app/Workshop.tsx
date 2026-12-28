@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { inSlot, MINI_SLOTS, owns, SLOT_NAME, type MiniSlot, type Stats } from "../lib/home/goods";
 import { TINTS, type Kit, type Look, type Mini } from "../lib/home/shape";
-import { PACKS, PLACES } from "../lib/home/trips";
+import { packLine, PLACES } from "../lib/home/trips";
 import type { Stage } from "../scene/mini.js";
 import { change } from "./api";
 import { BagPic, Icon, MiniPic, Pick } from "./bits";
@@ -73,7 +73,7 @@ function Packing({ kit, set, mini, stats }: { kit: Kit; set(c: Partial<Kit>): vo
   const sewn = PLACES.filter((p) => stats.owner || stats.patches?.includes(p.id));
   return (
     <div className="packing">
-      <div className="racks">{mine("pack", stats).map((g) => { const k = g.id.split(":")[1]; return <button key={k} aria-pressed={kit.pack === k} onClick={() => set({ pack: k })}><BagPic kit={{ ...kit, pack: k }} /><b>{g.name}</b><small>{PACKS[k].about}</small></button>; })}<More slot="pack" stats={stats} use={(id) => set({ pack: id.split(":")[1] })} /></div>
+      <div className="racks">{mine("pack", stats).map((g) => { const k = g.id.split(":")[1]; return <button key={k} aria-pressed={kit.pack === k} onClick={() => set({ pack: k })}><BagPic kit={{ ...kit, pack: k, lv: stats.gear?.[g.id] ?? 1 }} /><b>{g.name}</b><small>{packLine(k, stats.gear?.[g.id] ?? 1)}</small></button>; })}<More slot="pack" stats={stats} use={(id) => set({ pack: id.split(":")[1] })} /></div>
       <h3>Main colour</h3>{dots("main", "Main colour")}
       <h3>Straps and flap</h3>{dots("flap", "Straps and flap")}
       <h3>Patch</h3>
@@ -96,7 +96,7 @@ export function Workshop({ look, stats, onSaved, say, still, first = "colours" }
   const slot = tab === "colours" || tab === "pack" ? null : tab;
   // On the turntable he wears the pack while they're choosing one, or if it stays on around the house.
   const { kit: _k, rider: _r, ...bare } = mini;
-  const worn = useMemo(() => (tab === "pack" || kit.home ? { ...bare, kit } : (bare as Mini)), [JSON.stringify(bare), tab, kit]); // eslint-disable-line react-hooks/exhaustive-deps
+  const worn = useMemo(() => (tab === "pack" || kit.home ? { ...bare, kit: { ...kit, lv: stats.gear?.[`pack:${kit.pack}`] ?? 1 } } : (bare as Mini)), [JSON.stringify(bare), tab, kit]); // eslint-disable-line react-hooks/exhaustive-deps
   // He always faces you. Picking a pack has him turn right round once to show it off, and end up facing you again.
   useEffect(() => { if (tab === "pack") stage.current?.round(); }, [tab, kit.pack]);
   // Every choice pictured on your own mini, in your own colours.
