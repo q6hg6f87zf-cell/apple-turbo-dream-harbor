@@ -21,7 +21,7 @@ const SORRY: Record<NonNullable<ReelWork["why"]>, string> = {
   tries: "That's a lot of goes for one day, partner. Try again tomorrow.",
   everyone: "The whole squad's used up today's film. It's back tomorrow.",
 };
-const STAGES: [number, string][] = [[0, "Picturing it..."], [6, "Planning the shots..."]];
+const STAGES: [number, string][] = [[0, "Picturing it..."], [6, "Planning the shots..."], [30, "Working out the light and the movement..."], [75, "Still thinking. Good ones can take a few minutes."]];
 /** What he's up to while he writes: a page of code filling in, and how many lines he's got. */
 function Writing({ work, still }: { work: ReelWork; still: boolean }) {
   const [now, setNow] = useState(Date.now());
@@ -75,7 +75,7 @@ export function FilmCard({ work, id: given, still, grew, again, edit }: { work?:
     <div className={`pcard reelcard${still ? " calm" : ""}`}>
       <div className={`frame2${failed || ["old", "stopped", "broke", "gone"].includes(state) && !ready ? " bad3" : ""}`} style={{ "--r": wide(shape) } as Record<string, number>}>
         {ready ? <video key={take!.url} src={take!.url} poster={take!.poster || undefined} controls loop playsInline preload="metadata" aria-label={film?.title || "Your video"} />
-          : state === "failed" ? <div className="sorry" role="alert"><Icon d="M4 6h11v12H4zM15 10l5-3v10l-5-3zM3 3l18 18" /><p>{SORRY[work!.why ?? "lost"]}</p>{!["limit", "tries", "paused"].includes(work!.why ?? "") && <small>It didn't count.</small>}{may && again && <div><button className="b pri" onClick={() => again(work!)}>Try again</button></div>}</div>
+          : state === "failed" ? <div className="sorry" role="alert"><Icon d="M4 6h11v12H4zM15 10l5-3v10l-5-3zM3 3l18 18" /><p>{SORRY[work!.why ?? "lost"]}</p>{!["limit", "tries", "paused"].includes(work!.why ?? "") && <small>It didn't count.</small>}{work?.said && <small translate="no">{work.said.slice(0, 200)}</small>}{may && again && <div><button className="b pri" onClick={() => again(work!)}>Try again</button></div>}</div>
           : state === "writing" ? <Writing work={work!} still={still} />
           : state === "old" ? sorry("This phone's a bit old to film it. It's saved here, so open this chat on a newer phone or a computer.")
           : state === "stopped" ? sorry("The camera stopped. Keep this open while it films.", { say: "Film it again", go: () => void roll(id) })

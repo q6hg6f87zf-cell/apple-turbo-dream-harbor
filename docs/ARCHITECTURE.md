@@ -258,6 +258,7 @@ Errors from browsers (`oops()` in `api.ts`) and from the server (`members()` in 
 | `MEMBER_LIVES` | Vercel, optional | how many members' LIVEs to watch at once (5) |
 | `XAI_API_KEY` | Vercel, optional | lets people talk to Tyrone |
 | `GROK_CHAT_MODEL` | Vercel, optional | which Grok to use |
+| `GROK_FILM_EFFORT` | Vercel, optional | how hard he thinks before writing a video: `low` (default), `medium` or `high`. Higher can run past the five minutes Vercel allows |
 | `GROK_FILM_MODEL` | Vercel, optional | which Grok writes the videos, if not the chat one |
 | `FILMS_A_DAY` | Vercel, optional | videos per person per day, if not 3 |
 | `XAI_BASE_URL` | Vercel, optional | where xAI's API is, if it moves again (`https://api.grok.com/v1`) |

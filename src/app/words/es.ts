@@ -3999,5 +3999,7 @@ const words: Record<string, string> = {
   "xAI does Tyrone's thinking. What you say to him goes there, along with his notes on you, your goals and notes, your LIVE totals and what you've said about your LIVEs if you go LIVE, pictures, drawings and files you show him, and recent campfire talk when he's called over. It also makes the pictures: the Nightkiln sends it your description, and any photo, sketch or picture you asked it to work from, and nothing else about you. When you ask for a video, it gets what you asked for, and nothing else about you.": "xAI piensa por Tyrone. Lo que le dices va allí, junto con sus notas sobre ti, tus metas y notas, los totales de tus LIVE y lo que has dicho sobre ellos si haces LIVE, las imágenes, los dibujos y los archivos que le enseñas, y lo reciente de la fogata cuando lo llaman. También hace las imágenes: el Nightkiln le envía tu descripción y cualquier foto, boceto o imagen en la que le pediste basarse, y nada más sobre ti. Cuando pides un vídeo, recibe lo que pediste y nada más sobre ti.",
   "That name's kept for Brent. If that's you, put in your owner code.": "Ese nombre está reservado para Brent. Si eres tú, pon tu código de dueño.",
   "That's not the owner code, partner.": "Ese no es el código de dueño, compañero.",
+  "Working out the light and the movement...": "Trabajando la luz y el movimiento...",
+  "Still thinking. Good ones can take a few minutes.": "Sigo pensando. Las buenas pueden tardar unos minutos.",
 };
 export default words;

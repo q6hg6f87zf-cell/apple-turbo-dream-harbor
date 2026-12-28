@@ -214,6 +214,14 @@ test("the code comes out of his answer, and a slip gets one more go before anybo
   assert.ok(r.ok && r.code === GOOD && r.ticks === 20);
   assert.match(JSON.parse(a.asked[1].messages[1].content).error, /SyntaxError/);
   assert.equal((await write({ brief: "x", shape: "16:9", secs: 10 }, undefined, says(["NO"]).send) as { why: string }).why, "refused");
+  // He isn't left to think as hard as he likes, and when it goes wrong the reason comes back.
+  const asks: Record<string, unknown>[] = [];
+  const picky = (async (_: string, o: { body: string }) => { const b = JSON.parse(o.body); asks.push(b); return b.reasoning_effort ? new Response('{"error":"Model does not support parameter reasoningEffort"}', { status: 400 }) : new Response('data: {"choices":[{"delta":{"reasoning_content":"hmm"}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\n'); }) as unknown as typeof fetch;
+  const full = await write({ brief: "x", shape: "16:9", secs: 10 }, undefined, picky) as { said: string };
+  assert.deepEqual(asks.map((b) => b.reasoning_effort), ["low", undefined]);
+  assert.match(full.said, /used up all its room/);
+  const late = (async () => { throw Object.assign(new Error("timed out"), { name: "TimeoutError" }); }) as unknown as typeof fetch;
+  assert.match((await write({ brief: "x", shape: "16:9", secs: 10 }, undefined, late) as { said: string }).said, /ran out of time.*nothing written/);
   assert.equal((await write({ brief: "x", shape: "16:9", secs: 10 }, undefined, (async () => new Response("", { status: 401 })) as unknown as typeof fetch) as { why: string }).why, "asleep");
 });
 test("three a day however fast they tap, and one that fails is given back", async () => {

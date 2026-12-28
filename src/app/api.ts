@@ -435,7 +435,7 @@ export async function sendPaper(f: File, far: (k: number) => void): Promise<{ ok
 
 // ---- videos he writes ----
 export type FilmRoom = { on: boolean; quota: FilmQuota; making: (FilmOrder & { key: string; thread: string | null; at: string })[] };
-type Wrote = { film?: Film; why?: FilmWhy; error?: string; quota?: FilmQuota };
+type Wrote = { film?: Film; why?: FilmWhy; error?: string; quota?: FilmQuota; said?: string };
 const practiceFilms = () => import("./pretend-films").then((m) => m.practiceFilms);
 export const getFilms = async (): Promise<FilmRoom | null> => { if (practice) return (await practiceFilms()).room(); const r = await call("film"); return r.ok ? (r as unknown as FilmRoom) : null; };
 export const getFilm = async (id: string): Promise<Film | null | undefined> => { if (practice) return (await practiceFilms()).one(id); const r = await call(`film?id=${id}`); return r.ok ? (r.film as Film) : r.error === "gone" ? null : undefined; };

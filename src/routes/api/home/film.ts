@@ -53,7 +53,7 @@ export const Route = createFileRoute("/api/home/film")({
           async start(c) {
             const put = (o: object) => { if (!gone) try { c.enqueue(out.encode(`${JSON.stringify(o)}\n`)); } catch { gone = true; } };
             const pulse = setInterval(() => put({ beat: 1 }), 4000);
-            let [why, ticks, kept]: [FilmWhy, number, boolean] = ["lost", 0, false];
+            let [why, ticks, kept, said]: [FilmWhy, number, boolean, string] = ["lost", 0, false, ""];
             try {
               put({ thread: await noteFilm(sql, me, h.id, ask, uuid(body.thread)) });
               const w = await write({ brief, shape, secs, previous: was?.code }, (n) => put({ lines: n }));
@@ -61,15 +61,17 @@ export const Route = createFileRoute("/api/home/film")({
               if (w.ok) kept = await keepFilm(sql, h.id, w);
               else {
                 why = w.why;
-                if (why !== "refused") { console.error("[film]", why, w.said); if (why === "asleep") await oops(sql, "server: film", `xAI refused the key or the model: ${w.said}`); }
+                if (why !== "refused") { console.error("[film]", why, w.said); said = w.said; await oops(sql, "server: film", `${why === "asleep" ? "xAI refused the key or the model" : "A video didn't get written"}: ${said}`); }
               }
             } catch (error) {
-              console.error("[film]", error instanceof Error ? error.message : "failed");
+              said = error instanceof Error ? error.message : "failed";
+              console.error("[film]", said);
+              await oops(sql, "server: film", said).catch(() => undefined);
             }
             if (ticks) await spent(sql, me.id, "film", ticks);
             if (!kept) await dropFilm(sql, h.id, why, ticks).catch(() => undefined);
             const f = kept ? await filmBy(sql, me, { id: h.id }).catch(() => null) : null;
-            put({ ...(f ? { film: show(f) } : { why }), quota: await filmQuota(sql, me).catch(() => before) });
+            put({ ...(f ? { film: show(f) } : { why, ...(me.owner && said && { said }) }), quota: await filmQuota(sql, me).catch(() => before) });
             clearInterval(pulse);
             if (!gone) try { c.close(); } catch { /* They've gone. */ }
           },

@@ -7,7 +7,7 @@ import { filmNow, getFilm, getFilms, mendFilm, writeFilm } from "../api";
  * Tyrone's videos on their way. First he writes one, then this phone films it. Both halves live out here, not on the
  * card, so closing the chat or scrolling off doesn't lose anything.
  */
-export type ReelWork = FilmOrder & { key: string; at: number; state: "writing" | "done" | "failed"; /** Lines of it so far. */ lines: number; film?: string; why?: FilmWhy | "limit" | "tries" | "everyone"; thread?: string | null };
+export type ReelWork = FilmOrder & { key: string; at: number; state: "writing" | "done" | "failed"; /** Lines of it so far. */ lines: number; film?: string; why?: FilmWhy | "limit" | "tries" | "everyone"; thread?: string | null; /** For Brent: what really happened. */ said?: string };
 export type Take = {
   state: "queued" | "filming" | "mending" | "done" | "old" | "stopped" | "broke" | "gone";
   /** How much is filmed, 0 to 1. */ k: number;
@@ -68,7 +68,7 @@ export function startReel({ shape, secs, brief, was }: FilmOrder, thread: string
     if (r.film) return wrote(w.key, r.film);
     if (r.error === "dropped") return follow(w.key);
     if (r.error) void refreshReels();
-    put(w.key, { state: "failed", why: r.why ?? (r.error === "slow down" ? "tries" : (["limit", "everyone", "paused", "asleep", "gone"] as const).find((x) => x === r.error) ?? "lost") });
+    put(w.key, { state: "failed", said: r.said, why: r.why ?? (r.error === "slow down" ? "tries" : (["limit", "everyone", "paused", "asleep", "gone"] as const).find((x) => x === r.error) ?? "lost") });
   })();
   return w;
 }

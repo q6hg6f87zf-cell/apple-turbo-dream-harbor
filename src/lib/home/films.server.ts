@@ -66,31 +66,44 @@ export function slip(code: string): string {
   try { new Script(`(function (s) { "use strict";\n${code}\n})`); return ""; } catch (e) { return e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 300) : "It doesn't read as JavaScript."; }
 }
 export type Wrote = { ok: true; title: string; code: string; ticks: number } | { ok: false; why: FilmWhy; ticks: number; said: string };
+/** How long he may think before he starts. Left alone Grok thinks as hard as it can, and that can use up the whole five minutes a page is allowed to take. */
+const EFFORT = () => { const e = env("GROK_FILM_EFFORT") ?? ""; return ["low", "medium", "high"].includes(e) ? e : "low"; };
 /** Sits him down to write. `line` hears how many lines he's got so far. */
 export async function write(ask: { brief: string; shape: Shape; secs: number; previous?: string; broke?: string }, line: (n: number) => void = () => undefined, send: typeof fetch = fetch, again = true, by = Date.now() + 280_000): Promise<Wrote> {
   const user = JSON.stringify({ shape: ask.shape, seconds: ask.secs, ...(ask.broke ? { brief: "This film's code stopped with an error. Fix it, change nothing else about the film, and give back the whole thing.", error: ask.broke, previous: ask.previous } : ask.previous ? { change: ask.brief, previous: ask.previous } : { brief: ask.brief }) });
   let said = "";
   let ticks = 0;
-  try {
-    const r = await send(`${xaiAt()}/chat/completions`, {
+  let end = "";
+  const began = Date.now();
+  const ask1 = (effort: object) => send(`${xaiAt()}/chat/completions`, {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: xaiKey() }, signal: AbortSignal.timeout(Math.max(20_000, by - Date.now())),
-      body: JSON.stringify({ model: env("GROK_FILM_MODEL") || chatModel(), stream: true, stream_options: { include_usage: true }, max_tokens: 32_000, messages: [{ role: "system", content: AUTHOR }, { role: "user", content: user }] }),
+      body: JSON.stringify({ model: env("GROK_FILM_MODEL") || chatModel(), stream: true, stream_options: { include_usage: true }, max_tokens: 48_000, ...effort, messages: [{ role: "system", content: AUTHOR }, { role: "user", content: user }] }),
     });
+  try {
+    let r = await ask1({ reasoning_effort: EFFORT() });
+    // Some models don't take the setting. They can do it their own way.
+    if (r.status === 400 && /reasoning/i.test(await r.clone().text().catch(() => ""))) r = await ask1({});
     if (!r.ok || !r.body) { const why = await r.text().catch(() => ""); return { ok: false, why: r.status === 429 ? "crowded" : badKey(r.status, why) || [401, 402, 403, 404].includes(r.status) ? "asleep" : "lost", ticks: 0, said: `${r.status} ${why.slice(0, 200)}` }; }
     let told = 0;
     for await (const e of events(r)) {
       const u = ticksOf(e.usage); if (u) ticks = u;
-      const w = (e.choices as { delta?: { content?: string } }[] | undefined)?.[0]?.delta?.content;
+      const c = (e.choices as { delta?: { content?: string }; finish_reason?: string | null }[] | undefined)?.[0];
+      if (c?.finish_reason) end = c.finish_reason;
+      const w = c?.delta?.content;
       if (!w) continue;
       said += w;
       if (said.length > 120_000) break;
       const n = said.split("\n").length;
       if (n - told >= 6) { told = n; line(n); }
     }
-  } catch (e) { return { ok: false, why: "lost", ticks, said: e instanceof Error ? e.message : "failed" }; }
+  } catch (e) {
+    const s = Math.round((Date.now() - began) / 1000);
+    const slow = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+    return { ok: false, why: "lost", ticks, said: slow ? `Grok ran out of time after ${s} seconds, ${said ? `with ${said.split("\n").length} lines written` : "still thinking, with nothing written"}.` : `The line to Grok dropped after ${s} seconds: ${e instanceof Error ? e.message : "failed"}` };
+  }
   if (/^\W*NO\W*$/.test(said)) return { ok: false, why: "refused", ticks, said: "" };
   const f = readCode(said);
-  if (!f) return { ok: false, why: "lost", ticks, said: `no code in ${said.length} characters` };
+  if (!f) return { ok: false, why: "lost", ticks, said: end === "length" ? "Grok used up all its room before it finished the code." : `Grok sent ${said.length} characters with no usable code in them: ${said.replace(/\s+/g, " ").slice(0, 120)}` };
   const wrong = slip(f.code);
   if (!wrong) return { ok: true, ...f, ticks };
   // No time left to put it right here. The phone finds the same slip in a moment and asks for it on a fresh clock.
