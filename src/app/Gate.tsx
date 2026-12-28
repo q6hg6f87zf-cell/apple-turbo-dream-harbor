@@ -64,6 +64,7 @@ function Door({ ways, onOpen }: { ways: { discord?: boolean; mail?: boolean }; o
   const [trouble, setTrouble] = useState("");
   const [busy, setBusy] = useState(false);
   const [stuck, setStuck] = useState(false);
+  const [owner, setOwner] = useState<string | null>(null); // Only asked for when the name is one of Brent's.
   useEffect(() => {
     try {
       if (!localStorage.getItem("been-here")) setWay("join");
@@ -81,8 +82,9 @@ function Door({ ways, onOpen }: { ways: { discord?: boolean; mail?: boolean }; o
   const discord = async (username = "") => {
     setBusy(true);
     setTrouble("");
-    const r = await door({ do: "discord", username, keep });
+    const r = await door({ do: "discord", username, keep, ...(owner && { owner }) });
     setBusy(false);
+    if (!r.ok && r.error === "kept-username") setOwner(owner ?? "");
     if (r.ok) return onOpen(Boolean(r.fresh), "", username.trim().replace(/^@/, "").toLowerCase(), "");
     if (r.error === "username" && r.field && !username) { setF((o) => ({ ...o, username: r.field! })); return move("discord"); }
     setTrouble(ERRORS[r.error] ?? ERRORS.unavailable);
@@ -95,8 +97,9 @@ function Door({ ways, onOpen }: { ways: { discord?: boolean; mail?: boolean }; o
     if (way === "discord") return discord(f.username);
     setBusy(true);
     setTrouble("");
-    const r = await door({ do: way, ...f, keep, lang: guess() });
+    const r = await door({ do: way, ...f, keep, lang: guess(), ...(way === "join" && owner && { owner }) });
     setBusy(false);
+    if (!r.ok && r.error === "kept-username") setOwner(owner ?? "");
     if (!r.ok) return setTrouble(ERRORS[r.error] ?? ERRORS.unavailable);
     if (way === "forgot") return move("reset");
     try {
@@ -117,7 +120,8 @@ function Door({ ways, onOpen }: { ways: { discord?: boolean; mail?: boolean }; o
       {way === "reset" && <p>If I know <b translate="no">{f.email}</b>, there's a six-digit code on its way. Look in the junk folder too.</p>}
       {way === "discord" && <p>Discord says you're you. What should folks here call your porch?</p>}
       {way !== "reset" && way !== "discord" && <Box label={way === "enter" ? "Email or username" : "Email"} type={way === "enter" ? "text" : "email"} value={f.email} onChange={set("email")} autoComplete={way === "enter" ? "username" : "email"} autoCapitalize="none" required />}
-      {(way === "join" || way === "discord") && <Box label="Username" prefix="@" value={f.username} onChange={set("username")} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={21} required />}
+      {(way === "join" || way === "discord") && <Box label="Username" prefix="@" value={f.username} onChange={(v) => { set("username")(v); setOwner(null); }} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={21} required />}
+      {(way === "join" || way === "discord") && owner !== null && <Box label="Owner code" type="password" value={owner} onChange={setOwner} autoComplete="off" required />}
       {way === "recover" && <Box label="Spare key" value={f.key} onChange={set("key")} autoComplete="off" autoCapitalize="characters" placeholder="ABCD-EFGH-JKLM-NPQR" required />}
       {way === "reset" && <Code value={f.code} onChange={set("code")} />}
       {way !== "forgot" && way !== "discord" && <>

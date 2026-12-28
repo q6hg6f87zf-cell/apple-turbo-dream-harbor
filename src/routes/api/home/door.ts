@@ -1,12 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
 import { getSql } from "@/lib/db";
-import { allow, byEmail, closeSession, enter, enterDiscord, join, newPassword, openSession, provedEmail, recover, sessionCookie, tokenOf } from "@/lib/home/accounts.server";
+import { allow, byEmail, closeSession, enter, enterDiscord, join, makeOwner, newPassword, openSession, provedEmail, recover, sessionCookie, tokenOf } from "@/lib/home/accounts.server";
 import { mailOn, sendCode, useCode } from "@/lib/home/mail.server";
 import { oops } from "@/lib/home/oops.server";
 import { LANGS, type Lang } from "@/lib/home/settings";
-import { addressOf, isPreview, sameSite } from "@/lib/home/guard.server";
-import { readDoor, TAKEN } from "@/lib/home/shape";
+import { addressOf, isOwnerCode, isPreview, sameSite } from "@/lib/home/guard.server";
+import { BRENTS, readDoor, TAKEN } from "@/lib/home/shape";
 import { expireCookie, readRiderSession, requestIsSecure, RIDER_COOKIE } from "@/lib/auth/discord-native.server";
 
 /** Join, come in, use the spare key, or leave. */
@@ -16,12 +16,12 @@ export const Route = createFileRoute("/api/home/door")({
       POST: async ({ request }) => {
         if (isPreview()) return json({ error: "practice" }, 503);
         if (!sameSite(request)) return json({ error: "wrong site" }, 403);
-        let d: ReturnType<typeof readDoor> & { who: string; lang: Lang };
+        let d: ReturnType<typeof readDoor> & { who: string; lang: Lang; owner: string };
         try {
           const raw = (await request.json()) as Record<string, unknown>;
           const r = readDoor(raw);
           // The one box on the login side takes either.
-          d = { ...r, lang: String(raw.lang) in LANGS ? (raw.lang as Lang) : "en", who: r.email || readDoor({ username: raw.email }).username };
+          d = { ...r, owner: typeof raw.owner === "string" ? raw.owner.slice(0, 200) : "", lang: String(raw.lang) in LANGS ? (raw.lang as Lang) : "en", who: r.email || readDoor({ username: raw.email }).username };
         } catch {
           return json({ error: "bad json" }, 400);
         }
@@ -34,6 +34,14 @@ export const Route = createFileRoute("/api/home/door")({
         try {
           const sql = await getSql();
           const ip = addressOf(request);
+          /** Brent's own names open with the owner code, and that makes the account the owner's. The rest never open. */
+          const kept = async (): Promise<Response | null> => {
+            if (!TAKEN.includes(d.username)) return null;
+            if (!BRENTS.includes(d.username)) return json({ error: "taken-username" }, 409);
+            if (!d.owner) return json({ error: "kept-username" }, 409);
+            if (!(await allow(sql, `owner:${ip}`, 5, 60))) return json({ error: "slow down" }, 429);
+            return isOwnerCode(d.owner) ? null : json({ error: "owner-code" }, 401);
+          };
           if (d.do === "leave") {
             await closeSession(sql, tokenOf(request));
             // Discord's pass goes too, or "Continue with Discord" would walk the next person straight in.
@@ -44,11 +52,13 @@ export const Route = createFileRoute("/api/home/door")({
           if (d.do === "join") {
             if (!d.email) return json({ error: "email" }, 422);
             if (!d.username) return json({ error: "username" }, 422);
-            if (TAKEN.includes(d.username)) return json({ error: "taken-username" }, 409);
             if (!d.password) return json({ error: "password" }, 422);
             if (!(await allow(sql, `join:${ip}`, 8, 60))) return json({ error: "slow down" }, 429);
+            const no = await kept();
+            if (no) return no;
             const r = await join(sql, d);
             if (typeof r === "string") return json({ error: `taken-${r}` }, 409);
+            if (BRENTS.includes(d.username)) await makeOwner(sql, r.id);
             const sent = mailOn() && (await allow(sql, `mail:${ip}`, 12, 60)) && (await sendCode(sql, r.id, d.email, "verify", d.lang));
             return open(await openSession(sql, r.id, d.keep), { key: r.key, ...(sent && { mail: d.email }) });
           }
@@ -57,10 +67,12 @@ export const Route = createFileRoute("/api/home/door")({
             const rider = readRiderSession(request);
             if (!rider || rider.guest || Date.now() / 1000 - rider.iat > 1200) return json({ error: "no discord" }, 401);
             if (!(await allow(sql, `enter:${ip}`, 40, 15))) return json({ error: "slow down" }, 429);
-            if (d.username && TAKEN.includes(d.username)) return json({ error: "taken-username" }, 409);
+            const no = await kept();
+            if (no) return no;
             const r = await enterDiscord(sql, rider.did, d.username);
             if (r === "username") return json({ error: "username", field: rider.handle.toLowerCase().replace(/[^a-z0-9_]/g, "_").slice(0, 20) }, 422);
             if (typeof r === "string") return json({ error: r === "taken" ? "taken-username" : "no match" }, 409);
+            if (r.fresh && BRENTS.includes(d.username)) await makeOwner(sql, r.id);
             return open(await openSession(sql, r.id, d.keep), { fresh: r.fresh });
           }
           if (d.do === "forgot") {

@@ -35,6 +35,8 @@ export const ERRORS: Record<string, string> = {
   username: "Usernames are 3 to 20 letters, numbers or underscores. No spaces.",
   password: "Make it at least 8 characters, partner. Something a coyote couldn't guess.",
   "taken-email": "I already know somebody by that email. Try coming in instead.",
+  "kept-username": "That name's kept for Brent. If that's you, put in your owner code.",
+  "owner-code": "That's not the owner code, partner.",
   "taken-username": "Somebody's already riding under that name. Pick another.",
   "no match": "That doesn't match anything in my ledger, partner. Try again.",
   "slow down": "Whoa there. Too many tries. Give it a few minutes.",

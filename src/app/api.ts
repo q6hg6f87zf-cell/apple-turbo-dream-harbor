@@ -57,7 +57,7 @@ export async function loadHome(): Promise<Home | null> {
   return home;
 }
 export const isPractice = () => practice;
-export const door = (body: { do: "join" | "enter" | "recover" | "leave" | "forgot" | "reset" | "discord"; code?: string; lang?: string; email?: string; username?: string; password?: string; key?: string; keep?: boolean }) => (practice ? stage.door(body) : call("door", body));
+export const door = (body: { do: "join" | "enter" | "recover" | "leave" | "forgot" | "reset" | "discord"; code?: string; lang?: string; email?: string; username?: string; password?: string; key?: string; keep?: boolean; owner?: string }) => (practice ? stage.door(body) : call("door", body));
 export const change = (body: object) => (practice ? stage.change(body as Record<string, unknown>) : call("me", body));
 export async function getPage(who: string): Promise<Page | null> {
   if (who === "tyrone") return TYRONE;

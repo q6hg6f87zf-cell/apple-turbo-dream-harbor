@@ -1,3 +1,5 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { env } from "@/lib/env.server";
 import { oops } from "./oops.server";
 import { getSql, type Sql } from "@/lib/db";
 import { testDatabase } from "../../../scripts/database-url.mjs";
@@ -19,6 +21,13 @@ export function sameSite(request: Request) {
 export const addressOf = (request: Request) => request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
 /** A preview never touches the live database, so without a test one of its own it can't hold accounts. The page then plays out in the browser only. */
 export const isPreview = () => process.env.VERCEL_ENV === "preview" && !testDatabase(process.env);
+
+const hash = (s: string) => createHash("sha256").update(s).digest();
+/** Is this the owner code? Always no while there isn't one. */
+export const isOwnerCode = (said: unknown) => {
+  const code = env("SQUAD_OWNER_CODE");
+  return Boolean(code) && typeof said === "string" && timingSafeEqual(hash(code!), hash(said.trim()));
+};
 
 type Ctx = { request: Request; sql: Sql; me: Account; body: Record<string, unknown> };
 /** Every signed-in route goes through here: right site, real session, readable body, and one place that logs trouble. */

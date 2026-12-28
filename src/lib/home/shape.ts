@@ -330,5 +330,7 @@ export function readDoor(v: unknown) {
     key: tidy(c.key, 60).toUpperCase().replace(/[^A-Z0-9]/g, ""),
   };
 }
+/** Brent's own names. Only somebody with the owner code can sign up as one of these. */
+export const BRENTS = ["brent", "masterbrent", "fancybannock", "fancybannock_"];
 /** Names that would fool people. */
-export const TAKEN = ["tyrone", "tyronebot", "brent", "masterbrent", "fancybannock", "fancybannock_", "admin", "moonsquad", "moon_squad", "owner", "support", "staff", "mod", "help"];
+export const TAKEN = ["tyrone", "tyronebot", ...BRENTS, "admin", "moonsquad", "moon_squad", "owner", "support", "staff", "mod", "help"];
