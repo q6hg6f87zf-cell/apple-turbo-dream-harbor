@@ -4,11 +4,12 @@ import type { Account } from "./accounts.server";
 import { cheer } from "./fire.server";
 import { saveMedia } from "./media.server";
 import { tidy } from "./shape";
+import { SHELVES, type Shelf } from "./shelves";
 import { bucket, link, scrap, there } from "./video.server";
 
 /** The series and their episodes. Brent adds them, members watch, and everybody's place is remembered. */
 export type Episode = { id: string; title: string; about: string; kind: "file" | "youtube" | "tiktok"; src: string; poster: string | null; seconds: number; w: number; h: number; live: boolean; at: string; spot: number; done: boolean; loved: boolean; loves: number; views: number };
-export type Story = { id: string; title: string; about: string; art: string; poster: string | null; episodes: Episode[] };
+export type Story = { id: string; title: string; about: string; shelf: Shelf; art: string; poster: string | null; episodes: Episode[] };
 type R = Record<string, unknown>;
 const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? v : null);
 const whole = (v: unknown, most: number) => (typeof v === "number" && v > 0 ? Math.min(most, Math.round(v)) : 0);
@@ -16,7 +17,7 @@ const FILE = /^episodes\/[0-9a-f-]{36}\.(mp4|m4v|mov|webm)$/;
 
 export async function stories(sql: Sql, me: Account): Promise<{ stories: Story[]; upload: boolean }> {
   const [s, e] = await Promise.all([
-    sql.query<R>("select id, title, about, art, poster_id from squad_story where not gone order by place, at"),
+    sql.query<R>("select id, title, about, shelf, art, poster_id from squad_story where not gone order by place, at"),
     sql.query<R>(
       `select e.*, e.at::text as t, coalesce(w.spot, 0) as spot, coalesce(w.done, false) as done, coalesce(w.loved, false) as loved,
          (select count(*) from squad_watch x where x.episode_id = e.id and x.loved) as loves, (select count(*) from squad_watch x where x.episode_id = e.id) as views
@@ -25,7 +26,7 @@ export async function stories(sql: Sql, me: Account): Promise<{ stories: Story[]
   return {
     upload: me.owner && Boolean(bucket()),
     stories: s.map((x): Story => ({
-      id: String(x.id), title: String(x.title), about: String(x.about), art: String(x.art), poster: x.poster_id ? String(x.poster_id) : null,
+      id: String(x.id), title: String(x.title), about: String(x.about), shelf: x.shelf as Shelf, art: String(x.art), poster: x.poster_id ? String(x.poster_id) : null,
       episodes: e.filter((y) => y.story_id === x.id).map((y): Episode => ({ id: String(y.id), title: String(y.title), about: String(y.about), kind: y.kind as Episode["kind"], src: y.kind === "file" ? "" : String(y.src), poster: y.poster_id ? String(y.poster_id) : null, seconds: Number(y.seconds), w: Number(y.w), h: Number(y.h), live: Boolean(y.live), at: new Date(String(y.t)).toISOString(), spot: Number(y.spot), done: Boolean(y.done), loved: Boolean(y.loved), loves: Number(y.loves), views: Number(y.views) })),
     })),
   };
@@ -130,6 +131,7 @@ export async function saveStory(sql: Sql, c: R): Promise<boolean> {
   const title = tidy(c.title, 80);
   if (!title) return false;
   const about = tidy(c.about, 600);
-  return (await (uuid(c.id) ? sql.query("update squad_story set title = $2, about = $3, poster_id = coalesce($4::uuid, poster_id) where id = $1 and not gone returning id", [c.id, title, about, uuid(c.poster)]) : sql.query("insert into squad_story (title, about, poster_id, place) values ($1, $2, $3, (select coalesce(max(place), 0) + 1 from squad_story)) returning id", [title, about, uuid(c.poster)]))).length > 0;
+  const shelf = SHELVES.find((s) => s === c.shelf) ?? null;
+  return (await (uuid(c.id) ? sql.query("update squad_story set title = $2, about = $3, poster_id = coalesce($4::uuid, poster_id), shelf = coalesce($5, shelf) where id = $1 and not gone returning id", [c.id, title, about, uuid(c.poster), shelf]) : sql.query("insert into squad_story (title, about, poster_id, place, shelf) values ($1, $2, $3, (select coalesce(max(place), 0) + 1 from squad_story), $4) returning id", [title, about, uuid(c.poster), shelf ?? "squad"]))).length > 0;
 }
 export const dropStory = async (sql: Sql, id: string) => (await sql.query("update squad_story set gone = true where id = $1 and not exists (select 1 from squad_episode where story_id = $1 and not gone) returning id", [id])).length > 0;

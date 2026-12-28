@@ -13,6 +13,8 @@ const WORDS: Record<Lang, Record<Why, [subject: string, line: string]> & { end: 
   es: { verify: ["es tu código de Moon Squad", "Escríbelo y sabré que esa dirección es tuya, compa."], reset: ["te deja entrar otra vez", "Alguien pidió cambiar la contraseña de tu cuenta de Moon Squad. Si fuiste tú, aquí está el código."], end: "Sirve durante 20 minutos. Si no lo pediste, no hagas nada." },
   fr: { verify: ["est ton code Moon Squad", "Tape-le et je saurai que cette adresse est à toi, partenaire."], reset: ["te fait rentrer", "Quelqu'un a demandé à changer le mot de passe de ton compte Moon Squad. Si c'était toi, voici le code."], end: "Il marche pendant 20 minutes. Si tu n'as rien demandé, ignore ce message." },
 };
+/** Somebody's own words, safe to put in an email. */
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export async function post(to: string, subject: string, text: string, html: string, send: typeof fetch = fetch): Promise<boolean> {
   try {
     const r = await send("https://api.resend.com/emails", { method: "POST", signal: AbortSignal.timeout(9000), headers: { authorization: `Bearer ${env("RESEND_API_KEY")}`, "content-type": "application/json" }, body: JSON.stringify({ from: mailFrom(), to: [to], subject, text, html }) });

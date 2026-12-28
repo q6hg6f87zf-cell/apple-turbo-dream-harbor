@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { DAILY, EGG_PRICE, PITY, tracksFor, dayOf, waiting, type Act, type Gave } from "../lib/home/bag";
 import { critter, CRITTERS, ODDS, RARITIES, WAYS, type Rarity, type Way } from "../lib/home/goods";
 import type { Look } from "../lib/home/shape";
+import { perkLine, TALES } from "../lib/home/tales";
 import type { Club as Purse } from "./api";
 import { Count, num, Pick } from "./bits";
 import { FoilCard } from "./cards";
@@ -54,13 +55,13 @@ export function MoonClub({ purse, act, look, onPet, say, go, start }: { purse: P
         </div>
         <div className="more-side"><Acquire purse={purse} act={act} say={say} go={go} show={(id) => { setTab("mine"); setOpen(id); }} /></div>
       </div>
-      {open && <Lore id={open} count={mine[open] ?? 0} follows={look.pet === open} onPet={onPet} onClose={() => setOpen(null)} hunt={() => { setOpen(null); setTab("more"); }} />}
+      {open && <Lore id={open} count={mine[open] ?? 0} follows={look.pet === open} onPet={onPet} onClose={() => setOpen(null)} hunt={() => { setOpen(null); setTab("more"); }} go={go} />}
     </Page>
   );
 }
 
 /** One critter up close: the card, what Tyrone wrote about it, and how to get one. */
-function Lore({ id, count, follows, onPet, onClose, hunt }: { id: string; count: number; follows: boolean; onPet(id: string): Promise<void>; onClose(): void; hunt(): void }) {
+function Lore({ id, count, follows, onPet, onClose, hunt, go }: { id: string; count: number; follows: boolean; onPet(id: string): Promise<void>; onClose(): void; hunt(): void; go(p: string): void }) {
   const box = useRef<HTMLDialogElement>(null);
   const c = critter(id)!;
   const same = CRITTERS.filter((x) => x.rarity === c.rarity).length;
@@ -74,7 +75,8 @@ function Lore({ id, count, follows, onPet, onClose, hunt }: { id: string; count:
           back={<><p className="quote">{count ? c.line : c.hint}</p><span>Tyrone, on the {c.name.toLowerCase()}</span></>} />
       </div>
       <h2 id="lt">{c.name}</h2>
-      <p>{count ? c.line : c.hint}</p>
+      <p className="helper"><b>{TALES[id].job}.</b> <span>{perkLine(id)}</span></p>
+      {count ? <blockquote className="yarn"><p>{TALES[id].tale}</p><cite><img src="/icons/tyrone.webp" alt="" />As Tyrone tells it</cite></blockquote> : <p>Find one and Tyrone will tell you its story.</p>}
       <dl className="facts">
         <div><dt>Rarity</dt><dd>{cap(c.rarity)}, one of {same}</dd></div>
         <div><dt>Chance from an egg</dt><dd>{Math.round((c.weight / all) * 1000) / 10}%</dd></div>
@@ -83,6 +85,7 @@ function Lore({ id, count, follows, onPet, onClose, hunt }: { id: string; count:
       </dl>
       <div className="stack">
         {count > 0 ? <button className="b pri" onClick={() => void onPet(follows ? "" : id)}>{follows ? "Let it stay in the club" : "Have it follow me home"}</button> : <button className="b pri" onClick={hunt}>How to find one</button>}
+        {count > 0 && <button className="b sec" onClick={() => { box.current?.close(); go("mini"); }}>Take it on a trip with Georgie</button>}
         <button className="b sec" onClick={() => box.current?.close()}>Close</button>
       </div>
     </dialog>

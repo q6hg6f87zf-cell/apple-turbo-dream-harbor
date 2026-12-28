@@ -13,6 +13,7 @@ function Loose({ error }: { error?: unknown }) {
       <h1>Something came loose</h1>
       <p>Your page is safe. Loading it again usually sorts it out.</p>
       <button className="b pri" onClick={() => location.reload()}>Load it again</button>
+      <p><a href="/#help" onClick={() => setTimeout(() => location.reload(), 50)}>Still stuck? Tell Brent</a></p>
     </main>
   );
 }

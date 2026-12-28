@@ -21,6 +21,8 @@ create table if not exists squad_story (
   title text not null check (length(title) between 1 and 80),
   about text not null default '' check (length(about) <= 600),
   art text not null default '',
+  -- Whose story it is.
+  shelf text not null default 'squad' check (shelf in ('tyrone', 'georgie', 'squad')),
   poster_id uuid references squad_media (id) on delete set null,
   place int not null default 0,
   gone boolean not null default false,
@@ -51,11 +53,12 @@ create table if not exists squad_watch (
   at timestamptz not null default now(),
   primary key (episode_id, account_id)
 );
-insert into squad_story (id, title, about, art, place) values
-  ('00000000-0000-4000-8000-000000000001', 'Tyrone, the series', 'One robot, one wheel, and a porch that keeps getting visitors.', '/stories/art-series.jpg', 1),
-  ('00000000-0000-4000-8000-000000000002', 'The Moon Squad timeline', 'How the squad came together, told as one film.', '/stories/art-timeline.jpg', 2),
-  ('00000000-0000-4000-8000-000000000003', 'LIVE nights', 'The best moments, saved after the lights go down.', '/stories/art-live.jpg', 3),
-  ('00000000-0000-4000-8000-000000000004', 'The porch', 'Short notes and behind-the-scenes bits from Brent and Tyrone.', '/stories/art-cabin.jpg', 4)
+insert into squad_story (id, title, about, art, place, shelf) values
+  ('00000000-0000-4000-8000-000000000001', 'Tyrone, the series', 'One robot, one wheel, and a porch that keeps getting visitors.', '/stories/art-series.jpg', 1, 'tyrone'),
+  ('00000000-0000-4000-8000-000000000005', 'Georgie, the mini series', 'He''s small, he squeaks, and he has places to be.', '/stories/art-georgie.jpg', 2, 'georgie'),
+  ('00000000-0000-4000-8000-000000000002', 'The Moon Squad timeline', 'How the squad came together, told as one film.', '/stories/art-timeline.jpg', 3, 'squad'),
+  ('00000000-0000-4000-8000-000000000003', 'LIVE nights', 'The best moments, saved after the lights go down.', '/stories/art-live.jpg', 4, 'squad'),
+  ('00000000-0000-4000-8000-000000000004', 'The porch', 'Short notes and behind-the-scenes bits from Brent and Tyrone.', '/stories/art-cabin.jpg', 5, 'squad')
 on conflict (id) do nothing;
 
 -- A third game with a score.

@@ -14,6 +14,7 @@ import type { Engine } from "./engine";
 import { Box, countryOptions, Games, Lever, Socials, toggle, Wheel } from "./fields";
 import { Decorate, Scene } from "./Porch";
 import { Portrait } from "./Portrait";
+import { DeskTickets } from "./Tickets";
 import { Page } from "./Win";
 
 type Say = Engine["say"];
@@ -77,6 +78,7 @@ export function You({ home, stats, dust, buy, refresh, say, go, live }: { home: 
         <button onClick={() => go("stars")}><img src="/icons/stars.webp" alt="" /><span><b>Birthday and stars</b><small>{home.stars ? home.stars.sun : "Not added yet"}</small></span></button>
         <button onClick={() => go("memory")}><img src="/icons/memory.webp" alt="" /><span><b>What Tyrone remembers</b><small>Read it, fix it, wipe it</small></span></button>
         <button onClick={() => go("settings")}><img src="/icons/settings.webp" alt="" /><span><b>Settings</b><small>Language, home screen, account</small></span></button>
+        <button onClick={() => go("help")}><img src="/icons/help.webp" alt="" /><span><b>Help</b><small>Answers, and a line to Brent</small></span></button>
       </div>
       {trouble && <p className="trouble" role="alert">{trouble}</p>}
 
@@ -174,6 +176,7 @@ function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
   return (
     <>
       <h3>Brent's desk</h3>
+      <DeskTickets say={say} go={go} />
       <Launch oops={d.oops ?? []} clear={() => void act({ oops: false }, "Swept up, boss.")} />
       <Lever on={d.live} flip={async (on) => {
         const r = await act({ live: on }, on ? "Lit it up, boss. Hollering now." : "Lights down, boss.");

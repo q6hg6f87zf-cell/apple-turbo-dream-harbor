@@ -1,3 +1,4 @@
+import { dayOf } from "./bag";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { readPurse } from "./purse.server";
@@ -217,7 +218,8 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
   if (!rows[0]) return null;
   const a = account(rows[0]);
   const show = new Set(a.profile.show);
-  const [standing, fives, notes] = await Promise.all([
+  const today = dayOf(Date.now());
+  const [standing, fives, notes, guests, out] = await Promise.all([
     standingOf(sql, a.hidden && a.id !== viewer.id ? null : a.personKey),
     sql.query<{ n: unknown; mine: boolean | null }>("select count(*) as n, bool_or(from_id = $2 and on_day = current_date) as mine from squad_five where to_id = $1", [a.id, viewer.id]),
     sql.query<{ id: string; username: string; profile: unknown; page: unknown; body: string; at: string; mine: boolean; face: string | null }>(
@@ -225,6 +227,8 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
        from squad_note n join squad_account f on f.id = n.from_id where n.to_id = $1 and not f.banned order by n.created_at desc limit 40`,
       [a.id, viewer.id],
     ),
+    sql.query<{ username: string; profile: unknown; page: unknown }>("select g.username, g.profile, g.page from squad_visit v join squad_account g on g.id = v.guest_id where v.host_id = $1 and v.day = $2 and not g.banned order by v.at limit 12", [a.id, today]),
+    sql.query<{ here: boolean }>("select host_id = $2 as here from squad_visit where guest_id = $1 and day = $3", [viewer.id, a.id, today]),
   ]);
   const links: Page["links"] = {};
   for (const k of SOCIALS) if (show.has(k) && a.profile[k]) links[k] = a.profile[k];
@@ -235,6 +239,7 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
     links, standing, starKey: a.personKey ?? sha(a.id).slice(0, 18), ...shownBirth(a.profile), fives: num(fives[0]?.n), fived: Boolean(fives[0]?.mine),
     notes: notes.map((n): Note => ({ id: n.id, from: n.username, name: readProfile(n.profile).callName, mini: readLook(n.page).mini, face: faceFor(readLook(n.page), n.face), body: n.body, at: new Date(n.at).toISOString(), mine: n.mine || viewer.owner })),
     since: new Date(rows[0].since).toISOString(),
+    guests: guests.map((g) => ({ u: g.username, name: readProfile(g.profile).callName, mini: readLook(g.page).mini })), out: !out[0] ? "" : out[0].here ? "here" : "away",
   };
 }
 export async function readFolks(sql: Sql, find = ""): Promise<Folk[]> {
@@ -252,6 +257,12 @@ export async function giveFive(sql: Sql, from: Account, username: string) {
   if (!to || to === from.id) return false;
   await sql.query("insert into squad_five (from_id, to_id) values ($1, $2) on conflict do nothing", [from.id, to]);
   return true;
+}
+/** Their Georgie drops in for the day. One porch a day, whoever you are. */
+export async function visit(sql: Sql, from: Account, username: string, day: string): Promise<"ok" | "nobody" | "already"> {
+  const to = await idOf(sql, username);
+  if (!to || to === from.id) return "nobody";
+  return (await sql.query("insert into squad_visit (guest_id, host_id, day) values ($1, $2, $3) on conflict do nothing returning day", [from.id, to, day])).length ? "ok" : "already";
 }
 export async function leaveNote(sql: Sql, from: Account, username: string, body: string) {
   const to = await idOf(sql, username);

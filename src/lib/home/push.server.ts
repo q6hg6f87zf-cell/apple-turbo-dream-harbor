@@ -73,6 +73,10 @@ export async function holler(sql: Sql, live: string, send: typeof fetch = fetch)
   if (!mine.length) return 0;
   const [keys, subs] = [await pushKeys(sql), await sql.query<Sub>("select p.endpoint, p.p256dh, p.auth from squad_push p join squad_account a on a.id = p.account_id where not a.banned")];
   const text = JSON.stringify({ title: "Moon Squad", body: CALLS[Math.floor(Math.random() * CALLS.length)], url: "https://www.tiktok.com/@fancybannock_/live" });
+  return shout(sql, keys, subs, text, send);
+}
+/** The same words to a list of phones. Any that have been turned off are forgotten. */
+async function shout(sql: Sql, keys: Keys, subs: Sub[], text: string, send: typeof fetch): Promise<number> {
   let sent = 0;
   for (let i = 0; i < subs.length; i += 40)
     await Promise.all(
@@ -87,6 +91,11 @@ export async function holler(sql: Sql, live: string, send: typeof fetch = fetch)
       }),
     );
   return sent;
+}
+/** One person, on whatever they've switched alerts on for. */
+export async function tell(sql: Sql, accountId: string, what: { title: string; body: string; url: string }, send: typeof fetch = fetch): Promise<number> {
+  const subs = await sql.query<Sub>("select endpoint, p256dh, auth from squad_push where account_id = $1", [accountId]);
+  return subs.length ? shout(sql, await pushKeys(sql), subs, JSON.stringify(what), send) : 0;
 }
 
 /** Brent's own LIVE switch, for when nothing is watching TikTok for him. Turns itself off after five hours. */

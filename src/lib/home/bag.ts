@@ -1,4 +1,5 @@
 import { critter, CRITTERS, item, owns, type Rarity, type Stats, type Way } from "./goods";
+import { away, FIRST, haul, LENGTHS, openTo, PLACES, readCards, readTrip, type Hours, type Trip } from "./trips";
 
 /**
  * What somebody's carrying, and every way to get more. Pure sums: no clock, dice or database of its own, so the server
@@ -33,12 +34,21 @@ export type Bag = {
   mapRun: number;
   /** Dust from the arcade today. */
   played: { day: string; dust: number };
+  /** Where Georgie is, if he's out, and how many times he's been. */
+  trip: Trip | null;
+  trips: number;
+  /** Postcards he's brought back, and who was with him. */
+  cards: Record<string, string>;
+  /** The last day he dropped in on somebody. */
+  visited: string;
 };
-export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, dry: 0, run: 0, trail: 0, hop: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 } };
+export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, dry: 0, run: 0, trail: 0, hop: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 }, trip: null, trips: 0, cards: {}, visited: "" };
 export const EGG_PRICE = 40;
 export const ARCADE_DAILY = 60;
 /** No more than this many hatches without something rare. */
 export const PITY = 12;
+/** Dust for dropping in on somebody, once a day. */
+export const VISIT_DUST = 6;
 export const DAILY = (streak: number) => 10 + 2 * Math.min(streak, 10);
 
 export type Facts = { points: number; lives: number; /** LIVEs they were counted in lately. */ sessions: string[]; drop: string | null; owner: boolean; /** Anything that's fixed for this person. Decides whose tracks are in the yard. */ seed: string };
@@ -55,8 +65,14 @@ export type Act =
   | { do: "hatch" }
   | { do: "buy"; item: string }
   | { do: "game"; game: Arcade; score: number }
-  | { do: "map"; day: string };
-export type Gave = { dust?: number; eggs?: number; critter?: string; fresh?: boolean; item?: string; line?: string; best?: boolean; caught?: boolean };
+  | { do: "map"; day: string }
+  /** Off he goes, and back he comes. */
+  | { do: "trip"; to: string; pal: string; h: Hours }
+  | { do: "home" }
+  | { do: "recall" }
+  /** Only ever done by the server, once the visit itself is written down. */
+  | { do: "visit" };
+export type Gave = { dust?: number; eggs?: number; critter?: string; fresh?: boolean; item?: string; line?: string; best?: boolean; caught?: boolean; card?: string; to?: string; pal?: string; opened?: string };
 export type Played = { ok: true; bag: Bag; gave: Gave } | { ok: false; error: "already" | "nothing" | "dust" | "eggs" | "locked" };
 
 /** Days turn over where Brent is. */
@@ -71,6 +87,7 @@ export function readBag(v: unknown): Bag {
     critters: Object.fromEntries(CRITTERS.flatMap((x) => (int(b.critters?.[x.id]) ? [[x.id, int(b.critters?.[x.id])]] : []))),
     day: String(b.day ?? ""), streak: int(b.streak), longest: int(b.longest), tracked: String(b.tracked ?? ""), lives: words(b.lives, 60), drop: String(b.drop ?? ""),
     turned: typeof b.turned === "number" ? Math.max(-1, Math.trunc(b.turned)) : -1, dry: int(b.dry), run: int(b.run), trail: int(b.trail), hop: int(b.hop), maps: int(b.maps), mapDay: String(b.mapDay ?? ""), mapRun: int(b.mapRun), played: { day: String(b.played?.day ?? ""), dust: int(b.played?.dust) },
+    trip: readTrip(b.trip), trips: int(b.trips), cards: readCards(b.cards), visited: String(b.visited ?? ""),
   };
 }
 export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, maps: b.maps, got: b.got });
@@ -167,11 +184,28 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
       const dust = MAP_DUST(run);
       return yes({ mapDay: a.day, mapRun: run, maps: b.maps + 1, dust: b.dust + dust, eggs: b.eggs + (run % 7 === 0 ? 1 : 0) }, { dust, ...(run % 7 === 0 ? { eggs: 1 } : {}) });
     }
+    case "trip": {
+      if (b.trip) return no("already");
+      if (!openTo(a.to, b.trips, f.owner) || !LENGTHS.some((l) => l.h === a.h) || (a.pal && !b.critters[a.pal])) return no("locked");
+      return yes({ trip: { to: a.to, pal: a.pal, at: now, back: now + away(a.h, a.pal), h: a.h } }, { to: a.to });
+    }
+    case "home": {
+      if (!b.trip || b.trip.back > now) return no("nothing");
+      const { to, pal } = b.trip;
+      const got = haul(b.trip, b.cards, roll);
+      const opened = f.owner ? undefined : PLACES[FIRST + b.trips]?.id;
+      return yes({ trip: null, trips: b.trips + 1, dust: b.dust + got.dust, eggs: b.eggs + (got.egg ? 1 : 0), cards: got.card ? { ...b.cards, [got.card.id]: pal } : b.cards },
+        { to, pal, dust: got.dust, ...(got.egg ? { eggs: 1 } : {}), ...(got.card ? { card: got.card.id } : {}), ...(opened ? { opened } : {}) });
+    }
+    case "recall":
+      return b.trip ? yes({ trip: null }, {}) : no("nothing");
+    case "visit":
+      return b.visited === day ? no("already") : yes({ visited: day, dust: b.dust + VISIT_DUST }, { dust: VISIT_DUST });
   }
 }
 /** What's waiting to be picked up, for the dots on the app icons. */
 export function waiting(b: Bag, f: Pick<Facts, "points" | "sessions" | "drop">, now: number) {
   const day = dayOf(now);
   const points = Math.floor(f.points);
-  return { daily: b.day !== day, tracks: b.tracked !== day, live: f.sessions.filter((s) => !b.lives.includes(s)).length, drop: Boolean(f.drop && b.drop !== f.drop), points: b.turned < 0 ? Math.min(300, points) : Math.max(0, Math.min(500, points - b.turned)), eggs: b.eggs };
+  return { daily: b.day !== day, tracks: b.tracked !== day, live: f.sessions.filter((s) => !b.lives.includes(s)).length, drop: Boolean(f.drop && b.drop !== f.drop), points: b.turned < 0 ? Math.min(300, points) : Math.max(0, Math.min(500, points - b.turned)), eggs: b.eggs, home: Boolean(b.trip && b.trip.back <= now) };
 }

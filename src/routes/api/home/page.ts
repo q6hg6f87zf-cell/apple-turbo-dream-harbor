@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
-import { allow, dropNote, flagNote, giveFive, leaveNote, readFolks, readPage } from "@/lib/home/accounts.server";
+import { allow, dropNote, flagNote, giveFive, leaveNote, readFolks, readPage, visit } from "@/lib/home/accounts.server";
+import { dayOf } from "@/lib/home/bag";
+import { doIt } from "@/lib/home/purse.server";
 import { members } from "@/lib/home/guard.server";
 import { readDoor, readNote, tidy } from "@/lib/home/shape";
 
@@ -18,6 +20,12 @@ export const Route = createFileRoute("/api/home/page")({
         const who = readDoor({ username: body.who }).username;
         const id = typeof body.id === "string" && /^[0-9a-f-]{36}$/.test(body.id) ? body.id : "";
         if (body.do === "five") return (await giveFive(sql, me, who)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
+        if (body.do === "visit") {
+          const r = await visit(sql, me, who, dayOf(Date.now()));
+          if (r !== "ok") return json({ error: r }, r === "nobody" ? 404 : 409);
+          const g = await doIt(sql, me, { do: "visit" });
+          return json({ ok: true, dust: g.ok ? g.gave.dust : 0 });
+        }
         if (body.do === "note") {
           const text = readNote(body.text);
           if (!text) return json({ error: "text" }, 422);

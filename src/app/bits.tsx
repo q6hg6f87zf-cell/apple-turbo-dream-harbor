@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Mini } from "../lib/home/shape";
 import { faceOf } from "./api";
 import { LETTERS, MOON, TITLE_H, TITLE_W } from "../scene/title-letters";
@@ -118,4 +118,10 @@ export function Wordmark() {
       <path className="cres" d={MOON.d} transform={`translate(${MOON.x} ${TITLE_H - MOON.y}) scale(1 -1)`} />
     </svg>
   );
+}
+/** A card that slides over the app, with its own way out. */
+export function Sheet({ title, close, busy, className = "", children }: { title: string; close(): void; busy?: boolean; className?: string; children: ReactNode }) {
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => { box.current?.showModal(); }, []);
+  return <dialog ref={box} className={`lore sheet ${className}`} aria-label={title} onCancel={(e: { preventDefault(): void }) => busy && e.preventDefault()} onClose={close}><header><h2>{title}</h2><button aria-label="Close" disabled={busy} onClick={() => box.current?.close()}><Icon d="M5 5l14 14M19 5L5 19" /></button></header>{children}</dialog>;
 }

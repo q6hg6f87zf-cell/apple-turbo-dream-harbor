@@ -162,18 +162,35 @@ export async function makeMini(look) {
   let act = null, at = 0, last = 0, roll = 0;
   return {
     root, rig, body, wheel,
-    /** Starts one of his moves: hop, spin, wave or roll. */
+    /** Starts one of his moves. LONG has them all. */
     act(name) { act = name; at = 0; },
     /** Rolling speed, for the games. */
     get roll() { return roll; }, set roll(v) { roll = v; },
     step(t) {
       const dt = Math.min(.05, Math.max(0, t - last)); last = t; at += dt; let y = Math.sin(t * 2.1) * .006, rz = Math.sin(t * 1.3) * .025, rx = 0, ry = 0, sq = 0;
-      if (act) { const k = Math.min(1, at / (act === 'spin' ? .9 : act === 'hop' ? 1.1 : 1)); if (act === 'spin') ry = PI * 2 * (1 - (1 - k) ** 3); if (act === 'hop') { const h = Math.abs(Math.sin(k * PI * 2)) * (1 - k * .5); y += h * .13; sq = -Math.max(0, .16 - h) * .8 * (1 - k); } if (act === 'wave') { rz += Math.sin(k * PI * 4) * .2 * (1 - k); y += Math.sin(k * PI) * .03; } if (act === 'roll') wheel.rotation.x += dt * 8; if (k >= 1) act = null; }
+      let gx = 0, gy = 0, gz = 0, tip = 0;
+      if (act) {
+        const k = Math.min(1, at / LONG[act]), up = Math.sin(k * PI), ease = Math.min(1, k * 6, (1 - k) * 6);
+        if (act === 'spin') ry = PI * 2 * (1 - (1 - k) ** 3);
+        if (act === 'hop') { const h = Math.abs(Math.sin(k * PI * 2)) * (1 - k * .5); y += h * .13; sq = -Math.max(0, .16 - h) * .8 * (1 - k); }
+        if (act === 'wave') { rz += Math.sin(k * PI * 4) * .2 * (1 - k); y += up * .03; }
+        if (act === 'roll') wheel.rotation.x += dt * 8;
+        // All of him goes over, round his own middle.
+        if (act === 'flip') { const a = -PI * 2 * k * k * (3 - 2 * k); tip = a; gy = up * .3 + .32 * (1 - Math.cos(a)); gz = -.32 * Math.sin(a); }
+        if (act === 'dance') { const b = Math.sin(k * PI * 8); rz += b * .24 * ease; gy = Math.abs(b) * .05 * ease; ry = Math.sin(k * PI * 2) * .7; gx = b * .05 * ease; }
+        if (act === 'zoom') { gx = Math.sin(k * PI * 4) * .2 * ease; rz -= Math.cos(k * PI * 4) * .2 * ease; wheel.rotation.x += dt * 26; }
+        if (act === 'nod') rx = Math.max(0, Math.sin(k * PI * 4)) * .3 * ease;
+        if (act === 'nap') { rz += .34 * ease; y -= .035 * ease; sq = -(.05 + .04 * Math.sin(at * 3.2)) * ease; }
+        if (k >= 1) act = null;
+      }
+      rig.position.set(gx, gy, gz); rig.rotation.x = tip;
       wheel.rotation.x += roll * dt; body.position.y = .37 + y; body.rotation.set(rx, 0, rz); body.scale.set(1 - sq * .4, 1 + sq, 1 - sq * .4); rig.rotation.y = ry; tick.forEach(f => f(t));
     },
     dispose() { root.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); if (o.material) o.material.dispose(); }); },
   };
 }
+/** Each of his moves and how long it takes, in seconds. */
+const LONG = { spin: .9, hop: 1.1, wave: 1, roll: 1, flip: 1.05, dance: 3, zoom: 2.2, nod: 1.1, nap: 4.2 };
 /** The light he's seen in: a warm window up left, a cool one on the right, a glow from the ground. */
 export function light(gl, scene, k = 1) {
   const s = new T.Scene(), box = (c, p, w, h, i) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: col(c).multiplyScalar(i), side: T.DoubleSide })); m.position.set(...p); m.lookAt(0, 0, 0); s.add(m); };

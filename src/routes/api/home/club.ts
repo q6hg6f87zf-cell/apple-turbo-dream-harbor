@@ -5,15 +5,18 @@ import { ARCADE, type Act, type Bag } from "@/lib/home/bag";
 import { newest } from "@/lib/home/fire.server";
 import { WAYS } from "@/lib/home/goods";
 import { members } from "@/lib/home/guard.server";
+import { LENGTHS } from "@/lib/home/trips";
 import { doIt, endGame, openMap, readPurse, scores, solveMap, startGame } from "@/lib/home/purse.server";
 
-const PLAIN = ["daily", "live", "drop", "points", "egg", "hatch"] as const;
+const PLAIN = ["daily", "live", "drop", "points", "egg", "hatch", "home", "recall"] as const;
 function readAct(b: Record<string, unknown>): Act | null {
   const plain = PLAIN.find((p) => p === b.do);
   if (plain) return { do: plain };
   const way = WAYS.find((w) => w.id === b.way)?.id;
   if (b.do === "track" && way) return { do: "track", way };
   if (b.do === "buy" && typeof b.item === "string") return { do: "buy", item: b.item };
+  const l = LENGTHS.find((x) => x.h === b.h);
+  if (b.do === "trip" && l && typeof b.to === "string" && typeof b.pal === "string") return { do: "trip", to: b.to, pal: b.pal, h: l.h };
   return null;
 }
 /** Moon Club: what you're carrying, and every way to get more. */

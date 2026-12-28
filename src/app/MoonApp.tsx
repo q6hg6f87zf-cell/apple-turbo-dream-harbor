@@ -15,6 +15,7 @@ import { usePulse } from "./data";
 import { Draws } from "./Draws";
 import { Engine } from "./engine";
 import { Fire } from "./Fire";
+import { Help } from "./Help";
 import { HomeGrid } from "./HomeGrid";
 import { tr, useLanguage } from "./lang";
 import { Live } from "./Live";
@@ -31,7 +32,7 @@ import { Studio } from "./Studio";
 import { MOON, pick } from "./voice";
 import { Widgets } from "./Widgets";
 import { Page, Win, type Come, type Go } from "./Win";
-import { Workshop } from "./Workshop";
+import { Georgie } from "./Georgie";
 import { WorldMap } from "./World";
 
 /** Where you are: the home screen, an app, or somebody's porch ("@jess"). It's also what's in the address bar. */
@@ -58,6 +59,8 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   const [edit, setEdit] = useState(false);
   const [picking, setPicking] = useState(false);
   const [party, setParty] = useState("");
+  const [stuckIn, setStuckIn] = useState("");
+  const [read, setRead] = useState(0);
   useLanguage(home.settings.lang);
   const pulse = usePulse();
   const engine = useRef<Engine | null>(null);
@@ -73,6 +76,9 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   const place: Place = top && !(top.leave && wins.length === 1) ? (top.leave ? wins[wins.length - 2].place : top.place) : "home";
 
   const { now: town, stale } = useNow(place === "home" && !edit && !picking);
+  /** Tickets with an answer they haven't seen, less any they've opened since we last asked. */
+  const answers = Math.max(0, (town?.help.mine ?? 0) - read);
+  useEffect(() => setRead(0), [town]);
 
   // ---- moving between the home screen and the apps ----
   const show = useCallback((to: Place, back: boolean) => {
@@ -197,6 +203,15 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   };
   useEffect(() => { if (!party) return; const t = setTimeout(() => setParty(""), 7000); return () => clearTimeout(t); }, [party]);
 
+  // Georgie's on the step. Said once a trip, and only on the home screen.
+  const back = left?.home ? purse!.bag.trip!.back : 0;
+  const hailed = useRef(0);
+  useEffect(() => {
+    if (!back || place !== "home" || hailed.current === back) return;
+    hailed.current = back;
+    say("Georgie's back, partner. He's hiding something behind his back.", "wave");
+  }, [back, place, say]);
+
   // ---- where everything sits on the home screen ----
   const layout = useMemo(() => fitLayout(home.settings.layout, ALL, START_LAYOUT), [home.settings.layout]);
   const [placed, setPlaced] = useState(layout);
@@ -251,6 +266,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       case "settings": return <Settings home={home} widgets={placed.widgets} setWidgets={setWidgets} resetHome={() => void keepLayout(START_LAYOUT)} still={still} pause={pause} refresh={refresh} say={say} />;
       case "live": return <Live pulse={pulse} home={home} eggs={left?.live ?? 0} claim={async () => { if (await act({ do: "live" })) say("Attendance noted, partner. In egg form."); }} say={say} go={go} />;
       case "board": return <Standings pulse={pulse} standing={home.standing} name={name} go={go} />;
+      case "help": return <Help from={stuckIn} dots={answers} say={say} go={go} seen={() => setRead((n) => n + 1)} />;
       case "stories": return <Stories owner={home.owner} say={say} />;
       case "rings": return <Rings owner={home.owner} face={home.face} look={look} say={say} refresh={refresh} />;
       case "folks": return <Page><Folks go={go} /></Page>;
@@ -261,15 +277,15 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p === "club") return <MoonClub key={clubTab} purse={openPurse} act={act} look={look} start={clubTab} say={say} go={go} onPet={async (pet) => { const r = await change({ look: { ...look, pet } }); if (r.ok) say(pet ? "It's decided you're its person, partner." : "Back to the club it goes."); await refresh(); }} />;
     if (p === "cards") return <Studio look={look} name={name} birthday={home.profile.show.includes("birthday") && home.profile.birth.month ? home.profile.birth : null} stars={home.profile.show.includes("stars") ? home.stars : null} seed={home.starKey ?? home.username} standing={home.standing} stats={stats} dust={dust} buy={buy} onSaved={refresh} say={say} go={go} />;
     if (p === "arcade") return <Arcade purse={openPurse} mini={look.mini} onBag={bag} go={go} />;
-    return <Workshop look={look} stats={stats} dust={dust} buy={buy} onSaved={refresh} say={say} still={still} />;
+    return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} dust={dust} buy={buy} onSaved={refresh} say={say} still={still} />;
   };
-  const badge = (a: App): string => (a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "fire" && Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : "");
+  const badge = (a: App): string => (a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "fire" && Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : a === "mini" && left?.home ? "new" : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
   const opened = place !== "home";
   // "My Georgie" wears your own.
   const [mine, setMine] = useState("/icons/you.webp");
   useEffect(() => { let old = false; void snap({ ...look.mini, aura: "none" }, "face", 208).then((u) => !old && setMine(u), () => undefined); return () => { old = true; }; }, [look.mini]);
   const art = (a: App) => (a === "mini" ? mine : a === "folks" ? "/icons/squad.webp" : a === "club" ? "/critters/face/alley-fox.webp" : `/icons/${a}.webp`);
-  const launch = (a: App) => { if (a === "club") setClubTab("mine"); go(a); };
+  const launch = (a: App) => { if (a === "club") setClubTab("mine"); if (a === "help") setStuckIn(""); go(a); };
   const face = (a: App) => (a === "you" ? <Face u={home.username} face={look.show === "photo" ? home.face : undefined} mini={look.mini} /> : <img src={art(a)} alt="" width="104" height="104" draggable={false} />);
   return (
     <div className={opened ? "os opened" : "os"}>
@@ -298,7 +314,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       <div id="say" ref={bubble} role="status" aria-live="polite"><b /></div>
       {wins.map((w) => (
         <Win key={w.id} app={w.place.startsWith("@") ? "page" : w.place} title={w.place.startsWith("@") ? (w.place === `@${home.username}` ? "My porch" : w.place === "@tyrone" ? "Tyrone's porch" : "Porch") : APPS[w.place as App]} icon={w.place.startsWith("@") ? undefined : w.place === "you" ? mine : art(w.place as App)} spot={() => spotOf(w.place)} come={w.come} leave={w.leave}
-          sky={w.place.startsWith("@") ? sky : undefined} clear={w.place === "tyrone"} onHome={() => go("home")} onBack={depth() > 1 ? () => history.back() : undefined} onDone={(gone) => done(w.id, gone)}>
+          sky={w.place.startsWith("@") ? sky : undefined} clear={w.place === "tyrone"} onHome={() => go("home")} onBack={depth() > 1 ? () => history.back() : undefined} onHelp={w.place === "help" ? undefined : () => { setStuckIn(w.place.startsWith("@") ? "you" : w.place); go("help"); }} onDone={(gone) => done(w.id, gone)}>
           {inside(w.place)}
         </Win>
       ))}

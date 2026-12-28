@@ -50,7 +50,7 @@ To add something to wear: a line in `GOODS` (`src/lib/home/goods.ts`) with what 
 
 ## Moon Club, dust and the shop
 
-- `src/lib/home/goods.ts` is the catalogue: 21 critters (Tyrone's own names, words and odds) and every item with what it takes.
+- `src/lib/home/goods.ts` is the catalogue: 25 critters (21 with Tyrone's own names, words and odds, four drawn here)  and every item with what it takes.
 - `src/lib/home/bag.ts` is every rule: daily claim, tracks, eggs, LIVE rewards, points into dust, buying, arcade pay. It has no clock, dice or database, so the server, the practice copy and the tests all run the same sums.
 - `purse.server.ts` reads and saves. A `rev` number stops two taps spending the same dust.
 - **The server decides.** `saveLook()` takes off anything the member hasn't earned. An arcade score needs a game that was started here, once, and enough time to have got it.
@@ -195,3 +195,22 @@ Preview builds skip database changes, so a test branch can't touch the live one.
 5. Go LIVE with the site open somewhere. Your desk says whether it's counting.
 
 To go back, redeploy the previous version in Vercel. Nothing in the old tables was changed.
+
+## Georgie's trips, postcards and visits
+
+- `src/lib/home/trips.ts` has the places, the lengths, the 24 postcards and the odds. `tales.ts` has a story and a job for every critter. The job is real: `pace`, `dust`, `luck` or `cards`, worth 15, 25, 40 or 60 percent by rarity.
+- A trip lives in the bag (`bag.trip`), and the server's clock says when he's back. There's nothing to feed, nothing runs out, and nobody's worse off for leaving him out there. Keep it that way.
+- He can drop in on one porch a day (`squad_visit`). That's worth 6 dust and shows on the porch until midnight in Edmonton.
+- To add a critter: a line in `CRITTERS`, one in `TALES`, `public/critters/<id>.webp` (420 px at most) and `public/critters/face/<id>.webp` (160 square). `helping.test.ts` fails if any of them is missing. To add a postcard: a line in `CARDS`.
+
+## Help
+
+- `src/lib/home/tickets.ts` is the form: kinds, what can go wrong in each app, and the sentence each one writes into the box. `src/app/faq.ts` is the answers. The `?` in every app's bar opens Help with that app already picked.
+- Tickets are `squad_ticket` and `squad_ticket_note`. A member sees their own; Brent sees them all on his desk (`Tickets.tsx`). `desk_new` and `mine_new` say who has something unread, and `/api/home/now` turns those into the dots on the icons.
+- A screenshot is ordinary `squad_media`. `loadMedia` lets Brent see one that's on a ticket, and nobody else.
+- `/api/home/knock` is the only ticket without an account, for people who can't get in: 4 an hour from one address, 60 for the whole site. Brent's answer goes out by email when Resend is on, and the desk says so when it couldn't.
+- When Brent answers a member, their phone is told if they have alerts on (`tell()` in `push.server.ts`).
+
+## Stories
+
+Every series sits on a shelf (`shelves.ts`: Tyrone, Georgie, the squad). Brent picks it when he makes or changes a series.

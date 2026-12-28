@@ -24,7 +24,8 @@ export function Rules() {
           <li>What you post: campfire messages, photos, stickers, voice messages, notes, votes and high fives.</li>
           <li>Your conversations with Tyrone, and the notes he keeps about you. You can read, fix or wipe those notes in the Memory app.</li>
           <li>What happens in the public chat of a TikTok LIVE that the site is watching: names, comments, likes, shares, follows and gifts.</li>
-          <li>Your points, eggs, scores, and how far you got in an episode.</li>
+          <li>Your points, eggs and scores, where Georgie's been and who he's visited, and how far you got in an episode.</li>
+          <li>What you send in Help, with any picture you add and what device you're on if you leave that switched on. If you write from outside because you can't get in, your email address is kept with it so Brent can answer.</li>
           <li>A record of errors, so they can be fixed. It says what kind of device it was, not whose.</li>
         </ul>
         <h2>Who sees it</h2>
@@ -37,16 +38,16 @@ export function Rules() {
         <ul>
           <li>Vercel runs the site and Neon keeps the database.</li>
           <li>xAI does Tyrone's thinking. What you say to him goes there, along with his notes on you, pictures you ask him about, and recent campfire talk when he's called over.</li>
-          <li>Resend delivers the emails with codes in them. Cloudflare stores the story videos.</li>
+          <li>Resend delivers emails: codes, and Brent's answers to people who couldn't get in. Cloudflare stores the story videos.</li>
           <li>If you use Discord to come in, Discord tells the site who you are and nothing else.</li>
           <li>YouTube and TikTok videos only load when you press play, and then those sites know you watched.</li>
         </ul>
         <h2>Cookies</h2>
         <p>There's one that keeps you signed in, and one that remembers a Discord login. Your drafts and settings are kept on your own device. That's all of them.</p>
         <h2>Leaving</h2>
-        <p>Settings, then Delete my account. Your account, messages, pictures, conversations, notes and scores are deleted straight away and can't be brought back. What you typed in a TikTok LIVE stays in that LIVE's receipt under your TikTok name, unless you ask Brent to remove it.</p>
+        <p>Settings, then Delete my account. Your account, messages, pictures, tickets, conversations, notes and scores are deleted straight away and can't be brought back. What you typed in a TikTok LIVE stays in that LIVE's receipt under your TikTok name, unless you ask Brent to remove it.</p>
         <h2>Asking about any of this</h2>
-        <p>Message Brent on <a href={TIKTOK}>TikTok</a>. He'll see it.</p>
+        <p>Open Help and send Brent a ticket, or message him on <a href={TIKTOK}>TikTok</a>. He'll see it.</p>
         <p className="soft">Last changed December 27, 2026.</p>
         <a className="b pri" href="/">Back to the porch</a>
       </div>

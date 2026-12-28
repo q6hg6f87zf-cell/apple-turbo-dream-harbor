@@ -31,6 +31,8 @@ import { Route as ApiHomeDrawRouteImport } from './routes/api/home/draw'
 import { Route as ApiHomeMediaRouteImport } from './routes/api/home/media'
 import { Route as ApiHomeRoomRouteImport } from './routes/api/home/room'
 import { Route as ApiHomeOopsRouteImport } from './routes/api/home/oops'
+import { Route as ApiHomeKnockRouteImport } from './routes/api/home/knock'
+import { Route as ApiHomeHelpRouteImport } from './routes/api/home/help'
 import { Route as ApiHomeStoriesRouteImport } from './routes/api/home/stories'
 import { Route as ApiHomeDocRouteImport } from './routes/api/home/doc'
 import { Route as ApiHomeNowRouteImport } from './routes/api/home/now'
@@ -156,6 +158,16 @@ const ApiHomeOopsRoute = ApiHomeOopsRouteImport.update({
   path: '/api/home/oops',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHomeKnockRoute = ApiHomeKnockRouteImport.update({
+  id: '/api/home/knock',
+  path: '/api/home/knock',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeHelpRoute = ApiHomeHelpRouteImport.update({
+  id: '/api/home/help',
+  path: '/api/home/help',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHomeStoriesRoute = ApiHomeStoriesRouteImport.update({
   id: '/api/home/stories',
   path: '/api/home/stories',
@@ -250,6 +262,8 @@ export interface FileRoutesByFullPath {
   '/api/home/media': typeof ApiHomeMediaRoute
   '/api/home/room': typeof ApiHomeRoomRoute
   '/api/home/oops': typeof ApiHomeOopsRoute
+  '/api/home/knock': typeof ApiHomeKnockRoute
+  '/api/home/help': typeof ApiHomeHelpRoute
   '/api/home/stories': typeof ApiHomeStoriesRoute
   '/api/home/doc': typeof ApiHomeDocRoute
   '/api/home/now': typeof ApiHomeNowRoute
@@ -288,6 +302,8 @@ export interface FileRoutesByTo {
   '/api/home/media': typeof ApiHomeMediaRoute
   '/api/home/room': typeof ApiHomeRoomRoute
   '/api/home/oops': typeof ApiHomeOopsRoute
+  '/api/home/knock': typeof ApiHomeKnockRoute
+  '/api/home/help': typeof ApiHomeHelpRoute
   '/api/home/stories': typeof ApiHomeStoriesRoute
   '/api/home/doc': typeof ApiHomeDocRoute
   '/api/home/now': typeof ApiHomeNowRoute
@@ -327,6 +343,8 @@ export interface FileRoutesById {
   '/api/home/media': typeof ApiHomeMediaRoute
   '/api/home/room': typeof ApiHomeRoomRoute
   '/api/home/oops': typeof ApiHomeOopsRoute
+  '/api/home/knock': typeof ApiHomeKnockRoute
+  '/api/home/help': typeof ApiHomeHelpRoute
   '/api/home/stories': typeof ApiHomeStoriesRoute
   '/api/home/doc': typeof ApiHomeDocRoute
   '/api/home/now': typeof ApiHomeNowRoute
@@ -367,6 +385,8 @@ export interface FileRouteTypes {
     | '/api/home/media'
     | '/api/home/room'
     | '/api/home/oops'
+    | '/api/home/knock'
+    | '/api/home/help'
     | '/api/home/stories'
     | '/api/home/doc'
     | '/api/home/now'
@@ -405,6 +425,8 @@ export interface FileRouteTypes {
     | '/api/home/media'
     | '/api/home/room'
     | '/api/home/oops'
+    | '/api/home/knock'
+    | '/api/home/help'
     | '/api/home/stories'
     | '/api/home/doc'
     | '/api/home/now'
@@ -443,6 +465,8 @@ export interface FileRouteTypes {
     | '/api/home/media'
     | '/api/home/room'
     | '/api/home/oops'
+    | '/api/home/knock'
+    | '/api/home/help'
     | '/api/home/stories'
     | '/api/home/doc'
     | '/api/home/now'
@@ -482,6 +506,8 @@ export interface RootRouteChildren {
   ApiHomeMediaRoute: typeof ApiHomeMediaRoute
   ApiHomeRoomRoute: typeof ApiHomeRoomRoute
   ApiHomeOopsRoute: typeof ApiHomeOopsRoute
+  ApiHomeKnockRoute: typeof ApiHomeKnockRoute
+  ApiHomeHelpRoute: typeof ApiHomeHelpRoute
   ApiHomeStoriesRoute: typeof ApiHomeStoriesRoute
   ApiHomeDocRoute: typeof ApiHomeDocRoute
   ApiHomeNowRoute: typeof ApiHomeNowRoute
@@ -654,6 +680,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHomeOopsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/home/knock': {
+      id: '/api/home/knock'
+      path: '/api/home/knock'
+      fullPath: '/api/home/knock'
+      preLoaderRoute: typeof ApiHomeKnockRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/help': {
+      id: '/api/home/help'
+      path: '/api/home/help'
+      fullPath: '/api/home/help'
+      preLoaderRoute: typeof ApiHomeHelpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/home/stories': {
       id: '/api/home/stories'
       path: '/api/home/stories'
@@ -778,6 +818,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHomeMediaRoute: ApiHomeMediaRoute,
   ApiHomeRoomRoute: ApiHomeRoomRoute,
   ApiHomeOopsRoute: ApiHomeOopsRoute,
+  ApiHomeKnockRoute: ApiHomeKnockRoute,
+  ApiHomeHelpRoute: ApiHomeHelpRoute,
   ApiHomeStoriesRoute: ApiHomeStoriesRoute,
   ApiHomeDocRoute: ApiHomeDocRoute,
   ApiHomeNowRoute: ApiHomeNowRoute,

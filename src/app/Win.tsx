@@ -17,6 +17,7 @@ type Props = {
   clear?: boolean;
   onHome(): void;
   onBack?: () => void;
+  onHelp?: () => void;
   /** Ran its way in (false) or out (true). */
   onDone(gone: boolean): void;
   extra?: ReactNode;
@@ -25,7 +26,7 @@ type Props = {
 const EASE = "cubic-bezier(.22,.9,.24,1)";
 const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 
-export function Win({ app, title, icon, spot, come, leave, sky, clear, onHome, onBack, onDone, extra, children }: Props) {
+export function Win({ app, title, icon, spot, come, leave, sky, clear, onHome, onBack, onHelp, onDone, extra, children }: Props) {
   const el = useRef<HTMLElement>(null);
   const cover = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
@@ -73,7 +74,7 @@ export function Win({ app, title, icon, spot, come, leave, sky, clear, onHome, o
       <header className="bar">
         <button className="back" onClick={onHome} aria-label="Back to Home"><Icon d="M4 11.5L12 4.5l8 7M6.5 10v9h11v-9" /><span>Home</span></button>
         <h2 id={`w-${app}`} ref={head} tabIndex={-1}>{title}</h2>
-        <span className="extra">{extra}{onBack && <button aria-label="Back one page" onClick={onBack}><Icon d="M15 5l-7 7 7 7" /></button>}</span>
+        <span className="extra">{extra}{onBack && <button aria-label="Back one page" onClick={onBack}><Icon d="M15 5l-7 7 7 7" /></button>}{onHelp && <button aria-label="Get help with this" onClick={onHelp}><Icon d="M8.5 9a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.1-1.5 2.3M12 18.5v.1" /></button>}</span>
       </header>
       {children}
       {icon && !clear && <div ref={cover} className="cover" aria-hidden="true"><img src={icon} alt="" /></div>}

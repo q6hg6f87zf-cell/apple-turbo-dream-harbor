@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Episode, Story } from "../lib/home/stories.server";
 import { getStories, mediaUrl, playStory, putVideo, sendMedia, story as tell } from "./api";
-import { Icon, num } from "./bits";
+import { SHELF_NAME, SHELVES, type Shelf } from "../lib/home/shelves";
+import { Icon, num, Pick, Sheet } from "./bits";
 import type { Engine } from "./engine";
 import { Box, Drop, Lever } from "./fields";
 import { shrink } from "./share";
@@ -22,7 +23,9 @@ export function Stories({ owner, say }: { owner: boolean; say: Engine["say"] }) 
   const [shelf, setShelf] = useState<Story | "new" | null>(null);
   const load = useCallback(async () => { const r = await getStories(); setAll(r?.stories ?? null); setUpload(Boolean(r?.upload)); }, []);
   useEffect(() => void load(), [load]);
-  const list = (all ?? []).flatMap((s) => s.episodes.map((e, i) => ({ e, s, n: i + 1 })));
+  const [shelf2, setShelf2] = useState<Shelf | "all">("all");
+  const shown = (all ?? []).filter((s) => shelf2 === "all" || s.shelf === shelf2);
+  const list = shown.flatMap((s) => s.episodes.map((e, i) => ({ e, s, n: i + 1 })));
   const seen = list.filter(({ e }) => e.live);
   const newest = [...seen].sort((a, b) => b.e.at.localeCompare(a.e.at))[0];
   const half = seen.filter(({ e }) => !e.done && e.spot > 5).slice(0, 8);
@@ -32,6 +35,7 @@ export function Stories({ owner, say }: { owner: boolean; say: Engine["say"] }) 
   return (
     <Page className="stories">
       {owner && <div className="row2 booth2"><button className="b pri" onClick={() => setEdit({})}>Add an episode</button><button className="b sec" onClick={() => setShelf("new")}>Start a series</button></div>}
+      <Pick label="Whose stories" value={shelf2} options={[["all", "All"], ...SHELVES.map((s): [Shelf, string] => [s, SHELF_NAME[s]])]} onPick={setShelf2} />
       {newest ? (
         <button className="marquee" onClick={() => setOn(newest.e.id)}>
           <span className="bulbs" aria-hidden="true" />
@@ -40,10 +44,10 @@ export function Stories({ owner, say }: { owner: boolean; say: Engine["say"] }) 
           <i aria-hidden="true"><Icon d={PLAY} /></i>
         </button>
       ) : (
-        <div className="marquee empty"><span className="bulbs" aria-hidden="true" /><img src="/stories/art-timeline.jpg" alt="" /><span className="bill"><b>Coming soon</b><small>Tyrone's saving you a seat.</small></span></div>
+        <div className="marquee empty"><span className="bulbs" aria-hidden="true" /><img src={shelf2 === "georgie" ? "/stories/art-georgie.jpg" : shelf2 === "tyrone" ? "/stories/art-series.jpg" : "/stories/art-timeline.jpg"} alt="" style={shelf2 === "georgie" ? { objectPosition: "50% 72%" } : undefined} /><span className="bill"><b>Coming soon</b><small>{shelf2 === "georgie" ? "Georgie's in makeup." : "Tyrone's saving you a seat."}</small></span></div>
       )}
       {half.length > 0 && <><h3>Keep watching</h3><div className="reels">{half.map(({ e, s }) => <Still key={e.id} e={e} s={s} go={() => setOn(e.id)} />)}</div></>}
-      {all.map((s) => (
+      {shown.map((s) => (
         <section key={s.id} className="serial">
           <header><img src={coverOf(s)} alt="" loading="lazy" /><div><h3>{s.title}</h3><p>{s.about}</p>{owner && <button className="link" onClick={() => setShelf(s)}>Change this series</button>}</div></header>
           {s.episodes.length ? (
@@ -61,7 +65,7 @@ export function Stories({ owner, say }: { owner: boolean; say: Engine["say"] }) 
       ))}
       {now && <Screen key={now.e.id} e={now.e} s={now.s} n={now.s.episodes.indexOf(now.e) + 1} next={after} onNext={() => after && setOn(after.id)} close={() => { setOn(""); void load(); }} />}
       {edit && <Reel stories={all} was={edit.e} from={edit.s} upload={upload} close={() => setEdit(null)} done={(line) => { setEdit(null); say(line, "cheer"); void load(); }} />}
-      {shelf && <Series was={shelf === "new" ? undefined : shelf} close={() => setShelf(null)} done={(line) => { setShelf(null); say(line, "nod"); void load(); }} />}
+      {shelf && <Series first={shelf2 === "all" ? "squad" : shelf2} was={shelf === "new" ? undefined : shelf} close={() => setShelf(null)} done={(line) => { setShelf(null); say(line, "nod"); void load(); }} />}
     </Page>
   );
 }
@@ -117,11 +121,6 @@ function Screen({ e, s, n, next, onNext, close }: { e: Episode; s: Story; n: num
   );
 }
 
-function Sheet({ title, close, busy, children }: { title: string; close(): void; busy?: boolean; children: ReactNode }) {
-  const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => { box.current?.showModal(); }, []);
-  return <dialog ref={box} className="lore sheet reel" aria-label={title} onCancel={(e: { preventDefault(): void }) => busy && e.preventDefault()} onClose={close}><header><h2>{title}</h2><button aria-label="Close" disabled={busy} onClick={() => box.current?.close()}><Icon d={CROSS} /></button></header>{children}</dialog>;
-}
 type Film = { file: File; url: string; seconds: number; w: number; h: number; hevc: boolean };
 /** Everything about a video that can be read before it goes anywhere. */
 async function open(file: File): Promise<Film | null> {
@@ -199,7 +198,7 @@ function Reel({ stories, was, from, upload, close, done }: { stories: Story[]; w
     done(was ? "Changed it, boss." : f.live ? "It's up. I told the campfire." : "Saved as a draft, boss. Nobody else can see it.");
   };
   return (
-    <Sheet title={was ? "Change this episode" : "New episode"} close={close} busy={busy}>
+    <Sheet className="reel" title={was ? "Change this episode" : "New episode"} close={close} busy={busy}>
       <div className="rows">
         {!was && !film && <>
           {upload && <><input ref={pick} type="file" accept="video/*" hidden onChange={(e: { target: HTMLInputElement }) => { void choose(e.target.files?.[0]); e.target.value = ""; }} /><button className="b pri" onClick={() => pick.current?.click()}>Pick a video from this device</button><p className="or"><span>or use a link</span></p></>}
@@ -227,8 +226,8 @@ function Reel({ stories, was, from, upload, close, done }: { stories: Story[]; w
     </Sheet>
   );
 }
-function Series({ was, close, done }: { was?: Story; close(): void; done(line: string): void }) {
-  const [f, setF] = useState({ title: was?.title ?? "", about: was?.about ?? "" });
+function Series({ was, first, close, done }: { was?: Story; first: Shelf; close(): void; done(line: string): void }) {
+  const [f, setF] = useState<{ title: string; about: string; shelf: Shelf }>({ title: was?.title ?? "", about: was?.about ?? "", shelf: was?.shelf ?? first });
   const [cover, setCover] = useState<{ blob: Blob; url: string } | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -242,11 +241,12 @@ function Series({ was, close, done }: { was?: Story; close(): void; done(line: s
     else setNote(r.error === "title" ? "Give it a name first." : "That didn't save. Try again in a moment.");
   };
   return (
-    <Sheet title={was ? "Change this series" : "New series"} close={close} busy={busy}>
+    <Sheet className="reel" title={was ? "Change this series" : "New series"} close={close} busy={busy}>
       <div className="rows">
         <div className="cover2 tall">{(cover || was) && <img src={cover?.url ?? coverOf(was!)} alt="" />}<button className="b sec" onClick={() => art.current?.click()}>{cover || was ? "Change the poster" : "Add a poster"}</button></div>
         <input ref={art} type="file" accept="image/*" hidden onChange={async (e: { target: HTMLInputElement }) => { const p = e.target.files?.[0]; e.target.value = ""; if (!p) return; const s = await shrink(p, 1200); if (typeof s === "string") setNote("That picture didn't work. Try a JPEG or PNG."); else setCover({ blob: s.blob, url: URL.createObjectURL(s.blob) }); }} />
         <Box label="Name" value={f.title} onChange={(title) => setF((o) => ({ ...o, title }))} maxLength={80} />
+        <Drop label="Whose story is it" value={f.shelf} blank={null} options={SHELVES.map((s) => [s, SHELF_NAME[s]])} onPick={(s) => setF((o) => ({ ...o, shelf: s as Shelf }))} />
         <label className="box"><span>What it's about</span><div><textarea rows={3} maxLength={600} value={f.about} onChange={(e: { target: { value: string } }) => setF((o) => ({ ...o, about: e.target.value }))} /></div></label>
         {note && <p className="trouble" role="alert">{note}</p>}
         <button className="b pri" disabled={busy} onClick={() => void save()}>{busy ? "One moment" : "Save it"}</button>

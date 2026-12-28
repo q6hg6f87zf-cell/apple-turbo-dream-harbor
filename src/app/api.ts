@@ -1,3 +1,4 @@
+import type { Ticket } from "../lib/home/tickets";
 import { countryName } from "../lib/home/places";
 import { MADE_UP, madeUpTie } from "./made-up";
 import { pretend, STANDING } from "./pretend";
@@ -187,11 +188,38 @@ export type Opened = { day: string; since: number; ms: number | null };
 export const openMap = async (): Promise<Opened | null> => { if (practice) return pretend.openMap(); const r = await call("club?map=1"); return r.ok ? (r as unknown as Opened) : null; };
 export const solveMap = (day: string, path: number[]): Promise<Done & { ms?: number }> => (practice ? pretend.solveMap(day, path) : (call("club", { do: "map", day, path }) as Promise<Done & { ms?: number }>));
 
+// ---- help ----
+export async function getHelp(): Promise<Ticket[] | null> {
+  if (practice) return pretend.tickets(false);
+  const r = await call("help");
+  return r.ok ? (r.tickets as Ticket[]) : null;
+}
+export async function deskHelp(): Promise<Ticket[] | null> {
+  if (practice) return pretend.tickets(true);
+  const r = await call("help?desk=1");
+  return r.ok ? (r.tickets as Ticket[]) : null;
+}
+export const help = (body: Record<string, unknown>): Promise<Reply> => (practice ? pretend.onHelp(body) : call("help", body));
+/** From the gate, with no account to go by. */
+export const knock = (body: { email: string; topic: string; body: string; device: string }): Promise<Reply> => (practice ? Promise.resolve(/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(body.email.trim()) ? { ok: true } : { ok: false, error: "email" }) : call("knock", body));
+
 // ---- before launch ----
+let last = "";
+/** The last thing that broke here, for a ticket. */
+export const lastTrouble = () => last;
+/** What they're on, in words. No serial numbers, nothing that follows them around. */
+export function thisDevice() {
+  const u = navigator.userAgent;
+  const what = /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? "iPad" : /Android/.test(u) ? "Android" : /Macintosh/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : "Other";
+  const os = /OS (\d+[_.]\d+)|Android (\d+)/.exec(u);
+  const inside = /TikTok|musical_ly|BytedanceWebview/i.test(u) ? "TikTok's browser" : /Instagram/.test(u) ? "Instagram's browser" : /EdgA?\//.test(u) ? "Edge" : /SamsungBrowser/.test(u) ? "Samsung Internet" : /CriOS|Chrome\//.test(u) ? "Chrome" : /FxiOS|Firefox/.test(u) ? "Firefox" : /Safari/.test(u) ? "Safari" : "Other browser";
+  return `${what}${os ? ` ${(os[1] ?? os[2]).replace("_", ".")}` : ""}, ${inside}, ${innerWidth} x ${innerHeight}${matchMedia("(display-mode: standalone)").matches ? ", from the Home Screen" : ""}`;
+}
 const told = new Set<string>();
 /** Something broke in this browser. Goes on Brent's desk, once a visit for each kind of trouble. */
 export function oops(place: string, e: unknown) {
   const said = e instanceof Error ? `${e.name}: ${e.message} ${(e.stack ?? "").split("\n").slice(1, 3).join(" ").trim()}` : String(e);
+  if (!/ResizeObserver|extension:/.test(said)) last = `${place}: ${said}`.slice(0, 300);
   // Noise from extensions and in-app browsers that has nothing to do with this site.
   if (practice || told.size > 8 || told.has(said) || /ResizeObserver|Script error|extension:|AbortError|Load failed|NetworkError|Failed to fetch|webkit\.messageHandlers|_AutofillCallbackHandler/i.test(said)) return;
   told.add(said);
@@ -322,7 +350,7 @@ export const desk = (body?: object): Promise<Reply> => (practice ? pretend.desk(
 
 /** Tyrone keeps a page too. It doubles as an example of what a page can be. */
 export const TYRONE: Page = {
-  username: "tyrone", name: "Tyrone", owner: false, me: false, from: { country: "", region: "The porch", city: "" }, links: {}, standing: null, starKey: "tyrone-t0888", birthday: { month: 4, day: 1 }, stars: null, fives: 0, fived: true, notes: [], since: "2026-04-01T00:00:00.000Z",
+  username: "tyrone", name: "Tyrone", owner: false, me: false, from: { country: "", region: "The porch", city: "" }, links: {}, standing: null, starKey: "tyrone-t0888", birthday: { month: 4, day: 1 }, stars: null, fives: 0, fived: true, guests: [], out: "", notes: [], since: "2026-04-01T00:00:00.000Z",
   look: {
     ...EMPTY_LOOK,
     sky: "ember", ink: "gold", pet: "alley-fox", motto: "Bolted to one wheel. Doing fine.", song: "Guy Clark, on anything that spins",
@@ -336,7 +364,7 @@ export const TYRONE: Page = {
 
 /** Near enough for a practice run. The real map works it out on the server. */
 const HOMES: Record<string, [number, number]> = { CA: [54.6, -115.4], US: [39.2, -96.6], GB: [52.9, -1.4], IE: [53.2, -7.9], AU: [-27.2, 133.4], BR: [-14.4, -51.9], NZ: [-39.8, 175.2], ZA: [-29.4, 24.7], DE: [50.9, 10.1], PH: [13.7, 122.4] };
-export type Kept = { /** Came in with Discord. */ pal?: boolean; proved?: boolean; settings?: unknown; docs?: Page1[]; owner?: boolean; bag?: unknown; username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[]; face?: string };
+export type Kept = { /** Where Georgie dropped in, and the day. */ sent?: string; /** Came in with Discord. */ pal?: boolean; proved?: boolean; settings?: unknown; docs?: Page1[]; owner?: boolean; bag?: unknown; username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[]; face?: string };
 /** Nothing's really sent from the practice copy, so this is always the code. */
 export const PRACTICE_CODE = "246810";
 export const stage = {
@@ -422,13 +450,13 @@ export const stage = {
   page(who: string): Page | null {
     const k = stage.read();
     const m = MADE_UP.find((x) => x.dot.u === who)?.dot;
-    if (m) return { username: m.u, name: m.name, owner: m.owner, me: false, look: { ...EMPTY_LOOK, ink: m.ink, mini: m.mini, about: "Made up, so you can see what a porch looks like." }, from: { country: "", region: m.where, city: "" }, links: {}, standing: { ...STANDING, points: 640 }, starKey: m.u, birthday: null, stars: null, fives: 3, fived: false, notes: [], since: "2026-12-01T00:00:00.000Z" };
+    if (m) return { username: m.u, guests: MADE_UP.slice(2, 4).filter((x) => x.dot.u !== m.u).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })).concat(k?.sent === `${m.u}:${new Date().toDateString()}` ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini }] : []), out: !k?.sent?.endsWith(new Date().toDateString()) ? "" : k.sent.startsWith(`${m.u}:`) ? "here" : "away", name: m.name, owner: m.owner, me: false, look: { ...EMPTY_LOOK, ink: m.ink, mini: m.mini, about: "Made up, so you can see what a porch looks like." }, from: { country: "", region: m.where, city: "" }, links: {}, standing: { ...STANDING, points: 640 }, starKey: m.u, birthday: null, stars: null, fives: 3, fived: false, notes: [], since: "2026-12-01T00:00:00.000Z" };
     if (!k?.met || k.username !== who) return null;
     const p = k.profile;
     const links: Page["links"] = {};
     for (const s of SOCIALS) if (p.show.includes(s) && p[s]) links[s] = p[s];
     for (const g of GAMES) if (p.show.includes(g) && p.games[g]) links[g] = p.games[g];
-    return { username: k.username, name: p.callName, owner: Boolean(k.owner), me: true, face: k.look.show === "photo" ? k.face : undefined, look: k.look, from: { country: p.country, region: p.show.includes("region") ? p.region : "", city: p.show.includes("city") ? p.city : "" }, links, standing: STANDING, starKey: `practice-${k.username}`, ...shownBirth(p), fives: 0, fived: false, notes: k.notes, since: new Date().toISOString() };
+    return { username: k.username, name: p.callName, guests: MADE_UP.slice(5, 7).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })), out: "", owner: Boolean(k.owner), me: true, face: k.look.show === "photo" ? k.face : undefined, look: k.look, from: { country: p.country, region: p.show.includes("region") ? p.region : "", city: p.show.includes("city") ? p.city : "" }, links, standing: STANDING, starKey: `practice-${k.username}`, ...shownBirth(p), fives: 0, fived: false, notes: k.notes, since: new Date().toISOString() };
   },
   async face(face: string): Promise<Reply> {
     const k = stage.read();
@@ -453,6 +481,12 @@ export const stage = {
     if (!k) return { ok: false, error: "guest" };
     const text = readNote(b.text);
     if (b.do === "note" && !text) return { ok: false, error: "text" };
+    if (b.do === "visit") {
+      if (k.sent?.endsWith(new Date().toDateString())) return { ok: false, error: "already" };
+      stage.write({ ...k, sent: `${String(b.who)}:${new Date().toDateString()}` });
+      const r = await pretend.act({ do: "visit" });
+      return { ok: true, dust: r.ok ? r.gave.dust : 0 };
+    }
     if (b.do === "note") stage.write({ ...k, notes: [{ id: String(Date.now()), from: k.username, name: k.profile.callName, mini: k.look.mini, body: text, at: new Date().toISOString(), mine: true }, ...k.notes] });
     if (b.do === "drop") stage.write({ ...k, notes: k.notes.filter((n) => n.id !== b.id) });
     return { ok: true };

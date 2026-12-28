@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { countryName, REGIONS } from "../lib/home/places";
 import { EMPTY_LOOK, EMPTY_MINI, EMPTY_PROFILE, type Home, type Mini, type Profile } from "../lib/home/shape";
 import type { Move } from "../scene/world.js";
-import { change, door, isPractice, loadHome, PRACTICE_CODE } from "./api";
+import { LOCKED } from "../lib/home/tickets";
+import { change, door, isPractice, knock, loadHome, PRACTICE_CODE, thisDevice } from "./api";
 import { Icon, Wordmark } from "./bits";
-import { guess } from "./lang";
-import { BirthDay, Box, Code, countryOptions, Games, Lever, Socials, toggle, Wheel } from "./fields";
+import { guess, tr } from "./lang";
+import { BirthDay, Box, Code, countryOptions, Drop, Games, Lever, Socials, toggle, Wheel } from "./fields";
 import { Trail } from "./trail";
 import { ERRORS, NOPE } from "./voice";
 import { MiniStage, shuffle, Tints } from "./Workshop";
@@ -62,6 +63,7 @@ function Door({ ways, onOpen }: { ways: { discord?: boolean; mail?: boolean }; o
   const [keep, setKeep] = useState(true);
   const [trouble, setTrouble] = useState("");
   const [busy, setBusy] = useState(false);
+  const [stuck, setStuck] = useState(false);
   useEffect(() => {
     try {
       if (!localStorage.getItem("been-here")) setWay("join");
@@ -105,6 +107,7 @@ function Door({ ways, onOpen }: { ways: { discord?: boolean; mail?: boolean }; o
     await onOpen(way === "join", String(r.key ?? ""), f.username.trim().replace(/^@/, "").toLowerCase(), String(r.mail ?? ""));
   };
   const head = { join: "New around here?", enter: "Welcome back", recover: "Use your spare key", forgot: "Forgot your password?", reset: "Check your email", discord: "Pick a username" }[way];
+  if (stuck) return <Locked email={f.email.includes("@") ? f.email : ""} back={() => setStuck(false)} />;
   return (
     <form onSubmit={go}>
       <h2>{head}</h2>
@@ -129,12 +132,43 @@ function Door({ ways, onOpen }: { ways: { discord?: boolean; mail?: boolean }; o
         {way !== "enter" && <button type="button" onClick={() => move("enter")}>I already have an account</button>}
         {way === "enter" && <button type="button" onClick={() => move(ways.mail ? "forgot" : "recover")}>I forgot my password</button>}
         {(way === "forgot" || way === "reset") && <button type="button" onClick={() => move("recover")}>Use my spare key instead</button>}
+        {way !== "join" && way !== "discord" && <button type="button" onClick={() => setStuck(true)}>I still can't get in</button>}
       </div>
       {way === "join" && <p className="fine mid">By joining you agree to the <a href="/privacy">house rules and privacy page</a>.</p>}
     </form>
   );
 }
 
+/** Nothing's working. This lands on Brent's desk, and he writes back by email. */
+function Locked({ email, back }: { email: string; back(): void }) {
+  const [f, setF] = useState({ email, topic: "", body: "" });
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  if (sent) return <div><h2>Brent's got it</h2><p>He'll write back to <b translate="no">{f.email}</b>. Look in the junk folder too.</p><button type="button" className="b pri" onClick={back}>Back to the gate</button></div>;
+  const send = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setNote("");
+    const r = await knock({ ...f, device: thisDevice() });
+    setBusy(false);
+    if (r.ok) return setSent(true);
+    setNote(r.error === "email" ? "Check the email address, and say a little about what happened." : r.error === "slow down" ? "That's a few already. Give Brent some time to read them." : "That didn't send. Try again in a moment.");
+  };
+  return (
+    <form onSubmit={send}>
+      <h2>Can't get in?</h2>
+      <p>Tell Brent what's happening and he'll sort it out by hand.</p>
+      <Drop label="What happened" value={f.topic} options={LOCKED.map((l) => [l.id, l.label])} onPick={(topic) => setF((o) => { const line = (id: string) => tr(LOCKED.find((l) => l.id === id)?.line ?? ""); return { ...o, topic, body: !o.body.trim() || o.body === line(o.topic) ? line(topic) : o.body }; })} />
+      <label className="box"><span>In your words</span><div><textarea rows={4} maxLength={2000} required minLength={3} value={f.body} onChange={(e: { target: { value: string } }) => setF((o) => ({ ...o, body: e.target.value }))} /></div></label>
+      <Box label="Email" type="email" value={f.email} onChange={(v) => setF((o) => ({ ...o, email: v }))} autoComplete="email" autoCapitalize="none" required />
+      {note && <p className="trouble" role="alert">{note}</p>}
+      <button className="b pri" disabled={busy}>{busy ? "Sending" : "Send to Brent"}</button>
+      <div className="ways"><button type="button" onClick={back}>Back to the gate</button></div>
+    </form>
+  );
+}
 /** Proving an address is theirs. It can be sent again, or swapped for one without the typo. */
 function Inbox({ to, change: moved, next, onOut }: { to: string; change(to: string): void; next(): void; onOut(): void }) {
   const [code, setCode] = useState("");

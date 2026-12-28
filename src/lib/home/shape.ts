@@ -97,6 +97,9 @@ export type Note = { id: string; from: string; name: string; mini: Mini; face?: 
 /** Somebody's page, with only what they chose to show. */
 export type Page = {
   username: string;
+  /** Georgies stopping by today, and where yours is: here, at somebody else's, or not out. */
+  guests: { u: string; name: string; mini: Mini }[];
+  out: "" | "here" | "away";
   name: string;
   owner: boolean;
   me: boolean;

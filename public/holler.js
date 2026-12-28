@@ -1,4 +1,4 @@
-// Tyrone's holler: shows "Brent's LIVE" when the site sends one, and opens the LIVE when it's tapped. It does nothing else.
+// Tyrone's holler: shows "Brent's LIVE" when the site sends one, and opens the LIVE when it's tapped. Also says when Brent has answered a ticket.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", (e) => {
@@ -8,7 +8,7 @@ self.addEventListener("push", (e) => {
   } catch {
     d = { body: "Brent's LIVE, partner." };
   }
-  e.waitUntil(self.registration.showNotification(d.title || "Moon Squad", { body: d.body, icon: "/icon-192.png", badge: "/icon-192.png", tag: "live", renotify: true, data: { url: d.url || "/" } }));
+  e.waitUntil(self.registration.showNotification(d.title || "Moon Squad", { body: d.body, icon: "/icon-192.png", badge: "/icon-192.png", tag: d.tag || "live", renotify: true, data: { url: d.url || "/" } }));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

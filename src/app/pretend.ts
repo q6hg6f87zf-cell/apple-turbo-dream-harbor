@@ -15,6 +15,8 @@ import { readRing, type Ring } from "../lib/home/rings";
 import type { Standing } from "../lib/home/shape";
 import type { Board, BoardRow, Category, Period } from "../lib/squad/contract";
 import { stage, type Club, type Done, type Page1, type Reply, type Typed, type Watch } from "./api";
+import { readAsk, readWords, type State, type Ticket } from "../lib/home/tickets";
+import { SHELVES } from "../lib/home/shelves";
 import { MADE_UP } from "./made-up";
 import { MOON, pick } from "./voice";
 
@@ -39,6 +41,20 @@ function room(): Said[] {
   }
   return state.said;
 }
+/** Tickets, with a few already in so the desk isn't bare. No `from` means it's yours. */
+type Tix = Ticket & { fresh2?: boolean };
+const pile: Tix[] = [];
+function tix(): Tix[] {
+  if (!pile.length) {
+    const t = (id: string, u: string | null, m: number, more: Partial<Tix>): Tix => ({ id, kind: "broken", app: "", topic: "", about: "", body: "", media: null, device: "", state: "new", fresh: false, fresh2: true, at: ago(m), moved: ago(m), notes: [], from: u ? { u, name: someone(u).name, mini: someone(u).mini } : null, ...more });
+    pile.push(
+      t("m1", "wren", 14, { app: "arcade", topic: "score", body: "I finished a game and my score wasn't saved. The game was Moon Hop. I had 31 and I'm not letting it go.", device: "iPhone 18.2, Safari, 390 x 844" }),
+      t("m2", "tuck", 190, { kind: "idea", topic: "georgie", body: "Georgie should be able to play the banjo.", fresh2: false, state: "looking", notes: [{ desk: true, body: "That's a good one. It's on my list.", at: ago(170) }] }),
+      t("m3", null, 420, { kind: "locked", topic: "no-code", body: "I asked for a code and it never came. I've looked in junk too.", contact: "someone@example.com" }),
+    );
+  }
+  return pile;
+}
 /** Do they mean a picture: one they sent, replied to, or that's just gone by? */
 const aboutPicture = (s: Said) => Boolean(s.media?.kind === "photo" || (s.re && room().find((x) => x.id === s.re!.id)?.media) || (/\b(photo|picture|pic|image|foto|imagen|look|see|ves|vois)\b/i.test(s.body) && room().slice(-8).some((x) => x.media?.kind === "photo")));
 const answers = (t: string) => (/joke/i.test(t) ? "One wheel walks into a bar. That's the joke, partner. It was a short trip." : /how are|you up|you good/i.test(t) ? "Running warm, partner. One valve's ticking and I've decided it's a personality." : pick("practice", MOON.practice));
@@ -50,6 +66,8 @@ export const pretend = {
     const k = stage.read();
     if (!k) return { ok: false, error: "guest" };
     const r = play(readBag(k.bag), a, facts(), Date.now(), Math.random());
+    // Nobody wants to wait eight hours to see how it works.
+    if (r.ok && a.do === "trip" && r.bag.trip) r.bag.trip = { ...r.bag.trip, back: Date.now() + 8000 + a.h * 1500 };
     if (r.ok) stage.write({ ...k, bag: r.bag });
     if (r.ok && a.do === "game") state.best[a.game] = Math.max(state.best[a.game] ?? 0, a.score);
     return r;
@@ -117,7 +135,7 @@ export const pretend = {
   stickers: () => state.stickers,
   media: (id: string) => state.files.get(id) ?? "",
   keepMedia(b: Blob) { const id = `${b.type.startsWith("audio") ? "voice" : "pic"}${Date.now()}`; state.files.set(id, URL.createObjectURL(b)); return id; },
-  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [] }),
+  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [], help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
   calendar(): Happening[] {
     const day = (n: number, h = 12) => { const d = new Date(Date.now() + n * 864e5); d.setHours(h, 0, 0, 0); return d.toISOString(); };
     const who = (u: string, n: number): Happening => { const d = someone(u); return { id: `b:${u}`, kind: "birthday", title: d.name, about: "", link: "", at: day(n), going: 0, mine: false, u, mini: d.mini }; };
@@ -166,7 +184,7 @@ export const pretend = {
   stories(): { stories: Story[]; upload: boolean } {
     if (!state.stories.length) {
       const e = (id: string, title: string, about: string, m: number): Episode => ({ id, title, about, kind: "file", src: "", poster: null, seconds: 10, w: 1280, h: 720, live: true, at: ago(m), spot: 0, done: false, loved: false, loves: 7, views: 31 });
-      state.stories = STORIES.map((s, i) => ({ id: `s${i}`, title: s.name, about: s.text, art: s.art, poster: null, episodes: i ? [] : [e("ep1", "Practice reel", "A ten-second stand-in, so you can see how an episode plays.", 900), e("ep2", "Practice reel, part two", "", 60)] }));
+      state.stories = STORIES.map((s, i) => ({ id: `s${i}`, title: s.name, about: s.text, shelf: s.shelf ?? "squad", art: s.art, poster: null, episodes: i ? [] : [e("ep1", "Practice reel", "A ten-second stand-in, so you can see how an episode plays.", 900), e("ep2", "Practice reel, part two", "", 60)] }));
       state.films.set("ep1", "/stories/practice.mp4").set("ep2", "/stories/practice.mp4");
     }
     const owner = Boolean(stage.read()?.owner);
@@ -196,8 +214,8 @@ export const pretend = {
     } else if (b.do === "story") {
       if (!String(b.title).trim()) return { ok: false, error: "title" };
       const was = state.stories.find((x) => x.id === b.id);
-      if (was) Object.assign(was, { title: String(b.title), about: String(b.about), ...(b.poster ? { poster: String(b.poster) } : {}) });
-      else state.stories.push({ id: `s${Date.now()}`, title: String(b.title), about: String(b.about), art: "", poster: b.poster ? String(b.poster) : null, episodes: [] });
+      if (was) Object.assign(was, { title: String(b.title), about: String(b.about), shelf: SHELVES.find((x) => x === b.shelf) ?? was.shelf, ...(b.poster ? { poster: String(b.poster) } : {}) });
+      else state.stories.push({ id: `s${Date.now()}`, title: String(b.title), about: String(b.about), shelf: SHELVES.find((x) => x === b.shelf) ?? "squad", art: "", poster: b.poster ? String(b.poster) : null, episodes: [] });
     } else if (b.do === "drop") state.stories.forEach((x) => { x.episodes = x.episodes.filter((y) => y.id !== b.id); });
     else if (b.do === "dropstory") state.stories = state.stories.filter((x) => x.id !== b.id);
     return { ok: true };
@@ -284,6 +302,32 @@ export const pretend = {
     } else if (b.do === "drop") state.rings = state.rings.filter((r) => r.ring.id !== id);
     else return { ok: false, error: "ring" };
     return { ok: true, id: state.bits?.id ?? id };
+  },
+  tickets(desk: boolean): Ticket[] | null {
+    const k = stage.read();
+    if (desk) return k?.owner ? tix().map((t) => ({ ...t, fresh: Boolean(t.fresh2), from: t.from === undefined ? { u: k.username, name: k.profile.callName, mini: k.look.mini } : t.from })) : null;
+    return tix().filter((t) => t.from === undefined).map((t) => ({ ...t }));
+  },
+  async onHelp(b: Record<string, unknown>): Promise<Reply> {
+    const all = tix();
+    const t = all.find((x) => x.id === b.id);
+    const text = readWords(b.text);
+    if (b.do === "ask") {
+      const a = readAsk({ ...b, media: null });
+      if (!a) return { ok: false, error: "text" };
+      const id = `t${Date.now()}`;
+      all.unshift({ ...a, id, media: typeof b.media === "string" ? b.media : null, state: "new", fresh: false, fresh2: true, at: ago(0), moved: ago(0), notes: [] });
+      return { ok: true, id };
+    }
+    if (!t) return { ok: false, error: "nobody" };
+    if ((b.do === "add" || b.do === "answer") && !text) return { ok: false, error: "text" };
+    if (b.do === "add") { t.notes = [...t.notes, { desk: false, body: text, at: ago(0) }]; t.fresh2 = true; if (t.state === "done") t.state = "new"; }
+    if (b.do === "answer") { t.notes = [...t.notes, { desk: true, body: text, at: ago(0) }]; t.fresh = true; }
+    if (b.do === "read") t.fresh = false;
+    if (b.do === "seen" || b.do === "answer" || b.do === "state") t.fresh2 = false;
+    if (b.do === "answer" || b.do === "state") t.state = b.state as State;
+    if (b.do === "drop") all.splice(all.indexOf(t), 1);
+    return { ok: true, ...(b.do === "answer" ? { told: t.from === null ? "nobody" : "site" } : {}) };
   },
   drop: () => (state.drop && state.drop.until > Date.now() ? state.drop : null),
   async desk(b?: Record<string, unknown>): Promise<Reply> {

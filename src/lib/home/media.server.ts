@@ -34,6 +34,7 @@ export async function saveMedia(sql: Sql, me: Account, b: Record<string, unknown
 export async function loadMedia(sql: Sql, id: string, mine: string): Promise<Media | null> {
   const r = (await sql.query<{ mime: string; b: string }>(
     `select m.mime, encode(m.body, 'base64') as b from squad_media m join squad_account a on a.id = m.account_id where m.id = $1 and (m.account_id = $2
+       or exists (select 1 from squad_ticket t join squad_account o on o.id = $2 and o.is_owner where t.media_id = m.id)
        or (not a.banned and (exists (select 1 from squad_say s where s.media_id = m.id and not s.gone) or exists (select 1 from squad_sticker k where k.media_id = m.id and not k.gone) or exists (select 1 from squad_episode e where e.poster_id = m.id and e.live and not e.gone) or exists (select 1 from squad_story t where t.poster_id = m.id and not t.gone))))`, [id, mine]))[0];
   return r ? { mime: r.mime, body: Buffer.from(r.b, "base64") } : null;
 }

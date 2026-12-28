@@ -75,6 +75,12 @@ export function PorchPage({ who, say, go, onSky, children }: { who: string; /** 
         <p><b translate="no">@{page.username}</b>{where && <> {page.from.country && <span aria-hidden="true">{flagOf(page.from.country)}</span>} {where}</>}</p>
         {page.me ? <button className="b sec" onClick={() => go("you")}>Decorate</button> : page.username !== "tyrone" && <button className="b pri" disabled={page.fived} onClick={() => void act({ do: "five", who }, pick("five", MOON.five), "wave")}>{page.fived ? "High five given" : "High five"}</button>}
       </div>
+      {(page.guests.length > 0 || (!page.me && page.username !== "tyrone")) && (
+        <div className="callers">
+          {page.guests.length > 0 && <><b>Stopping by today</b><ul>{page.guests.map((g) => <li key={g.u}><button onClick={() => go(`@${g.u}`)}><MiniPic mini={g.mini} kind="full" px={200} /><span>{`${g.name}'s Georgie`}</span></button></li>)}</ul></>}
+          {!page.me && page.username !== "tyrone" && (page.out === "here" ? <p className="soft">Yours is here until midnight.</p> : page.out ? <p className="soft">Yours is out visiting somebody else today.</p> : <button className="b sec" onClick={() => void act({ do: "visit", who }, "Georgie's gone over to say hello. He found some dust on the way.", "cheer")}>Send my Georgie over</button>)}
+        </div>
+      )}
       {look.about && <p className="about" translate="no">{look.about}</p>}
       <div className="facets">
         {look.pet && <div><img src={artOf(look.pet)} alt="" /><p>Keeps a<b>{petName(look.pet)}</b></p></div>}

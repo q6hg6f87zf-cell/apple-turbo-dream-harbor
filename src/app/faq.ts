@@ -1,0 +1,47 @@
+import { tr } from "./lang";
+
+/** Answers to what people ask most. Keep them true: if an app changes, its answer changes here. `more` is extra words to find it by. */
+export type Answer = { id: string; app: string; q: string; a: string; more: string };
+const a = (id: string, app: string, q: string, answer: string, more = ""): Answer => ({ id, app, q, a: answer, more });
+export const FAQ: Answer[] = [
+  a("points", "board", "How do I get Moon Points?", "Show up to a LIVE and join in. Comments, shares, following and gifts all count, with a limit on each so nobody can spam their way up. The Standings app shows the full list.", "standings rank score place"),
+  a("counted", "live", "Why wasn't I counted in a LIVE?", "You're counted once you do something the chat can see, like a comment, a like or a share. Watching quietly doesn't show up. Then connect your TikTok name in the Live app, so the site knows that person's you.", "missing attendance tiktok"),
+  a("tiktok", "live", "How do I connect my TikTok name?", "Open the Live app and look for Make your LIVEs count. It shows a short code. Type it in the chat while a LIVE is being watched and the site matches you up.", "claim link code verify"),
+  a("alerts", "live", "How do I get told when Brent goes LIVE?", "Open the Live app and switch on Holler at me. On an iPhone or iPad, add the site to your Home Screen first: press Share, then Add to Home Screen, and open it from there.", "notifications push iphone android bell"),
+  a("eggs", "club", "How do I get eggs?", "Come to a LIVE, catch an egg drop, check in seven days in a row, or trade 40 Moon Dust for one. Georgie sometimes finds one on a trip too.", "hatch egg drop moon club"),
+  a("dust", "club", "What is Moon Dust for?", "It buys things for Georgie, your card and your porch, and eggs. You get it by checking in, playing games, hatching a critter you already have, and sending Georgie on trips. It can't be bought with money, and neither can anything else here.", "coins currency buy money shop price"),
+  a("critters", "club", "What do Moon Critters do?", "Each one has a story and a job. Take one along on Georgie's trips and it helps: some get him home sooner, some find more dust, eggs or postcards. They can also follow you home and sit on your porch.", "pets animals collection purpose rare legendary"),
+  a("odds", "club", "What are the chances of a rare critter?", "The chances are printed under every egg, and on each critter's card. You'll never go more than 12 hatches without something rare.", "luck percent legendary"),
+  a("georgie", "mini", "Who's Georgie?", "He's your own mini bot. He squeaks instead of talking, and he only answers to you. Dress him up, teach him to nap, send him travelling, or have him drop in on a friend.", "mini tyrone robot bot avatar"),
+  a("trips", "mini", "How do Georgie's trips work?", "Open Georgie and tap Trips. Pick a place, someone to go with him, and how long. He always comes home with dust, and sometimes a postcard or an egg. Leave him out as long as you like. Nothing's lost.", "travel postcard away home"),
+  a("picture", "you", "How do I change my picture?", "Open You and tap your picture. You can use a photo with a ring around it, or show your Georgie instead.", "photo avatar profile ring"),
+  a("porch", "you", "How do I decorate my porch?", "Open You and tap Edit my porch. Drag things where you want them. It saves by itself.", "background border stickers customize page"),
+  a("card", "cards", "What is my Squad card?", "It's your card for the squad, with your points on it. Change the frame, the picture and the shine in Cards, then save it as an image to share.", "holo share"),
+  a("call-tyrone", "fire", "How do I get Tyrone to answer at the campfire?", "Say his name in your message or reply to one of his. If you want him to yourself, open the Tyrone app.", "chat bot quiet"),
+  a("memory", "memory", "What does Tyrone remember about me?", "What you tell him, and notes he makes from talking with you. The Memory app shows every word. Change it, or wipe it, whenever you like.", "forget notes privacy delete"),
+  a("map", "world", "How do I get off the map?", "Open Settings and switch off your light on the map. When it's on, it shows your area, never your address.", "location world hide private"),
+  a("hide", "board", "Can I hide my name?", "Yes. Open Settings and switch off your name on the boards. You keep your points, and nobody else sees who they belong to.", "private standings anonymous"),
+  a("language", "settings", "How do I change the language?", "Open Settings. There's English, Spanish and French.", "español français translate"),
+  a("home", "settings", "How do I move my apps around?", "Hold any app until they wobble, then drag. Drop one on another to make a folder. Settings can put everything back.", "folder widgets layout icons"),
+  a("password", "settings", "I forgot my password", "On the way in, tap I forgot my password. You can use a code sent to your email or the spare key you were given when you joined.", "login reset locked spare key"),
+  a("private", "you", "Who can see what I told Tyrone?", "Members see your name, your porch and what you post. Your birthday, town and handles only show if you switch them on. Your email and your talks with Tyrone never show.", "privacy data personal"),
+  a("report", "fire", "How do I report somebody?", "Tap a campfire message, then Report, or use the Report button under a note or a picture. For anything bigger, send a ticket. Only Brent sees it.", "block bully harass scam unsafe"),
+  a("draws", "draws", "How do I enter a draw?", "Each draw says how to get in. Official ones are run by Brent, and the winner's picked in the open and posted at the campfire.", "giveaway loveaway prize wheel"),
+  a("stories", "stories", "Where are the videos?", "In Stories. Tyrone, Georgie and the squad each have their own shelf, and it remembers where you stopped.", "episode series watch"),
+  a("delete", "settings", "How do I delete my account?", "Open Settings, go to Account and tap Delete my account. Everything of yours goes straight away and can't be brought back.", "close remove leave quit"),
+];
+export const answerOf = (id?: string) => FAQ.find((f) => f.id === id);
+const SMALL = new Set("the and for you your how what why can does did was not with that this from have has its but are when where who will una las los que por con para del como les des une pas est dans sur qui".split(" "));
+const cut = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !SMALL.has(w));
+/** Best first. Works in whichever language they're reading. */
+export function search(words: string, least = 1): Answer[] {
+  const want = [...new Set(cut(words))];
+  if (!want.length) return least > 1 ? [] : FAQ;
+  return FAQ.map((f) => {
+    const q = cut(`${f.q} ${tr(f.q)}`);
+    const more = cut(f.more);
+    const rest = cut(`${f.a} ${tr(f.a)}`);
+    const like = (list: string[], w: string) => list.some((x) => x === w || (w.length > 3 && x.startsWith(w)) || (x.length > 3 && w.startsWith(x)));
+    return { f, n: want.reduce((n, w) => n + (like(q, w) ? 3 : like(more, w) ? 2 : like(rest, w) ? 1 : 0), 0) };
+  }).filter((x) => x.n >= least).sort((x, y) => y.n - x.n).map((x) => x.f);
+}
