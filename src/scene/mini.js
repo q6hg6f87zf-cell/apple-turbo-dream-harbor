@@ -152,7 +152,8 @@ export async function makeMini(look) {
   root.add(rig); rig.scale.setScalar(1.32); const skin = paint(look.finish, c.paint, c.trim), metal = flat(c.metal, .3, .9);
   body.position.y = .37; body.add(put(P.body, skin), put(P.screen, new T.MeshPhysicalMaterial({ color: col('#0a1f14'), roughness: .16, clearcoat: 1, clearcoatRoughness: .05, emissive: col(c.glow), emissiveIntensity: .012 }), 0, .02, .18), put(P.ear, metal, -.245), put(P.ear, metal, .245));
   for (const x of [-.125, .125]) body.add(put(P.cheek, new T.MeshStandardMaterial({ color: col('#ff5a78'), roughness: .6, transparent: true, opacity: .85 }), x, -.02, .2));
-  body.add(eyes(look.eyes, c, P, tick));
+  // Whatever's on his screen. A feeling can take over for a moment, then it goes back to the eyes he's wearing.
+  const own = eyes(look.eyes, c, P, tick), moods = {}; let shown = own; body.add(own);
   const full = look.hat && look.hat !== 'none' && !['phones', 'fox', 'antlers', 'halo', 'flowers'].includes(look.hat), ant = new T.Group(); ant.position.set(full ? -.185 : -.08, .27, full ? -.1 : 0); if (full) ant.rotation.z = .22; ant.add(put(P.antenna, metal));
   const top = new T.Group(); top.position.y = .1; (TOPS[look.top] ?? TOPS.ball)(top, c, tick, P); ant.add(top); body.add(ant);
   const hat = new T.Group(); hat.position.set(0, .196, .01); HATS[look.hat]?.(hat, c, tick); body.add(hat);
@@ -164,6 +165,10 @@ export async function makeMini(look) {
     root, rig, body, wheel,
     /** Starts one of his moves. LONG has them all. */
     act(name) { act = name; at = 0; },
+    /** Shows a feeling: happy, wide, hearts, stars, sleepy, wink. Nothing puts his own eyes back. */
+    face(kind) { const next = kind ? moods[kind] ??= eyes(kind, c, P, tick) : own; if (next === shown) return; body.remove(shown); body.add(next); shown = next; },
+    /** Leaning, looking and squashing on top of whatever he's doing. */
+    pose: { lean: 0, nod: 0, turn: 0, squash: 0 }, get busy() { return Boolean(act); }, ant,
     /** Rolling speed, for the games. */
     get roll() { return roll; }, set roll(v) { roll = v; },
     step(t) {
@@ -184,7 +189,7 @@ export async function makeMini(look) {
         if (k >= 1) act = null;
       }
       rig.position.set(gx, gy, gz); rig.rotation.x = tip;
-      wheel.rotation.x += roll * dt; body.position.y = .37 + y; body.rotation.set(rx, 0, rz); body.scale.set(1 - sq * .4, 1 + sq, 1 - sq * .4); rig.rotation.y = ry; tick.forEach(f => f(t));
+      wheel.rotation.x += roll * dt; body.position.y = .37 + y; const q = this.pose; sq += q.squash; body.rotation.set(rx + q.nod, q.turn, rz + q.lean); body.scale.set(1 - sq * .4, 1 + sq, 1 - sq * .4); rig.rotation.y = ry; tick.forEach(f => f(t));
     },
     dispose() { root.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); if (o.material) o.material.dispose(); }); },
   };

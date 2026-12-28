@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { entry } from "../lib/home/manual";
 import { KINDS, topicsOf, type Kind, type Ticket } from "../lib/home/tickets";
 import { getHelp, help, lastTrouble, sendMedia, thisDevice } from "./api";
 import { ago, Icon, Pick, Sheet } from "./bits";
@@ -37,6 +38,21 @@ export function Help({ from, dots, say, go, seen }: { /** The app they were in w
         ))}</ul> : <><p className="soft">Nothing sent yet. Anything you send shows up here, with Brent's answers.</p></>)}
       {t && <Mine key={t.id} t={t} close={() => setOn("")} done={load} />}
     </Page>
+  );
+}
+/** The ? button: how this exact page works, the questions people ask about it, and a way to say it's broken. */
+export function HelpHere({ spot, close, tell, tyrone }: { spot: string; close(): void; tell(app: string): void; tyrone(q: string): void }) {
+  const m = entry(spot);
+  const app = spot === "page" ? "you" : spot.split(".")[0];
+  const some = FAQ.filter((f) => f.app === (spot === "home" ? "settings" : app) && (spot !== "home" || f.id === "home")).slice(0, 4);
+  if (!m) return null;
+  return (
+    <Sheet title={m.name} close={close} className="here">
+      <p className="lede">{m.what}</p>
+      <ul className="hows">{m.how.map((h) => <li key={h}>{h}</li>)}</ul>
+      {some.length > 0 && <><h3>People also ask</h3>{some.map((f) => <details className="ans" key={f.id} name="here"><summary><b>{f.q}</b></summary><p>{f.a}</p></details>)}</>}
+      <div className="row2"><button className="b sec" onClick={() => tyrone(tr(`How does this work: ${tr(m.name)}?`))}>Ask Tyrone</button><button className="b sec" onClick={() => tell(app)}>Something's wrong here</button></div>
+    </Sheet>
   );
 }
 function Mine({ t, close, done }: { t: Ticket; close(): void; done(): Promise<void> }) {

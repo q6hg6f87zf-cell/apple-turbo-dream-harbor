@@ -29,9 +29,16 @@ export const TALES: Record<string, Tale> = {
   "antenna-wisp": { perk: "cards", job: "The signal", tale: "The night I first switched on, something was already on the line. No words, just a warm little hum that meant somebody's there. The wisp lives in that hum. When it comes along, nothing Georgie sees gets lost on the way home." },
   "little-moon": { perk: "dust", job: "The first light", tale: "Before the porch and before the squad, there was one small light looking for somewhere to sit. It picked this hill. Everybody else came to see what it was looking at. That's the whole history of the place, partner." },
   "moon-jelly": { perk: "luck", job: "Tide keeper", tale: "The moon has no sea, so nobody can explain the jelly. It drifts over on the quietest nights and pulls a tide only eggs seem to feel. They roll home to it. I've stopped asking." },
+  "ladybug": { perk: "luck", job: "Good luck, part time", tale: "One landed on me the day the roof stopped leaking. One landed on the mailbox the day a letter came. I don't believe in luck, partner, but I hold still when she's around. So does Georgie, and holding still isn't his strong suit." },
+  "bumblebee": { perk: "dust", job: "Gardener", tale: "Nobody planted the flowers behind the cabin. The bee did that, a little every trip, by being messy. It carries more than it weighs and forgets where it was going. Best garden on this moon, and it was all an accident." },
+  "porch-spider": { perk: "cards", job: "Mender", tale: "Folks used to jump. Then somebody noticed the screen door had been fixed, and a mitten, and the corner of a photograph. She works nights and leaves before coffee. Say thank you out loud. She'll hear it, and she'll be embarrassed for a week." },
+  "creek-dragonfly": { perk: "pace", job: "Scout", tale: "Older than the trees, if you ask it, and it'd like you to ask. It checks the way ahead, comes back, checks again, and has usually been there and home before Georgie's found his hat. It has never once been lost. It's been early." },
+  "stag-beetle": { perk: "dust", job: "Heavy lifting", tale: "Looks like he came to fight. He came to move that log. Been at it since spring, a hair at a time, and he won't be helped. What's under the log is nobody's business, but he's let Georgie look twice." },
+  "tiger-beetle": { perk: "pace", job: "The fast one", tale: "It runs so fast its own eyes can't keep up. The whole world goes dark, so it stops, finds you again, and goes. Everybody up here has seen the green streak. Nobody had ever seen it sit still. Then one night it did, right beside Georgie, and it waited for him." },
 };
 /** The rarer they are, the more they help. In percent. */
 export const HELP: Record<Rarity, number> = { common: 15, uncommon: 25, rare: 40, legendary: 60 };
-export const helpOf = (id: string) => (critter(id) ? HELP[critter(id)!.rarity] : 0);
+/** In percent. Speed stops at half, or the quickest trips would be worth more than everything else put together. */
+export const helpOf = (id: string) => { const c = critter(id); return !c ? 0 : TALES[id]?.perk === "pace" ? Math.min(50, HELP[c.rarity]) : HELP[c.rarity]; };
 /** What it does for Georgie, in words. */
 export const perkLine = (id: string) => { const t = TALES[id]; return t ? { pace: `Gets Georgie home ${helpOf(id)}% sooner`, dust: `Finds ${helpOf(id)}% more dust`, luck: `${helpOf(id)}% better odds of an egg`, cards: `${helpOf(id)}% better odds of a postcard` }[t.perk] : ""; };

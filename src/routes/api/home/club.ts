@@ -15,6 +15,7 @@ function readAct(b: Record<string, unknown>): Act | null {
   const way = WAYS.find((w) => w.id === b.way)?.id;
   if (b.do === "track" && way) return { do: "track", way };
   if (b.do === "buy" && typeof b.item === "string") return { do: "buy", item: b.item };
+  if (b.do === "play" && typeof b.critter === "string") return { do: "play", critter: b.critter };
   const l = LENGTHS.find((x) => x.h === b.h);
   if (b.do === "trip" && l && typeof b.to === "string" && typeof b.pal === "string") return { do: "trip", to: b.to, pal: b.pal, h: l.h };
   return null;

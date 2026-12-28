@@ -41,14 +41,23 @@ export type Bag = {
   cards: Record<string, string>;
   /** The last day he dropped in on somebody. */
   visited: string;
+  /** Days Georgie's spent with each critter, and who he's played with today. */
+  bond: Record<string, number>;
+  mates: { day: string; who: string[] };
 };
-export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, dry: 0, run: 0, trail: 0, hop: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 }, trip: null, trips: 0, cards: {}, visited: "" };
+export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, dry: 0, run: 0, trail: 0, hop: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 }, trip: null, trips: 0, cards: {}, visited: "", bond: {}, mates: { day: "", who: [] } };
 export const EGG_PRICE = 40;
 export const ARCADE_DAILY = 60;
 /** No more than this many hatches without something rare. */
 export const PITY = 12;
 /** Dust for dropping in on somebody, once a day. */
 export const VISIT_DUST = 6;
+/** A little dust for playing with a critter, for the first few each day. */
+export const PLAY_DUST = 2;
+export const PLAYS = 5;
+/** Days together before they're friends, and before they can't be separated. */
+export const FRIENDS = 3;
+export const BEST = 7;
 export const DAILY = (streak: number) => 10 + 2 * Math.min(streak, 10);
 
 export type Facts = { points: number; lives: number; /** LIVEs they were counted in lately. */ sessions: string[]; drop: string | null; owner: boolean; /** Anything that's fixed for this person. Decides whose tracks are in the yard. */ seed: string };
@@ -70,6 +79,8 @@ export type Act =
   | { do: "trip"; to: string; pal: string; h: Hours }
   | { do: "home" }
   | { do: "recall" }
+  /** An afternoon in the playground with one of them. */
+  | { do: "play"; critter: string }
   /** Only ever done by the server, once the visit itself is written down. */
   | { do: "visit" };
 export type Gave = { dust?: number; eggs?: number; critter?: string; fresh?: boolean; item?: string; line?: string; best?: boolean; caught?: boolean; card?: string; to?: string; pal?: string; opened?: string };
@@ -87,7 +98,7 @@ export function readBag(v: unknown): Bag {
     critters: Object.fromEntries(CRITTERS.flatMap((x) => (int(b.critters?.[x.id]) ? [[x.id, int(b.critters?.[x.id])]] : []))),
     day: String(b.day ?? ""), streak: int(b.streak), longest: int(b.longest), tracked: String(b.tracked ?? ""), lives: words(b.lives, 60), drop: String(b.drop ?? ""),
     turned: typeof b.turned === "number" ? Math.max(-1, Math.trunc(b.turned)) : -1, dry: int(b.dry), run: int(b.run), trail: int(b.trail), hop: int(b.hop), maps: int(b.maps), mapDay: String(b.mapDay ?? ""), mapRun: int(b.mapRun), played: { day: String(b.played?.day ?? ""), dust: int(b.played?.dust) },
-    trip: readTrip(b.trip), trips: int(b.trips), cards: readCards(b.cards), visited: String(b.visited ?? ""),
+    trip: readTrip(b.trip), trips: int(b.trips), cards: readCards(b.cards), visited: String(b.visited ?? ""), bond: Object.fromEntries(CRITTERS.flatMap((x) => (int(b.bond?.[x.id]) ? [[x.id, int(b.bond?.[x.id])]] : []))), mates: { day: String(b.mates?.day ?? ""), who: words(b.mates?.who, 60) },
   };
 }
 export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, maps: b.maps, got: b.got });
@@ -199,6 +210,13 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
     }
     case "recall":
       return b.trip ? yes({ trip: null }, {}) : no("nothing");
+    case "play": {
+      if (!b.critters[a.critter] && !f.owner) return no("locked");
+      const who = b.mates.day === day ? b.mates.who : [];
+      if (!critter(a.critter) || who.includes(a.critter)) return no("already");
+      const dust = who.length < PLAYS ? PLAY_DUST : 0;
+      return yes({ bond: { ...b.bond, [a.critter]: (b.bond[a.critter] ?? 0) + 1 }, mates: { day, who: [...who, a.critter] }, dust: b.dust + dust }, { dust, critter: a.critter });
+    }
     case "visit":
       return b.visited === day ? no("already") : yes({ visited: day, dust: b.dust + VISIT_DUST }, { dust: VISIT_DUST });
   }

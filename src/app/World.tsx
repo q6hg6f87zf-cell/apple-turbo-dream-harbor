@@ -223,7 +223,7 @@ export function WorldMap({ still, live, say, go, refresh }: { still: boolean; li
               </>
             )}
             <footer>
-              {isPractice() && !them.me ? null : <button className="b sec" onClick={() => go(`@${them.u}`)}>{them.me ? "My porch" : "Visit their porch"}</button>}
+              {isPractice() && !them.me ? null : <button className="b sec" onClick={() => go(`@${them.u}`)}>{them.me ? "My page" : "Visit their page"}</button>}
               {between && <button className="b pri" disabled={fived.includes(them.u)} onClick={() => void five(them)}>{fived.includes(them.u) ? "High five given" : "High five"}</button>}
             </footer>
           </article>

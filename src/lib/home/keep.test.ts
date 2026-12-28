@@ -253,7 +253,7 @@ test("the crier: birthdays, milestones and events, each shouted once", async () 
 test("a home screen keeps every app exactly once, whatever was saved", () => {
   const start: Layout = { dock: ["a", "b"], pages: [["c", "d", "e"]], widgets: ["today"] };
   const all = ["a", "b", "c", "d", "e", "f"];
-  const flat = (l: Layout) => [...l.dock, ...l.pages.flat().flatMap((s) => (typeof s === "string" ? [s] : s.apps))].sort();
+  const flat = (l: Layout) => [...l.dock, ...l.pages.flat().flatMap((s) => (typeof s === "string" ? (s ? [s] : []) : s.apps))].sort();
   assert.deepEqual(flat(fitLayout(null, all, start)), all);
   const odd = fitLayout({ dock: ["c", "c", "gone"], pages: [[{ id: "1", name: "<b>Fun</b>", apps: ["d", "e", "d"] }, "a", { id: "2", name: "", apps: ["b"] }], "x" as never], widgets: ["rank", "rank", "nope" as never] }, all, start);
   assert.deepEqual(flat(odd), all);
@@ -273,18 +273,44 @@ test("the stars agree with the almanac", () => {
 test("moving apps about never loses one or makes two", () => {
   const all = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m"];
   const start: Layout = { dock: ["a", "b", "c", "d"], pages: [["e", "f", "g", "h", "i", "j", "k", "l"], ["m"]], widgets: [] };
-  const flat = (l: Layout) => [...l.dock, ...l.pages.flat().flatMap((s) => (typeof s === "string" ? [s] : s.apps))].sort();
+  const flat = (l: Layout) => [...l.dock, ...l.pages.flat().flatMap((s) => (typeof s === "string" ? (s ? [s] : []) : s.apps))].sort();
   let l = start;
   let seed = 7;
   const dice = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
   for (let i = 0; i < 3000; i += 1) {
-    const things = [...l.dock, ...l.pages.flat().flatMap((s) => (typeof s === "string" ? [s] : [idOf(s), ...s.apps]))];
+    const things = [...l.dock, ...l.pages.flat().flatMap((s) => (typeof s === "string" ? (s ? [s] : []) : [idOf(s), ...s.apps]))];
     const id = things[dice(things.length)];
-    const onto = l.pages.flat().map(idOf);
+    const onto = l.pages.flat().filter(Boolean).map(idOf);
     const k = dice(4);
     l = k === 0 ? place(l, id, { dock: true, i: dice(5) }) : k === 1 && onto.length ? weld(l, id, onto[dice(onto.length)], `n${i}`) : k === 2 ? sweep(l) : place(l, id, { page: dice(l.pages.length + 1), i: dice(10) });
     assert.deepEqual(flat(l), all, `step ${i}`);
-    assert.ok(l.dock.length <= 4 && l.pages.every((p) => p.length <= 8));
+    assert.ok(l.dock.length <= 4 && l.pages.every((p) => p.length <= 8 && p.every((s) => typeof s === "string" || (s.apps.length > 1 && s.apps.length <= 4))));
     assert.deepEqual(flat(fitLayout(JSON.parse(JSON.stringify(l)) as Layout, all, start)), all);
   }
+});
+test("a home screen stays exactly how it was left", async () => {
+  const all = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
+  const start: Layout = { dock: ["a", "b"], pages: [["c", "d", "e", "f", "g", "h", "i", "j"]], widgets: ["today"] };
+  // Dropped into the open, it stays there and leaves its gap behind.
+  let l = place({ ...start, pages: [["c", "d", "e"], ["f", "g", "h", "i", "j"]] }, "c", { page: 0, i: 7 });
+  assert.deepEqual(l.pages[0], ["", "d", "e", "", "", "", "", "c"]);
+  // Into a spot that's taken: only the ones between it and the gap move.
+  l = place(l, "c", { page: 0, i: 1 });
+  assert.deepEqual(l.pages[0].slice(0, 4), ["d", "c", "e", ""]);
+  for (const a of ["e", "f", "g"]) l = weld(l, a, typeof l.pages[0][0] === "string" ? "d" : idOf(l.pages[0][0]), "x");
+  assert.deepEqual((l.pages[0][0] as { apps: string[] }).apps, ["d", "e", "f", "g"]);
+  assert.equal(weld(l, "h", "f:x", "y"), l, "four's the most a folder holds");
+  l = sweep(l);
+  // Saved, signed out, back in on a newer version of the site with one app more and one fewer.
+  const r = await join(sql, { email: "home@example.com", username: "home_body", password: "campfire coffee" });
+  assert.ok("id" in r);
+  await saveSettings(sql, (await whoIs(sql, await openSession(sql, r.id)))!, { layout: l });
+  const back = (await whoIs(sql, await openSession(sql, r.id)))!.settings.layout;
+  assert.deepEqual(back, l);
+  assert.deepEqual(fitLayout(back, all, start), l, "reading it changes nothing");
+  const later = fitLayout(back, [...all.filter((x) => x !== "c"), "new"], start);
+  assert.deepEqual(later.pages[0], [l.pages[0][0]], "the one that's gone leaves a gap");
+  assert.deepEqual(later.pages[1], [...l.pages[1], "new"], "and the new one goes last");
+  await saveSettings(sql, (await whoIs(sql, await openSession(sql, r.id)))!, { lang: "fr" });
+  assert.deepEqual((await whoIs(sql, await openSession(sql, r.id)))!.settings.layout, l, "changing something else leaves it alone");
 });

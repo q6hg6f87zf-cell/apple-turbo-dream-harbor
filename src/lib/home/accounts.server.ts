@@ -4,7 +4,7 @@ import type { Sql } from "@/lib/db";
 import { readPurse } from "./purse.server";
 import { readSettings, type Settings } from "./settings";
 import { NO_BIRTH, chart } from "./stars";
-import { shownBirth, dress, editProfile, missing, readLook, readProfile, SOCIALS, GAMES, type Folk, type Home, type Look, type Note, type Page, type Profile, type Standing } from "./shape";
+import { shownBirth, dress, outside, editProfile, missing, readLook, readProfile, SOCIALS, GAMES, type Folk, type Home, type Look, type Note, type Page, type Profile, type Standing } from "./shape";
 
 /** Accounts, sessions and pages: every query for them, in one place. Takes `sql` so the tests can run it on a real database. */
 
@@ -219,7 +219,7 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
   const a = account(rows[0]);
   const show = new Set(a.profile.show);
   const today = dayOf(Date.now());
-  const [standing, fives, notes, guests, out] = await Promise.all([
+  const [standing, fives, notes, guests, out, purse] = await Promise.all([
     standingOf(sql, a.hidden && a.id !== viewer.id ? null : a.personKey),
     sql.query<{ n: unknown; mine: boolean | null }>("select count(*) as n, bool_or(from_id = $2 and on_day = current_date) as mine from squad_five where to_id = $1", [a.id, viewer.id]),
     sql.query<{ id: string; username: string; profile: unknown; page: unknown; body: string; at: string; mine: boolean; face: string | null }>(
@@ -229,12 +229,13 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
     ),
     sql.query<{ username: string; profile: unknown; page: unknown }>("select g.username, g.profile, g.page from squad_visit v join squad_account g on g.id = v.guest_id where v.host_id = $1 and v.day = $2 and not g.banned order by v.at limit 12", [a.id, today]),
     sql.query<{ here: boolean }>("select host_id = $2 as here from squad_visit where guest_id = $1 and day = $3", [viewer.id, a.id, today]),
+    readPurse(sql, a),
   ]);
   const links: Page["links"] = {};
   for (const k of SOCIALS) if (show.has(k) && a.profile[k]) links[k] = a.profile[k];
   for (const k of GAMES) if (show.has(k) && a.profile.games[k]) links[k] = a.profile.games[k];
   return {
-    username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, face: faceFor(a.look, a.face), look: a.look,
+    username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, face: faceFor(a.look, a.face), look: { ...a.look, herd: outside(a.look, purse.stats) }, trip: purse.bag.trip && purse.bag.trip.back > Date.now() ? purse.bag.trip.to : "",
     from: { country: a.profile.country, region: show.has("region") ? a.profile.region : "", city: show.has("city") ? a.profile.city : "" },
     links, standing, starKey: a.personKey ?? sha(a.id).slice(0, 18), ...shownBirth(a.profile), fives: num(fives[0]?.n), fived: Boolean(fives[0]?.mine),
     notes: notes.map((n): Note => ({ id: n.id, from: n.username, name: readProfile(n.profile).callName, mini: readLook(n.page).mini, face: faceFor(readLook(n.page), n.face), body: n.body, at: new Date(n.at).toISOString(), mine: n.mine || viewer.owner })),

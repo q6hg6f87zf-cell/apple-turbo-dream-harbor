@@ -36,7 +36,7 @@ TikTok LIVE ──► Euler Stream ──► a listener on Vercel ──► Post
 
 `src/app/MoonApp.tsx` is a home screen: eight app icons, four in the dock. `src/app/Win.tsx` is an app window: it grows out of its icon, fills the screen, keeps a bar at the top with the title and Home, and shrinks back. Every app has an address (`/#club`, `/#@jess`) and the browser's own Back works at any depth. An app covers Tyrone's scene completely, so it stops drawing.
 
-**Where things sit is up to each person.** `HomeGrid.tsx` does the dragging, `moveapps.ts` the moving (plain functions, tested by shuffling 3,000 times), and the result is saved in `squad_account.settings.layout`. `fitLayout()` in `settings.ts` mends any saved layout: a new app joins the end, a retired one drops out, nothing shows twice. Widgets are cards above the icons (`Widgets.tsx`, `WIDGETS`).
+**Where things sit is up to each person.** `HomeGrid.tsx` does the dragging, `moveapps.ts` the moving (plain functions, tested by shuffling 3,000 times), and the result is saved in `squad_account.settings.layout`. A `""` in a page is a gap somebody left on purpose. `fitLayout()` in `settings.ts` reads any saved layout and never rearranges it: a new app goes in the first room after everything else, a retired one leaves its gap, nothing shows twice. A folder holds four. If a change can't reach the server, the device keeps it and sends it again. **No update may move somebody's apps**; `keep.test.ts` checks it. Widgets are cards above the icons (`Widgets.tsx`, `WIDGETS`).
 
 To add an app: a name in `APPS`, a place in `START_LAYOUT` (`content.tsx`), a picture in `public/icons`, colours for `.i-name` in the styles, and a case in `inside()`. People who've already arranged their home screen get it on their last page.
 
@@ -44,13 +44,28 @@ To add an app: a name in `APPS`, a place in `START_LAYOUT` (`content.tsx`), a pi
 
 Everybody has their own Georgie, the mini bot ("mini" in the code). `public/world/mini.bin` is Brent's `mini-tyronebot.glb`, packed smaller; `src/scene/mini.js` paints him and builds the hats, wings and the rest. `shoot()` takes the pictures used wherever a face goes, one at a time on one hidden canvas. Members can show a photo instead (`look.show`).
 
-**Porches** have a place, a border and weather (`look.porch`), and up to 14 things hung on them. The places in `public/places` are 3D scenes rendered with a see-through sky, so the member's own sky colour shows behind. Borders are plain CSS (`[data-border]`), weather is a small canvas (`air.ts`). `dress()` takes off anything they don't own, the same as Georgie's clothes. To add one: a line in `GOODS`, then a picture in `public/places` or `public/things`, a `[data-border]` rule, or a kind in `air.ts`, under the same name.
+## The playground
+
+Every member has one: a small 3D island where their Georgie and critters live. It's an app (`Playground.tsx`), and it's the top of their page, with whoever's Georgie is visiting that day in it.
+
+- `src/scene/play.js` is the engine: Georgie's brain, the camera, a small scene for every critter (`meet`), a use for every thing (`use`), everything he can be told (`CMD`), and building. Scenes are generators that yield seconds to wait or a question to wait on, so each one reads like a script. One moon light casts shadows; lamps are three shared lights that go to whatever's nearest. A phone that can't keep up gets fewer pixels before it loses anything else.
+- `plot.js` is the ground, 3D borders, sky and weather. `things.js` is everything that stands on it. `critters3d.js` is the critters. `kit.js` is the shared shapes; `bake()` joins a model into a few draws.
+- `public/far` is what's in the distance, painted from the same 3D places as Georgie's postcards.
+- What's saved is `look.porch` (place, border, weather), `look.things` (`{k,x,z,r,s}`, up to 24), and `look.herd` (critters out to play, up to six). `dress()` takes off anything they don't own.
+- `src/lib/home/play.ts` has his commands, the ear (`understand`, English, Spanish and French), and Tyrone's translation for everything. Georgie never gets a spoken line. His sounds are made on the spot in `chirps.ts`.
+- `bag.bond` counts the days he's played with each critter. Three makes friends, seven makes best friends, and nothing's ever taken away for a missed day.
+
+To add a thing: a line in `GOODS`, a model in `things.js`, a line in `MEANT`, a picture in `public/things`, and something for him to do with it in `use()` if the ordinary look-and-nod won't do. `play.test.ts` fails if a picture, a name or a line is missing.
+
+## One manual
+
+`src/lib/home/manual.ts` says how every app and every part of one works. The `?` in the bar opens the page for exactly where somebody is (`spot.ts` keeps track), and Tyrone reads the same words before he answers (`knows()`), plus every critter with its job and odds. In private he also knows what the person he's talking to is carrying (`carries()`); at the campfire he doesn't. Change an app, change its page there.
 
 To add something to wear: a line in `GOODS` (`src/lib/home/goods.ts`) with what it takes, and the shape in `mini.js` under the same name.
 
 ## Moon Club, dust and the shop
 
-- `src/lib/home/goods.ts` is the catalogue: 25 critters (21 with Tyrone's own names, words and odds, four drawn here)  and every item with what it takes.
+- `src/lib/home/goods.ts` is the catalogue: 31 critters (21 with Tyrone's own names, words and odds, ten that turned up here) and every item with what it takes.
 - `src/lib/home/bag.ts` is every rule: daily claim, tracks, eggs, LIVE rewards, points into dust, buying, arcade pay. It has no clock, dice or database, so the server, the practice copy and the tests all run the same sums.
 - `purse.server.ts` reads and saves. A `rev` number stops two taps spending the same dust.
 - **The server decides.** `saveLook()` takes off anything the member hasn't earned. An arcade score needs a game that was started here, once, and enough time to have got it.
@@ -198,14 +213,14 @@ To go back, redeploy the previous version in Vercel. Nothing in the old tables w
 
 ## Georgie's trips, postcards and visits
 
-- `src/lib/home/trips.ts` has the places, the lengths, the 24 postcards and the odds. `tales.ts` has a story and a job for every critter. The job is real: `pace`, `dust`, `luck` or `cards`, worth 15, 25, 40 or 60 percent by rarity.
+- `src/lib/home/trips.ts` has the places, the lengths, the 24 postcards and the odds. `tales.ts` has a story and a job for every critter. The job is real: `pace`, `dust`, `luck` or `cards`, worth 15, 25, 40 or 60 percent by rarity (speed stops at 50).
 - A trip lives in the bag (`bag.trip`), and the server's clock says when he's back. There's nothing to feed, nothing runs out, and nobody's worse off for leaving him out there. Keep it that way.
-- He can drop in on one porch a day (`squad_visit`). That's worth 6 dust and shows on the porch until midnight in Edmonton.
-- To add a critter: a line in `CRITTERS`, one in `TALES`, `public/critters/<id>.webp` (420 px at most) and `public/critters/face/<id>.webp` (160 square). `helping.test.ts` fails if any of them is missing. To add a postcard: a line in `CARDS`.
+- He can drop in on one member a day (`squad_visit`). That's worth 6 dust, and he's there in their playground until midnight in Edmonton.
+- To add a critter: a line in `CRITTERS`, one in `TALES`, a model in `critters3d.js`, a line in `MEANT`, `public/critters/<id>.webp` (420 px at most) and `public/critters/face/<id>.webp` (160 square). `helping.test.ts` fails if any of them is missing. To add a postcard: a line in `CARDS`.
 
 ## Help
 
-- `src/lib/home/tickets.ts` is the form: kinds, what can go wrong in each app, and the sentence each one writes into the box. `src/app/faq.ts` is the answers. The `?` in every app's bar opens Help with that app already picked.
+- `src/lib/home/tickets.ts` is the form: kinds, what can go wrong in each app, and the sentence each one writes into the box. `src/app/faq.ts` is the answers. "Something's wrong here" under any `?` opens Help with that app already picked.
 - Tickets are `squad_ticket` and `squad_ticket_note`. A member sees their own; Brent sees them all on his desk (`Tickets.tsx`). `desk_new` and `mine_new` say who has something unread, and `/api/home/now` turns those into the dots on the icons.
 - A screenshot is ordinary `squad_media`. `loadMedia` lets Brent see one that's on a ticket, and nobody else.
 - `/api/home/knock` is the only ticket without an account, for people who can't get in: 4 an hour from one address, 60 for the whole site. Brent's answer goes out by email when Resend is on, and the desk says so when it couldn't.

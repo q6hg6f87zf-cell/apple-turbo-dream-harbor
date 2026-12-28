@@ -65,14 +65,14 @@ test("the star map pays once a day, more for a run, and an egg every seventh", (
   assert.ok(gap.ok && gap.bag.mapRun === 1);
   assert.ok(GAME_TIME.hop(10) > 0);
 });
-test("a porch keeps only what somebody owns", () => {
+test("a playground keeps only what somebody owns", () => {
   const s = { points: 0, lives: 0, streak: 0, critters: [], run: 0, trail: 0, hop: 0, maps: 0, got: ["place:beach", "prop:ufo"], owner: false };
-  const look = readLook({ ...EMPTY_LOOK, porch: { place: "beach", border: "neon", air: "nonsense" }, stickers: [{ k: "ufo", x: 10, y: 10, s: 1, r: 0, f: false }, { k: "disco", x: 10, y: 10, s: 1, r: 0, f: false }, { k: "brass-lantern", x: 1, y: 1, s: 1, r: 0, f: false }] });
+  const look = readLook({ ...EMPTY_LOOK, porch: { place: "beach", border: "neon", air: "nonsense" }, things: [{ k: "ufo", x: 1, z: 1, s: 1, r: 0 }, { k: "disco", x: 1, z: 1, s: 1, r: 0 }, { k: "lantern", x: 1, z: 1, s: 1, r: 0 }] });
   const d = dress(look, s);
   assert.deepEqual(d.porch, { place: "beach", border: "brass", air: "clear" });
-  assert.deepEqual(d.stickers.map((x) => x.k), ["ufo", "brass-lantern"]);
-  assert.equal(SHOP_PROPS.length, 24);
-  // Somebody from before porches had places still opens fine.
+  assert.deepEqual(d.things.map((x) => x.k), ["ufo", "lantern"]);
+  assert.equal(SHOP_PROPS.length, 32);
+  // Somebody from before playgrounds still opens fine, and not to an empty field.
   assert.equal(readLook({ sky: "ember" }).porch.place, "peaks");
 });
 test("Tyrone knows when somebody's asking about a picture", () => {

@@ -20,7 +20,7 @@ export function Front({ card, mini, pal }: { card: Pick2; mini: Mini; pal: strin
   return <span className="front"><img src={`/places/${card.place}.webp`} alt="" loading="lazy" /><MiniPic mini={mini} kind="full" px={300} />{pal && <img className="pal" src={`/critters/${pal}.webp`} alt="" loading="lazy" />}<b>{placeName(card.place)}</b></span>;
 }
 type Pick2 = { place: string };
-const until = (ms: number) => { const m = Math.max(1, Math.ceil(ms / 60_000)); return m >= 60 ? `Home in ${Math.floor(m / 60)} h ${m % 60} min` : `Home in ${m} min`; };
+export const until = (ms: number) => { const m = Math.max(1, Math.ceil(ms / 60_000)); return m >= 60 ? `Home in ${Math.floor(m / 60)} h ${m % 60} min` : `Home in ${m} min`; };
 
 export function Trips({ bag, owner, mini, act, say }: { bag: Bag; owner: boolean; mini: Mini; act: Do; say: Engine["say"] }) {
   const [to, setTo] = useState(PLACES[0].id);

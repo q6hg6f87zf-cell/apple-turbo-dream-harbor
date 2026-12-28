@@ -1,12 +1,14 @@
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as Point, type ReactNode } from "react";
-import type { Layout } from "../lib/home/settings";
+import { IN_FOLDER, PER_PAGE, type Layout, type Slot } from "../lib/home/settings";
 import { APPS, type App } from "./content";
-import { folderOf, idOf, join, lift, place, rename, sweep, type Spot } from "./moveapps";
+import { canJoin, empty, folderOf, idOf, join, lift, place, rename, spotAt, sweep, type Spot } from "./moveapps";
 
 type Drag = { id: string; x: number; y: number; dx: number; dy: number };
 type Props = { layout: Layout; edit: boolean; setEdit(on: boolean): void; save(l: Layout): void; art(a: App): ReactNode; badge(a: App): string; open(a: App): void; widgets: ReactNode; onWidgets(): void; /** An app is open over it. */ hidden: boolean };
 const name = (id: string) => APPS[id as App] ?? "Folder";
+/** What a folder shows from outside: up to four small icons, each one whole, in its own colours. */
+const Four = ({ apps, art }: { apps: string[]; art(a: App): ReactNode }) => <i className="four">{apps.slice(0, IN_FOLDER).map((a) => <i key={a} className={`i-${a}`}>{art(a as App)}</i>)}</i>;
 /** The icons, the dock and the folders. Hold one to rearrange, drop one on another for a folder. */
 export function HomeGrid({ layout, edit, setEdit, save, art, badge, open, widgets, onWidgets, hidden }: Props) {
   const [l, setL] = useState(layout);
@@ -16,6 +18,9 @@ export function HomeGrid({ layout, edit, setEdit, save, art, badge, open, widget
   const [page, setPage] = useState(0);
   const now = useRef(l);
   now.current = l;
+  /** How everything was when this one was picked up. Each move is worked out from here, so nothing drifts. */
+  const base = useRef(l);
+  const cells = useRef<HTMLElement[]>([]);
   const held = useRef<Drag | null>(null);
   const press = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const hover = useRef<{ id: string; t: ReturnType<typeof setTimeout> } | null>(null);
@@ -42,7 +47,21 @@ export function HomeGrid({ layout, edit, setEdit, save, art, badge, open, widget
     return () => removeEventListener("keydown", esc, true);
   }); // Always the latest layout.
 
-  const unhover = () => { if (hover.current) clearTimeout(hover.current.t); hover.current = null; at.current.onto = ""; setOnto(""); };
+  const [full, setFull] = useState("");
+  const unhover = () => { if (hover.current) clearTimeout(hover.current.t); hover.current = null; at.current.onto = ""; setOnto(""); setFull(""); };
+  /** Which spot of the page is under a finger. Past the last row still counts as the last row. */
+  const cellAt = (x: number, y: number) => {
+    const g = cells.current[at.current.page];
+    if (!g) return null;
+    const s = getComputedStyle(g);
+    const r = g.getBoundingClientRect();
+    const [l0, t0] = [r.left + parseFloat(s.paddingLeft), r.top + parseFloat(s.paddingTop)];
+    const w = (r.width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) / 4;
+    const h = (r.height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom)) / (PER_PAGE / 4);
+    const c = Math.min(3, Math.max(0, Math.floor((x - l0) / w)));
+    const row = Math.min(PER_PAGE / 4 - 1, Math.max(0, Math.floor((y - t0) / h)));
+    return { i: row * 4 + c, off: Math.abs(x - (l0 + (c + 0.5) * w)) / w, above: y < r.top - 60 };
+  };
   const over = (x: number, y: number) => {
     const id = held.current!.id;
     // Out of an open folder: it lands on the page.
@@ -51,44 +70,41 @@ export function HomeGrid({ layout, edit, setEdit, save, art, badge, open, widget
       if (r && x > r.left && x < r.right && y > r.top && y < r.bottom) return;
       setFolder("");
       at.current.folder = "";
-      setL((v) => place(v, id, { page: at.current.page, i: 99 }));
-      return;
     }
     const w = strip.current?.getBoundingClientRect();
     if (w && (x < w.left + 18 || x > w.right - 18)) {
       edge.current ??= setTimeout(() => {
         edge.current = null;
         const to = at.current.page + (x < w.left + 18 ? -1 : 1);
-        if (to < 0 || to > now.current.pages.length || (to === now.current.pages.length && now.current.pages.at(-1)!.length < 2)) return;
-        setL((v) => place(v, id, { page: to, i: 99 }));
+        if (to < 0 || to > base.current.pages.length) return;
+        at.current.page = to;
+        setL(place(base.current, id, { page: to, i: x < w.left + 18 ? 3 : 0 }));
         requestAnimationFrame(() => turn(to));
       }, 550);
-    } else if (edge.current) { clearTimeout(edge.current); edge.current = null; }
-    for (const el of document.querySelectorAll<HTMLElement>("[data-cell]")) {
-      const c = el.getBoundingClientRect();
-      if (x < c.left || x > c.right || y < c.top || y > c.bottom) continue;
-      const other = el.dataset.id!;
-      if (other === id) return unhover();
-      const mid = Math.abs(x - (c.left + c.width / 2)) < c.width * 0.26 && !el.closest("#dock") && !id.startsWith("f:");
-      if (mid) {
-        // Resting on another one: they're about to share a folder.
-        if (hover.current?.id !== other) { unhover(); hover.current = { id: other, t: setTimeout(() => { at.current.onto = other; setOnto(other); }, 260) }; }
-        return;
-      }
+      return unhover();
+    }
+    if (edge.current) { clearTimeout(edge.current); edge.current = null; }
+    const d = document.getElementById("dock")?.getBoundingClientRect();
+    if (d && y > d.top - 6 && !id.startsWith("f:")) {
       unhover();
-      const [where, i] = el.dataset.cell!.split(":");
-      const slot = Number(i) + (x > c.left + c.width / 2 ? 1 : 0);
-      const spot: Spot = where === "d" ? { dock: true, i: slot } : { page: Number(where), i: slot };
-      setL((v) => {
-        const list = "dock" in spot ? v.dock : (v.pages[spot.page] ?? []).map(idOf);
-        const mine = list.indexOf(id);
-        return place(v, id, { ...spot, i: mine >= 0 && mine < spot.i ? spot.i - 1 : spot.i });
-      });
+      return setL(place(base.current, id, { dock: true, i: Math.min(3, Math.max(0, Math.floor(((x - d.left) / d.width) * 4))) }));
+    }
+    const c = cellAt(x, y);
+    if (!c || c.above) return unhover();
+    const [rest] = lift(base.current, id);
+    const there: Slot = spotAt(rest, at.current.page, c.i);
+    const other = there === "" ? "" : idOf(there);
+    if (other && c.off < 0.27 && !id.startsWith("f:")) {
+      // Resting on another one: they're about to share a folder, if there's room in it.
+      if (hover.current?.id !== other) {
+        unhover();
+        setL(place(base.current, id, { page: at.current.page, i: c.i }) === base.current ? base.current : rest);
+        hover.current = { id: other, t: setTimeout(() => { if (canJoin(base.current, id, other)) { at.current.onto = other; setOnto(other); navigator.vibrate?.(6); } else setFull(other); }, 220) };
+      }
       return;
     }
     unhover();
-    const d = document.getElementById("dock")?.getBoundingClientRect();
-    if (d && y > d.top && !id.startsWith("f:")) setL((v) => (v.dock.includes(id) ? v : place(v, id, { dock: true, i: 9 })));
+    setL(place(base.current, id, { page: at.current.page, i: c.i }));
   };
   const down = (id: string) => (e: Point<HTMLElement>) => {
     if ((e as unknown as MouseEvent).button) return;
@@ -96,7 +112,7 @@ export function HomeGrid({ layout, edit, setEdit, save, art, badge, open, widget
     const r = e.currentTarget.getBoundingClientRect();
     const d: Drag = { id, x: e.clientX, y: e.clientY, dx: e.clientX - r.left - r.width / 2, dy: e.clientY - r.top - r.height / 2 };
     const start = [e.clientX, e.clientY];
-    const pick = () => { held.current = d; setDrag({ ...d }); navigator.vibrate?.(12); };
+    const pick = () => { base.current = now.current; held.current = d; setDrag({ ...d }); navigator.vibrate?.(12); };
     if (edit) press.current = setTimeout(pick, 90);
     else press.current = setTimeout(() => { moved.current = true; setEdit(true); pick(); }, 480);
     const move = (m: PointerEvent) => {
@@ -117,9 +133,9 @@ export function HomeGrid({ layout, edit, setEdit, save, art, badge, open, widget
       held.current = null;
       setDrag(null);
       const t = at.current.onto;
-      const next = t ? join(now.current, d.id, t, Date.now().toString(36)) : now.current;
-      if (t) setL(next);
-      save(next);
+      const next = t ? join(base.current, d.id, t, Date.now().toString(36)) : hover.current ? base.current : now.current;
+      setL(next);
+      if (JSON.stringify(next) !== JSON.stringify(base.current)) save(next);
       unhover();
       setTimeout(() => { moved.current = false; }, 60); // The click that follows a drag isn't a tap.
     };
@@ -138,14 +154,14 @@ export function HomeGrid({ layout, edit, setEdit, save, art, badge, open, widget
     if (id.startsWith("f:")) return setFolder(id);
     if (!edit) { setFolder(""); open(id as App); }
   };
-  const one = (id: string, cell: string, spot: Spot, dock = false) => {
+  const one = (id: string, cell: string, spot: Spot, dock = false, slot?: number) => {
     const f = id.startsWith("f:") ? folderOf(l, id) : null;
     const b = f ? "" : badge(id as App);
     const inside = f ? f.apps.map((a) => badge(a as App)).filter(Boolean).length : 0;
     return (
-      <button key={id} type="button" data-cell={cell || undefined} data-id={id} className={`${dock ? "dk" : `tile i-${f ? "folder" : id}`}${drag?.id === id ? " lifted" : ""}${onto === id ? " onto" : ""}`} onPointerDown={down(id)} onClick={tap(id)} onKeyDown={nudge(id, spot)}
+      <button key={id} type="button" data-cell={cell || undefined} data-id={id} className={`${dock ? "dk" : `tile i-${f ? "folder" : id}`}${drag?.id === id ? " lifted" : ""}${onto === id ? " onto" : ""}${full === id ? " full" : ""}`} style={slot === undefined ? undefined : { gridArea: `${Math.floor(slot / 4) + 1} / ${(slot % 4) + 1}` }} onPointerDown={down(id)} onClick={tap(id)} onKeyDown={nudge(id, spot)}
         onContextMenu={(e: { preventDefault(): void }) => e.preventDefault()} aria-label={f ? `${f.name}, folder with ${f.apps.length} apps` : `${name(id)}${b === "new" ? ", new messages" : b === "LIVE" ? ", on now" : b ? `, ${b} waiting` : ""}`}>
-        <span data-icon={f ? undefined : id}>{f ? <i className="four">{f.apps.slice(0, 4).map((a) => <i key={a} className={`i-${a}`}>{art(a as App)}</i>)}</i> : art(id as App)}{b && <em className={b === "LIVE" ? "hot" : b === "new" ? "dot" : undefined}>{b === "new" ? "" : b}</em>}{inside > 0 && <em>{inside}</em>}</span>
+        <span data-icon={f ? undefined : id}>{f ? <Four apps={f.apps} art={art} /> : art(id as App)}{b && <em className={b === "LIVE" ? "hot" : b === "new" ? "dot" : undefined}>{b === "new" ? "" : b}</em>}{inside > 0 && <em>{inside}</em>}</span>
         <small translate={f ? "no" : undefined}>{f ? f.name : name(id)}</small>
       </button>
     );
@@ -154,13 +170,13 @@ export function HomeGrid({ layout, edit, setEdit, save, art, badge, open, widget
   // The dock, folders and whatever's in your hand sit above everything, outside the page that scales away.
   const [shelf, setShelf] = useState<HTMLElement | null>(null);
   useEffect(() => { setShelf(document.getElementById("shelf")); }, []);
-  const pages = edit && l.pages.at(-1)!.length ? [...l.pages, []] : l.pages;
+  const pages = edit && l.pages.at(-1)!.some(Boolean) ? [...l.pages, []] : l.pages;
   return (
     <>
       <div className={`grid-home${edit ? " edit" : ""}`}>
-        {edit ? <div className="editbar"><button className="b sec" onClick={onWidgets}>Widgets</button><span>Drag to move. Drop one on another for a folder.</span><button className="b pri" onClick={quit}>Done</button></div> : widgets}
+        {edit ? <div className="editbar"><button className="b sec" onClick={onWidgets}>Widgets</button><span>Put them anywhere. Drop one on another for a folder of up to four.</span><button className="b pri" onClick={quit}>Done</button></div> : widgets}
         <div className="strip" ref={strip} onScroll={(e: { currentTarget: HTMLElement }) => setPage(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
-          {pages.map((p, k) => <nav key={k} className="tiles" aria-label={`Apps, page ${k + 1}`}>{p.map((s, i) => one(idOf(s), `${k}:${i}`, { page: k, i }))}</nav>)}
+          {pages.map((p, k) => <nav key={k} ref={(n: HTMLElement | null) => { if (n) cells.current[k] = n; }} className="tiles" aria-label={`Apps, page ${k + 1}`}>{edit && Array.from({ length: PER_PAGE }, (_, i) => <i key={`gap${i}`} className={p[i] ? "gap2" : "gap2 free"} style={{ gridArea: `${Math.floor(i / 4) + 1} / ${(i % 4) + 1}` }} />)}{p.map((s, i) => s !== "" && one(idOf(s), `${k}:${i}`, { page: k, i }, false, i))}</nav>)}
         </div>
         {pages.length > 1 && <div className="dots2">{pages.map((_, k) => <button key={k} aria-label={`Page ${k + 1}`} aria-current={k === page ? "page" : undefined} onClick={() => turn(k)} />)}</div>}
       </div>
@@ -170,12 +186,12 @@ export function HomeGrid({ layout, edit, setEdit, save, art, badge, open, widget
         <div className="folder" onClick={(e: { target: unknown; currentTarget: unknown }) => e.target === e.currentTarget && setFolder("")}>
           <div ref={box} role="dialog" aria-label={shown.name} className={edit ? "edit" : undefined}>
             <input value={shown.name} aria-label="Folder name" maxLength={24} onFocus={(e: { target: HTMLInputElement }) => e.target.select()} onChange={(e: { target: { value: string } }) => setL((v) => rename(v, folder, e.target.value))} onBlur={() => save(now.current)} onKeyDown={(e: { key: string; currentTarget: HTMLInputElement }) => e.key === "Enter" && e.currentTarget.blur()} />
-            <div className="tiles">{shown.apps.map((a) => one(a, "", { page, i: 99 }))}</div>
-            <div className="row2">{edit ? <button className="b sec" onClick={() => { let v = now.current; for (const a of shown.apps) v = place(v, a, { page, i: 99 }); setL(v); save(v); setFolder(""); }}>Take everything out</button> : <button className="b sec" onClick={() => setEdit(true)}>Rearrange</button>}<button className="b sec" onClick={() => setFolder("")}>Close</button></div>
+            <div className="tiles two">{shown.apps.map((a) => one(a, "", { page, i: 99 }))}{edit && Array.from({ length: IN_FOLDER - shown.apps.length }, (_, i) => <i key={i} className="gap2 free" />)}</div>
+            <div className="row2">{edit ? <button className="b sec" onClick={() => { const v = empty(now.current, folder); setL(v); save(v); setFolder(""); }}>Take everything out</button> : <button className="b sec" onClick={() => setEdit(true)}>Rearrange</button>}<button className="b sec" onClick={() => setFolder("")}>Close</button></div>
           </div>
         </div>
       )}
-      {drag && <div className="ghost" style={{ transform: `translate(${drag.x - drag.dx}px,${drag.y - drag.dy}px)` }}>{(() => { const [, s] = lift(l, drag.id); const f = s && typeof s !== "string" ? s : null; return <div className={`tile i-${f ? "folder" : drag.id}`}><span>{f ? <i className="four">{f.apps.slice(0, 4).map((a) => <i key={a} className={`i-${a}`}>{art(a as App)}</i>)}</i> : art(drag.id as App)}</span></div>; })()}</div>}
+      {drag && <div className="ghost" style={{ transform: `translate(${drag.x - drag.dx}px,${drag.y - drag.dy}px)` }}>{(() => { const [, s] = lift(l, drag.id); const f = s && typeof s !== "string" ? s : null; return <div className={`tile i-${f ? "folder" : drag.id}`}><span>{f ? <Four apps={f.apps} art={art} /> : art(drag.id as App)}</span></div>; })()}</div>}
       </>, shelf)}
     </>
   );

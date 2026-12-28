@@ -15,17 +15,19 @@ import { usePulse } from "./data";
 import { Draws } from "./Draws";
 import { Engine } from "./engine";
 import { Fire } from "./Fire";
-import { Help } from "./Help";
+import { Help, HelpHere } from "./Help";
 import { HomeGrid } from "./HomeGrid";
 import { tr, useLanguage } from "./lang";
 import { Live } from "./Live";
 import { Memory } from "./Memory";
 import { useNow } from "./now";
 import { chirp, PARTIES, Party } from "./Party";
+import { Playground } from "./Playground";
 import { Folks, PorchPage } from "./Porch";
 import { Rings } from "./Rings";
 import { AboutTyrone, You } from "./sections";
 import { Settings, WidgetPicker } from "./Settings";
+import { spotIn } from "./spot";
 import { Stars } from "./Stars";
 import { Stories } from "./Stories";
 import { Studio } from "./Studio";
@@ -35,7 +37,7 @@ import { Page, Win, type Come, type Go } from "./Win";
 import { Georgie } from "./Georgie";
 import { WorldMap } from "./World";
 
-/** Where you are: the home screen, an app, or somebody's porch ("@jess"). It's also what's in the address bar. */
+/** Where you are: the home screen, an app, or somebody's page ("@jess"). It's also what's in the address bar. */
 type Place = "home" | App | `@${string}`;
 const readPlace = (h: string): Place | null => (/^@[a-z0-9_]{3,20}$/.test(h) ? (h as Place) : h === "home" || h in APPS ? (h as Place) : MOVED[h] ?? null);
 const here = (): Place => readPlace(location.hash.slice(1)) ?? "home";
@@ -43,6 +45,11 @@ const here = (): Place => readPlace(location.hash.slice(1)) ?? "home";
 const depth = () => Number((history.state as { deep?: number } | null)?.deep ?? 0);
 type Window = { place: Exclude<Place, "home">; id: number; come: Come; leave: Go };
 type InHome = Extract<Home, { state: "in" }>;
+/** A home screen that hasn't reached the account yet. One per person, so two people on one phone never mix. */
+const unsaved = {
+  get(u: string): Layout | null { try { return JSON.parse(localStorage.getItem(`layout-${u}`) ?? "null") as Layout | null; } catch { return null; } },
+  set(u: string, l: Layout | null) { try { if (l) localStorage.setItem(`layout-${u}`, JSON.stringify(l)); else localStorage.removeItem(`layout-${u}`); } catch { /* It just won't survive a closed tab. */ } },
+};
 
 export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Promise<void>; fresh: boolean }) {
   const [wins, setWins] = useState<Window[]>([]);
@@ -60,6 +67,8 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   const [picking, setPicking] = useState(false);
   const [party, setParty] = useState("");
   const [stuckIn, setStuckIn] = useState("");
+  /** The part of the site the ? is open for. */
+  const [ask, setAsk] = useState("");
   const [read, setRead] = useState(0);
   useLanguage(home.settings.lang);
   const pulse = usePulse();
@@ -213,15 +222,29 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   }, [back, place, say]);
 
   // ---- where everything sits on the home screen ----
-  const layout = useMemo(() => fitLayout(home.settings.layout, ALL, START_LAYOUT), [home.settings.layout]);
+  // The account has the real one. If a change never got there (no signal, tab closed), this device still has it and sends it again.
+  const owed = useRef(unsaved.get(home.username));
+  const layout = useMemo(() => fitLayout(owed.current ?? home.settings.layout, ALL, START_LAYOUT), [home.settings.layout]);
   const [placed, setPlaced] = useState(layout);
   useEffect(() => { setPlaced(layout); }, [layout]);
   const keepLayout = useCallback(async (l: Layout) => {
     setPlaced(l);
+    owed.current = l;
+    unsaved.set(home.username, l);
     const r = await change({ settings: { layout: l } });
-    if (!r.ok) setNote("Couldn't save your home screen. It'll go back next time.");
-    else setNote("");
-  }, []);
+    if (owed.current !== l) return; // Moved something else meanwhile. That one's on its way.
+    if (!r.ok) return setNote("No signal, so your home screen is saved on this device. It'll catch up by itself.");
+    owed.current = null;
+    unsaved.set(home.username, null);
+    setNote("");
+  }, [home.username]);
+  useEffect(() => {
+    const send = () => { if (owed.current && !document.hidden) void keepLayout(owed.current); };
+    send();
+    addEventListener("online", send);
+    document.addEventListener("visibilitychange", send);
+    return () => { removeEventListener("online", send); document.removeEventListener("visibilitychange", send); };
+  }, [keepLayout]);
   const setWidgets = (widgets: Widget[]) => void keepLayout({ ...placed, widgets });
   // A new version went up. Take it while they're on the home screen, never in the middle of something.
   useEffect(() => {
@@ -258,7 +281,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       case "world": return <WorldMap still={still} live={isLive} say={say} go={go} refresh={refresh} />;
       case "tyrone": return <Chat name={name} act={trick} mumble={mumble} go={go} first={asked} onFirst={() => setAsked("")} />;
       case "fire": return <Fire owner={home.owner} me={home.username} go={go} say={say} onSeen={sawFire} />;
-      case "you": return <You home={home} stats={stats} dust={purse?.bag.dust ?? 0} buy={buy} refresh={refresh} say={say} go={go} live={isLive} />;
+      case "you": return <You home={home} refresh={refresh} say={say} go={go} live={isLive} />;
       case "calendar": return <Calendar owner={home.owner} say={say} go={go} />;
       case "stars": return <Stars home={home} refresh={refresh} say={say} ask={(q) => { setAsked(q); go("tyrone"); }} />;
       case "memory": return <Memory home={home} refresh={refresh} say={say} />;
@@ -276,6 +299,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     const { dust } = openPurse.bag;
     if (p === "club") return <MoonClub key={clubTab} purse={openPurse} act={act} look={look} start={clubTab} say={say} go={go} onPet={async (pet) => { const r = await change({ look: { ...look, pet } }); if (r.ok) say(pet ? "It's decided you're its person, partner." : "Back to the club it goes."); await refresh(); }} />;
     if (p === "cards") return <Studio look={look} name={name} birthday={home.profile.show.includes("birthday") && home.profile.birth.month ? home.profile.birth : null} stars={home.profile.show.includes("stars") ? home.stars : null} seed={home.starKey ?? home.username} standing={home.standing} stats={stats} dust={dust} buy={buy} onSaved={refresh} say={say} go={go} />;
+    if (p === "play") return <Playground look={look} bag={openPurse.bag} stats={stats} dust={dust} act={act} buy={buy} say={say} onSaved={refresh} still={still} go={go} />;
     if (p === "arcade") return <Arcade purse={openPurse} mini={look.mini} onBag={bag} go={go} />;
     return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} dust={dust} buy={buy} onSaved={refresh} say={say} still={still} />;
   };
@@ -293,6 +317,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       <div className="top" inert={opened}>
         <span className="note" role="status">{note}</span>
         <span className="right">
+          <button className="pause q" onClick={() => setAsk("home")} aria-label="How this page works"><Icon d="M8.5 9a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.1-1.5 2.3M12 18.5v.1" /></button>
           {(live || demo) && <span className="pill">{live ? "LIVE now" : "LIVE night preview"}</span>}
           <button className="pause" onClick={pause} aria-label={still ? "Play the scene" : "Pause the scene"}><Icon d={still ? "M8 5.5l11 6.5-11 6.5z" : "M8.5 5.5v13M15.5 5.5v13"} /></button>
         </span>
@@ -313,11 +338,12 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       {picking && <WidgetSheet close={() => setPicking(false)}><WidgetPicker on={placed.widgets} set={setWidgets} /></WidgetSheet>}
       <div id="say" ref={bubble} role="status" aria-live="polite"><b /></div>
       {wins.map((w) => (
-        <Win key={w.id} app={w.place.startsWith("@") ? "page" : w.place} title={w.place.startsWith("@") ? (w.place === `@${home.username}` ? "My porch" : w.place === "@tyrone" ? "Tyrone's porch" : "Porch") : APPS[w.place as App]} icon={w.place.startsWith("@") ? undefined : w.place === "you" ? mine : art(w.place as App)} spot={() => spotOf(w.place)} come={w.come} leave={w.leave}
-          sky={w.place.startsWith("@") ? sky : undefined} clear={w.place === "tyrone"} onHome={() => go("home")} onBack={depth() > 1 ? () => history.back() : undefined} onHelp={w.place === "help" ? undefined : () => { setStuckIn(w.place.startsWith("@") ? "you" : w.place); go("help"); }} onDone={(gone) => done(w.id, gone)}>
+        <Win key={w.id} app={w.place.startsWith("@") ? "page" : w.place} title={w.place.startsWith("@") ? (w.place === `@${home.username}` ? "My page" : w.place === "@tyrone" ? "Tyrone's page" : w.place) : APPS[w.place as App]} icon={w.place.startsWith("@") ? undefined : w.place === "you" ? mine : art(w.place as App)} spot={() => spotOf(w.place)} come={w.come} leave={w.leave}
+          sky={w.place.startsWith("@") ? sky : undefined} clear={w.place === "tyrone"} onHome={() => go("home")} onBack={depth() > 1 ? () => history.back() : undefined} onHelp={w.place === "help" ? undefined : () => setAsk(w.place.startsWith("@") ? "page" : spotIn(w.place))} onDone={(gone) => done(w.id, gone)}>
           {inside(w.place)}
         </Win>
       ))}
+      {ask && <HelpHere spot={ask} close={() => setAsk("")} tell={(app) => { setAsk(""); setStuckIn(app); go("help"); }} tyrone={(q) => { setAsk(""); setAsked(q); go("tyrone"); }} />}
       {toast && <div className="toast" key={toast.id} role="status"><img src="/icons/tyrone.webp" alt="" /><b>{toast.line}</b></div>}
     </div>
   );

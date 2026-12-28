@@ -68,7 +68,7 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
     uniforms: { sky: { value: cube.texture }, low: mood.low, high: mood.high }, side: T.BackSide, depthWrite: false, transparent: true, blending: T.AdditiveBlending,
     vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `uniform samplerCube sky;uniform vec3 low,high;varying vec3 d;void main(){vec3 p=normalize(d);float n=dot(textureCube(sky,vec3(-p.x,p.yz)).rgb,vec3(14.));float n2=dot(textureCube(sky,vec3(p.z,p.y,p.x)).rgb,vec3(11.));
-    float h=exp(-max(p.y+.10,0.)*4.2);vec3 c=low*h*(.26+.9*min(n2,1.4))+high*(.10+1.15*min(n,1.6))*(1.-h*.55);gl_FragColor=vec4(c*.80,1.);}`
+    float h=exp(-max(p.y+.10,0.)*4.2);vec3 c=low*h*(.26+.9*min(n2,1.4))+high*(.10+1.15*min(n,1.6))*(1.-h*.55);gl_FragColor=vec4(c*.46,1.);}`
   })); dome.renderOrder = -3; dome.frustumCulled = false; scene.add(dome);
   // stars
   const skyG = new T.Group(); scene.add(skyG);
@@ -126,7 +126,7 @@ export async function makeWorld(canvas, { onProgress = () => {}, calm = false } 
   })));
 
   // ---- light ----
-  const sun = new T.DirectionalLight('#fff3e2', 3.9); sun.position.copy(sunDir).multiplyScalar(14); sun.castShadow = true;
+  const sun = new T.DirectionalLight('#ffecd2', 3.0); sun.position.copy(sunDir).multiplyScalar(14); sun.castShadow = true;
   sun.shadow.mapSize.setScalar(small ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 34 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .02; sun.shadow.radius = 2.5;
   scene.add(sun, new T.HemisphereLight('#7c93b5', '#2a2623', .30));
   const rim = new T.DirectionalLight('#9dbbe6', 2.1); rim.color = mood.rim.value; rim.position.set(-8, 5, -9); scene.add(rim);

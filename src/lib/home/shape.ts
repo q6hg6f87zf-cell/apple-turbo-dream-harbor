@@ -43,18 +43,18 @@ export const SKIES = ["aurora", "ember", "violet", "neon", "frost", "dawn", "dee
 export type Sky = (typeof SKIES)[number];
 export const INKS = ["ivory", "gold", "mint", "rose", "ice", "lava"] as const;
 export type Ink = (typeof INKS)[number];
-/** Critters are found, not picked (see goods.ts). One can follow you home, and any you've found can sit on your porch. */
+/** Critters are found, not picked (see goods.ts). One is Georgie's best friend, and six can be out in the playground at a time. */
 export const PETS = CRITTERS.map((c) => c.id);
 export type Pet = string;
-/** Lettering for the name on a porch and a card. All of it stays readable at a glance. */
+/** Lettering for the name on a playground and a card. All of it stays readable at a glance. */
 export const FONTS = ["moon", "pacifico", "dancing", "kaushan", "caveat", "lobster", "playfair", "righteous", "grandstander", "bungee", "elite"] as const;
 export type Font = (typeof FONTS)[number];
-export const PROPS = ["brass-lantern", "field-chest", "rain-barrel", "porch-chair", "brass-gear", "old-key", "moon-glass", "night-tonic", "field-gauge", "old-world-circuit", "copper-wire", "porch-door"] as const;
-export type Prop = (typeof PROPS)[number];
-/** Things from the shop. They hang up like the free ones, once they're yours. */
+/** Things everybody has from the first day. */
+export const FREE_THINGS = ["lantern", "chest", "barrel", "chair", "stump", "rocks", "flowers", "sapling"] as const;
+/** Things from the shop. They go up like the free ones, once they're yours. */
 export const SHOP_PROPS = inSlot("prop").map((g) => g.id.split(":")[1]);
-/** x and y are percent of the porch, s is size, r is degrees. */
-export type Sticker = { k: Pet | Prop | string; x: number; y: number; s: number; r: number; f: boolean };
+/** One thing standing in a playground. x and z are metres from the middle, r is which way it faces in degrees, s is size. */
+export type Thing = { k: string; x: number; z: number; r: number; s: number };
 /** Your own mini Tyrone. Colours are always free; the rest is earned (see goods.ts). */
 export type Mini = { paint: string; trim: string; metal: string; glow: string } & Record<MiniSlot, string>;
 export const EMPTY_MINI: Mini = { paint: "#ff4f7a", trim: "#ffc93a", metal: "#d9a34a", glow: "#5cff9a", finish: "candy", eyes: "dots", top: "ball", hat: "none", back: "none", wheel: "rubber", aura: "none" };
@@ -63,9 +63,14 @@ export type Card = Record<CardSlot, string>;
 export const EMPTY_CARD: Card = { frame: "silver", scene: "moon", foil: "soft", title: "none" };
 export type Porch = Record<PorchSlot, string>;
 export const EMPTY_PORCH: Porch = { place: "peaks", border: "brass", air: "clear" };
-export type Look = { sky: Sky; ink: Ink; font: Font; pet: Pet | ""; motto: string; about: string; song: string; stickers: Sticker[]; mini: Mini; card: Card; porch: Porch; /** Which one everybody sees next to your name. */ show: "mini" | "photo" };
-export const EMPTY_LOOK: Look = { sky: "aurora", ink: "ivory", font: "moon", pet: "", motto: "", about: "", song: "", stickers: [], mini: EMPTY_MINI, card: EMPTY_CARD, porch: EMPTY_PORCH, show: "mini" };
-export const MAX_STICKERS = 14;
+export type Look = { sky: Sky; ink: Ink; font: Font; pet: Pet | ""; motto: string; about: string; song: string; things: Thing[]; /** Critters out to play. Empty means whoever he found last, and "none" means he'd like the place to himself. */ herd: string[]; mini: Mini; card: Card; porch: Porch; /** Which one everybody sees next to your name. */ show: "mini" | "photo" };
+/** What's there the first time anybody opens it, so nobody starts in an empty field. */
+export const START_THINGS: Thing[] = [{ k: "lantern", x: 1.7, z: 0.4, r: 0, s: 1 }, { k: "stump", x: -1.9, z: -0.6, r: 20, s: 1 }, { k: "sapling", x: 2.9, z: -2.2, r: 0, s: 1.2 }, { k: "flowers", x: -2.7, z: 1.4, r: 0, s: 1 }, { k: "rocks", x: 0.6, z: -3, r: 40, s: 1 }];
+export const EMPTY_LOOK: Look = { sky: "aurora", ink: "ivory", font: "moon", pet: "", motto: "", about: "", song: "", things: START_THINGS, herd: [], mini: EMPTY_MINI, card: EMPTY_CARD, porch: EMPTY_PORCH, show: "mini" };
+export const MAX_THINGS = 24;
+export const MAX_HERD = 6;
+/** Who's actually out there right now: the best friend first, then whoever was picked, or the last few he found. */
+export const outside = (look: Look, s: { critters: string[]; owner: boolean }) => (look.herd[0] === "none" ? [] : [...new Set([look.pet, ...(look.herd.length ? look.herd : s.critters.slice(-4))])].filter((k) => k && (s.owner || s.critters.includes(k))).slice(0, MAX_HERD));
 
 export type Standing = { points: number; lives: number; rank: number | null; squadRank: number; week: { points: number; rank: number } | null };
 export type Home =
@@ -100,6 +105,8 @@ export type Page = {
   /** Georgies stopping by today, and where yours is: here, at somebody else's, or not out. */
   guests: { u: string; name: string; mini: Mini }[];
   out: "" | "here" | "away";
+  /** Where their Georgie's gone, if he's on a trip. */
+  trip: string;
   name: string;
   owner: boolean;
   me: boolean;
@@ -230,7 +237,7 @@ export const readProfile = (v: unknown): Profile => {
   }, EMPTY_PROFILE);
 };
 
-const near = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 10) / 10 : d);
+const near = (v: unknown, lo: number, hi: number, d: number, fine = 10) => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * fine) / fine : d);
 const hex = (v: unknown, d: string) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d);
 export function readMini(v: unknown): Mini {
   const c = obj(v);
@@ -248,12 +255,12 @@ export function dress(look: Look, s: Stats): Look {
   for (const k of MINI_SLOTS) if (!owns(`${k}:${mini[k]}`, s)) mini[k] = EMPTY_MINI[k];
   for (const k of CARD_SLOTS) if (!owns(`${k}:${card[k]}`, s)) card[k] = EMPTY_CARD[k];
   const found = (id: string) => s.owner || s.critters.includes(id);
-  return { ...look, mini, card, porch, pet: look.pet && found(look.pet) ? look.pet : "", stickers: look.stickers.filter((x) => (PROPS as readonly string[]).includes(x.k) || (SHOP_PROPS.includes(x.k) ? owns(`prop:${x.k}`, s) : found(x.k))) };
+  return { ...look, mini, card, porch, pet: look.pet && found(look.pet) ? look.pet : "", herd: look.herd.filter((k) => k === "none" || found(k)), things: look.things.filter((x) => (FREE_THINGS as readonly string[]).includes(x.k) || owns(`prop:${x.k}`, s)) };
 }
 export function readLook(v: unknown): Look {
   const c = obj(v);
   const card = obj(c.card);
-  const things: string[] = [...PETS, ...PROPS, ...SHOP_PROPS];
+  const all: string[] = [...FREE_THINGS, ...SHOP_PROPS];
   const porch = obj(c.porch);
   return {
     sky: oneOf(c.sky, SKIES) ?? EMPTY_LOOK.sky,
@@ -267,10 +274,11 @@ export function readLook(v: unknown): Look {
     card: Object.fromEntries(CARD_SLOTS.map((k) => [k, inSlot(k).some((g) => g.id === `${k}:${card[k]}`) ? card[k] : EMPTY_CARD[k]])) as Card,
     porch: Object.fromEntries(PORCH_SLOTS.map((k) => [k, inSlot(k).some((g) => g.id === `${k}:${porch[k]}`) ? porch[k] : EMPTY_PORCH[k]])) as Porch,
     show: c.show === "photo" ? "photo" : "mini",
-    stickers: (Array.isArray(c.stickers) ? c.stickers : []).slice(0, MAX_STICKERS).flatMap((raw): Sticker[] => {
+    herd: (Array.isArray(c.herd) ? c.herd : []).filter((k): k is string => k === "none" || PETS.includes(k as string)).filter((k, i, a) => a.indexOf(k) === i).slice(0, MAX_HERD),
+    things: (Array.isArray(c.things) ? c.things : START_THINGS).slice(0, MAX_THINGS).flatMap((raw): Thing[] => {
       const s = obj(raw);
-      const k = oneOf(s.k, things);
-      return k ? [{ k, x: near(s.x, 0, 100, 50), y: near(s.y, 0, 100, 60), s: near(s.s, 0.4, 2.4, 1), r: near(s.r, -180, 180, 0), f: s.f === true }] : [];
+      const k = oneOf(s.k, all);
+      return k ? [{ k, x: near(s.x, -6, 6, 0, 100), z: near(s.z, -6, 6, 0, 100), r: near(s.r, 0, 360, 0, 1), s: near(s.s, 0.5, 1.7, 1, 100) }] : [];
     }),
   };
 }

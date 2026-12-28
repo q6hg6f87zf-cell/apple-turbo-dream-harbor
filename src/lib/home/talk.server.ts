@@ -1,4 +1,5 @@
-import { CRITTERS } from "./goods";
+import { carries, knows } from "./manual";
+import { readPurse } from "./purse.server";
 import type { Sql } from "@/lib/db";
 import { readPulse } from "@/lib/squad/store";
 import { BLANK_MEMORY, openHalf } from "./docs";
@@ -30,10 +31,10 @@ const TONGUE: Record<Lang, string> = { en: "", es: "Answer in Spanish, keeping y
 
 /** Everything he needs before he opens his mouth: who he is, the rules, where he is, what he remembers and what's going on. */
 export async function brief(sql: Sql, me: Account, said: string, where: "chat" | "fire"): Promise<string> {
-  const [soul, memory, known] = await Promise.all([readSoul(sql), readMemory(sql, me.id), facts(sql, me, said)]);
+  const [soul, memory, known, purse] = await Promise.all([readSoul(sql), readMemory(sql, me.id), facts(sql, me, said), where === "chat" ? readPurse(sql, me) : null]);
   // At the campfire he only gets the half they've marked as fine to say out loud.
   const kept = where === "fire" ? openHalf(memory) : memory.trim() === BLANK_MEMORY.trim() ? "" : memory;
-  return [soul, HOUSE, where === "fire" ? CAMPFIRE : CHAT, TONGUE[me.settings.lang], me.settings.remember ? REMEMBER : "", kept && `WHAT YOU REMEMBER ABOUT ${me.profile.callName.toUpperCase()} (written by the two of you)\n${kept}`, known].filter(Boolean).join("\n\n");
+  return [soul, HOUSE, where === "fire" ? CAMPFIRE : CHAT, TONGUE[me.settings.lang], me.settings.remember ? REMEMBER : "", kept && `WHAT YOU REMEMBER ABOUT ${me.profile.callName.toUpperCase()} (written by the two of you)\n${kept}`, knows(said), known, purse && carries(purse.bag, purse.stats, me.look.pet)].filter(Boolean).join("\n\n");
 }
 
 /** What he may know for this answer: who's asking, what's going on, and anyone they mentioned, as that person's page shows it. */
@@ -57,7 +58,7 @@ export async function facts(sql: Sql, me: Account, said: string): Promise<string
     pulse.live ? `Brent is LIVE on TikTok right now${pulse.live.counted ? `, with ${pulse.live.viewers} watching` : ""}.` : "Brent isn't LIVE right now, as far as you can tell.",
     pulse.week ? `This week: ${pulse.week.lives} LIVEs, ${pulse.week.people} people, ${pulse.week.comments} comments.` : "",
     `${folks.length} members are on the site.`,
-    `On the site: World (a real globe with a light for everyone who wants one), the Campfire (the group chat, where you answer when somebody says your name; it has photos, stickers, voice messages and polls), this chat with you, and apps people can arrange on their Home screen: Live (receipts for every LIVE you watched, and a switch so you'll watch theirs), Moon Club (${CRITTERS.length} critters to find and hatch, each with a story you wrote and a job), Standings, Cards, Arcade (the daily Star Map, Moon Hop, Moon Run and Star Trail), Stories (your series, Georgie's and the squad's), Georgie (their own small robot: they dress him, send him on trips he brings postcards home from, and he can drop in on a friend's porch; he only squeaks, and you translate), Rings (Brent's profile rings, with a picture maker), Folks, Draws (a wheel, a hat and lottery balls), Calendar (birthdays and events), Stars (their chart), Memory (what you remember about them, which they can edit) Settings (English, Spanish or French) and Help (answers, and tickets that go to Brent). If something's broken or somebody's being bothered, send them to Help. Better things for Georgie and cards are earned. Nothing on the site costs money.`,
+    "If something's broken, or somebody's being bothered, send them to Help: it goes straight to Brent.",
     about.filter(Boolean).length ? `People they mentioned:\n${about.filter(Boolean).join("\n")}` : "",
   ].filter(Boolean).join("\n");
 }

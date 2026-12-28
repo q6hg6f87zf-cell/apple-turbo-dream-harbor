@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import type { Stats } from "../lib/home/goods";
 import { SOUL_MD } from "../lib/home/soul";
 import { countryName, REGIONS } from "../lib/home/places";
 import type { Ring } from "../lib/home/rings";
@@ -7,12 +6,12 @@ import type { Home, Profile } from "../lib/home/shape";
 import type { Check } from "../lib/home/check.server";
 import type { Oops } from "../lib/home/oops.server";
 import { backup, change, desk, doc, getRings, getSoul, runChecks, isPractice, listen } from "./api";
-import { ago, Face, Icon, num, Pick } from "./bits";
+import { ago, Face, Icon, MiniPic, num, Pick } from "./bits";
 import { FoilCard } from "./cards";
 import { TIKTOK, WORKS } from "./content";
 import type { Engine } from "./engine";
 import { Box, countryOptions, Games, Lever, Socials, toggle, Wheel } from "./fields";
-import { Decorate, Scene } from "./Porch";
+import { Words } from "./Porch";
 import { Portrait } from "./Portrait";
 import { DeskTickets } from "./Tickets";
 import { Page } from "./Win";
@@ -20,7 +19,7 @@ import { Page } from "./Win";
 type Say = Engine["say"];
 type Go = (place: string) => void;
 
-/** On Tyrone's own page, under his porch. */
+/** On Tyrone's own page, under his yard. */
 export function AboutTyrone() {
   return (
     <>
@@ -41,7 +40,7 @@ export function AboutTyrone() {
   );
 }
 
-export function You({ home, stats, dust, buy, refresh, say, go, live }: { home: Extract<Home, { state: "in" }>; stats: Stats; dust: number; buy(id: string): Promise<boolean>; refresh(): Promise<void>; say: Say; go: Go; live: boolean }) {
+export function You({ home, refresh, say, go, live }: { home: Extract<Home, { state: "in" }>; refresh(): Promise<void>; say: Say; go: Go; live: boolean }) {
   const [trouble, setTrouble] = useState("");
   const [deco, setDeco] = useState(false);
   const name = home.profile.callName;
@@ -56,21 +55,20 @@ export function You({ home, stats, dust, buy, refresh, say, go, live }: { home: 
   const [rings, setRings] = useState<Ring[] | null>(null);
   const picture = async () => setRings(((await getRings()) ?? []).filter((r) => !r.retired));
   const saved = useCallback(() => void refresh(), [refresh]);
-  const quiet = useCallback(() => undefined, []);
   return (
     <Page className="you">
       <div className="faceplate">
         <button className="ownpic" onClick={() => void picture()} aria-label="Change your picture"><Face u={home.username} face={home.look.show === "photo" ? home.face : undefined} mini={home.look.mini} /><i aria-hidden="true"><Icon d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 10.2a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z" /></i></button>
         <div>
           <b>{name}</b><span className="soft">@{home.username}</span>
-          <div className="row2"><button className="b pri" onClick={() => go(`@${home.username}`)}>See my porch</button></div>
+          <div className="row2"><button className="b pri" onClick={() => go(`@${home.username}`)}>See my page</button></div>
         </div>
       </div>
       <div className="row2 pairup"><button className="b sec" onClick={() => void picture()}>{home.face ? "Change my picture" : "Add my picture"}</button><button className="b sec" onClick={() => go("mini")}>Change my Georgie</button></div>
       {home.face && <><Pick label="What people see next to your name" value={home.look.show} options={[["mini", "Show my Georgie"], ["photo", "Show my picture"]]} onPick={(show) => void save({ look: { ...home.look, show } }, show === "mini" ? "Mini it is, partner." : "Picture it is, partner.")} /></>}
-      <h3>Your porch</h3>
-      {deco ? <><Decorate look={home.look} stats={stats} dust={dust} buy={buy} name={name} say={say} onSaved={saved} onSky={quiet} /><button className="b pri wide-b" onClick={() => setDeco(false)}>Done</button></>
-        : <><Scene look={home.look} name={name} /><button className="b sec wide-b" onClick={() => setDeco(true)}><Icon d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" />Edit my porch</button></>}
+      <button className="toplay" onClick={() => go("play")}><img className="far" src={`/far/s/${home.look.porch.place}.webp`} alt="" /><MiniPic mini={home.look.mini} kind="full" px={300} /><span><b>My playground</b><small>Where Georgie and your critters live</small></span></button>
+      <h3>The words on your page</h3>
+      {deco ? <Words look={home.look} name={name} onSaved={saved} /> : <><p>{home.look.about ? <span translate="no">{home.look.about}</span> : "Your name in lights, a line about you, and what's on your radio."}</p><div className="stack"><button className="b sec" onClick={() => setDeco(true)}><Icon d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" />Change the words</button></div></>}
 
       <h3>What you told Tyrone</h3>
       <Answers profile={home.profile} username={home.username} save={save} />

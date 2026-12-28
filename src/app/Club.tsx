@@ -7,6 +7,7 @@ import type { Club as Purse } from "./api";
 import { Count, num, Pick } from "./bits";
 import { FoilCard } from "./cards";
 import type { Engine } from "./engine";
+import { useSpot } from "./spot";
 import { MOON, pick } from "./voice";
 import { Page } from "./Win";
 
@@ -29,6 +30,7 @@ export function PurseBar({ purse }: { purse: Purse }) {
 /** The sanctuary: everything you've found, and every way to find more. */
 export function MoonClub({ purse, act, look, onPet, say, go, start }: { purse: Purse; act: Do; look: Look; onPet(id: string): Promise<void>; say: Engine["say"]; go(p: string): void; start: "mine" | "more" }) {
   const [tab, setTab] = useState(start);
+  useSpot(`club.${tab}`);
   const [open, setOpen] = useState<string | null>(null);
   const [kind, setKind] = useState<Rarity | "all">("all");
   const mine = purse.bag.critters;

@@ -6,6 +6,7 @@ import { alerts, getReceipt, getRooms, isPractice, room as roomDo, type Watch } 
 import { ago, Face, Figures, Icon, num, Pick } from "./bits";
 import { TIKTOK } from "./content";
 import type { Engine } from "./engine";
+import { useSpot } from "./spot";
 import { Box, Lever } from "./fields";
 import { Page } from "./Win";
 
@@ -21,6 +22,7 @@ export function Live({ pulse, home, eggs, claim, say, go }: { pulse: Pulse | nul
   const week = pulse?.week;
   const drop = pulse?.drop;
   const [tab, setTab] = useState<"now" | "past" | "mine">("now");
+  useSpot(`live.${tab}`);
   const [open, setOpen] = useState("");
   const [rooms, setRooms] = useState<{ brent: RoomRow[]; squad: RoomRow[]; watch: Watch } | null | undefined>(undefined);
   const load = useCallback(async () => setRooms(await getRooms()), []);

@@ -15,7 +15,7 @@ import { START_SETTINGS, readSettings } from "../lib/home/settings";
 import { chart } from "../lib/home/stars";
 import { PART, type Ring } from "../lib/home/rings";
 import type { Board, Category, Period } from "../lib/squad/contract";
-import { dress, EMPTY_LOOK, EMPTY_MINI, EMPTY_PROFILE, editProfile, GAMES, SOCIALS, missing, readDoor, readLook, readNote, readProfile, shownBirth, type Folk, type Home, type Look, type Note, type Page, type Profile, type Thread, type Tie, type Turn, type World } from "../lib/home/shape";
+import { dress, outside, START_THINGS, EMPTY_LOOK, EMPTY_MINI, EMPTY_PROFILE, editProfile, GAMES, SOCIALS, missing, readDoor, readLook, readNote, readProfile, shownBirth, type Folk, type Home, type Look, type Note, type Page, type Profile, type Thread, type Tie, type Turn, type World } from "../lib/home/shape";
 
 /**
  * How the page talks to the site. On a preview build there are no accounts to talk to, so the same calls
@@ -350,15 +350,13 @@ export const desk = (body?: object): Promise<Reply> => (practice ? pretend.desk(
 
 /** Tyrone keeps a page too. It doubles as an example of what a page can be. */
 export const TYRONE: Page = {
-  username: "tyrone", name: "Tyrone", owner: false, me: false, from: { country: "", region: "The porch", city: "" }, links: {}, standing: null, starKey: "tyrone-t0888", birthday: { month: 4, day: 1 }, stars: null, fives: 0, fived: true, guests: [], out: "", notes: [], since: "2026-04-01T00:00:00.000Z",
+  username: "tyrone", name: "Tyrone", owner: false, me: false, from: { country: "", region: "The porch", city: "" }, links: {}, standing: null, starKey: "tyrone-t0888", birthday: { month: 4, day: 1 }, stars: null, fives: 0, fived: true, guests: [], out: "", trip: "", notes: [], since: "2026-04-01T00:00:00.000Z",
   look: {
     ...EMPTY_LOOK,
     sky: "ember", ink: "gold", pet: "alley-fox", motto: "Bolted to one wheel. Doing fine.", song: "Guy Clark, on anything that spins",
     about: "Name's Tyrone. I run the porch, keep the ledger and remember who shows up. Brent built me. I've forgiven him. Knock any time, partner.",
-    stickers: [
-      { k: "porch-chair", x: 20, y: 72, s: 1.5, r: 0, f: false }, { k: "rain-barrel", x: 88, y: 74, s: 1.3, r: 0, f: false }, { k: "brass-lantern", x: 72, y: 34, s: 1.1, r: 6, f: false },
-      { k: "alley-fox", x: 44, y: 80, s: 1.2, r: 0, f: false }, { k: "field-gauge", x: 28, y: 28, s: 0.8, r: -10, f: false }, { k: "great-horned-owl", x: 9, y: 34, s: 0.9, r: 0, f: true },
-    ],
+    herd: ["alley-fox", "great-horned-owl"], porch: { place: "pines", border: "wood", air: "fireflies" },
+    things: [{ k: "rocker", x: -1.5, z: -0.6, r: 30, s: 1.1 }, { k: "firepit", x: 0.4, z: -1.5, r: 0, s: 1.1 }, { k: "barrel", x: 2.8, z: -1.4, r: 0, s: 1 }, { k: "lantern", x: 1.8, z: 0.5, r: 0, s: 1.1 }, { k: "guitar", x: -2.6, z: 0.4, r: 40, s: 1 }, { k: "telescope", x: 2.6, z: 1.4, r: -30, s: 1 }, { k: "coffee", x: -0.6, z: -2.4, r: 0, s: 1 }, { k: "wagonwheel", x: -3.4, z: -1.8, r: 20, s: 1.2 }],
   },
 };
 
@@ -450,13 +448,13 @@ export const stage = {
   page(who: string): Page | null {
     const k = stage.read();
     const m = MADE_UP.find((x) => x.dot.u === who)?.dot;
-    if (m) return { username: m.u, guests: MADE_UP.slice(2, 4).filter((x) => x.dot.u !== m.u).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })).concat(k?.sent === `${m.u}:${new Date().toDateString()}` ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini }] : []), out: !k?.sent?.endsWith(new Date().toDateString()) ? "" : k.sent.startsWith(`${m.u}:`) ? "here" : "away", name: m.name, owner: m.owner, me: false, look: { ...EMPTY_LOOK, ink: m.ink, mini: m.mini, about: "Made up, so you can see what a porch looks like." }, from: { country: "", region: m.where, city: "" }, links: {}, standing: { ...STANDING, points: 640 }, starKey: m.u, birthday: null, stars: null, fives: 3, fived: false, notes: [], since: "2026-12-01T00:00:00.000Z" };
+    if (m) return { username: m.u, guests: MADE_UP.slice(2, 4).filter((x) => x.dot.u !== m.u).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })).concat(k?.sent === `${m.u}:${new Date().toDateString()}` ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini }] : []), out: !k?.sent?.endsWith(new Date().toDateString()) ? "" : k.sent.startsWith(`${m.u}:`) ? "here" : "away", trip: "", name: m.name, owner: m.owner, me: false, look: { ...EMPTY_LOOK, ink: m.ink, mini: m.mini, herd: ["porch-cat", "ladybug"], things: [...START_THINGS, { k: "swing", x: -2.4, z: -2.4, r: 30, s: 1 }, { k: "firepit", x: 0.6, z: -1.4, r: 0, s: 1 }], about: "Made up, so you can see what a page looks like." }, from: { country: "", region: m.where, city: "" }, links: {}, standing: { ...STANDING, points: 640 }, starKey: m.u, birthday: null, stars: null, fives: 3, fived: false, notes: [], since: "2026-12-01T00:00:00.000Z" };
     if (!k?.met || k.username !== who) return null;
     const p = k.profile;
     const links: Page["links"] = {};
     for (const s of SOCIALS) if (p.show.includes(s) && p[s]) links[s] = p[s];
     for (const g of GAMES) if (p.show.includes(g) && p.games[g]) links[g] = p.games[g];
-    return { username: k.username, name: p.callName, guests: MADE_UP.slice(5, 7).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })), out: "", owner: Boolean(k.owner), me: true, face: k.look.show === "photo" ? k.face : undefined, look: k.look, from: { country: p.country, region: p.show.includes("region") ? p.region : "", city: p.show.includes("city") ? p.city : "" }, links, standing: STANDING, starKey: `practice-${k.username}`, ...shownBirth(p), fives: 0, fived: false, notes: k.notes, since: new Date().toISOString() };
+    return { username: k.username, name: p.callName, guests: MADE_UP.slice(5, 7).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })), out: "", trip: "", owner: Boolean(k.owner), me: true, face: k.look.show === "photo" ? k.face : undefined, look: { ...k.look, herd: outside(k.look, pretend.stats()) }, from: { country: p.country, region: p.show.includes("region") ? p.region : "", city: p.show.includes("city") ? p.city : "" }, links, standing: STANDING, starKey: `practice-${k.username}`, ...shownBirth(p), fives: 0, fived: false, notes: k.notes, since: new Date().toISOString() };
   },
   async face(face: string): Promise<Reply> {
     const k = stage.read();

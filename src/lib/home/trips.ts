@@ -1,7 +1,7 @@
 import { CRITTERS, inSlot } from "./goods";
 import { helpOf, TALES, type Perk } from "./tales";
 
-/** Georgie's trips. He goes somewhere off a porch wall, he's gone a while, and he comes home with something. Nothing's lost by leaving him out there. */
+/** Georgie's trips. He goes somewhere far off, he's gone a while, and he comes home with something. Nothing's lost by leaving him out there. */
 export const LENGTHS = [{ h: 1, name: "A quick look", dust: 4, egg: 0.03 }, { h: 4, name: "Half a day", dust: 14, egg: 0.1 }, { h: 8, name: "Overnight", dust: 26, egg: 0.18 }] as const;
 export type Hours = (typeof LENGTHS)[number]["h"];
 export type Trip = { to: string; pal: string; at: number; back: number; h: Hours };

@@ -22,6 +22,7 @@ export function Rules() {
         <ul>
           <li>What you told Tyrone when you joined, and anything you add later. Your password is scrambled, so nobody can read it.</li>
           <li>What you post: campfire messages, photos, stickers, voice messages, notes, votes and high fives.</li>
+          <li>Your playground, your card, what you're carrying in Moon Club, and which critters Georgie has made friends with.</li>
           <li>Your conversations with Tyrone, and the notes he keeps about you. You can read, fix or wipe those notes in the Memory app.</li>
           <li>What happens in the public chat of a TikTok LIVE that the site is watching: names, comments, likes, shares, follows and gifts.</li>
           <li>Your points, eggs and scores, where Georgie's been and who he's visited, and how far you got in an episode.</li>

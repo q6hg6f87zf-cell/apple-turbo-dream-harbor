@@ -12,7 +12,7 @@ import { CRITTERS, inSlot } from "./goods";
 import { loadMedia, saveMedia } from "./media.server";
 import { doIt, readPurse } from "./purse.server";
 import { saveStory, stories } from "./stories.server";
-import { HELP, perkLine, TALES } from "./tales";
+import { helpOf, perkLine, TALES } from "./tales";
 import { KINDS, LOCKED, readAsk, topicsOf } from "./tickets";
 import { addToMine, answer, deskTickets, dropTicket, helpDots, knock, myTickets, openTicket, readDeskOne, readMine, setState } from "./tickets.server";
 import { away, CARDS, FIRST, haul, LENGTHS, oddsOf, openTo, PLACES, type Trip } from "./trips";
@@ -41,7 +41,7 @@ const PNG = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(
 test("every critter has art, a story and a job, and every place has postcards", () => {
   for (const c of CRITTERS) {
     assert.ok(TALES[c.id]?.tale.length > 60 && TALES[c.id].job, c.id);
-    assert.match(perkLine(c.id), new RegExp(`${HELP[c.rarity]}%`), c.id);
+    assert.match(perkLine(c.id), new RegExp(`${helpOf(c.id)}%`), c.id);
     for (const f of [`public/critters/${c.id}.webp`, `public/critters/face/${c.id}.webp`]) assert.ok(existsSync(path(ROOT, f)), f);
   }
   assert.equal(Object.keys(TALES).length, CRITTERS.length);
