@@ -2,6 +2,7 @@ import type { Sql } from "@/lib/db";
 import { discordConfigured } from "@/lib/auth/discord-native.server";
 import { env } from "@/lib/env.server";
 import { liveKey, readEar } from "@/lib/live/ear.server";
+import { imagesOn } from "./images.server";
 import { klipy, klipyOn } from "./gifs.server";
 import { mailFrom, mailOn } from "./mail.server";
 import { pushKeys } from "./push.server";
@@ -43,6 +44,14 @@ export async function checks(sql: Sql, send: typeof fetch = fetch): Promise<Chec
     run({ id: "video", name: "Story uploads" }, () => video(send)),
     run({ id: "discord", name: "Discord login" }, async () => ({ id: "discord", name: "Discord login", state: discordConfigured() ? "good" : "off", note: discordConfigured() ? "Set up. The button shows at the gate." : "Add DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET in Vercel to show the button." })),
     run({ id: "push", name: "LIVE alerts" }, async () => { await pushKeys(sql); const n = Number((await sql.query<{ n: unknown }>("select count(*) as n from squad_push"))[0].n); return { id: "push", name: "LIVE alerts", state: "good", note: `Ready. ${n} ${n === 1 ? "device" : "devices"} signed up.` }; }),
+    run({ id: "images", name: "Picture maker" }, async () => {
+      const c = { id: "images", name: "Picture maker" };
+      if (!imagesOn()) return { ...c, state: "off", note: "Uses the same XAI_API_KEY as Tyrone's thinking." };
+      // Not tried for real: every try costs money. This goes by how the last ones went.
+      const last = await sql.query<{ state: string; why: string }>("select state, why from squad_image where state <> 'held' order by at desc limit 5");
+      const asleep = last[0]?.why === "asleep";
+      return { ...c, state: asleep ? "bad" : "good", note: asleep ? "xAI refused the last one. Check the key can make pictures, and its credit." : last.some((x) => x.state === "done") ? "The last pictures came through." : "Ready. Nobody's made one yet, so make one to be sure." };
+    }),
     run({ id: "gifs", name: "More GIFs" }, async () => { if (!klipyOn()) return { id: "gifs", name: "More GIFs", state: "off", note: "The squad's own GIFs always work. For a whole library, get a free key at partner.klipy.com and add KLIPY_API_KEY in Vercel." }; const n = (await klipy("check", "hello", 1, "en", send)).length; return { id: "gifs", name: "More GIFs", state: n ? "good" : "bad", note: n ? "KLIPY answers." : "KLIPY didn't answer. Check the key." }; }),
     run({ id: "code", name: "Your owner code" }, async () => { const c = env("SQUAD_OWNER_CODE"); return { id: "code", name: "Your owner code", state: !c || c.length < 12 ? "bad" : "good", note: !c ? "SQUAD_OWNER_CODE isn't set." : c.length < 12 ? "It's short enough to guess. Use at least 12 characters." : "Long enough." }; }),
   ]);

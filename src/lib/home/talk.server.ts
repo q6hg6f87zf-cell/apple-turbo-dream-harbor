@@ -1,4 +1,5 @@
 import { GIF_NOTE, pullGif } from "./gifs";
+import { PICTURE_NOTE, pullPicture } from "./images";
 import { carries, knows } from "./manual";
 import { readPurse } from "./purse.server";
 import type { Sql } from "@/lib/db";
@@ -62,7 +63,7 @@ export async function brief(sql: Sql, me: Account, said: string, where: "chat" |
   const [soul, memory, known, purse, pockets, lives] = await Promise.all([readSoul(sql), readMemory(sql, me.id), facts(sql, me, said), alone ? readPurse(sql, me) : null, alone ? pocketBrief(sql, me.id, today) : "", alone ? liveBrief(sql, me, said) : ""]);
   // At the campfire he only gets the lines they've marked as fine to say out loud. The rest isn't in the room with him.
   const kept = alone ? (isBlank(memory) ? "" : memory) : openHalf(memory);
-  return [soul, HOUSE, alone ? CHAT : CAMPFIRE, GIF_NOTE, TONGUE[me.settings.lang], me.settings.remember ? (alone ? REMEMBER : REMEMBER_FIRE) : "", kept && `WHAT YOU REMEMBER ABOUT ${me.profile.callName.toUpperCase()} (${alone ? "their memory.md, written by the two of you" : "only what's fine to say here"})\n${kept}`, birthdayNote(me, today), knows(said), known, lives, pockets, purse && carries(purse.bag, purse.stats, me.look.pet)].filter(Boolean).join("\n\n");
+  return [soul, HOUSE, alone ? CHAT : CAMPFIRE, GIF_NOTE, PICTURE_NOTE, TONGUE[me.settings.lang], me.settings.remember ? (alone ? REMEMBER : REMEMBER_FIRE) : "", kept && `WHAT YOU REMEMBER ABOUT ${me.profile.callName.toUpperCase()} (${alone ? "their memory.md, written by the two of you" : "only what's fine to say here"})\n${kept}`, birthdayNote(me, today), knows(said), known, lives, pockets, purse && carries(purse.bag, purse.stats, me.look.pet)].filter(Boolean).join("\n\n");
 }
 /** He'd hate to miss it. At the campfire he only makes a fuss if they show it. */
 function birthdayNote(me: Account, today: string) {
@@ -117,13 +118,15 @@ export async function facts(sql: Sql, me: Account, said: string): Promise<string
 export const say = (v: unknown) => (typeof v === "string" ? [...v.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, " ").trim()].slice(0, MOST).join("") : ""); // eslint-disable-line no-control-regex
 
 /** Opens the line to Grok. Hands back his words as they come, or null if he can't think right now. */
-export async function* think(turns: Turn[], system: string, send: typeof fetch = fetch): AsyncGenerator<string> {
+/** `cost` hears what the answer came to, in xAI's ticks, if it says. */
+export async function* think(turns: Turn[], system: string, send: typeof fetch = fetch, cost?: (ticks: number) => void): AsyncGenerator<string> {
   const r = await send("https://api.x.ai/v1/chat/completions", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.XAI_API_KEY?.trim()}` },
     body: JSON.stringify({
       model: process.env.GROK_CHAT_MODEL?.trim() || "grok-4.7",
       stream: true,
+      stream_options: { include_usage: true },
       max_tokens: 9000,
       messages: [{ role: "system", content: system }, ...turns.map((t) => ({ role: t.who === "me" ? "user" : "assistant", content: t.image || t.images?.length ? [...(t.images ?? [t.image!]).map((url) => ({ type: "image_url", image_url: { url } })), { type: "text", text: t.text || "Have a look at this." }] : t.text }))],
     }),
@@ -139,7 +142,9 @@ export async function* think(turns: Turn[], system: string, send: typeof fetch =
     for (const l of lines) {
       const data = /^data:\s*(\{.*)$/.exec(l.trim())?.[1];
       if (!data) continue;
-      const words = (JSON.parse(data) as { choices?: { delta?: { content?: string } }[] }).choices?.[0]?.delta?.content;
+      const j = JSON.parse(data) as { choices?: { delta?: { content?: string } }[]; usage?: { cost_in_usd_ticks?: number } | null };
+      if (cost && j.usage?.cost_in_usd_ticks) cost(j.usage.cost_in_usd_ticks);
+      const words = j.choices?.[0]?.delta?.content;
       if (words) yield words;
     }
   }
@@ -164,7 +169,7 @@ export async function recent(sql: Sql, me: string, id: string) {
 }
 /** Writes down what they said, in a new thread or an old one. Null if that thread isn't theirs. */
 export async function begin(sql: Sql, me: string, id: string | null, asked: string, photo: string | null = null): Promise<{ thread: string; turn: number; fresh: boolean } | null> {
-  const title = [...(pullGif(asked).text || "GIF").replace(/\s+/g, " ")].slice(0, 60).join("");
+  const title = [...(pullPicture(asked)?.prompt ?? (pullGif(asked).text || "GIF")).replace(/\s+/g, " ")].slice(0, 60).join("");
   const t = id
     ? await sql.query<{ id: string }>("update squad_thread set updated_at = now() where id = $1 and account_id = $2 returning id", [id, me])
     : await sql.query<{ id: string }>("insert into squad_thread (account_id, title) values ($1, $2) returning id", [me, title]);

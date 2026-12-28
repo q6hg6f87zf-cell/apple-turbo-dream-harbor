@@ -16,7 +16,13 @@ export const Route = createFileRoute("/api/home/media")({
         if (m.name) head["Content-Disposition"] = `attachment; filename="${m.name.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(m.name)}`;
         // Safari only plays sound it can ask for in pieces.
         const want = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("range") ?? "");
-        if (!want) return new Response(new Uint8Array(m.body), { headers: head });
+        if (!want) {
+          // Vercel won't send more than 4.5 MB in one lump, but it will send it in pieces. Big pictures need that.
+          if (m.body.length < 4_000_000) return new Response(new Uint8Array(m.body), { headers: head });
+          let at = 0;
+          const pieces = new ReadableStream<Uint8Array>({ pull(c) { if (at >= m.body.length) return c.close(); c.enqueue(new Uint8Array(m.body.subarray(at, at + 262_144))); at += 262_144; } });
+          return new Response(pieces, { headers: { ...head, "Content-Length": String(m.body.length) } });
+        }
         const from = Number(want[1]);
         const to = Math.min(m.body.length - 1, want[2] ? Number(want[2]) : m.body.length - 1);
         if (from > to) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${m.body.length}` } });

@@ -5,6 +5,7 @@ import { MAX_HERD, MAX_THINGS } from "./shape";
 import { perkLine, TALES } from "./tales";
 import { kinOf, levelOf, SKILL, SKILLS, spare, TOP_KIN } from "./growth";
 import { momentOf } from "./moments";
+import { A_DAY, FIXES_AN_HOUR } from "./images";
 import { CARDS, LENGTHS, PACKS, placeName, PLACES } from "./trips";
 
 /**
@@ -147,6 +148,10 @@ export const MANUAL: Entry[] = [
     "Memory is what he knows about you.",
     "Sketch is a pad you can build a whole collage on: draw, and add words, photos, critters and shapes. Drag anything to move it, pinch to make it bigger, smaller or turn it. Show him and he'll tell you what he sees.",
     "Ask big questions. He's got all the room he needs, so you get the whole answer.",
+    `Picture is under the plus. Say what's in it, pick a shape and a size, and it develops right in the chat. You get ${A_DAY["1k"]} a day at 1K and ${A_DAY["2k"]} at 2K, counted separately, and more at midnight in Alberta. One that doesn't come out doesn't count.`,
+    `Fix Prompt turns a few rough words into a proper description. It never uses up a picture. You can use it ${FIXES_AN_HOUR} times an hour.`,
+    "Every picture is kept for good, private till you share it at the campfire. Tap one to zoom in, or press Save to put it on your phone. Your pictures, at the bottom of the maker, has them all.",
+    "The picture maker isn't Tyrone, and it doesn't make videos. He can help you with the words.",
     "Send a photo or use the microphone. Old talks are kept. You can search them, or delete them.",
     "He won't tell anybody else what you say here, or what's in your goals and notes."),
   e("you", "You", "Your name, your picture, and what people see of you.",
@@ -183,7 +188,7 @@ const CALLED: Record<string, RegExp> = {
   folks: /folks|members?|everybody|who's here|miembros|membres/i,
   cards: /cards?\b|foil|cartas?|cartes?/i, rings: /rings?\b|vault|retired|collection|profile pic|avatar|anillo|anneau/i, stars: /zodiac|sign|horoscope|birth ?chart|signo|signe/i,
   memory: /remember|memor|forget|recuerd|souvien/i, settings: /setting|language|password|delete my|ajuste|idioma|r[eé]glage|langue/i,
-  world: /world|map|globe|mundo|mapa|monde|carte du/i, fire: /campfire|chat|sticker|gifs?\b|poll|files?\b|photos?|pictures?|upload|download|archivo|fichier|fogata|feu/i, tyrone: /you work|talk to you|how do you|goals?\b|notes?\b|sketch|draw you|remind|metas?\b|notas?|objectifs?|dessin/i, you: /my page|styl(e|ing)|banner|background|nameplate|my picture|profile|perfil|profil/i,
+  world: /world|map|globe|mundo|mapa|monde|carte du/i, fire: /campfire|chat|sticker|gifs?\b|poll|files?\b|photos?|pictures?|upload|download|archivo|fichier|fogata|feu/i, tyrone: /you work|draw me|picture maker|generat|make (me )?(a |an )?(picture|image|photo)|images?\b|prompt|video maker|imagen|image\b|talk to you|how do you|goals?\b|notes?\b|sketch|draw you|remind|metas?\b|notas?|objectifs?|dessin/i, you: /my page|styl(e|ing)|banner|background|nameplate|my picture|profile|perfil|profil/i,
 };
 const want = (g: Item): string => { const n = g.need; return n.free ? "free" : n.dust !== undefined ? `${n.dust} dust` : n.points ? `${n.points} Moon Points` : n.lives ? `${n.lives} LIVEs` : n.streak ? `${n.streak}-day streak` : n.critters ? `${n.critters} different critters` : n.critter ? `find the ${critter(n.critter)?.name}` : n.run ? `${n.run} m in Moon Run` : n.hop ? `${n.hop} moons in Moon Hop` : n.maps ? `${n.maps} Star Maps solved` : `${n.trail} stars in Star Trail`; };
 /** What he knows about how the place works, for this question. A short line for every app always, and the whole page for the ones that came up. */

@@ -5,6 +5,7 @@ import { DROP_MINUTES, type Drop } from "@/lib/home/drops";
 import { checks } from "@/lib/home/check.server";
 import { clearOops, readOops } from "@/lib/home/oops.server";
 import { hush } from "@/lib/home/fire.server";
+import { ledger, setTeam } from "@/lib/home/images.server";
 import { members } from "@/lib/home/guard.server";
 import { readSwitch, setSwitch } from "@/lib/home/push.server";
 import { readDoor } from "@/lib/home/shape";
@@ -15,7 +16,7 @@ import { liveHost, readEar } from "@/lib/live/ear.server";
 export const Route = createFileRoute("/api/home/desk")({
   server: {
     handlers: {
-      GET: members("desk", async ({ request, sql }) => (new URL(request.url).searchParams.has("check") ? json({ checks: await checks(sql) }) : json({ ...(await readDesk(sql)), oops: await readOops(sql), live: Boolean(await readSwitch(sql)), ear: { ...(await readEar(sql)), host: liveHost() } })), { owner: true }),
+      GET: members("desk", async ({ request, sql }) => (new URL(request.url).searchParams.has("pictures") ? json({ ledger: await ledger(sql) }) : new URL(request.url).searchParams.has("check") ? json({ checks: await checks(sql) }) : json({ ...(await readDesk(sql)), oops: await readOops(sql), live: Boolean(await readSwitch(sql)), ear: { ...(await readEar(sql)), host: liveHost() } })), { owner: true }),
       POST: members("desk", async ({ sql, me, body }) => {
         const who = readDoor({ username: body.who }).username;
         if (typeof body.live === "boolean") return json({ ok: true, told: await setSwitch(sql, body.live) });
@@ -29,6 +30,7 @@ export const Route = createFileRoute("/api/home/desk")({
           return json({ ok: true });
         }
         if (typeof body.hush === "number") return (await hush(sql, me, body.hush)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
+        if (typeof body.team === "boolean" && who) return (await setTeam(sql, who, body.team)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
         if (typeof body.ban === "boolean" && who) return (await setBanned(sql, who, body.ban)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
         if (typeof body.rename === "string") {
           const name = readDoor({ username: body.rename }).username;

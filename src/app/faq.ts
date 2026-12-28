@@ -1,3 +1,4 @@
+import { A_DAY } from "../lib/home/images";
 import { tr } from "./lang";
 
 /** Answers to what people ask most. Keep them true: if an app changes, its answer changes here. `more` is extra words to find it by. */
@@ -17,6 +18,7 @@ export const FAQ: Answer[] = [
   a("picture", "you", "How do I change my picture?", "Open You and tap your picture. You can use a photo with a ring around it, or show your Georgie instead.", "photo avatar profile ring"),
   a("skills", "mini", "How do Georgie and his critters level up?", "Georgie learns from trips, visits, Star Maps and playing with critters. Each level is a point to spend on speed, curiosity, knowledge, courage or kindness, under Georgie, Skills. Critters grow by riding in his pack and playing in the playground.", "level skill points backpack pack grow xp speed"),
   a("coach", "live", "Can Tyrone help me with my own LIVEs?", "Yes. Under Live, My LIVE, let him watch yours and tell him what they're like. Then ask him anything in private: he reads your numbers, your regulars and your best nights, and says what he'd try next.", "advice grow trends diamonds coach tips help live"),
+  a("pictures", "tyrone", "How do I make a picture?", `In Tyrone's chat, tap the plus, then Picture. Say what's in it and pick a shape and a size. You get ${A_DAY["1k"]} a day at 1K and ${A_DAY["2k"]} at 2K, with more at midnight in Alberta. If one doesn't come out, it doesn't count. They're kept for good under Your pictures.`, "image generate ai art draw photo limit 1k 2k prompt fix save zoom"),
   a("gifs", "fire", "Can I send GIFs?", "Yes. Tap GIF at the campfire, or type something short like good night and one may pop up. You can put words with it.", "gif sticker animated tenor giphy"),
   a("porch", "play", "How do I decorate my playground?", "Open Playground and tap the pencil. Tap something to put it up, drag it where you want it, and turn it with the arrows. It saves by itself.", "porch background border things customize studio island"),
   a("friends", "play", "How do Georgie and a critter become friends?", "Have him visit the same one on different days. Three days makes friends, seven makes best friends. Nobody loses a friend for missing a day.", "bond heart best level"),

@@ -6,6 +6,7 @@ import { jotDown } from "@/lib/home/docs.server";
 import { mayShare, safeLength, splitNotes } from "@/lib/home/docs";
 import { readToday } from "@/lib/home/pocket";
 import { tyroneDid } from "@/lib/home/pocket.server";
+import { spent } from "@/lib/home/images.server";
 import { eyesOn } from "@/lib/home/media.server";
 import { answer, begin, brief, dropThread, EVERYONE_PER_DAY, find, PER_DAY, recent, say, think, threads, turnsOf, undo } from "@/lib/home/talk.server";
 
@@ -50,9 +51,10 @@ export const Route = createFileRoute("/api/home/talk")({
             const put = (o: object) => !gone && c.enqueue(out.encode(`${JSON.stringify(o)}\n`));
             let all = "";
             let sent = 0;
+            let ticks = 0;
             put({ id: at.thread });
             try {
-              for await (const t of think([...before, { who: "me", text, image: pic ?? undefined }], known)) {
+              for await (const t of think([...before, { who: "me", text, image: pic ?? undefined }], known, fetch, (n) => { ticks = n; })) {
                 if (gone) break;
                 all += t;
                 // His notes to himself start with "[[". Hold back anything that might be one.
@@ -64,6 +66,7 @@ export const Route = createFileRoute("/api/home/talk")({
               console.error("[talk]", error instanceof Error ? error.message : "failed");
               put({ error: all ? "cut off" : "asleep" });
             }
+            await spent(sql, me.id, "chat", ticks);
             // Kept even if they stopped him halfway, so the thread reads the way it happened.
             const { said, notes, acts } = splitNotes(all);
             if (said.length > sent) put({ t: said.slice(sent) });

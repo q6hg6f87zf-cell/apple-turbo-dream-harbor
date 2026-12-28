@@ -1,3 +1,6 @@
+import type { Made, Making, Quota, Ratio, Size, Why } from "../lib/home/images";
+import type { Ledger } from "../lib/home/images.server";
+import { practicePictures } from "./pretend-pictures";
 import type { Gif } from "../lib/home/gifs";
 import type { Ticket } from "../lib/home/tickets";
 import { countryName } from "../lib/home/places";
@@ -128,6 +131,44 @@ export async function moreGifs(q: string, page = 1): Promise<{ on: boolean; gifs
 export type FireAct = { do: "say"; text: string; to: number | null; media?: string; sticker?: string; gif?: Gif } | { do: "wake" | "drop" | "flag"; id: number } | { do: "mark"; id: number; mark: Mark; on: boolean } | { do: "edit"; id: number; text: string } | { do: "pin"; id: number; on: boolean }
   | { do: "poll"; question: string; options: string[]; minutes: number; many: boolean; secret: boolean } | { do: "vote"; id: string; pick: number } | { do: "endpoll" | "unsticker"; id: string } | { do: "sticker"; id: string; name: string };
 export const fire = (body: FireAct): Promise<Reply> => (practice ? pretend.onFire(body) : call("fire", body));
+
+// ---- the picture maker ----
+export type PictureRoom = { on: boolean; quota: Quota; making: Making[]; mine?: Made[] };
+export const getPictures = async (mine = false): Promise<PictureRoom | null> => { if (practice) return practicePictures.room(); const r = await call(`image${mine ? "?mine=1" : ""}`); return r.ok ? (r as unknown as PictureRoom) : null; };
+export const pictureNow = async (key: string): Promise<{ one: { state: "held" | "done" | "failed"; why: Why | ""; photo: string | null; thread: string | null } | null; quota: Quota } | null> => { if (practice) return null; const r = await call(`image?key=${key}`); return r.ok ? (r as unknown as Awaited<ReturnType<typeof pictureNow>>) : null; };
+export const fixPrompt = (prompt: string): Promise<Reply> => (practice ? practicePictures.fix(prompt) : call("image", { do: "fix", prompt }));
+export const pictureLedger = async (): Promise<Ledger | null> => { if (practice) return practicePictures.ledger(); const r = await call("desk?pictures=1"); return r.ok ? (r.ledger as Ledger) : null; };
+export type Developed = { photo?: string; why?: Why; error?: string; quota?: Quota };
+/** Asks for one and waits. "dropped" means the line went, not that the picture did: ask `pictureNow`. */
+export async function makePicture(a: { key: string; prompt: string; size: Size; ratio: Ratio; thread: string | null }, onThread: (id: string) => void): Promise<Developed> {
+  if (practice) return practicePictures.make(a, (b) => pretend.keepMedia(b));
+  let sent = false;
+  try {
+    const r = await fetch("/api/home/image", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ do: "make", ...a }) });
+    sent = true;
+    if (!r.ok || !r.body) {
+      const j = (await r.json().catch(() => ({}))) as { error?: string };
+      return { error: j.error === "already" ? "dropped" : j.error ?? "unavailable" };
+    }
+    const reader = r.body.getReader();
+    const utf = new TextDecoder();
+    let rest = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return { error: "dropped" };
+      rest += utf.decode(value, { stream: true });
+      const lines = rest.split("\n");
+      rest = lines.pop() ?? "";
+      for (const l of lines) {
+        const m = JSON.parse(l) as { thread?: string | null } & Developed;
+        if (m.thread) onThread(m.thread);
+        if (m.photo || m.why) return m;
+      }
+    }
+  } catch {
+    return { error: sent || navigator.onLine ? "dropped" : "unavailable" };
+  }
+}
 
 // ---- photos, stickers and voice ----
 export const mediaUrl = (id: string) => (practice ? pretend.media(id) : `/api/home/media?id=${id}`);

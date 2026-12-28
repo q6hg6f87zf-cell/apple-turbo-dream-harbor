@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { gifLine, pullGif } from "../lib/home/gifs";
+import { pictureLine, pullPicture, readRatio, type Ratio, type Size } from "../lib/home/images";
 import type { Mini, Thread, Turn } from "../lib/home/shape";
 import type { Move } from "../scene/world.js";
 import { ask, findTalk, fire, forgetThread, getThread, getThreads, isPractice, mediaUrl, sendMedia } from "./api";
@@ -9,13 +10,15 @@ import { STARTERS, TRICKS } from "./content";
 import type { Engine } from "./engine";
 import { draft } from "./now";
 import { Goals, leftToday, MemorySheet, Notes, Pockets, usePocket, type Which } from "./Pockets";
+import { Asked, Maker, PictureCard } from "./Pictures";
 import { Sketch } from "./Sketch";
+import { refresh, start, useWorks, workIn, type Work } from "./works";
 import { GifPic, GifSheet, shrink, WHY } from "./share";
 import { MOON, pick } from "./voice";
 
-type Line = Turn & { /** A trick or a hello: said out loud, not part of the conversation. */ aside?: boolean };
+type Line = Turn & { /** A picture on its way, or just in: see works.ts. */ work?: string; /** A trick or a hello: said out loud, not part of the conversation. */ aside?: boolean };
 /** What was on screen when you left the tab, so coming back doesn't lose your place. */
-const desk: { lines: Line[]; id: string | null } = { lines: [], id: null };
+const desk: { lines: Line[]; id: string | null; /** Goes up whenever the conversation changes. */ n: number } = { lines: [], id: null, n: 0 };
 
 type Ear = { start(): void; stop(): void; lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
 const earMaker = () => (typeof window === "undefined" ? undefined : ((window as unknown as Record<string, unknown>).SpeechRecognition ?? (window as unknown as Record<string, unknown>).webkitSpeechRecognition)) as (new () => Ear) | undefined;
@@ -36,7 +39,7 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
   const [busy, setBusy] = useState(false);
   const [awake, setAwake] = useState(true);
   const [threads, setThreads] = useState<Thread[]>([]);
-  const [shelf, setShelf] = useState<"" | "past" | "tricks" | "gifs">("");
+  const [shelf, setShelf] = useState<"" | "past" | "tricks" | "gifs" | "picture">("");
   const [sure, setSure] = useState("");
   const [hearing, setHearing] = useState(false);
   const [copied, setCopied] = useState(-1);
@@ -146,8 +149,26 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
     void send(words, { id: up.id, url: "" });
   };
   const postSketch = async (b: Blob) => { const up = await sendMedia(b, { w: 1400, h: 1750 }); return up.ok && (await fire({ do: "say", text: "", to: null, media: up.id })).ok; };
+  // ---- pictures ----
+  const { all: works, on: canDraw } = useWorks();
+  const [seed, setSeed] = useState<{ prompt: string; size: Size; ratio: Ratio } | null>(null);
+  const begin = (a: { prompt: string; size: Size; ratio: Ratio }) => { const n = desk.n; return start(a, desk.id, (t) => { if (desk.n === n) desk.id = t; void past(); }); };
+  const picture = (a: { prompt: string; size: Size; ratio: Ratio }) => {
+    setShelf("");
+    setSeed(null);
+    const w = begin(a);
+    if (!w) return;
+    stuck.current = true;
+    setLines((l) => [...l, { who: "me", text: pictureLine(a.size, a.ratio, a.prompt) }, { who: "tyrone", text: "", work: w.key }]);
+    act("", "nod");
+  };
+  const redo = (was: Work) => { const w = begin(was); if (w) setLines((l) => l.map((x) => (x.work === was.key ? { ...x, work: w.key } : x))); };
+  const reword = (a: { prompt: string; size?: Size; ratio: string }) => { setSeed({ prompt: a.prompt, size: a.size ?? "1k", ratio: readRatio(a.ratio) ?? "1:1" }); setShelf("picture"); };
+  // One that was still developing when the page was closed gets its place back.
+  useEffect(() => { void refresh().then((l) => { const t = l[l.length - 1]?.thread; if (t && !desk.lines.some((x) => !x.aside)) void open(t); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const fresh = () => {
     stop.current?.abort();
+    desk.n += 1;
     desk.id = null;
     setLines([]);
     setShelf("");
@@ -160,14 +181,15 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
     const t = await getThread(id);
     if (!t) return;
     desk.id = id;
+    desk.n += 1;
     stuck.current = true;
-    setLines(t);
+    setLines([...t, ...workIn(id).map((w): Line => ({ who: "tyrone", text: "", work: w.key }))]);
   };
   const forget = async (id: string) => {
     if (sure !== id) return setSure(id);
     setSure("");
     if (!(await forgetThread(id)).ok) return;
-    if (id === "all" || id === desk.id) { desk.id = null; setLines([]); }
+    if (id === "all" || id === desk.id) { desk.id = null; desk.n += 1; setLines([]); }
     void past();
   };
   const trick = (t: (typeof TRICKS)[number]) => {
@@ -212,29 +234,36 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
           <div className="hello">
             <h3><span>{hour()}</span>, <span translate="no">{name}</span>.</h3>
             <p>{awake || isPractice() ? "What's on your mind?" : "My thinking's switched off till Brent plugs it in, but I've still got my tricks."}</p>
-            <div className="chips">{STARTERS.map((s) => <button key={s} onClick={() => void send(s)}>{s}</button>)}</div>
+            <div className="chips">{(canDraw || isPractice()) && <button className="hot3" onClick={() => setShelf("picture")}>Make a picture</button>}{STARTERS.map((s) => <button key={s} onClick={() => void send(s)}>{s}</button>)}</div>
           </div>
         )}
-        {lines.map((l, i) => (
-          <div key={i} className={`${l.who}${l.aside ? " aside" : ""}`}>
-            {l.photo && <img className="mypic" src={mediaUrl(l.photo)} alt="Your photo" loading="lazy" />}{l.who === "me" ? <Mine text={l.text} still={still} /> : <div className="words" translate={l.aside ? undefined : "no"}><Words text={l.text} still={still} /></div>}
-            {l.who === "tyrone" && !l.aside && !(busy && i === lines.length - 1) && <button className="copy" aria-label="Copy what he said" onClick={() => void navigator.clipboard?.writeText(l.text).then(() => { setCopied(i); setTimeout(() => setCopied(-1), 1600); })}>{copied === i ? "Copied" : <Icon d="M9 9h10v10H9zM5 15V5h10" />}</button>}
-          </div>
-        ))}
+        {lines.map((l, i) => {
+          const work = l.work ? works.get(l.work) : undefined;
+          const asked = l.who === "tyrone" && l.photo ? pullPicture(lines[i - 1]?.text ?? "") : null;
+          if (work || (l.who === "tyrone" && l.photo)) return <div key={l.work ?? l.photo} className="tyrone pic3"><PictureCard work={work} photo={l.photo} prompt={work?.prompt ?? asked?.prompt ?? ""} ratio={work?.ratio ?? asked?.ratio ?? "1:1"} still={still} grew={() => { const el = list.current; if (el && stuck.current) el.scrollTop = el.scrollHeight; }} again={redo} edit={work || asked ? reword : undefined} /></div>;
+          return (
+            <div key={i} className={`${l.who}${l.aside ? " aside" : ""}`}>
+              {l.photo && <img className="mypic" src={mediaUrl(l.photo)} alt="Your photo" loading="lazy" />}{l.who === "me" ? pullPicture(l.text) ? <Asked text={l.text} /> : <Mine text={l.text} still={still} /> : <div className="words" translate={l.aside ? undefined : "no"}><Words text={l.text} still={still} /></div>}
+              {l.who === "tyrone" && !l.aside && !(busy && i === lines.length - 1) && <button className="copy" aria-label="Copy what he said" onClick={() => void navigator.clipboard?.writeText(l.text).then(() => { setCopied(i); setTimeout(() => setCopied(-1), 1600); })}>{copied === i ? "Copied" : <Icon d="M9 9h10v10H9zM5 15V5h10" />}</button>}
+            </div>
+          );
+        })}
         {busy && lines[lines.length - 1]?.who === "me" && <div className="tyrone wait" aria-label="Tyrone is thinking"><i /><i /><i /></div>}
       </div>
       {(note || photo) && <div className="chatnote">{photo && <span className="held2"><img src={photo.url} alt="Photo ready to send" /><button type="button" aria-label="Take the photo off" onClick={() => setPhoto(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button></span>}{note && (note.startsWith("Tyrone wrote something") ? <button className="link" onClick={() => setWhich("memory")}>{note}</button> : Object.values(DID).includes(note) ? <button className="link" onClick={() => setWhich(note === DID.note ? "notes" : "goals")}>{note}</button> : <p role="status">{note}</p>)}</div>}
       <input ref={file} type="file" accept="image/*" hidden onChange={(e: { target: HTMLInputElement }) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
       {shelf === "tricks" && (
         <div className="tricks">
+          <button onClick={() => { setSeed(null); setShelf("picture"); }}><Icon d="M5 19L15 9M14 4l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1L13 6.5zM19 12l.6 1.4 1.4.6-1.4.6L19 16l-.6-1.4L17 14l1.4-.6z" /><span>Picture</span></button>
           <button onClick={() => { setShelf(""); file.current?.click(); }}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5h.01" /><span>Photo</span></button>
           <button onClick={() => setShelf("gifs")}><i translate="no">GIF</i><span>A GIF</span></button>
           {TRICKS.map((t) => <button key={t.name} onClick={() => trick(t)}>{t.icon}<span>{t.name}</span></button>)}
         </div>
       )}
+      {shelf === "picture" && <Maker again={seed} make={picture} close={() => { setSeed(null); setShelf((s) => (s === "picture" ? "" : s)); }} />}
       {shelf === "gifs" && <GifSheet ours close={() => setShelf("")} send={(g) => { setShelf(""); if ("own" in g) void send(`${text.trim()}\n${gifLine(g.own)}`); }} />}
       <form onSubmit={(e: { preventDefault(): void }) => { e.preventDefault(); void send(text); }}>
-        <button type="button" className="plus" aria-label="Photo, GIF or a trick" aria-expanded={shelf === "tricks"} onClick={() => setShelf(shelf === "tricks" ? "" : "tricks")}><Icon d="M12 5v14M5 12h14" /></button>
+        <button type="button" className="plus" aria-label="Make a picture, or add a photo, GIF or trick" aria-expanded={shelf === "tricks"} onClick={() => setShelf(shelf === "tricks" ? "" : "tricks")}><Icon d="M12 5v14M5 12h14" /></button>
         <textarea ref={box} rows={1} value={text} maxLength={8000} aria-label="Say something to Tyrone" placeholder={hearing ? "I'm listening, partner" : "Talk to Tyrone"} enterKeyHint="send"
           onChange={(e: { target: { value: string } }) => setText(e.target.value)}
           onKeyDown={(e: { key: string; shiftKey: boolean; nativeEvent: { isComposing?: boolean }; preventDefault(): void }) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text); } }} />
@@ -247,7 +276,7 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
         <div className="past" role="dialog" aria-label="Past conversations">
           <button className="b pri" onClick={fresh}>New conversation</button>
           {threads.length > 0 && <Box label="Search what you've said" type="search" value={find} onChange={setFind} autoComplete="off" />}
-          {hits ? <ul>{hits.map((h, i) => <li key={i}><button onClick={() => { setFind(""); void open(h.id); }}><b translate="no">{h.text}</b><small translate="no">{h.title}</small></button></li>)}{!hits.length && <li><p className="soft">Nothing about that yet.</p></li>}</ul> : threads.length ? <ul>{threads.map((t) => <li key={t.id} className={t.id === desk.id ? "here" : undefined}><button onClick={() => void open(t.id)}><b translate="no">{t.title}</b><small>{ago(t.at)}</small></button><button className={sure === t.id ? "sure" : undefined} aria-label={`Forget "${t.title}"`} onClick={() => void forget(t.id)}>{sure === t.id ? "Sure?" : <Icon d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7" />}</button></li>)}</ul> : <p className="soft">{isPractice() ? "Conversations are kept on the real site, not here." : "Nothing here yet. Say something and I'll remember it."}</p>}
+          {hits ? <ul>{hits.map((h, i) => <li key={i}><button onClick={() => { setFind(""); void open(h.id); }}><b translate="no">{pullPicture(h.text)?.prompt ?? h.text}</b><small translate="no">{h.title}</small></button></li>)}{!hits.length && <li><p className="soft">Nothing about that yet.</p></li>}</ul> : threads.length ? <ul>{threads.map((t) => <li key={t.id} className={t.id === desk.id ? "here" : undefined}><button onClick={() => void open(t.id)}><b translate="no">{t.title}</b><small>{ago(t.at)}</small></button><button className={sure === t.id ? "sure" : undefined} aria-label={`Forget "${t.title}"`} onClick={() => void forget(t.id)}>{sure === t.id ? "Sure?" : <Icon d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7" />}</button></li>)}</ul> : <p className="soft">{isPractice() ? "Conversations are kept on the real site, not here." : "Nothing here yet. Say something and I'll remember it."}</p>}
           {threads.length > 1 && <button className="b sec" onClick={() => void forget("all")}>{sure === "all" ? "Tap again to forget them all" : "Forget every conversation"}</button>}
           <button className="b sec" onClick={() => go("memory")}>What he remembers about me</button>
           <button className="b sec" onClick={() => go("@tyrone")}>About Tyrone</button>

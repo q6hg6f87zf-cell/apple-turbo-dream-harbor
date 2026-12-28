@@ -24,6 +24,7 @@ export function Rules() {
           <li>What you post: campfire messages, photos, files, stickers, voice messages, notes, votes and high fives.</li>
           <li>Your playground, your card, what you're carrying in Moon Club, and which critters Georgie has made friends with.</li>
           <li>Your conversations with Tyrone, and the notes he keeps about you. You can read, fix or wipe those notes in the Memory app.</li>
+          <li>Pictures you make with the picture maker, and what you asked for. The pictures are private till you share them. Brent can see who asked for what, at which size and what it cost, because he pays for each one.</li>
           <li>Goals and notes you put under his chat. Nobody but you and Tyrone sees them.</li>
           <li>What happens in the public chat of a TikTok LIVE that the site is watching: names, TikTok handles, comments, likes, shares, follows, and each gift with its price and time.</li>
           <li>Draws you run or are in: your name or handle, how many entries you had, and which numbers. The squad can see those, because that's how anybody can check a draw was fair.</li>
@@ -40,7 +41,7 @@ export function Rules() {
         <h2>Who helps run it</h2>
         <ul>
           <li>Vercel runs the site and Neon keeps the database.</li>
-          <li>xAI does Tyrone's thinking. What you say to him goes there, along with his notes on you, your goals and notes, your LIVE totals and what you've said about your LIVEs if you go LIVE, pictures and drawings you show him, and recent campfire talk when he's called over.</li>
+          <li>xAI does Tyrone's thinking. What you say to him goes there, along with his notes on you, your goals and notes, your LIVE totals and what you've said about your LIVEs if you go LIVE, pictures and drawings you show him, and recent campfire talk when he's called over. It also makes the pictures: the picture maker sends it your description and nothing about you.</li>
           <li>Resend delivers emails: codes, and Brent's answers to people who couldn't get in. Cloudflare stores the story videos.</li>
           <li>If you use Discord to come in, Discord tells the site who you are and nothing else.</li>
           <li>The squad's own GIFs come from this site. If Brent switches on the bigger library, those pictures come from KLIPY, who can see that somebody asked for one, but not your name.</li>
@@ -52,7 +53,7 @@ export function Rules() {
         <p>Settings, then Delete my account. Your account, messages, pictures, tickets, conversations, notes and scores are deleted straight away and can't be brought back. What you typed in a TikTok LIVE stays in that LIVE's receipt under your TikTok name, unless you ask Brent to remove it.</p>
         <h2>Asking about any of this</h2>
         <p>Open Help and send Brent a ticket, or message him on <a href={TIKTOK}>TikTok</a>. He'll see it.</p>
-        <p className="soft">Last changed December 27, 2026.</p>
+        <p className="soft">Last changed December 28, 2026.</p>
         <a className="b pri" href="/">Back to the porch</a>
       </div>
     </main>

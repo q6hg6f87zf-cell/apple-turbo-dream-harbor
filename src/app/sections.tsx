@@ -4,8 +4,9 @@ import { canWear, type Ring } from "../lib/home/rings";
 import type { Home, Profile } from "../lib/home/shape";
 import type { Check } from "../lib/home/check.server";
 import type { Oops } from "../lib/home/oops.server";
-import { backup, change, desk, doc, getRings, getSoul, runChecks, isPractice, listen, type Souls } from "./api";
-import { ago, Face, Icon, MiniPic, num, Pick } from "./bits";
+import { pictureLedger, backup, change, desk, doc, getRings, getSoul, runChecks, isPractice, listen, type Souls } from "./api";
+import type { Ledger } from "../lib/home/images.server";
+import { ago, Face, Fold, Icon, MiniPic, num, Pick } from "./bits";
 import { FoilCard } from "./cards";
 import { TIKTOK, WORKS } from "./content";
 import type { Engine } from "./engine";
@@ -154,6 +155,34 @@ function Launch({ oops, clear }: { oops: Oops[]; clear(): void }) {
     </>
   );
 }
+const usd = (n: number) => `US$${n.toFixed(2)}`;
+const KIND: Record<string, string> = { chat: "Private chats", campfire: "Campfire answers", fix: "Fix Prompt" };
+/** Who's made what, what it came to by xAI's own count, and who the daily limit doesn't apply to. */
+function Bill({ people, act, go }: { people: string[]; act(body: object, line: string): Promise<{ ok: boolean }>; go: Go }) {
+  const [l, setL] = useState<Ledger | null | undefined>(undefined);
+  const [who, setWho] = useState("");
+  const load = useCallback(async () => setL(await pictureLedger()), []);
+  useEffect(() => void load(), [load]);
+  if (!l) return <p className="soft" role="status">{l === null ? "Couldn't get the bill. Try again in a moment." : "Adding it up."}</p>;
+  const put = async (u: string, team: boolean) => { await act({ who: u, team }, team ? "On the team, boss. No limit for them." : "Back to counting theirs, boss."); setWho(""); await load(); };
+  const name = who.trim().toLowerCase().replace(/^@/, "");
+  return (
+    <>
+      <dl className="facts">
+        {l.pictures.map((p) => <div key={p.size}><dt>Pictures at {p.size.toUpperCase()}</dt><dd>{num(p.made)}</dd></div>)}
+        <div><dt>Didn't come out</dt><dd>{num(l.failed)}</dd></div>
+        <div><dt>Pictures cost</dt><dd>{usd(l.usd)}</dd></div>
+        {l.talk.map((t) => <div key={t.kind}><dt>{KIND[t.kind] ?? t.kind}, {num(t.n)}</dt><dd>{usd(t.usd)}</dd></div>)}
+      </dl>
+      <p className="fine">Costs are what xAI says each one came to. Their own bill has the last word.</p>
+      <h3>On the team</h3>
+      <p className="fine">You're never counted, and neither is anybody here.</p>
+      <div className="mem">{l.team.map((u) => <div key={u}><span>@{u}</span><button onClick={() => void put(u, false)}>Take off</button></div>)}</div>
+      <form className="pin" onSubmit={(e) => { e.preventDefault(); if (people.includes(name)) void put(name, true); }}><Box label="Add a username" prefix="@" value={who} onChange={setWho} autoCapitalize="none" autoComplete="off" /><button className="b sec" disabled={!people.includes(name) || l.team.includes(name)}>Add</button></form>
+      {l.rows.length > 0 && <><h3>Lately</h3><ul className="billed">{l.rows.map((r, i) => <li key={r.at + i}><b><button className="link" onClick={() => go(`@${r.u}`)}>@{r.u}</button></b><small>{r.size.toUpperCase()}, {r.ratio}, {ago(r.at)}{r.state === "done" ? `, ${usd(r.usd)}` : r.state === "held" ? ", on its way" : `, didn't come out (${r.why})`}</small><span>{r.prompt}</span></li>)}</ul></>}
+    </>
+  );
+}
 function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
   const [d, setD] = useState<DeskData | null>(null);
   const [sure, setSure] = useState("");
@@ -189,6 +218,8 @@ function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
       <h3>Events and draws</h3>
       <p>Add events in the Calendar. In Draws, switch on Official and the winner goes to the campfire.</p>
       <div className="row2"><button className="b sec" onClick={() => go("calendar")}>Open Calendar</button><button className="b sec" onClick={() => go("draws")}>Open Draws</button></div>
+      <h3>Pictures and the xAI bill</h3>
+      <Fold title="The last 30 days"><Bill people={d.people.filter((p) => !p.banned).map((p) => p.username)} act={act} go={go} /></Fold>
       <h3>What Tyrone reads</h3>
       <Papers2 say={say} />
       <h3>Keep a copy of everything</h3>

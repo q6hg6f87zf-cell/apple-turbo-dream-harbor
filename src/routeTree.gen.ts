@@ -38,6 +38,7 @@ import { Route as ApiHomeStoriesRouteImport } from './routes/api/home/stories'
 import { Route as ApiHomeDocRouteImport } from './routes/api/home/doc'
 import { Route as ApiHomeNowRouteImport } from './routes/api/home/now'
 import { Route as ApiHomeRingRouteImport } from './routes/api/home/ring'
+import { Route as ApiHomeImageRouteImport } from './routes/api/home/image'
 import { Route as ApiHomeFireRouteImport } from './routes/api/home/fire'
 import { Route as ApiHomeClubRouteImport } from './routes/api/home/club'
 import { Route as ApiLiveHookRouteImport } from './routes/api/live/hook'
@@ -195,6 +196,11 @@ const ApiHomeRingRoute = ApiHomeRingRouteImport.update({
   path: '/api/home/ring',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHomeImageRoute = ApiHomeImageRouteImport.update({
+  id: '/api/home/image',
+  path: '/api/home/image',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHomeFireRoute = ApiHomeFireRouteImport.update({
   id: '/api/home/fire',
   path: '/api/home/fire',
@@ -281,6 +287,7 @@ export interface FileRoutesByFullPath {
   '/api/home/doc': typeof ApiHomeDocRoute
   '/api/home/now': typeof ApiHomeNowRoute
   '/api/home/ring': typeof ApiHomeRingRoute
+  '/api/home/image': typeof ApiHomeImageRoute
   '/api/home/fire': typeof ApiHomeFireRoute
   '/api/home/club': typeof ApiHomeClubRoute
   '/api/live/hook': typeof ApiLiveHookRoute
@@ -323,6 +330,7 @@ export interface FileRoutesByTo {
   '/api/home/doc': typeof ApiHomeDocRoute
   '/api/home/now': typeof ApiHomeNowRoute
   '/api/home/ring': typeof ApiHomeRingRoute
+  '/api/home/image': typeof ApiHomeImageRoute
   '/api/home/fire': typeof ApiHomeFireRoute
   '/api/home/club': typeof ApiHomeClubRoute
   '/api/live/hook': typeof ApiLiveHookRoute
@@ -366,6 +374,7 @@ export interface FileRoutesById {
   '/api/home/doc': typeof ApiHomeDocRoute
   '/api/home/now': typeof ApiHomeNowRoute
   '/api/home/ring': typeof ApiHomeRingRoute
+  '/api/home/image': typeof ApiHomeImageRoute
   '/api/home/fire': typeof ApiHomeFireRoute
   '/api/home/club': typeof ApiHomeClubRoute
   '/api/live/hook': typeof ApiLiveHookRoute
@@ -410,6 +419,7 @@ export interface FileRouteTypes {
     | '/api/home/doc'
     | '/api/home/now'
     | '/api/home/ring'
+    | '/api/home/image'
     | '/api/home/fire'
     | '/api/home/club'
     | '/api/live/hook'
@@ -452,6 +462,7 @@ export interface FileRouteTypes {
     | '/api/home/doc'
     | '/api/home/now'
     | '/api/home/ring'
+    | '/api/home/image'
     | '/api/home/fire'
     | '/api/home/club'
     | '/api/live/hook'
@@ -494,6 +505,7 @@ export interface FileRouteTypes {
     | '/api/home/doc'
     | '/api/home/now'
     | '/api/home/ring'
+    | '/api/home/image'
     | '/api/home/fire'
     | '/api/home/club'
     | '/api/live/hook'
@@ -537,6 +549,7 @@ export interface RootRouteChildren {
   ApiHomeDocRoute: typeof ApiHomeDocRoute
   ApiHomeNowRoute: typeof ApiHomeNowRoute
   ApiHomeRingRoute: typeof ApiHomeRingRoute
+  ApiHomeImageRoute: typeof ApiHomeImageRoute
   ApiHomeFireRoute: typeof ApiHomeFireRoute
   ApiHomeClubRoute: typeof ApiHomeClubRoute
   ApiLiveHookRoute: typeof ApiLiveHookRoute
@@ -755,6 +768,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHomeRingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/home/image': {
+      id: '/api/home/image'
+      path: '/api/home/image'
+      fullPath: '/api/home/image'
+      preLoaderRoute: typeof ApiHomeImageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/home/fire': {
       id: '/api/home/fire'
       path: '/api/home/fire'
@@ -865,6 +885,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHomeDocRoute: ApiHomeDocRoute,
   ApiHomeNowRoute: ApiHomeNowRoute,
   ApiHomeRingRoute: ApiHomeRingRoute,
+  ApiHomeImageRoute: ApiHomeImageRoute,
   ApiHomeFireRoute: ApiHomeFireRoute,
   ApiHomeClubRoute: ApiHomeClubRoute,
   ApiLiveHookRoute: ApiLiveHookRoute,

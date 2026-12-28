@@ -1,3 +1,4 @@
+import { Viewer } from "./Pictures";
 import { findGifs, gifName, GIFS, type Gif } from "../lib/home/gifs";
 import { moreGifs } from "./api";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -273,15 +274,7 @@ export function Pic({ m, name }: { m: NonNullable<Said["media"]>; name: string }
   );
 }
 export function BigPic({ m, name, close, find }: { m: NonNullable<Said["media"]>; name: string; close(): void; /** Back to where it was said. */ find?: () => void }) {
-  const box = useRef<HTMLDialogElement>(null);
-  const [note, setNote] = useState("");
-  useEffect(() => { box.current?.showModal(); }, []);
-  return (
-    <dialog ref={box} className="bigpic" aria-label="Photo" onClose={close} onClick={(e) => e.target === e.currentTarget && box.current?.close()}>
-      <img src={mediaUrl(m.id)} alt="" />
-      <footer><b translate="no">{name}</b>{note && <span role="status">{note}</span>}{find && <button className="b sec" onClick={() => { box.current?.close(); find(); }}>Go to it</button>}<button className="b pri" onClick={async () => { setNote(""); setNote((await keep(m)) ? "" : "That didn't download. Try again."); }}>Save</button><button className="b sec" onClick={() => box.current?.close()}>Close</button></footer>
-    </dialog>
-  );
+  return <Viewer photo={m.id} close={close}><b translate="no">{name}</b>{find && <button className="b sec" onClick={find}>Go to it</button>}</Viewer>;
 }
 const kb = (n = 0) => (n > 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
 const TINT: Record<string, string> = { pdf: "#e0382e", docx: "#2f5cff", xlsx: "#1f9a58", pptx: "#e8641c", mp3: "#a04bff", csv: "#1f9a58" };

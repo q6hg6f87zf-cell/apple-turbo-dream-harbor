@@ -175,6 +175,18 @@ A full chat, not a side box. `/api/home/talk` streams from Grok when `XAI_API_KE
 
 **Under the chat** (`pocket.ts`, `Pockets.tsx`): Goals, Notes, Memory and Sketch. In private chats only, he can add to them by ending a reply with `[[goal: ...]]`, `[[note: ...]]` or `[[done: ...]]`, taken out by `splitNotes()` like the memory ones. A sketch is sent to him as a picture.
 
+**The picture maker** (`Pictures.tsx`, `works.ts`, `images.ts`, `images.server.ts`, `/api/home/image`) asks xAI's `grok-imagine-image-2.0` for one still picture. There's no video anywhere, on purpose.
+
+- *Limits.* `images.ts` has them: 2 a day at 1K, 1 a day at 2K, separate, from midnight to midnight in `RESET_ZONE`. Vercel can override them (see Settings). The page only shows the numbers; `hold()` enforces them.
+- *Reserve, then commit.* `hold()` puts a numbered row in `squad_image` before xAI is asked. A unique index on person, day, size and number means the database itself won't let two requests have the same slot, however close together they land. `commit()` saves the picture, the slot and the chat message in one statement. `refund()` lets go of the slot if anything goes wrong, moderation included. A row left behind by a crash is swept up after ten minutes. A press has its own key, so the same press sent twice is one picture.
+- *Failures* are free but not endless: `TRIES_A_DAY` counts every go, and `EVERYONE_A_DAY` caps the whole site.
+- *Nothing expires.* It asks for `b64_json`, so there's never a temporary link. If xAI sends one anyway it's fetched on the spot, and only from xAI. Pictures live in `squad_media`. Anything over 4 MB is sent to the browser in pieces, because Vercel won't send more than 4.5 MB whole.
+- *The answer is a stream*: `{thread}`, a `{beat}` every four seconds, then `{photo}` or `{why}`, with the new quota. If the line drops the page asks `?key=` how it went, so a locked phone never loses a picture.
+- *The team* (`squad_team`, kept by account) and Brent aren't counted. Brent adds people on his desk, where he can also see who made what and what it cost.
+- *Fix Prompt* sends their words as JSON data under fixed instructions, has its own limit (`FIXES_AN_HOUR`, `FIXES_A_DAY`), and can only ever fill in the text box.
+- *Costs* come from xAI's `usage.cost_in_usd_ticks`: pictures on their own row, chat, campfire and Fix Prompt in `squad_spend`.
+- *Trying it without a key:* a preview draws its own picture, keeps the same count, and fails if the prompt has "fail" or "refuse" in it. `localStorage.removeItem("moon-practice-pictures")` starts a new day there.
+
 **The sketch pad** (`Sketch.tsx`, geometry and painting in `collage.ts`) is a list of layers: pen lines, words, pictures and shapes. Everything but the pen lines can be dragged, pinched and turned, and the page is painted again from the list each time. The eraser takes ink off through a spare canvas, so it never touches a photo. It's kept in IndexedDB on their device. He's sent the finished picture, and the words on it as text.
 
 ## Dressing a page
@@ -222,6 +234,11 @@ Errors from browsers (`oops()` in `api.ts`) and from the server (`members()` in 
 | `MEMBER_LIVES` | Vercel, optional | how many members' LIVEs to watch at once (5) |
 | `XAI_API_KEY` | Vercel, optional | lets people talk to Tyrone |
 | `GROK_CHAT_MODEL` | Vercel, optional | which Grok to use |
+| `IMAGES_1K_A_DAY`, `IMAGES_2K_A_DAY` | Vercel, optional | pictures per person per day, if not 2 and 1 |
+| `IMAGES_EVERYONE_A_DAY` | Vercel, optional | pictures a day for the whole site (150) |
+| `IMAGE_RESET_ZONE` | Vercel, optional | whose midnight starts a new day (`America/Edmonton`) |
+| `IMAGE_QUALITY` | Vercel, optional | `low` makes pictures cheaper; otherwise `medium` |
+| `GROK_FIX_MODEL` | Vercel, optional | which Grok does Fix Prompt, if not the chat one |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Vercel | "Continue with Discord", and linking it |
 | `RESEND_API_KEY` | Vercel, optional | emails with codes in them |
 | `MAIL_FROM` | Vercel, optional | who they come from, if not `tyrone@thehollowrealm.com` |
