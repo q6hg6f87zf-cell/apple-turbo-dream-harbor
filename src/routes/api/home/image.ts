@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
 import { allow } from "@/lib/home/accounts.server";
 import { members } from "@/lib/home/guard.server";
-import { FIXES_A_DAY, FIXES_AN_HOUR, MOST_ROUGH, neverOf, readKind, readPrompt, readRatio, readRefs, readSize, readStyle, TRIES_A_DAY, type Why } from "@/lib/home/images";
+import { FIXES_A_DAY, FIXES_AN_HOUR, MOST_ROUGH, neverOf, readKind, readPrompt, readRatio, readRefs, readSize, readStyle, soon, TRIES_A_DAY, type Why } from "@/lib/home/images";
 import { commit, decent, draw, fix, fixAllowed, hold, imagesOn, making, mine, note, one, onTeam, paused, quota, refund, settle, spent, starts } from "@/lib/home/images.server";
 import { oops } from "@/lib/home/oops.server";
 
@@ -31,9 +31,9 @@ export const Route = createFileRoute("/api/home/image")({
           return r ? json({ ok: true, prompt: r.prompt }) : json({ error: "lost" }, 502);
         }
         if (body.do !== "make") return json({ error: "nothing to do" }, 400);
-        const [key, size, ratio, prompt] = [uuid(body.key), readSize(body.size), readRatio(body.ratio), readPrompt(body.prompt)];
+        const [key, wanted, ratio, prompt] = [uuid(body.key), readSize(body.size), readRatio(body.ratio), readPrompt(body.prompt)];
         // Anything that isn't on the list is refused, not rounded to the nearest thing that is.
-        if (!size) return json({ error: "size" }, 400);
+        if (!wanted) return json({ error: "size" }, 400);
         if (!ratio) return json({ error: "ratio" }, 400);
         if (!key) return json({ error: "key" }, 400);
         if (!prompt) return json({ error: "prompt" }, 422);
@@ -43,6 +43,8 @@ export const Route = createFileRoute("/api/home/image")({
         if (Array.isArray(body.refs) && body.refs.length !== refs.length) return json({ error: "refs" }, 400);
         const before = await quota(sql, me);
         if (before.paused) return json({ error: "paused" }, 503);
+        // A size that's coming soon is made at the everyday one instead, whoever's asking.
+        const size = soon(before, wanted) ? "1k" : wanted;
         const from = refs.length ? await starts(sql, me, refs) : [];
         if (!from) return json({ error: "gone" }, 404);
         const full = (q: typeof before) => json({ error: "limit", bucket: size, remaining: q.remaining, resetAt: q.resetAt }, 429);

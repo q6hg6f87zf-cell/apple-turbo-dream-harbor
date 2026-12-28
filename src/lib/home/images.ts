@@ -4,8 +4,12 @@
  */
 export const SIZES = ["1k", "2k"] as const;
 export type Size = (typeof SIZES)[number];
-/** Pictures per person per day. Each size is counted by itself. */
-export const A_DAY: Record<Size, number> = { "1k": 2, "2k": 1 };
+/**
+ * Pictures per person per day. Each size is counted by itself. None at all means it's coming soon: nobody can make one, the team included,
+ * and it says so where the size is picked. Setting IMAGES_2K_A_DAY in Vercel opens it.
+ */
+export const A_DAY: Record<Size, number> = { "1k": 5, "2k": 0 };
+export const soon = (q: Pick<Quota, "limits">, s: Size) => q.limits[s] === 0;
 /** When a day starts and ends: midnight here, summer and winter. */
 export const RESET_ZONE = "America/Edmonton";
 /** For the whole site, so a bad day can only cost so much. */
@@ -135,4 +139,4 @@ export const PICTURE_NOTE = `PICTURES. You can make pictures here, in the ${KILN
 - A line like "::picture 2k 3:4::" from them means they used the maker themselves, and the words after it are what they asked for. "Here's your picture." is one turning up. Never write a "::picture" line yourself.
 - It makes still pictures only, never video.`;
 /** What he knows about how many are left, so he never promises one that can't come. */
-export const leftNote = (q: Quota) => (q.paused ? `The ${KILN} is closed for upgrades just now, so you can't make a picture. Say so, and that it'll be back.` : q.free ? "This person has no limit on pictures." : `Pictures this person has left today: ${q.remaining["1k"]} at 1K and ${q.remaining["2k"]} at 2K. More at midnight in Alberta. If there are none, say so and don't write the line.`);
+export const leftNote = (q: Quota) => (q.paused ? `The ${KILN} is closed for upgrades just now, so you can't make a picture. Say so, and that it'll be back.` : (soon(q, "2k") ? "2K pictures are coming soon and can't be made yet, by anybody. If they ask for one, say so and make it at 1k. " : "") + (q.free ? "This person has no limit on pictures." : `Pictures this person has left today: ${q.remaining["1k"]} at 1K${soon(q, "2k") ? "" : ` and ${q.remaining["2k"]} at 2K`}. More at midnight in Alberta. If there are none, say so and don't write the line.`));

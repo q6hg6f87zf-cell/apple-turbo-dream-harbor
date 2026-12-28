@@ -5,7 +5,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "../db";
 import { join, makeOwner, meet, openSession, saveProfile, whoIs, type Account } from "./accounts.server";
-import { A_DAY, compose, dayIn, leftNote, MOST_PROMPT, nearest, neverOf, pictureLine, plainOrder, pullPicture, RATIOS, readPrompt, readRatio, readSize, resetAfter, RESET_ZONE, SIZES, wide } from "./images";
+import { A_DAY as SHIPPED, compose, dayIn, leftNote, MOST_PROMPT, nearest, neverOf, pictureLine, plainOrder, pullPicture, RATIOS, readPrompt, readRatio, readSize, resetAfter, RESET_ZONE, SIZES, soon, wide } from "./images";
 import { commit, decent, lastSeen, paused, setPaused, starts, draw, fix, fixAllowed, hold, ledger, limits, making, mine, note, one, quota, refund, setTeam, sizeOf, spent, sweep } from "./images.server";
 import { loadMedia, saveMedia, saveSmall, storeSize, stow, tidyStore } from "./media.server";
 import { splitNotes } from "./docs";
@@ -27,6 +27,10 @@ async function person(username: string): Promise<Account> {
 }
 let n = 0;
 const key = () => `00000000-0000-4000-8000-${String((n += 1)).padStart(12, "0")}`;
+/** Most of these want both sizes open, so they run on numbers of their own. */
+const A_DAY = { "1k": 2, "2k": 1 };
+const OPEN = { IMAGES_1K_A_DAY: "2", IMAGES_2K_A_DAY: "1" };
+Object.assign(process.env, OPEN);
 const ask = (size: "1k" | "2k" = "1k", prompt = "a moose on a porch") => ({ ...plainOrder({ size, ratio: "3:4", prompt }), key: key() });
 const PNG = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"), Buffer.from([0, 0, 3, 0, 0, 0, 4, 0]), Buffer.alloc(60, 1)]);
 const pic = { mime: "image/png", body: PNG, w: 768, h: 1024, ticks: 600_000_000 };
@@ -169,8 +173,21 @@ test("the numbers can be changed from Vercel, and nonsense is ignored", async ()
   assert.ok((await hold(sql, a, ask(), NOON)).ok && (await hold(sql, a, ask(), NOON)).ok);
   assert.deepEqual(await hold(sql, a, ask(), NOON), { ok: false, error: "everyone" });
   Object.assign(process.env, { IMAGES_1K_A_DAY: "lots", IMAGES_2K_A_DAY: "-1", IMAGE_RESET_ZONE: "Mars/Base", IMAGES_EVERYONE_A_DAY: "" });
-  assert.deepEqual(limits(), { "1k": 2, "2k": 1, everyone: 150, zone: RESET_ZONE });
+  assert.deepEqual(limits(), { ...SHIPPED, everyone: 150, zone: RESET_ZONE });
   for (const k of ["IMAGES_1K_A_DAY", "IMAGES_2K_A_DAY", "IMAGE_RESET_ZONE", "IMAGES_EVERYONE_A_DAY"]) delete process.env[k];
+  Object.assign(process.env, OPEN);
+});
+test("what everybody really gets is five at 1K, and 2K is coming soon for all of them, the team too", async () => {
+  for (const k of Object.keys(OPEN)) delete process.env[k];
+  const a = await person("ada_m");
+  const q = await quota(sql, a, NOON);
+  assert.deepEqual(q.remaining, { "1k": 5, "2k": 0 });
+  assert.ok(soon(q, "2k") && !soon(q, "1k"));
+  assert.match(leftNote({ ...q, free: true }), /2K pictures are coming soon/);
+  const taps = await Promise.all(Array.from({ length: 9 }, () => hold(sql, a, ask(), NOON)));
+  assert.equal(taps.filter((r) => r.ok).length, 5);
+  assert.deepEqual(SHIPPED, { "1k": 5, "2k": 0 });
+  Object.assign(process.env, OPEN);
 });
 
 const answers = (...list: (() => Response)[]) => { const seen: { url: string; body: Record<string, unknown>; auth: string }[] = []; const send = (async (u: string, o?: RequestInit) => { seen.push({ url: String(u), body: o?.body ? JSON.parse(String(o.body)) : {}, auth: String((o?.headers as Record<string, string>)?.Authorization ?? "") }); return (list[Math.min(seen.length, list.length) - 1])(); }) as unknown as typeof fetch; return { send, seen }; };

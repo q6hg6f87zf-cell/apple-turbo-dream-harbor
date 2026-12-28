@@ -3,11 +3,11 @@ import type { Act, Bag, Gave } from "../lib/home/bag";
 import { BH, BW, drawerOf, hasBit, LIVE_BITS, MOST_PINS, MOST_WORDS, NOTE_FONTS, PIC_LOOKS, STAMPS, type Bit, type Board, type Ink, type Note, type Photo, type Pin, type Stamp, type Stroke, type Up } from "../lib/home/board";
 import type { Wall } from "../lib/home/board.server";
 import { craft, CRAFTS, type Made } from "../lib/home/crafts";
-import { critter, CRITTERS, inSlot, item, owns, type Slot, type Stats } from "../lib/home/goods";
+import { critter, CRITTERS, type Slot, type Stats } from "../lib/home/goods";
 import { LETTERS } from "../lib/home/letters";
 import { CARDS, placeName, PLACES } from "../lib/home/trips";
 import { fire, mediaUrl, onBoard, sendMedia } from "./api";
-import { Icon, num } from "./bits";
+import { Icon } from "./bits";
 import { keptPage, loadFont, paintPage, W as SW, H as SH } from "./collage";
 import type { Engine } from "./engine";
 import { giveFile, openPhoto } from "./framing";
@@ -18,14 +18,14 @@ import { useSpot } from "./spot";
 import { FH, FW, isDark, OFF, paintLights, paintMade, paintPin, paintStamp, paintWall, paperColour, paperHasColour, sizeOf, space, stroke, table, under, using } from "./wallpaint";
 import { asBlob, boardPicture, forTyrone, nextId, poolOf, saveBoard, useArt, useWall, fetchWall, putWall } from "./walls";
 import { useWorks } from "./works";
-import { Price } from "./Workshop";
+import { mine as theirs, More } from "./till";
 
-export type Mine = { bag: Bag; stats: Stats; dust: number; act(a: Act): Promise<Gave | null>; buy(id: string): Promise<boolean> };
+export type Mine = { bag: Bag; stats: Stats; act(a: Act): Promise<Gave | null> };
 type P = { who?: string; mine?: Mine; owner?: boolean; say: Engine["say"]; go(p: string): void; close(): void };
 const DOT = 1.4;
 
 /** A canvas that paints itself again whenever `on` changes. */
-function Paint({ w, h, on, draw, label = "" }: { w: number; h: number; on: string; draw(x: CanvasRenderingContext2D): void; label?: string }) {
+export function Paint({ w, h, on, draw, label = "" }: { w: number; h: number; on: string; draw(x: CanvasRenderingContext2D): void; label?: string }) {
   const c = useRef<HTMLCanvasElement>(null);
   const now = useRef(draw);
   now.current = draw;
@@ -143,7 +143,7 @@ const DARK: Record<string, true> = { chalk: true, sky: true, barn: true, brick: 
 const TABS: [string, string, string][] = [["move", "Move", "M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"], ["note", "Note", "M5 4h14v11l-5 5H5zM14 20v-5h5M8 9h8M8 12.500h5"], ["pics", "Pictures", "M4 6h16v13H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01"], ["things", "Things", "M12 3l2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z"], ["make", "Georgie", "M6 8h12v9H6zM9 12h.01M15 12h.01M10 8V5M12 17v3M12 21h.01"], ["pen", "Draw", "M4 20l4-1L19 8l-3-3L5 16z"], ["rub", "Rub out", "M8 19l-4-4 10-10 6 6-8 8zM10 9l6 6M12 19h8"], ["look", "Style", "M4 4h16v16H4zM8 8h8v8H8z"]];
 /** Turning, sizing, saving and every drawer there is. */
 function Kit({ wall, mine, say, go }: { wall: Wall; mine: Mine; say: Engine["say"]; go(p: string): void }) {
-  const { bag, stats, dust, act, buy } = mine;
+  const { bag, stats, act } = mine;
   const c = useRef<HTMLCanvasElement>(null);
   const [board, setBoard] = useState<Board>(wall.board);
   const [past, setPast] = useState<Board[]>([]);
@@ -154,8 +154,6 @@ function Kit({ wall, mine, say, go }: { wall: Wall; mine: Mine; say: Engine["say
   const [ink, setInk] = useState<Ink>("pencil");
   const [col, setCol] = useState(DARK[wall.board.base] ? "#ffffff" : INK_COLOURS[0]);
   const [w, setW] = useState(14);
-  const [want, setWant] = useState("");
-  const [buying, setBuying] = useState(false);
   const [note, setNote] = useState("");
   const [state, setState] = useState<"" | "saving" | "saved" | "stuck">("");
   const now = useRef(board);
@@ -171,10 +169,7 @@ function Kit({ wall, mine, say, go }: { wall: Wall; mine: Mine; say: Engine["say
   const see = live.current;
   using(see);
   const chosen = board.all.find((u): u is Pin => u.k !== "line" && u.id === on) ?? null;
-  // Something they're trying out and don't own shows here and nowhere else.
-  const [wantSlot, wantId] = want.split(":") as [Slot, string];
-  const shown: Board = want && ["base", "edge", "hold", "lights"].includes(wantSlot) ? { ...board, [wantSlot]: wantId } : want && chosen?.k === "note" && (wantSlot === "paper" || wantSlot === "ink") ? { ...board, all: board.all.map((u) => (u.id === chosen.id ? { ...chosen, [wantSlot]: wantId } as Note : u)) } : board;
-  const art = useArt(see, shown);
+  const art = useArt(see, board);
 
   // ---- saving, a moment after they stop ----
   const waiting = useRef(false);
@@ -200,8 +195,8 @@ function Kit({ wall, mine, say, go }: { wall: Wall; mine: Mine; say: Engine["say
 
   // ---- painting ----
   const sheet = () => { if (!spare.current) { const k = document.createElement("canvas"); k.width = FW * DOT; k.height = FH * DOT; spare.current = k.getContext("2d")!; } return spare.current; };
-  const painted = useRef(shown);
-  painted.current = shown;
+  const painted = useRef(board);
+  painted.current = board;
   const draw = useCallback((b: Board = painted.current) => {
     const x = c.current?.getContext("2d");
     if (!x) return;
@@ -217,7 +212,7 @@ function Kit({ wall, mine, say, go }: { wall: Wall; mine: Mine; say: Engine["say
     x.beginPath(); x.moveTo(hx - 9, hy - 9); x.lineTo(hx + 9, hy + 9); x.moveTo(hx + 1, hy + 10); x.lineTo(hx + 10, hy + 10); x.lineTo(hx + 10, hy + 1); x.moveTo(hx - 1, hy - 10); x.lineTo(hx - 10, hy - 10); x.lineTo(hx - 10, hy - 1); x.stroke(); x.restore();
   }, [on]);
   const frame = useRef(0);
-  useLayoutEffect(() => { if (!art) return; cancelAnimationFrame(frame.current); frame.current = requestAnimationFrame(() => draw()); return () => cancelAnimationFrame(frame.current); }, [draw, board, art, want, bag.made]);
+  useLayoutEffect(() => { if (!art) return; cancelAnimationFrame(frame.current); frame.current = requestAnimationFrame(() => draw()); return () => cancelAnimationFrame(frame.current); }, [draw, board, art, bag.made]);
 
   // ---- fingers ----
   const spot = (e: { clientX: number; clientY: number }): [number, number] => { const b = c.current!.getBoundingClientRect(); return [((e.clientX - b.left) / b.width) * FW - OFF, ((e.clientY - b.top) / b.height) * FH - OFF]; };
@@ -242,7 +237,7 @@ function Kit({ wall, mine, say, go }: { wall: Wall; mine: Mine; say: Engine["say
     if (hold.current && fingers.current.size === 2) { const t = now.current.all.find((u): u is Pin => u.k !== "line" && u.id === hold.current!.t.id)!; hold.current = { ...hold.current, t, from: [...fingers.current.values()], pull: false }; return; }
     const grab = chosen && Math.hypot(...(table.corner(chosen).map((v, i) => v - p[i]) as [number, number])) < 54;
     const t = grab || (chosen && table.on(chosen, p, 20)) ? chosen : under(now.current.all, p);
-    if (t?.id !== on) { setWant(""); setOn(t?.id ?? 0); if (t) buzz(5); }
+    if (t?.id !== on) { setOn(t?.id ?? 0); if (t) buzz(5); }
     hold.current = t ? { t, from: [p], board: now.current, pull: Boolean(grab), moved: false } : null;
   };
   const move = (e: PointerEvent<HTMLCanvasElement>) => {
@@ -288,7 +283,7 @@ function Kit({ wall, mine, say, go }: { wall: Wall; mine: Mine; say: Engine["say
   };
   const last = useRef<Partial<Note>>({});
   const write = () => { put({ k: "note", s: 1, text: "", paper: last.current.paper ?? "sticky", c: last.current.c ?? NOTE_COLOURS[nextId(now.current) % 5], font: last.current.font ?? "Caveat", ink: last.current.ink ?? "pencil", ic: last.current.ic ?? INK_COLOURS[0] } as Omit<Note, "id" | "x" | "y" | "r">); setTimeout(() => typing.current?.focus(), 60); };
-  const drop = () => { set({ ...now.current, all: now.current.all.filter((u) => u.id !== on) }); setOn(0); setWant(""); };
+  const drop = () => { set({ ...now.current, all: now.current.all.filter((u) => u.id !== on) }); setOn(0); };
   const change = (t: Pin, quiet = false) => { if (t.k === "note") last.current = { paper: t.paper, c: t.c, font: t.font, ink: t.ink, ic: t.ic }; set({ ...board, all: swap(t) }, quiet ? null : board); };
   const order = (up: boolean) => { const all = [...board.all]; const i = all.findIndex((u) => u.id === on); const j = up ? all.findIndex((u, n) => n > i && u.k !== "line") : all.findLastIndex((u, n) => n < i && u.k !== "line"); if (j < 0) return; const [t] = all.splice(i, 1); all.splice(j, 0, t); set({ ...board, all }); buzz(6); };
   // Notes nobody wrote on come down by themselves.
@@ -319,15 +314,14 @@ function Kit({ wall, mine, say, go }: { wall: Wall; mine: Mine; say: Engine["say
   const collect = async () => { const g = await act({ do: "made" }); if (g?.made) { const made = [...bag.made, g.made]; live.current = { ...live.current, made }; using(live.current); putWall({ ...wall, board: now.current, made }); buzz([10, 40, 10]); put({ k: "bit", g: `made:${g.made.id}`, s: 0.95 } as Omit<Bit, "id" | "x" | "y" | "r">); say(craft(g.made.k)?.about ?? "", "cheer"); } };
   const up = new Set(board.all.flatMap((u) => (u.k === "bit" ? [u.g] : [])));
   const drawer = useMemo(() => drawerOf(bag, stats), [bag, stats]);
-  const pay = async (id: string) => { setBuying(true); const ok = await buy(id); setBuying(false); if (!ok) return; setWant(""); wear(id); };
-  /** Uses something they own. What they don't, they get to try. */
+  /** Uses something of theirs, or something they've just been to the Store for. */
   const wear = (id: string) => { const [slot, k] = id.split(":"); if (["base", "edge", "hold", "lights"].includes(slot)) { set({ ...now.current, [slot]: k }); if (slot === "base" && (col === "#ffffff" || col === INK_COLOURS[0])) setCol(DARK[k] ? "#ffffff" : INK_COLOURS[0]); } else if (slot === "ink") { if (chosen?.k === "note") change({ ...chosen, ink: k as Ink }); else setInk(k as Ink); } else if (slot === "paper" && chosen?.k === "note") change({ ...chosen, paper: k, ...(k === "moon" && !(chosen.ic === "#ffffff") ? { ic: "#ffe9b8" } : chosen.paper === "moon" ? { ic: INK_COLOURS[0] } : {}) }); };
-  const rack = (slot: Slot, picked: string, art2: (k: string) => ReactNode, kind = "") => <div className={`wbrack ${kind}`}>{inSlot(slot).map((g) => { const k = g.id.split(":")[1]; const got = owns(g.id, stats); return <button key={k} className={got ? undefined : "locked"} aria-pressed={(want === g.id ? k : picked) === k} onClick={() => { if (got) { setWant(""); wear(g.id); } else setWant(g.id); }}>{art2(k)}<b>{g.name}</b>{!got && <small>{g.need.dust !== undefined ? `${g.need.dust} dust` : "Locked"}</small>}</button>; })}</div>;
+  const rack = (slot: Slot, picked: string, art2: (k: string) => ReactNode, kind = "") => <div className={`wbrack ${kind}`}>{theirs(slot, stats).map((g) => { const k = g.id.split(":")[1]; return <button key={k} aria-pressed={picked === k} onClick={() => wear(g.id)}>{art2(k)}<b>{g.name}</b></button>; })}<More slot={slot} stats={stats} use={wear} /></div>;
   const swatch = (b: Partial<Board>) => <Paint w={96} h={96 * (FH / FW)} on={JSON.stringify(b) + wall.mini.trim + wall.mini.paint} draw={(x) => { const s = document.createElement("canvas"); s.width = 192; s.height = Math.round(192 * (FH / FW)); paintWall(s.getContext("2d")!, { wall: { ...live.current, stuck: [] }, board: { ...board, ...b, all: [] }, pics: new Map(), say: tr }); x.drawImage(s, 0, 0, 96, 96 * (FH / FW)); }} />;
   const sample = (n: Partial<Note>, h = 74) => <Paint w={96} h={h} on={JSON.stringify(n) + art} draw={(x) => { const p: Note = { id: 3, k: "note", text: n.paper === "none" || n.ink ? "Aa" : "", paper: "sticky", c: "#ffd95a", font: "Caveat", ink: "pencil", ic: INK_COLOURS[0], x: 48, y: h / 2, s: 1, r: -0.04, ...n }; const [a, b] = sizeOf(p); paintPin(x, { ...p, s: Math.min(84 / a, (h - 14) / b), y: h / 2 + 3 }, { wall: live.current, pics: new Map(), say: (s) => s }, "tacks"); }} />;
   const dots = (list: string[], now2: string, pick: (k: string) => void, label: string) => <div className="inks2" role="group" aria-label={label}>{list.map((k) => <button key={k} aria-label={k} aria-pressed={now2 === k} style={{ background: k }} onClick={() => pick(k)} />)}<label aria-label="Any colour" style={{ background: "conic-gradient(#ff4f7a,#ffb52e,#5cffb0,#3a86ff,#a04bff,#ff4f7a)" }}><input type="color" value={now2} onChange={(e: { target: { value: string } }) => pick(e.target.value)} /></label></div>;
   const act2 = (name: string, d: string, f: () => void, off = false) => <button type="button" aria-label={name} title={tr(name)} disabled={off} onClick={f}><Icon d={d} /></button>;
-  const tab = (k: string) => { setWant(""); setNote(""); if (k === "note") return write(); if (k === "move" || k === "pen" || k === "rub") { setTool(k); setTray(""); if (k !== "move") setOn(0); return; } setOn(0); setTool("move"); setTray(tray === k ? "" : (k as Tray)); };
+  const tab = (k: string) => { setNote(""); if (k === "note") return write(); if (k === "move" || k === "pen" || k === "rub") { setTool(k); setTray(""); if (k !== "move") setOn(0); return; } setOn(0); setTool("move"); setTray(tray === k ? "" : (k as Tray)); };
   const lit = tray || (chosen ? (chosen.k === "note" ? "note" : "move") : tool);
   const [part, setPart] = useState<"base" | "edge" | "lights" | "hold">("base");
   const bitName = (g: string) => { const [kind, id] = g.split(":"); return kind === "me" ? "Georgie" : kind === "live" ? LIVE_BITS[id] : kind === "critter" ? critter(id)!.name : kind === "keep" ? LETTERS.find((l) => l.place === id)!.keep.name : placeName(kind === "card" ? CARDS.find((q) => q.id === id)!.place : id); };
@@ -376,13 +370,12 @@ function Kit({ wall, mine, say, go }: { wall: Wall; mine: Mine; say: Engine["say
                 : <p>Give him something to make. He'll be a while, and it'll never come out the same twice.</p>}
               {bag.made.length > 0 && <section><h3>Made by Georgie</h3><div className="wbthings">{[...bag.made].reverse().map((m) => <button key={m.id} aria-label={craft(m.k)?.name} className={up.has(`made:${m.id}`) ? "up" : undefined} onClick={() => put({ k: "bit", g: `made:${m.id}`, s: 0.95 } as Omit<Bit, "id" | "x" | "y" | "r">)}><MadePic m={m} wall={see} /></button>)}</div></section>}
               {!bag.making && (of ? <section><h3>A portrait of who?</h3><div className="wbthings">{CRITTERS.filter((q) => stats.owner || bag.critters[q.id]).map((q) => <button key={q.id} aria-label={q.name} onClick={() => void start("portrait", q.id)}><img src={`/critters/face/${q.id}.webp`} alt="" loading="lazy" /></button>)}</div><button className="link" onClick={() => setOf("")}>Never mind</button></section>
-                : <ul className="wbcrafts">{CRAFTS.map((k) => { const no = k.id === "portrait" ? !stats.owner && !Object.keys(bag.critters).length : k.id === "map" && !Object.keys(bag.been).length; return <li key={k.id}><MadePic m={{ id: 0, k: k.id, seed: 7331, at: 0, e: k.id === "portrait" ? Object.keys(bag.critters)[0] ?? "porch-cat" : k.id === "map" ? Object.keys(bag.been).join(",") || "peaks,pines,lake" : "" }} wall={see} /><div><b>{k.name}</b><small>{k.mins >= 60 ? `${Math.floor(k.mins / 60)} h ${k.mins % 60} min` : `${k.mins} min`}</small></div><button className="b sec" disabled={no || dust < k.dust} onClick={() => (k.id === "portrait" ? setOf("portrait") : void start(k.id))}>{no ? (k.id === "map" ? "After a trip" : "Find a critter") : k.dust ? `${k.dust} dust` : "Free"}</button></li>; })}</ul>)}
+                : <ul className="wbcrafts">{CRAFTS.map((k) => { const no = k.id === "portrait" ? !stats.owner && !Object.keys(bag.critters).length : k.id === "map" && !Object.keys(bag.been).length; return <li key={k.id}><MadePic m={{ id: 0, k: k.id, seed: 7331, at: 0, e: k.id === "portrait" ? Object.keys(bag.critters)[0] ?? "porch-cat" : k.id === "map" ? Object.keys(bag.been).join(",") || "peaks,pines,lake" : "" }} wall={see} /><div><b>{k.name}</b><small>{k.mins >= 60 ? `${Math.floor(k.mins / 60)} h ${k.mins % 60} min` : `${k.mins} min`}</small></div><button className="b sec" disabled={no || bag.dust < k.dust} onClick={() => (k.id === "portrait" ? setOf("portrait") : void start(k.id))}>{no ? (k.id === "map" ? "After a trip" : "Find a critter") : k.dust ? `${k.dust} dust` : "Free"}</button></li>; })}</ul>)}
             </>
           ) : tray === "look" ? (
             <>
-              <div className="chips">{([["base", "Board"], ["edge", "Frame"], ["lights", "Lights"], ["hold", "Pins"]] as const).map(([k, n]) => <button key={k} aria-pressed={part === k} onClick={() => { setPart(k); setWant(""); }}>{n}</button>)}</div>
+              <div className="chips">{([["base", "Board"], ["edge", "Frame"], ["lights", "Lights"], ["hold", "Pins"]] as const).map(([k, n]) => <button key={k} aria-pressed={part === k} onClick={() => { setPart(k); }}>{n}</button>)}</div>
               {part === "hold" ? rack("hold", board.hold, (k) => <Paint w={96} h={74} on={k} draw={(x) => paintPin(x, { id: 2, k: "note", text: "", paper: "lined", c: "#fff", font: "Caveat", ink: "pencil", ic: "#000000", x: 48, y: 74, s: 0.3, r: 0 }, { wall: live.current, pics: new Map(), say: (s) => s }, k)} />, "wide") : rack(part, board[part], (k) => swatch({ [part]: k }))}
-              <p className="fine">You have <b translate="no">{num(dust)}</b> Moon Dust.</p>
             </>
           ) : tool !== "move" ? (
             <>
@@ -391,9 +384,8 @@ function Kit({ wall, mine, say, go }: { wall: Wall; mine: Mine; say: Engine["say
               {tool === "rub" && <p className="fine">This only takes off what you've drawn. Photos and notes are safe.</p>}
             </>
           ) : <p>{board.all.length ? "Tap anything to pick it up. Drag it, pinch it, or pull its corner." : "It's all yours. Start with a note."}</p>}
-          {want && <div className="wanted"><Price g={item(want)!} stats={stats} dust={dust} busy={buying} buy={(id) => void pay(id)} /><button className="link" onClick={() => setWant("")}>Never mind</button></div>}
         </div>
-        <div className="wbfoot"><div>{act2("Undo", "M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6", () => back(past, ahead, setPast, setAhead), !past.length)}{act2("Put it back", "M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6", () => back(ahead, past, setAhead, setPast), !ahead.length)}</div><p role="status">{note || { "": "", saving: "Saving.", saved: "Saved.", stuck: "That didn't save. Change anything to try again." }[state]}</p>{chosen && <button className="b sec" onClick={() => { setOn(0); setWant(""); }}>Put it down</button>}</div>
+        <div className="wbfoot"><div>{act2("Undo", "M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6", () => back(past, ahead, setPast, setAhead), !past.length)}{act2("Put it back", "M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6", () => back(ahead, past, setAhead, setPast), !ahead.length)}</div><p role="status">{note || { "": "", saving: "Saving.", saved: "Saved.", stuck: "That didn't save. Change anything to try again." }[state]}</p>{chosen && <button className="b sec" onClick={() => { setOn(0); }}>Put it down</button>}</div>
       </div>
       <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e: { target: HTMLInputElement }) => { void photos(e.target.files); e.target.value = ""; }} />
     </div>

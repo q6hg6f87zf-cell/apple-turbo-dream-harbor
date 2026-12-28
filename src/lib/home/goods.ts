@@ -63,7 +63,7 @@ export type PageSlot = (typeof PAGE_SLOTS)[number];
 export type CardSlot = (typeof CARD_SLOTS)[number];
 export type PorchSlot = (typeof PORCH_SLOTS)[number];
 export type Slot = MiniSlot | CardSlot | PorchSlot | PageSlot | "prop" | "pack" | "base" | "edge" | "hold" | "lights" | "paper" | "ink";
-export const SLOT_NAME: Record<Slot, string> = { finish: "Paint", eyes: "Eyes", top: "Antenna", hat: "Hat", back: "Back", wheel: "Wheel", aura: "Aura", frame: "Frame", scene: "Scene", foil: "Foil", title: "Title", place: "Place", border: "Border", air: "Weather", prop: "Things", pack: "Pack", panel: "Page", fx: "In the air", plate: "Name", perch: "Picture", base: "Board", edge: "Board frame", hold: "Pins", lights: "Lights", paper: "Paper", ink: "Pens and paint" };
+export const SLOT_NAME: Record<Slot, string> = { finish: "Paint", eyes: "Eyes", top: "Antenna", hat: "Hat", back: "On his back", wheel: "Wheel", aura: "Aura", frame: "Frame", scene: "Scene", foil: "Foil", title: "Title", place: "Place", border: "Border", air: "Weather", prop: "Things", pack: "Pack", panel: "Page", fx: "In the air", plate: "Name", perch: "Picture", base: "Board", edge: "Board frame", hold: "Pins", lights: "Lights", paper: "Paper", ink: "Pens and paint" };
 const free: Need = { free: true };
 const row = (slot: Slot, list: [string, string, Need][]): Item[] => list.map(([id, name, need]) => ({ id: `${slot}:${id}`, slot, name, need }));
 /** The first of each slot is what everybody starts with. */

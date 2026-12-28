@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { KILN, MOST_PROMPT, MOST_REFS, MOST_ROUGH, plainOrder, pullPicture, RATIOS, SIZES, STYLES, wide, type Kind, type Made, type Order, type Quota, type Ratio, type Size, type Style } from "../lib/home/images";
+import { A_DAY, KILN, MOST_PROMPT, MOST_REFS, MOST_ROUGH, plainOrder, pullPicture, RATIOS, SIZES, soon, STYLES, wide, type Kind, type Made, type Order, type Quota, type Ratio, type Size, type Style } from "../lib/home/images";
 import { fire, fixPrompt, getPictures, isPractice, lighten, mediaUrl, sendMedia } from "./api";
 import { Fold, Icon, Sheet } from "./bits";
 import { tr } from "./lang";
@@ -23,7 +23,7 @@ export function Until({ at, done }: { at: string; done(): void }) {
 }
 export const leftLine = (q: Quota, s: Size) => (q.free ? "No limit for you" : q.remaining[s] === 1 ? "1 left today" : q.remaining[s] ? `${q.remaining[s]} left today` : "None left today");
 /** Is there still one to be had at this size? Only ever a hint: the server decides. */
-const some = (q: Quota | null, s: Size) => !q || q.free || q.remaining[s] > 0;
+const some = (q: Quota | null, s: Size) => (q ? !soon(q, s) && (q.free || q.remaining[s] > 0) : s === "1k" || A_DAY[s] > 0);
 /** The size to make it at when nobody's picked one: the everyday one, or the big one if that's all that's left. Null when the day's are gone. */
 export const nextSize = (q: Quota | null): Size | null => (some(q, "1k") ? "1k" : some(q, "2k") ? "2k" : null);
 
@@ -106,7 +106,7 @@ export function Maker({ close, make, again }: { close(): void; make(a: Order): v
       <h3 id="shape">Shape</h3>
       <div className="shapes" role="radiogroup" aria-labelledby="shape">{RATIOS.map(([r, name]) => <button key={r} role="radio" aria-checked={ratio === r} onClick={() => setRatio(r)}><i style={{ aspectRatio: r.replace(":", "/"), ...(wide(r) >= 1 ? { width: 34 } : { height: 34 }) }} /><b>{name}</b><small translate="no">{r}</small></button>)}</div>
       <h3 id="sharp">Size</h3>
-      <div className="sizes" role="radiogroup" aria-labelledby="sharp">{SIZES.map((s) => <button key={s} role="radio" aria-checked={size === s} disabled={!some(q, s)} onClick={() => setWant(s)}><b translate="no">{up(s)}</b><span>{s === "2k" ? "Sharpest" : "Good for chat"}</span><small>{q ? leftLine(q, s) : "\u2026"}</small></button>)}</div>
+      <div className="sizes" role="radiogroup" aria-labelledby="sharp">{SIZES.map((s) => <button key={s} role="radio" aria-checked={size === s} disabled={!some(q, s)} onClick={() => setWant(s)}><b translate="no">{up(s)}</b><span>{s === "2k" ? "Sharpest" : "Good for chat"}</span><small>{!q ? "\u2026" : soon(q, s) ? "Coming soon" : leftLine(q, s)}</small></button>)}</div>
       {q && !none && !some(q, "2k") && q.limits["2k"] > 0 && <p className="fine">{q.remaining["1k"] === 1 ? "That's your 2K for today. You've still got one at 1K." : `That's your 2K for today. You've still got ${q.remaining["1k"]} at 1K.`}</p>}
       {none && q ? <p className="allgone" role="status"><b>That's all of today's.</b> <span>More in</span> <Until at={q.resetAt} done={() => void refresh()} /></p>
         : <button className="b pri wide-b" disabled={busy || !said || !on} onClick={go}>{busy ? "One's developing" : !on && !isPractice() ? "Not switched on yet" : "Make it"}</button>}

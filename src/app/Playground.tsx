@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Act, Bag, Gave } from "../lib/home/bag";
-import { critter, CRITTERS, inSlot, item, owns, toGet, type PorchSlot, type Stats } from "../lib/home/goods";
+import { critter, CRITTERS, owns, type PorchSlot, type Stats } from "../lib/home/goods";
 import { kinLevels, kinOf } from "../lib/home/growth";
 import { clockFace, hourNow, PRESETS, type Clock } from "../lib/home/hours";
 import { CLOSE, closeness, COMMANDS, meant, nameOf, understand } from "../lib/home/play";
@@ -8,7 +8,7 @@ import { FREE_THINGS, MAX_HERD, MAX_THINGS, outside, SHOP_PROPS, SKIES, type Loo
 import { placeName } from "../lib/home/trips";
 import type { Playground as World, Told } from "../scene/play.js";
 import { change, oops } from "./api";
-import { Icon, num, PetPic } from "./bits";
+import { Icon, PetPic } from "./bits";
 import { arm, sound, speak, wake, type Mood } from "./chirps";
 import type { Engine } from "./engine";
 import { giveFile } from "./framing";
@@ -18,7 +18,8 @@ import { until } from "./Trips";
 import { WallScreen } from "./Wall";
 import { boardPicture, door, useWall } from "./walls";
 import { MOON, pick } from "./voice";
-import { Price, Voice } from "./Workshop";
+import { mine as theirs, More, useStore } from "./till";
+import { Voice } from "./Workshop";
 
 const SKY_NAME: Record<Sky, string> = { aurora: "Aurora", ember: "Ember", violet: "Violet", neon: "Neon", frost: "Frost", dawn: "Dawn", deep: "Deep water", storm: "Storm" };
 /**
@@ -114,7 +115,7 @@ export function Meaning({ s }: { s: Spoken | null }) {
 
 const TOOLS = [["things", "Things"], ["critters", "Critters"], ["place", "Place"], ["sky", "Sky"], ["border", "Border"]] as const;
 type Tool = (typeof TOOLS)[number][0];
-export function Playground({ look: first, bag, stats, dust, act, buy, say, onSaved, still, go }: { look: Look; bag: Bag; stats: Stats; dust: number; act(a: Act): Promise<Gave | null>; buy(id: string): Promise<boolean>; say: Engine["say"]; onSaved(): Promise<void>; still: boolean; go(p: string): void }) {
+export function Playground({ look: first, bag, stats, act, say, onSaved, still, go }: { look: Look; bag: Bag; stats: Stats; act(a: Act): Promise<Gave | null>; say: Engine["say"]; onSaved(): Promise<void>; still: boolean; go(p: string): void }) {
   const [look, setLook] = useState(first);
   const [world, setWorld] = useState<World | null>(null);
   /** What they asked for before he was ready to hear it. He does it as soon as he is. */
@@ -125,9 +126,6 @@ export function Playground({ look: first, bag, stats, dust, act, buy, say, onSav
   const [build, setBuild] = useState(false);
   const [tool, setTool] = useState<Tool>("things");
   const [picked, setPicked] = useState({ i: -1, k: "" });
-  /** Something they're trying out but don't own. It shows here and nowhere else until it's theirs. */
-  const [want, setWant] = useState("");
-  const [buying, setBuying] = useState(false);
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
   const [hiding, setHiding] = useState(false);
@@ -169,8 +167,8 @@ export function Playground({ look: first, bag, stats, dust, act, buy, say, onSav
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush(), 900);
   }, [flush]);
-  const [slotOf, wanted] = want.split(":") as [PorchSlot | "prop", string];
-  const shown: Look = want && slotOf !== "prop" ? { ...look, mini: first.mini, porch: { ...look.porch, [slotOf]: wanted } } : { ...look, mini: first.mini };
+  const shown: Look = { ...look, mini: first.mini };
+  const { up } = useStore();
   const herd = outside(look, stats);
   const kin = useMemo(() => kinLevels(bag.kin, herd), [bag.kin, herd.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const found = CRITTERS.filter((c) => stats.owner || stats.critters.includes(c.id));
@@ -205,24 +203,14 @@ export function Playground({ look: first, bag, stats, dust, act, buy, say, onSav
   const snap = async () => { await world?.pose(); const b = await world?.shot(); if (b) { sound("pop"); setPhoto(b); } };
 
   // ---- building ----
-  const start = (on: boolean) => { setBuild(on); setWant(""); setPicked({ i: -1, k: "" }); ask((w) => w.edit(on)); if (!on) { void flush(); say(pick("saved", MOON.saved)); } };
-  const add = (k: string) => { if (look.things.filter((t) => t.k !== "board").length >= MAX_THINGS) return say("That's a full yard, partner. Take something away first."); setWant(""); world?.add(k); };
-  const wear = (slot: PorchSlot, k: string) => { const id = `${slot}:${k}`; if (owns(id, stats)) { setWant(""); set({ porch: { ...look.porch, [slot]: k } }); } else setWant(id); };
-  const pay = async (id: string) => {
-    setBuying(true);
-    const ok = await buy(id);
-    setBuying(false);
-    if (!ok) return;
-    setWant("");
-    const [slot, k] = id.split(":");
-    if (slot === "prop") add(k); else set({ porch: { ...look.porch, [slot]: k } });
-  };
+  const start = (on: boolean) => { setBuild(on); setPicked({ i: -1, k: "" }); ask((w) => w.edit(on)); if (!on) { void flush(); say(pick("saved", MOON.saved)); } };
+  const add = (k: string) => { if (look.things.filter((t) => t.k !== "board").length >= MAX_THINGS) return say("That's a full yard, partner. Take something away first."); world?.add(k); };
+  const wear = (slot: PorchSlot, k: string) => set({ porch: { ...latest.current.porch, [slot]: k } });
   const rack = (slot: PorchSlot, art: (k: string) => string) => (
-    <div className="racks spots">{inSlot(slot).map((g) => { const k = g.id.split(":")[1]; const got = owns(g.id, stats); return (
-      <button key={k} className={got ? undefined : "locked"} aria-pressed={shown.porch[slot] === k} onClick={() => wear(slot, k)}><span className={`spot${slot === "air" ? " skyish" : ""}`} data-sky={look.sky}>{slot === "air" ? <i className={`w-${k}`} /> : <img src={art(k)} alt="" loading="lazy" />}</span><b>{g.name}</b>{!got && <small>{g.need.dust !== undefined ? `${g.need.dust} dust` : toGet(g, stats).how}</small>}</button>
-    ); })}</div>
+    <div className="racks spots">{theirs(slot, stats).map((g) => { const k = g.id.split(":")[1]; return (
+      <button key={k} aria-pressed={shown.porch[slot] === k} onClick={() => wear(slot, k)}><span className={`spot${slot === "air" ? " skyish" : ""}`} data-sky={look.sky}>{slot === "air" ? <i className={`w-${k}`} /> : <img src={art(k)} alt="" loading="lazy" />}</span><b>{g.name}</b></button>
+    ); })}<More slot={slot} stats={stats} use={(id) => wear(slot, id.split(":")[1])} /></div>
   );
-  const shop = inSlot("prop").filter((g) => !owns(g.id, stats));
   const out = (id: string) => {
     const now = look.herd[0] === "none" ? [] : herd;
     if (now.includes(id)) { const left = now.filter((k) => k !== id); return set({ herd: left.length ? left : ["none"], pet: look.pet === id ? "" : look.pet }); }
@@ -232,7 +220,7 @@ export function Playground({ look: first, bag, stats, dust, act, buy, say, onSav
   const c = close && critter(close.id);
   return (
     <div className={`play${build ? " building" : ""}`}>
-      <Ground who="" look={shown} herd={herd} kin={kin} pals={pals} away={Boolean(trip)} still={still} covered={wall} onWorld={ready} onTold={told} onSpoken={setSpoken}>
+      <Ground who="" look={shown} herd={herd} kin={kin} pals={pals} away={Boolean(trip)} still={still} covered={wall || up} onWorld={ready} onTold={told} onSpoken={setSpoken}>
         <div className="pkeys">
           {!build && <button aria-label="Decorate" onClick={() => start(true)}><Icon d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" /></button>}
           {!build && <button aria-label="Bulletin board" onClick={() => setWall(true)}><Icon d="M4 5h16v12H4zM8 17l-1.500 4M16 17l1.500 4M8 9h4v4H8zM15 9h1.500M15 12h1.500" /></button>}
@@ -253,11 +241,10 @@ export function Playground({ look: first, bag, stats, dust, act, buy, say, onSav
 
       {build ? (
         <div className="crate">
-          <div className="cratebar"><div className="pick" role="group" aria-label="What to change">{TOOLS.map(([t, n]) => <button key={t} aria-pressed={t === tool} onClick={() => { setTool(t); setWant(""); }}>{n}</button>)}</div><button className="b pri" onClick={() => start(false)}>Done</button></div>
+          <div className="cratebar"><div className="pick" role="group" aria-label="What to change">{TOOLS.map(([t, n]) => <button key={t} aria-pressed={t === tool} onClick={() => { setTool(t); }}>{n}</button>)}</div><button className="b pri" onClick={() => start(false)}>Done</button></div>
           <div className="cratein" key={tool}>
             {tool === "things" && <>
-              <div className="racks spots">{[...SHOP_PROPS.filter((k) => owns(`prop:${k}`, stats)), ...FREE_THINGS].map((k) => <button key={k} onClick={() => add(k)}><img src={`/things/${k}.webp`} alt="" loading="lazy" /><b>{nameOf(k)}</b></button>)}</div>
-              {shop.length > 0 && <><h3>In the shop</h3><p className="fine">You have <b translate="no">{num(dust)}</b> Moon Dust. Buy it once, put up as many as you like.</p><div className="racks spots">{shop.map((g) => <button key={g.id} className="locked" aria-pressed={want === g.id} onClick={() => setWant(g.id)}><img src={`/things/${g.id.split(":")[1]}.webp`} alt="" loading="lazy" /><b>{g.name}</b><small>{g.need.dust !== undefined ? `${g.need.dust} dust` : toGet(g, stats).how}</small></button>)}</div></>}
+              <div className="racks spots">{[...SHOP_PROPS.filter((k) => owns(`prop:${k}`, stats)), ...FREE_THINGS].map((k) => <button key={k} onClick={() => add(k)}><img src={`/things/${k}.webp`} alt="" loading="lazy" /><b>{nameOf(k)}</b></button>)}<More slot="prop" stats={stats} use={(id) => add(id.split(":")[1])} /></div>
             </>}
             {tool === "critters" && (found.length ? <>
               <p className="fine">Up to six out at a time. The one with the heart is Georgie's best friend and stays close.</p>
@@ -267,7 +254,6 @@ export function Playground({ look: first, bag, stats, dust, act, buy, say, onSav
             {tool === "border" && rack("border", (k) => `/things/b-${k}.webp`)}
             {tool === "sky" && <><Hours clock={look.clock} world={world} set={(clock) => set({ clock })} /><h3>Night sky</h3><div className="swatches">{SKIES.map((k) => <button key={k} data-sky={k} aria-pressed={look.sky === k} onClick={() => set({ sky: k })}><i /><span>{SKY_NAME[k]}</span></button>)}</div><h3>Weather</h3>{rack("air", () => "")}</>}
           </div>
-          {want && <div className="wanted">{slotOf === "prop" && <img src={`/things/${wanted}.webp`} alt="" />}<Price g={item(want)!} stats={stats} dust={dust} busy={buying} buy={(id) => void pay(id)} /><button className="link" onClick={() => setWant("")}>{slotOf === "prop" ? "Never mind" : "Put it back how it was"}</button></div>}
         </div>
       ) : trip ? (
         <div className="pad isout"><p><b>{`Georgie's out: ${tr(placeName(trip.to))}`}</b><span>{until(trip.back - Date.now())}</span></p><button className="b sec" onClick={() => go("mini")}>See his trip</button><button className="b pri" onClick={async () => { if (await act({ do: "recall" })) say("He turned right around, partner. No hard feelings."); }}>Call him home</button></div>
@@ -286,7 +272,7 @@ export function Playground({ look: first, bag, stats, dust, act, buy, say, onSav
           )}
         </div>
       )}
-      {wall && <WallScreen mine={{ bag, stats, dust, act, buy }} say={say} go={go} close={() => setWall(false)} />}
+      {wall && <WallScreen mine={{ bag, stats, act }} say={say} go={go} close={() => setWall(false)} />}
       {photo && <Photo blob={photo} close={() => setPhoto(null)} />}
     </div>
   );

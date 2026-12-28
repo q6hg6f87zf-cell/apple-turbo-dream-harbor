@@ -99,7 +99,7 @@ export function PhaseCard({ phase, name, sub, seed, back, spin }: { phase: Phase
   );
 }
 
-function SceneArt({ scene, seed }: { scene: string; seed: string }) {
+export function SceneArt({ scene, seed }: { scene: string; seed: string }) {
   const c = useRef<HTMLCanvasElement>(null);
   useEffect(() => { if (c.current) drawScene(c.current, scene, seed); }, [scene, seed]);
   return <canvas ref={c} aria-hidden="true" />;

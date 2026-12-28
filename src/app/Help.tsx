@@ -1,3 +1,4 @@
+import { Support } from "./Support";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { entry } from "../lib/home/manual";
 import { KINDS, topicsOf, type Kind, type Ticket } from "../lib/home/tickets";
@@ -180,6 +181,7 @@ function Answers({ go, ask }: { go(p: string): void; ask(): void }) {
         </details>
       )) : <p className="soft">Nothing about that yet.</p>}
       <div className="stack"><button className="b pri" onClick={ask}>Ask Brent</button></div>
+      <Support />
     </>
   );
 }

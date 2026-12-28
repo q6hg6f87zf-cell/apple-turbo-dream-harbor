@@ -74,6 +74,7 @@ export const practicePictures = {
   pause(on: boolean) { off = on; },
   async make(a: Order & { key: string }, keep: (b: Blob) => string, where: (id: string) => string): Promise<{ photo?: string; why?: Why; error?: string; quota?: Quota }> {
     if (off) return { error: "paused", quota: quota() };
+    if (!A_DAY[a.size]) a = { ...a, size: "1k" };
     if (!quota().remaining[a.size]) return { error: "limit", quota: quota() };
     count(a.size, 1);
     await nap(/\bfail|\brefuse/i.test(a.prompt) ? 3500 : 11_000);

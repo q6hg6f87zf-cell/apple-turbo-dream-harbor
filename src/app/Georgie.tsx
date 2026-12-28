@@ -12,7 +12,7 @@ import { Workshop } from "./Workshop";
 
 type Tab = "dress" | "trips" | "skills" | "cards";
 /** Everything Georgie does: dress up, travel, get better at things, write home. */
-export function Georgie({ bag, act, ...w }: { bag: Bag; act(a: Act): Promise<Gave | null>; look: Look; stats: Stats; dust: number; buy(id: string): Promise<boolean>; onSaved(): Promise<void>; say: Engine["say"]; still: boolean }) {
+export function Georgie({ bag, act, ...w }: { bag: Bag; act(a: Act): Promise<Gave | null>; look: Look; stats: Stats; onSaved(): Promise<void>; say: Engine["say"]; still: boolean }) {
   const [tab, setTab] = useState<Tab>(bag.trip ? "trips" : "dress");
   const [first, setFirst] = useState<"colours" | "pack">("colours");
   useSpot(`mini.${tab}`);

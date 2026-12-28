@@ -49,6 +49,7 @@ export function Rules() {
           <li>If you use Discord to come in, Discord tells the site who you are and nothing else.</li>
           <li>The squad's own GIFs come from this site. If Brent switches on the bigger library, those pictures come from KLIPY, who can see that somebody asked for one, but not your name.</li>
           <li>YouTube and TikTok videos only load when you press play, and then those sites know you watched.</li>
+          <li>Brent's PayPal link opens PayPal, away from here. This site never sees or keeps anything about a payment.</li>
         </ul>
         <h2>Cookies</h2>
         <p>There's one that keeps you signed in, and one that remembers a Discord login. Your drafts and settings are kept on your own device. That's all of them.</p>

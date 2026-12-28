@@ -74,7 +74,10 @@ To add something to wear: a line in `GOODS` (`src/lib/home/goods.ts`) with what 
 - `purse.server.ts` reads and saves. A `rev` number stops two taps spending the same dust.
 - **The server decides.** `saveLook()` takes off anything the member hasn't earned. An arcade score needs a game that was started here, once, and enough time to have got it.
 - **Egg drops** open 20 minutes into a LIVE and every hour after, worked out from the start time, so nothing has to run. Brent can open one from his desk.
-- **Nothing is sold for money, ever**, and the odds are shown. Keep both.
+- **Nothing is sold for money, ever**, and the odds are shown. Keep both. Brent's PayPal (`Support.tsx`, in Settings and Help) is a gift link that leaves the site. It must never be tied to dust, points or odds.
+- **The Store** (`src/app/Store.tsx`) is the only place anything's bought, apart from eggs, which Moon Club sells too. `SHELVES` says which slot is on which shelf; `store.test.ts` fails if a slot in `goods.ts` isn't on one. Other screens show what's owned (`mine()` in `till.tsx`) and end with `<More>`, which opens the same Store as a sheet at the right shelf and hands the pick straight back.
+- `src/scene/shelf.js` builds one item by itself out of the real parts (`bench` in `mini.js`, `things.js`, `packs.js`, `plot.js`), for a still on the shelf and for the turning display. Flat things are painted by the code that paints the real ones and turned in CSS. Only one display runs at a time.
+- The owner has everything, so the Store has a tick box to see it as a member does.
 
 ## The arcade
 
@@ -197,7 +200,7 @@ A full chat, not a side box. `/api/home/talk` streams from Grok when `XAI_API_KE
 
 **The Nightkiln**, the site's picture maker (`Pictures.tsx`, `works.ts`, `images.ts`, `images.server.ts`, `/api/home/image`) asks xAI's `grok-imagine-image-2.0` for one still picture.
 
-- *Limits.* `images.ts` has them: 2 a day at 1K, 1 a day at 2K, separate, from midnight to midnight in `RESET_ZONE`. Vercel can override them (see Settings). The page only shows the numbers; `hold()` enforces them.
+- *Limits.* `images.ts` has them: 5 a day at 1K and none at 2K, which shows as "coming soon" while its limit is 0, from midnight to midnight in `RESET_ZONE`. Vercel can override them (see Settings). The page only shows the numbers; `hold()` enforces them.
 - *Reserve, then commit.* `hold()` puts a numbered row in `squad_image` before xAI is asked. A unique index on person, day, size and number means the database itself won't let two requests have the same slot, however close together they land. `commit()` saves the picture, the slot and the chat message in one statement. `refund()` lets go of the slot if anything goes wrong, moderation included. A row left behind by a crash is swept up after ten minutes. A press has its own key, so the same press sent twice is one picture.
 - *Failures* are free but not endless: `TRIES_A_DAY` counts every go, and `EVERYONE_A_DAY` caps the whole site.
 - *Nothing expires.* It asks for `b64_json`, so there's never a temporary link. If xAI sends one anyway it's fetched on the spot, and only from xAI. Pictures live in `squad_media`. Anything over 4 MB is sent to the browser in pieces, because Vercel won't send more than 4.5 MB whole.
@@ -262,7 +265,7 @@ Errors from browsers (`oops()` in `api.ts`) and from the server (`members()` in 
 | `GROK_FILM_MODEL` | Vercel, optional | which Grok writes the videos, if not the chat one |
 | `FILMS_A_DAY` | Vercel, optional | videos per person per day, if not 3 |
 | `XAI_BASE_URL` | Vercel, optional | where xAI's API is, if it moves again (`https://api.grok.com/v1`) |
-| `IMAGES_1K_A_DAY`, `IMAGES_2K_A_DAY` | Vercel, optional | pictures per person per day, if not 2 and 1 |
+| `IMAGES_1K_A_DAY`, `IMAGES_2K_A_DAY` | Vercel, optional | pictures per person per day, if not 5 and 0. A 2K number above 0 opens 2K |
 | `IMAGES_EVERYONE_A_DAY` | Vercel, optional | pictures a day for the whole site (150) |
 | `IMAGE_RESET_ZONE` | Vercel, optional | whose midnight starts a new day (`America/Edmonton`) |
 | `IMAGE_QUALITY` | Vercel, optional | `low` makes pictures cheaper; otherwise `medium` |

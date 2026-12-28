@@ -275,4 +275,6 @@ export function shoot(look, kind = 'face', px = 192, wanted = () => true) {
     const url = await develop(gl); m.dispose(); return url;
   });
 }
+/** For the Store's display (shelf.js), which shows one thing by itself. */
+export const bench = { HATS, TOPS, BACKS, WHEELS, PX, parts, paint, flat, put, glow, ball, lathe, tube, slab, col, eyes, aura, renderer, spinner, next, develop, near };
 export { T, U };

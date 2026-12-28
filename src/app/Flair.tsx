@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { CRITTERS, inSlot, item, owns, PAGE_SLOTS, SLOT_NAME, toGet, type Item, type PageSlot, type Stats } from "../lib/home/goods";
+import { CRITTERS, PAGE_SLOTS, SLOT_NAME, type Item, type PageSlot, type Stats } from "../lib/home/goods";
 import type { Flair, Look } from "../lib/home/shape";
 import { change } from "./api";
 import { Face, Pick, plate } from "./bits";
 import type { Engine } from "./engine";
 import { Page } from "./Win";
 import { useSpot } from "./spot";
-import { Price } from "./Workshop";
+import { mine, More } from "./till";
 
 const TAU = Math.PI * 2;
 type Bit = { x: number; y: number; s: number; v: number; p: number; c: number };
@@ -79,13 +79,12 @@ export function Air({ fx, few }: { fx: string; few?: boolean }) {
 
 const HINT: Record<PageSlot, string> = { panel: "What your page is made of.", fx: "What drifts past while people are visiting.", plate: "What your name's written on: your page, the campfire, everywhere.", perch: "Who sits on your picture, everywhere it shows. Any critter you've found will do it." };
 /** Dress your page. What you see at the top is what everybody else sees. */
-export function StylePage({ look, name, username, face, stats, dust, buy, onSaved, say, go }: { look: Look; name: string; username: string; face?: string; stats: Stats; dust: number; buy(id: string): Promise<boolean>; onSaved(): Promise<void>; say: Engine["say"]; go(p: string): void }) {
+export function StylePage({ look, name, username, face, stats, onSaved, say, go }: { look: Look; name: string; username: string; face?: string; stats: Stats; onSaved(): Promise<void>; say: Engine["say"]; go(p: string): void }) {
   useSpot("you.style");
   const [f, setF] = useState<Flair>(look.flair);
   const [tab, setTab] = useState<PageSlot>("panel");
   const [busy, setBusy] = useState(false);
   const [stuck, setStuck] = useState(false);
-  const locked = PAGE_SLOTS.map((k) => `${k}:${f[k]}`).filter((id) => !owns(id, stats)).at(-1);
   const same = JSON.stringify(f) === JSON.stringify(look.flair);
   const mini = { ...look.mini, perch: f.perch === "none" ? undefined : f.perch, plate: f.plate === "none" ? undefined : f.plate };
   const save = async () => {
@@ -98,11 +97,10 @@ export function StylePage({ look, name, username, face, stats, dust, buy, onSave
     await onSaved();
   };
   const found = CRITTERS.filter((c) => stats.critters.includes(c.id) || stats.owner);
-  const Tile = ({ g }: { g: Item }) => { const id = g.id.slice(tab.length + 1); const got = owns(g.id, stats); const way = toGet(g, stats); return (
-    <button className={got ? undefined : "locked"} aria-pressed={f[tab] === id} onClick={() => setF({ ...f, [tab]: id })}>
+  const Tile = ({ g }: { g: Item }) => { const id = g.id.slice(tab.length + 1); return (
+    <button aria-pressed={f[tab] === id} onClick={() => setF({ ...f, [tab]: id })}>
       {tab === "panel" ? <i className={`swatch slab p-${id}`} /> : tab === "fx" ? <i className="swatch dusk"><Air fx={id} few /></i> : tab === "plate" ? <i className="swatch dusk"><strong className={plate("ivory", { ...look.mini, plate: id === "none" ? undefined : id })} translate="no">{name}</strong></i> : <i className="swatch dusk"><Face u={username} face={face} mini={{ ...look.mini, perch: id === "none" ? undefined : id }} /></i>}
-      <b>{g.name}</b>{!got && <small>{g.need.dust !== undefined ? `${g.need.dust} dust` : way.how}</small>}
-      {!got && way.done > 0 && way.done < 1 && <i className="far"><u style={{ width: `${way.done * 100}%` }} /></i>}
+      <b>{g.name}</b>
     </button>
   ); };
   return (
@@ -114,11 +112,12 @@ export function StylePage({ look, name, username, face, stats, dust, buy, onSave
       <Pick label="Part of your page" value={tab} options={PAGE_SLOTS.map((s) => [s, SLOT_NAME[s]])} onPick={setTab} />
       <p className="fine">{HINT[tab]}</p>
       <div className={`racks s-${tab}`}>
-        {inSlot(tab).map((g) => <Tile key={g.id} g={g} />)}
+        {mine(tab, stats).map((g) => <Tile key={g.id} g={g} />)}
         {tab === "perch" && found.map((c) => <Tile key={c.id} g={{ id: `perch:c-${c.id}`, slot: "perch", name: c.name, need: { critter: c.id } }} />)}
+        <More slot={tab} stats={stats} use={(id) => setF((old) => ({ ...old, [tab]: id.slice(tab.length + 1) }))} />
       </div>
       {tab === "perch" && !found.length && <div className="stack"><button className="b sec" onClick={() => go("club")}>Go and find a critter</button></div>}
-      {locked && item(locked) ? <Price g={item(locked)!} stats={stats} dust={dust} busy={busy} buy={async (id) => { setBusy(true); await buy(id); setBusy(false); }} /> : <button className="b pri wide-b" disabled={same || busy} onClick={() => void save()}>{busy ? "Hanging it up" : same ? "This is your page" : "Save my page"}</button>}
+      <button className="b pri wide-b" disabled={same || busy} onClick={() => void save()}>{busy ? "Hanging it up" : same ? "This is your page" : "Save my page"}</button>
       {stuck && <p className="trouble" role="alert">That didn't save. Try again in a moment.</p>}
       <div className="row2"><button className="b sec" onClick={() => go(`@${username}`)}>See my page</button><button className="b sec" onClick={() => go("you")}>Change the words</button></div>
     </Page>

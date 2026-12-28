@@ -55,7 +55,7 @@ export function MiniPic({ mini, kind = "face", px = 176, className = "" }: { min
   return <img ref={el} data-him="" className={`mini ${className}${src ? "" : " soon"}`} src={src || BLANK} alt="" draggable={false} />;
 }
 /** Something out of the photo booth, taken when it's nearly on screen and kept while the page is open. */
-function useShot(key: string, take: (m: typeof import("../scene/mini.js"), wanted: () => boolean) => Promise<string>) {
+export function useShot(key: string, take: (m: typeof import("../scene/mini.js"), wanted: () => boolean) => Promise<string>) {
   const el = useRef<HTMLImageElement>(null);
   const [src, setSrc] = useState("");
   const how = useRef(take);
@@ -88,7 +88,7 @@ export function BagPic({ kit, px = 220 }: { kit: Kit; px?: number }) {
   const [el, src] = useShot(`bag${px}${kit.pack}${kit.main}${kit.flap}${kit.patch}`, (m, w) => m.shootBag(kit, px, w));
   return <img ref={el} className={`mini${src ? "" : " soon"}`} src={src || BLANK} alt="" draggable={false} />;
 }
-const BLANK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'/%3E";
+export const BLANK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'/%3E";
 /** Somebody's picture: their mini, or their photo if that's what they chose to show. Whatever's sitting on it comes too. */
 export function Face({ u, face, mini }: { u: string; face?: string; mini?: Mini }) {
   const [bad, setBad] = useState(false);

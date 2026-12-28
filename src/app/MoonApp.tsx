@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { statsOf, waiting, type Act, type Bag, type Gave } from "../lib/home/bag";
 import { fitLayout, type Layout, type Widget } from "../lib/home/settings";
+import type { Slot } from "../lib/home/goods";
 import type { Home } from "../lib/home/shape";
 import type { Pulse } from "../lib/squad/contract";
 import { change, club as clubDo, getClub, listen, type Club as Purse } from "./api";
@@ -31,8 +32,10 @@ import { AboutTyrone, You } from "./sections";
 import { Settings, WidgetPicker } from "./Settings";
 import { spotIn } from "./spot";
 import { Stars } from "./Stars";
+import { StorePage, StoreSheet } from "./Store";
 import { Stories } from "./Stories";
 import { Studio } from "./Studio";
+import { StoreDoor, type OpenStore } from "./till";
 import { MOON, pick } from "./voice";
 import { Widgets } from "./Widgets";
 import { Page, Win, type Come, type Go } from "./Win";
@@ -75,6 +78,10 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   /** The part of the site the ? is open for. */
   const [ask, setAsk] = useState("");
   const [read, setRead] = useState(0);
+  /** The Store, on top of whatever they were doing, at the shelf they came from. */
+  const [shelf, setShelf] = useState<{ slot: Slot; use?(id: string): void } | null>(null);
+  const openStore = useCallback<OpenStore>((slot, use) => setShelf({ slot, use }), []);
+  const doorway = useMemo(() => ({ open: openStore, up: Boolean(shelf) }), [openStore, shelf]);
   useLanguage(home.settings.lang);
   const pulse = usePulse();
   const engine = useRef<Engine | null>(null);
@@ -285,13 +292,14 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   }, []);
 
   const look = home.look;
+  const till = (q: Purse) => ({ look, name, username: home.username, face: look.show === "photo" ? home.face : undefined, stats, bag: q.bag, act, buy, refresh, go, earn: () => { setClubTab("more"); go("club"); } });
   const inside = (p: Window["place"]) => {
     if (p.startsWith("@")) return <Page><PorchPage who={p.slice(1)} owner={home.owner} say={say} go={go} onSky={setSky}><AboutTyrone /></PorchPage></Page>;
     switch (p as App) {
       case "world": return <WorldMap still={still} live={isLive} say={say} go={go} refresh={refresh} />;
       case "tyrone": return <Chat mini={home.look.mini} critters={stats.critters} still={still} memory={<Memory home={home} refresh={refresh} say={say} />} name={name} act={trick} mumble={mumble} go={go} first={asked} onFirst={() => setAsked("")} />;
       case "fire": return <Fire still={still} owner={home.owner} me={home.username} go={go} say={say} onSeen={sawFire} />;
-      case "you": return styling && openPurse ? <StylePage look={look} name={name} username={home.username} face={look.show === "photo" ? home.face : undefined} stats={stats} dust={openPurse.bag.dust} buy={buy} onSaved={refresh} say={say} go={go} /> : <You home={home} refresh={refresh} say={say} go={go} live={isLive} />;
+      case "you": return styling && openPurse ? <StylePage look={look} name={name} username={home.username} face={look.show === "photo" ? home.face : undefined} stats={stats} onSaved={refresh} say={say} go={go} /> : <You home={home} refresh={refresh} say={say} go={go} live={isLive} />;
       case "calendar": return <Calendar owner={home.owner} say={say} go={go} />;
       case "stars": return <Stars home={home} refresh={refresh} say={say} ask={tyrone} />;
       case "memory": return <Memory home={home} refresh={refresh} say={say} />;
@@ -306,12 +314,12 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       default:
     }
     if (!openPurse) return <Page><p className="soft" role="status">Turning out your pockets.</p></Page>;
-    const { dust } = openPurse.bag;
+    if (p === "store") return <StorePage {...till(openPurse)} />;
     if (p === "club") return <MoonClub key={clubTab} purse={openPurse} act={act} look={look} start={clubTab} say={say} go={go} onPet={async (pet) => { const r = await change({ look: { ...look, pet } }); if (r.ok) say(pet ? "It's decided you're its person, partner." : "Back to the club it goes."); await refresh(); }} />;
-    if (p === "cards") return <Studio look={look} name={name} birthday={home.profile.show.includes("birthday") && home.profile.birth.month ? home.profile.birth : null} stars={home.profile.show.includes("stars") ? home.stars : null} seed={home.starKey ?? home.username} standing={home.standing} stats={stats} dust={dust} buy={buy} onSaved={refresh} say={say} go={go} />;
-    if (p === "play") return <Playground look={look} bag={openPurse.bag} stats={stats} dust={dust} act={act} buy={buy} say={say} onSaved={refresh} still={still} go={go} />;
+    if (p === "cards") return <Studio look={look} name={name} birthday={home.profile.show.includes("birthday") && home.profile.birth.month ? home.profile.birth : null} stars={home.profile.show.includes("stars") ? home.stars : null} seed={home.starKey ?? home.username} standing={home.standing} stats={stats} onSaved={refresh} say={say} go={go} />;
+    if (p === "play") return <Playground look={look} bag={openPurse.bag} stats={stats} act={act} say={say} onSaved={refresh} still={still} go={go} />;
     if (p === "arcade") return <Arcade purse={openPurse} mini={look.mini} onBag={bag} go={go} />;
-    return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} dust={dust} buy={buy} onSaved={refresh} say={say} still={still} />;
+    return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} onSaved={refresh} say={say} still={still} />;
   };
   const badge = (a: App): string => (a === "play" ? (left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "fire" && Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : a === "mini" && left?.home ? "new" : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
   const opened = place !== "home";
@@ -322,6 +330,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   const launch = (a: App) => { if (a === "club") setClubTab("mine"); if (a === "help") setStuckIn(""); if (a === "draws") setToDraw(""); go(a); };
   const face = (a: App) => (a === "you" ? <Face u={home.username} face={look.show === "photo" ? home.face : undefined} mini={look.mini} /> : <img src={art(a)} data-him={a === "mini" ? "" : undefined} alt="" width="104" height="104" draggable={false} />);
   return (
+    <StoreDoor.Provider value={doorway}>
     <div className={opened ? "os opened" : "os"}>
       <canvas id="sky" ref={canvas} role="img" aria-label="Tyrone, a one-wheeled robot with a television for a head, riding across a small moon. Drag to look around, tap him to say hello." />
       <div className="top" inert={opened}>
@@ -356,7 +365,9 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       ))}
       {ask && <HelpHere spot={ask} close={() => setAsk("")} tell={(app) => { setAsk(""); setStuckIn(app); go("help"); }} tyrone={(q) => { setAsk(""); tyrone(q); }} />}
       {toast && <div className="toast" key={toast.id} role="status"><img src="/icons/tyrone.webp" alt="" /><b>{toast.line}</b></div>}
+      {shelf && openPurse && <StoreSheet {...till(openPurse)} at={shelf.slot} use={shelf.use} close={() => setShelf(null)} />}
     </div>
+    </StoreDoor.Provider>
   );
 }
 

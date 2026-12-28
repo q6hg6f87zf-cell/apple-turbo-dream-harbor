@@ -1,3 +1,4 @@
+import { Support } from "./Support";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import type { Home } from "../lib/home/shape";
 import { countryName } from "../lib/home/places";
@@ -59,6 +60,7 @@ export function Settings({ home, widgets, setWidgets, resetHome, still, pause, r
         <button className="b sec" onClick={async () => { await door({ do: "leave" }); location.replace("/"); }}>Log out</button>
         <button className="b sec bad" onClick={async () => { if (sure !== "leave") return setSure("leave"); await change({ leave: "for good" }); await door({ do: "leave" }); location.replace("/"); }}>{sure === "leave" ? "Delete everything, for good?" : "Delete my account"}</button>
       </div>
+      <Support />
       <p className="fine mid"><a href="/privacy">House rules and privacy</a></p>
       <Version />
     </Page>
