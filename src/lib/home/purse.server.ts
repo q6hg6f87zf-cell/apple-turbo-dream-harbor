@@ -1,6 +1,7 @@
 import type { Sql } from "@/lib/db";
 import { faceFor, setting, standingOf, type Account } from "./accounts.server";
 import { dayOf, GAME_TIME, play, readBag, statsOf, type Act, type Arcade, type Bag, type Facts, type Played } from "./bag";
+import { wornOf } from "./journey";
 import { readLook, readProfile, type Mini } from "./shape";
 import { solves, starMap } from "./starmap";
 import { dropNow, type Drop } from "./drops";
@@ -12,7 +13,7 @@ export async function readFacts(sql: Sql, a: Account, now = Date.now()): Promise
     a.personKey ? sql.query<{ id: string }>("select session_id as id from live_visit where person_key = $1 and last_at > now() - interval '60 days' order by first_at desc limit 40", [a.personKey]) : Promise.resolve([]),
     readDrop(sql, now),
   ]);
-  return { points: st?.points ?? 0, lives: st?.lives ?? 0, sessions: mine.map((m) => m.id).reverse(), drop: drop?.id ?? null, owner: a.owner, seed: a.id };
+  return { points: st?.points ?? 0, lives: st?.lives ?? 0, sessions: mine.map((m) => m.id).reverse(), drop: drop?.id ?? null, owner: a.owner, seed: a.id, worn: wornOf(a.look.mini) };
 }
 /** The egg drop that's open right now: Brent's own, or one of the hourly ones while he's LIVE. */
 export async function readDrop(sql: Sql, now = Date.now()): Promise<Drop | null> {

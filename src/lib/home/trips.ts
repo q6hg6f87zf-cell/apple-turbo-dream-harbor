@@ -1,4 +1,5 @@
 import { CRITTERS, inSlot } from "./goods";
+import { CHARMS, extra, FIRST_TRIP, FOUND, legOf, near, nerve, rich, ROAD, saidOf, worth, type Find, type Good } from "./journey";
 import { grown, KIN, LEARN, SKILL_OF, type Skill, type Skills } from "./growth";
 import { MOMENTS, momentOf } from "./moments";
 import { helpOf, TALES, type Perk } from "./tales";
@@ -6,12 +7,11 @@ import { helpOf, TALES, type Perk } from "./tales";
 /** Georgie's trips. He goes somewhere far off, he's gone a while, and he comes home with something. Nothing's lost by leaving him out there. */
 export const LENGTHS = [{ h: 1, name: "A quick look", dust: 4, egg: 0.03 }, { h: 4, name: "Half a day", dust: 14, egg: 0.1 }, { h: 8, name: "Overnight", dust: 26, egg: 0.18 }] as const;
 export type Hours = (typeof LENGTHS)[number]["h"];
-export type Trip = { to: string; pal: string; at: number; back: number; h: Hours; /** What's on his back, and what he runs into on the way. */ pack: string; stops: Stop[] };
-export const PLACES = inSlot("place").map((g) => ({ id: g.id.split(":")[1], name: g.name }));
+export type Trip = { to: string; pal: string; at: number; back: number; h: Hours; /** What's on his back, and what he runs into on the way. */ pack: string; stops: Stop[]; /** Whose keepsake is in his pocket, and how many things he's wearing that suit the place. */ charm: string; suit: number };
+const NEW: Record<string, string> = { rail: "Whistle stop", fair: "The travelling fair", ghost: "Ghost town", drivein: "Starlite drive-in", salt: "The salt flats", bayou: "Lantern bayou", reef: "Under the sea", volcano: "The warm mountain", clouds: "Balloon country", dish: "The big dish", comet: "Tail of a comet", farside: "The far side" };
+/** Everywhere there is to go, in the order the story goes there: see journey.ts. */
+export const PLACES = ROAD.map((id) => ({ id, name: NEW[id] ?? inSlot("place").find((g) => g.id === `place:${id}`)!.name }));
 export const placeName = (id: string) => PLACES.find((p) => p.id === id)?.name ?? "";
-/** Four to start with. Every trip he's back from opens one more. */
-export const FIRST = 4;
-export const openTo = (id: string, trips: number, owner = false) => { const i = PLACES.findIndex((p) => p.id === id); return i >= 0 && (owner || i < FIRST + trips); };
 /** Georgie only squeaks, so what's on the back is Tyrone's translation. */
 export type Card = { id: string; place: string; text: string };
 export const CARDS: Card[] = ([
@@ -39,35 +39,70 @@ export const CARDS: Card[] = ([
   ["moon", "He turned over a rock and put it back, very gently, because something small was asleep under it."],
   ["station", "They let him press one button. He chose the one for the reading lights, and every window went gold at once."],
   ["station", "There's no up in space. He's tried to explain it to me twice, from the ceiling."],
+  ["rail", "He bought a ticket to the end of the line to see what's there. It's a man with a broom. They got on."],
+  ["rail", "He's learned to say \"all aboard\" in squeak. Nobody's dared to be late for anything since."],
+  ["fair", "Won a goldfish, let it go in the duck pond, and won it again by accident. It follows him about now."],
+  ["fair", "He guessed the weight of the cake, the pig and the strongman. He was right about the cake."],
+  ["ghost", "The piano in the saloon plays by itself. He put a nickel on it and asked for something slower."],
+  ["ghost", "A tumbleweed followed him all the way down Main Street. When he stopped, it stopped. He's named it. I've said no."],
+  ["drivein", "The picture had a robot in it. He didn't care for the robot. Not realistic, he says."],
+  ["drivein", "He hung the speaker on his own ear and sat right up at the front. If you ask him, he was in it."],
+  ["salt", "It rained a quarter of an inch and the whole place turned into sky. He went very carefully, so as not to fall up."],
+  ["salt", "There's nothing out here to bump into. He managed it. Only the mountains saw, and they're not talking."],
+  ["bayou", "Something with a lot of teeth smiled at him, so he smiled back. They kept it up for an hour. He thinks it was a log. It wasn't a log."],
+  ["bayou", "The fireflies spelled out his name. They got one letter wrong, and he's thinking of changing it."],
+  ["reef", "An octopus shook his hand, and then the other one, and then it kept going. He ran out first."],
+  ["reef", "He told a clam a secret. If anybody can keep one, he says."],
+  ["volcano", "He toasted one hundred and six marshmallows, all of them for other people. He'd like that written down somewhere."],
+  ["volcano", "Slept on the warm side. Woke up with the mountain's cat on him, and the mountain's goat, and a fair bit of the mountain."],
+  ["clouds", "They had tea up there, over the weather. He dropped a spoon. If that was you, he's sorry."],
+  ["clouds", "He found a cloud shaped like me. I've seen the drawing. I haven't got knees."],
+  ["dish", "He whispered into the big dish, and a fellow in the next valley said bless you."],
+  ["dish", "There's forty-one stars with a number and no name. He's done eleven of them so far. One's Kevin."],
+  ["comet", "He waved to Saturn as they went by. He says it tipped its hat."],
+  ["comet", "You can't put anything down out there, so he held his sandwich for eleven days. He can't eat it. It was very tense."],
+  ["farside", "The crystals ring if you roll past, every one a different note. He went up and down till he'd got a tune, and then till he'd got rid of it."],
+  ["farside", "Fen showed him how to sit still. He lasted nine seconds. They're both very proud."],
 ] as [string, string][]).map(([place, text], i, all) => ({ id: `${place}-${all.slice(0, i).filter((c) => c[0] === place).length + 1}`, place, text }));
 export const CARD_ODDS = 0.55;
 
 // ---- packs ----
-/** What a pack's good for, in percent. */
-export type PackPerk = "dust" | "pace" | "cards" | "luck" | "kin" | "";
-export const PACKS: Record<string, { perk: PackPerk; by: number; about: string }> = {
-  satchel: { perk: "", by: 0, about: "Room for one sandwich and one friend" },
-  ranger: { perk: "dust", by: 15, about: "Finds 15% more dust" },
-  basket: { perk: "kin", by: 25, about: "Whoever's riding grows 25% quicker" },
-  booster: { perk: "pace", by: 10, about: "Gets him home 10% sooner" },
-  birdhouse: { perk: "kin", by: 50, about: "Whoever's riding grows 50% quicker" },
-  lamp: { perk: "cards", by: 15, about: "15% better odds of a postcard" },
-  chest: { perk: "dust", by: 20, about: "Finds 20% more dust" },
-  radio: { perk: "cards", by: 25, about: "25% better odds of a postcard" },
-  crater: { perk: "luck", by: 30, about: "30% better odds of an egg" },
+/** What each pack's for. How much it does goes up with its level: see `worth`. */
+export const PACKS: Record<string, Good> = {
+  satchel: { perk: "all", by: 4 },
+  ranger: { perk: "dust", by: 15 },
+  basket: { perk: "kin", by: 25 },
+  booster: { perk: "pace", by: 10 },
+  birdhouse: { perk: "kin", by: 50 },
+  lamp: { perk: "cards", by: 15 },
+  chest: { perk: "dust", by: 20 },
+  radio: { perk: "cards", by: 25 },
+  crater: { perk: "luck", by: 30 },
+  shell: { perk: "finds", by: 2 },
+  mailbag: { perk: "all", by: 14 },
 };
-/** Everything that decides how a trip goes: who's along, how grown they are, what's on his back and what he's good at. */
-export type Crew = { pal: string; kin: number; pack: string; skills: Skills };
-const packed = (c: Crew, perk: PackPerk) => (PACKS[c.pack]?.perk === perk ? PACKS[c.pack].by / 100 : 0);
+export const packLine = (id: string, level = 1) => saidOf(PACKS[id] ?? PACKS.satchel, worth(PACKS[id] ?? PACKS.satchel, level));
+export const charmLine = (place: string, level = 1) => (CHARMS[place] ? saidOf(CHARMS[place], worth(CHARMS[place], level)) : "");
+/** Everything that decides how a trip goes: where it is, who's along and how grown they are, what's on his back and in his pocket and how built up those are, what he's wearing, and what he's good at. */
+export type Crew = { pal: string; kin: number; pack: string; skills: Skills; to: string; packAt: number; charm: string; charmAt: number; suit: number; been: Record<string, number>; /** He's never been anywhere before. */ first?: boolean };
+/** What his pack and his pocket add up to for one kind of thing, in percent. "All" helps with everything, and by half with getting home. */
+const gear = (c: Crew, perk: Good["perk"]) => {
+  const one = (g: Good | undefined, at: number) => (!g ? 0 : g.perk === perk ? worth(g, at) : g.perk === "all" && perk !== "finds" ? worth(g, at) * (perk === "pace" ? 0.5 : 1) : 0);
+  return one(PACKS[c.pack], c.packAt) + one(CHARMS[c.charm], c.charmAt);
+};
+const packed = (c: Crew, perk: Good["perk"]) => gear(c, perk) / 100;
 const help = (c: Crew, perk: Perk) => (TALES[c.pal]?.perk === perk ? (helpOf(c.pal) / 100) * grown(c.kin) : 0);
 /** How long he'll be, in milliseconds. Whatever's helping, a trip's never less than two fifths of what it says. */
-export const away = (h: Hours, c: Crew) => Math.round(h * 3600_000 * Math.max(0.4, 1 - Math.min(0.5, help(c, "pace")) - packed(c, "pace") - c.skills.speed * 0.03));
+export const away = (h: Hours, c: Crew) => { const ms = Math.round(h * 3600_000 * near(c.to, c.been) * Math.max(0.4, 1 - Math.min(0.5, help(c, "pace")) - packed(c, "pace") - c.skills.speed * 0.03)); return c.first ? Math.min(FIRST_TRIP, ms) : ms; };
 export const oddsOf = (h: Hours, c: Crew) => {
   const l = LENGTHS.find((x) => x.h === h)!;
+  const far = rich(c.to);
   return {
-    dust: Math.round(l.dust * (1 + help(c, "dust") + packed(c, "dust") + c.skills.knowledge * 0.03)),
-    egg: Math.min(0.9, l.egg * (1 + help(c, "luck") + packed(c, "luck") + c.skills.courage * 0.06)),
+    dust: Math.round(l.dust * far * (1 + help(c, "dust") + packed(c, "dust") + c.skills.knowledge * 0.03)),
+    egg: Math.min(0.9, l.egg * far * (1 + help(c, "luck") + packed(c, "luck") + c.skills.courage * 0.06)),
     card: Math.min(0.95, CARD_ODDS * (1 + help(c, "cards") + packed(c, "cards") + c.skills.curiosity * 0.05)),
+    /** What he'll have found to build with, before anything goes well. */
+    finds: FOUND[h] + gear(c, "finds") + extra(c.packAt) + (c.charm ? extra(c.charmAt) : 0),
   };
 };
 /** How much whoever's riding picks up along the way. */
@@ -87,8 +122,10 @@ export function route(to: string, h: Hours, roll: number): Stop[] {
 }
 /** When he gets to each of them, evenly spread along the way. */
 export const stopAt = (t: Trip, i: number) => t.at + ((t.back - t.at) * (i + 1)) / (t.stops.length + 1);
+/** What each thing he's wearing that suits the place is worth to him, when something comes up. */
+export const SUIT = 0.05;
 /** The chance a way works out. Never hopeless, never certain. */
-export const chance = (skill: Skill, c: Crew) => Math.min(0.95, 0.5 + c.skills[skill] * 0.045 + (TALES[c.pal] && SKILL_OF[TALES[c.pal].perk] === skill ? 0.08 + c.kin * 0.007 : 0));
+export const chance = (skill: Skill, c: Crew) => Math.min(0.95, nerve(c.to) + c.skills[skill] * 0.045 + packed(c, skill) + c.suit * SUIT + (TALES[c.pal] && SKILL_OF[TALES[c.pal].perk] === skill ? 0.08 + c.kin * 0.007 : 0));
 /** What a way brings home when it works. */
 export const PRIZE: Record<Skill, string> = { speed: "Dust", curiosity: "A better chance of a postcard", knowledge: "More dust", courage: "A better chance of an egg", kindness: "Learns more, and so does his friend" };
 export function settle(s: Stop, pick: 0 | 1, c: Crew, roll: number, alone = false): Stop {
@@ -97,7 +134,7 @@ export function settle(s: Stop, pick: 0 | 1, c: Crew, roll: number, alone = fals
 }
 /** Anything nobody answered, he handles himself, with whatever he's best at. */
 export const finish = (t: Trip, c: Crew, roll: number): Stop[] => t.stops.map((s, i) => { const m = momentOf(s.m); return s.pick !== undefined || !m ? s : settle(s, chance(m.ways[1].skill, c) > chance(m.ways[0].skill, c) ? 1 : 0, c, die(roll, 41 + i), true); });
-export type Haul = { dust: number; egg: boolean; card: Card | null; learned: number; kin: number };
+export type Haul = { dust: number; egg: boolean; card: Card | null; learned: number; kin: number; /** What he picked up for building with. */ find: Find; finds: number };
 export function haul(t: Trip, have: Record<string, string>, c: Crew, roll: number): Haul {
   const o = oddsOf(t.h, c);
   const won = t.stops.flatMap((s) => (s.ok && s.pick !== undefined ? [momentOf(s.m)!.ways[s.pick].skill] : []));
@@ -105,15 +142,17 @@ export function haul(t: Trip, have: Record<string, string>, c: Crew, roll: numbe
   const left = CARDS.filter((x) => x.place === t.to && !(x.id in have));
   const card = left.length && die(roll, 1) < Math.min(0.97, o.card + n("curiosity") * 0.25) ? left[Math.floor(die(roll, 2) * left.length)] : null;
   const kind = n("kindness");
+  const far = rich(t.to);
   return {
     dust: o.dust + n("speed") * Math.round(2 + t.h / 2) + n("knowledge") * Math.round(3 + t.h / 2), egg: die(roll, 3) < Math.min(0.95, o.egg + n("courage") * 0.1), card,
-    learned: LEARN.trip[t.h] + won.length * LEARN.good + (t.stops.length - won.length) * LEARN.miss + kind * 8,
+    learned: Math.round((LEARN.trip[t.h] + won.length * LEARN.good + (t.stops.length - won.length) * LEARN.miss + kind * 8) * far),
     kin: t.pal ? kinFor(t.h, c, won.length + kind) : 0,
+    find: legOf(t.to).find, finds: o.finds + won.length,
   };
 }
 /** What a letter's worth to him, over and above, once it's in the right hands. */
 export const LETTER_DUST = 30;
-/** How many trips to a place before he's earned its patch. */
+/** How far into a place's story before he's earned its patch. */
 export const PATCH_AFTER = 2;
 /** The last few trips, so the stories can be read again. */
 export type Tale2 = { to: string; pal: string; at: number; stops: Stop[] };
@@ -124,7 +163,7 @@ const palOf = (v: unknown) => (CRITTERS.some((c) => c.id === v) ? String(v) : ""
 export function readTrip(v: unknown): Trip | null {
   const t = (v && typeof v === "object" ? v : {}) as Partial<Trip>;
   const h = LENGTHS.find((l) => l.h === t.h)?.h;
-  return h && placeName(String(t.to)) && int(t.back) ? { to: String(t.to), pal: palOf(t.pal), at: int(t.at), back: int(t.back), h, pack: String(t.pack) in PACKS ? String(t.pack) : "satchel", stops: readStops(t.stops) } : null;
+  return h && placeName(String(t.to)) && int(t.back) ? { to: String(t.to), pal: palOf(t.pal), at: int(t.at), back: int(t.back), h, pack: String(t.pack) in PACKS ? String(t.pack) : "satchel", stops: readStops(t.stops), charm: String(t.charm) in CHARMS ? String(t.charm) : "", suit: Math.min(3, int(t.suit)) } : null;
 }
 export const readTales = (v: unknown): Tale2[] => (Array.isArray(v) ? v : []).slice(-MOST_TALES).flatMap((x): Tale2[] => { const t = (x ?? {}) as Partial<Tale2>; return placeName(String(t.to)) ? [{ to: String(t.to), pal: palOf(t.pal), at: int(t.at), stops: readStops(t.stops) }] : []; });
 export const readBeen = (v: unknown): Record<string, number> => Object.fromEntries(PLACES.flatMap((p) => { const n = int((v as Record<string, unknown> | undefined)?.[p.id]); return n ? [[p.id, n]] : []; }));

@@ -2,6 +2,7 @@
  * What a member's account holds, and the only way anything gets into it.
  * The browser and the server share this file, so a form and the check behind it can't disagree.
  */
+import { ROAD } from "./journey";
 import { CARD_SLOTS, CRITTERS, inSlot, critter, MINI_SLOTS, owns, PAGE_SLOTS, PORCH_SLOTS, type CardSlot, type MiniSlot, type PageSlot, type PorchSlot, type Stats } from "./goods";
 import { COUNTRIES, REGIONS } from "./places";
 import { readClock, REAL, type Clock } from "./hours";
@@ -57,7 +58,7 @@ export const SHOP_PROPS = inSlot("prop").map((g) => g.id.split(":")[1]);
 /** One thing standing in a playground. x and z are metres from the middle, r is which way it faces in degrees, s is size. */
 export type Thing = { k: string; x: number; z: number; r: number; s: number };
 /** The pack on his back when he travels: which one, its colours, and the patch sewn on it. */
-export type Kit = { pack: string; main: string; flap: string; /** A place he's been, or nothing. */ patch: string; /** Worn around the house too, in place of whatever else is on his back. */ home: boolean };
+export type Kit = { pack: string; main: string; flap: string; /** A place he's been, or nothing. */ patch: string; /** Worn around the house too, in place of whatever else is on his back. */ home: boolean; /** How built up the pack is, 1 to 5. Only ever for show, worked out from their bag. */ lv?: number };
 export const EMPTY_KIT: Kit = { pack: "satchel", main: "#c8843c", flap: "#6a3a20", patch: "", home: false };
 /** Your own mini Tyrone. Colours are always free; the rest is earned (see goods.ts). */
 export type Mini = { paint: string; trim: string; metal: string; glow: string } & Record<MiniSlot, string> & { /** What sits on their picture and what their name's written on. Worked out from `flair`, and carried here because a mini goes wherever a name does. */ perch?: string; plate?: string; /** Only there when he's wearing it. */ kit?: Kit; /** Who's riding in it. Only ever set by the page that's drawing him. */ rider?: string; /** How grown they are, 1 to 10. */ grown?: number };
@@ -285,7 +286,7 @@ export function readLook(v: unknown): Look {
   const wear = obj(c.flair);
   const flair = Object.fromEntries(PAGE_SLOTS.map((k) => [k, inSlot(k).some((g) => g.id === `${k}:${wear[k]}`) || (k === "perch" && typeof wear[k] === "string" && wear[k].startsWith("c-") && critter(wear[k].slice(2))) ? wear[k] : EMPTY_FLAIR[k]])) as Flair;
   const pack = obj(c.kit);
-  const kit: Kit = { pack: inSlot("pack").some((g) => g.id === `pack:${pack.pack}`) ? String(pack.pack) : EMPTY_KIT.pack, main: hex(pack.main, EMPTY_KIT.main), flap: hex(pack.flap, EMPTY_KIT.flap), patch: inSlot("place").some((g) => g.id === `place:${pack.patch}`) ? String(pack.patch) : "", home: pack.home === true };
+  const kit: Kit = { pack: inSlot("pack").some((g) => g.id === `pack:${pack.pack}`) ? String(pack.pack) : EMPTY_KIT.pack, main: hex(pack.main, EMPTY_KIT.main), flap: hex(pack.flap, EMPTY_KIT.flap), patch: ROAD.includes(String(pack.patch)) ? String(pack.patch) : "", home: pack.home === true };
   return {
     sky: oneOf(c.sky, SKIES) ?? EMPTY_LOOK.sky,
     ink: oneOf(c.ink, INKS) ?? EMPTY_LOOK.ink,

@@ -85,7 +85,7 @@ export function PetPic({ id, level, px = 160, className = "" }: { id: string; le
 }
 /** A backpack on its own, from the front. */
 export function BagPic({ kit, px = 220 }: { kit: Kit; px?: number }) {
-  const [el, src] = useShot(`bag${px}${kit.pack}${kit.main}${kit.flap}${kit.patch}`, (m, w) => m.shootBag(kit, px, w));
+  const [el, src] = useShot(`bag${px}${kit.pack}${kit.main}${kit.flap}${kit.patch}${kit.lv ?? 1}`, (m, w) => m.shootBag(kit, px, w));
   return <img ref={el} className={`mini${src ? "" : " soon"}`} src={src || BLANK} alt="" draggable={false} />;
 }
 export const BLANK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'/%3E";

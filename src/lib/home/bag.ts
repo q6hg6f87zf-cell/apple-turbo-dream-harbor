@@ -1,7 +1,8 @@
 import { critter, CRITTERS, item, owns, type Rarity, type Stats, type Way } from "./goods";
 import { craft, LEARN_CRAFT, MOST_MADE, readMade, readMaking, type Made, type Making } from "./crafts";
 import { kinOf, LEARN, KIN, NO_SKILLS, readKin, readSkills, spare, TOP_SKILL, type Skill, type Skills } from "./growth";
-import { away, finish, FIRST, haul, LETTER_DUST, LENGTHS, MOST_TALES, openTo, PACKS, PATCH_AFTER, PLACES, readBeen, readCards, readTales, readTrip, route, settle, stopAt, type Crew, type Hours, type Stop, type Tale2, type Trip } from "./trips";
+import { CHARMS, COST, gearLevel, legDone, legOf, legPrize, legsDone, mayBuild, openTo, partsIn, readFinds, readGear, ROAD, STORY, suited, TOP_GEAR, type Find } from "./journey";
+import { away, finish, haul, LETTER_DUST, LENGTHS, MOST_TALES, PACKS, PATCH_AFTER, PLACES, readBeen, readCards, readTales, readTrip, route, settle, stopAt, type Crew, type Hours, type Stop, type Tale2, type Trip } from "./trips";
 
 /**
  * What somebody's carrying, and every way to get more. Pure sums: no clock, dice or database of its own, so the server
@@ -51,14 +52,17 @@ export type Bag = {
   skills: Skills;
   /** What each critter's picked up, riding along and playing. */
   kin: Record<string, number>;
-  /** How often he's been to each place, and the stories he came home with. */
+  /** How far he's got with each place's story, a part at a time, and the stories he came home with. */
   been: Record<string, number>;
+  /** What he's found for building with, and how built up his packs and keepsakes are. */
+  finds: Partial<Record<Find, number>>;
+  gear: Record<string, number>;
   tales: Tale2[];
   /** What he's making for the board right now, and everything he's made. */
   making: Making | null;
   made: Made[];
 };
-export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, dry: 0, run: 0, trail: 0, hop: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 }, trip: null, trips: 0, cards: {}, visited: "", bond: {}, mates: { day: "", who: [] }, xp: 0, skills: NO_SKILLS, kin: {}, been: {}, tales: [], making: null, made: [] };
+export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, dry: 0, run: 0, trail: 0, hop: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 }, trip: null, trips: 0, cards: {}, visited: "", bond: {}, mates: { day: "", who: [] }, xp: 0, skills: NO_SKILLS, kin: {}, been: {}, finds: {}, gear: {}, tales: [], making: null, made: [] };
 export const EGG_PRICE = 40;
 export const ARCADE_DAILY = 60;
 /** No more than this many hatches without something rare. */
@@ -73,7 +77,7 @@ export const FRIENDS = 3;
 export const BEST = 7;
 export const DAILY = (streak: number) => 10 + 2 * Math.min(streak, 10);
 
-export type Facts = { points: number; lives: number; /** LIVEs they were counted in lately. */ sessions: string[]; drop: string | null; owner: boolean; /** Anything that's fixed for this person. Decides whose tracks are in the yard. */ seed: string };
+export type Facts = { points: number; lives: number; /** LIVEs they were counted in lately. */ sessions: string[]; drop: string | null; owner: boolean; /** Anything that's fixed for this person. Decides whose tracks are in the yard. */ seed: string; /** What their Georgie's got on, as shop ids. */ worn?: string[] };
 /** Games with a score. The Star Map is its own thing: one a day, the same for everybody. */
 export const ARCADE = ["run", "trail", "hop"] as const;
 export type Arcade = (typeof ARCADE)[number];
@@ -89,7 +93,9 @@ export type Act =
   | { do: "game"; game: Arcade; score: number }
   | { do: "map"; day: string }
   /** Off he goes, and back he comes. */
-  | { do: "trip"; to: string; pal: string; h: Hours; pack: string }
+  | { do: "trip"; to: string; pal: string; h: Hours; pack: string; /** Whose keepsake goes in his pocket. */ charm?: string }
+  /** Building up a pack or a keepsake: "pack:ranger", "keep:peaks". */
+  | { do: "build"; id: string }
   /** Telling him which way to go, or leaving it to him. */
   | { do: "way"; i: number; pick: 0 | 1 }
   | { do: "learn"; skill: Skill }
@@ -103,7 +109,7 @@ export type Act =
   | { do: "toss"; id: number }
   /** Only ever done by the server, once the visit itself is written down. */
   | { do: "visit" };
-export type Gave = { dust?: number; eggs?: number; critter?: string; fresh?: boolean; item?: string; line?: string; best?: boolean; caught?: boolean; card?: string; to?: string; pal?: string; opened?: string; /** What he learned, what his friend did, and what grew. */ xp?: number; kin?: number; grew?: number; patch?: string; stops?: Stop[]; stop?: Stop; /** Which part of the letter's story this trip told: 1, 2 or 3. */ part?: number; /** What he's just finished making. */ made?: Made };
+export type Gave = { dust?: number; eggs?: number; critter?: string; fresh?: boolean; item?: string; line?: string; best?: boolean; caught?: boolean; card?: string; to?: string; pal?: string; opened?: string; /** What he learned, what his friend did, and what grew. */ xp?: number; kin?: number; grew?: number; patch?: string; stops?: Stop[]; stop?: Stop; /** Which part of the letter's story this trip got to: 1, 2 or 3, and how many parts it told. */ part?: number; parts?: number; /** What he found to build with. */ find?: Find; finds?: number; /** What got built up, and how far. */ built?: string; level?: number; /** A chapter he's just finished, and what came with it. */ chapter?: number; prize?: string; /** What he's just finished making. */ made?: Made };
 export type Played = { ok: true; bag: Bag; gave: Gave } | { ok: false; error: "already" | "nothing" | "dust" | "eggs" | "locked" };
 
 /** Days turn over where Brent is. */
@@ -119,14 +125,18 @@ export function readBag(v: unknown): Bag {
     day: String(b.day ?? ""), streak: int(b.streak), longest: int(b.longest), tracked: String(b.tracked ?? ""), lives: words(b.lives, 60), drop: String(b.drop ?? ""),
     turned: typeof b.turned === "number" ? Math.max(-1, Math.trunc(b.turned)) : -1, dry: int(b.dry), run: int(b.run), trail: int(b.trail), hop: int(b.hop), maps: int(b.maps), mapDay: String(b.mapDay ?? ""), mapRun: int(b.mapRun), played: { day: String(b.played?.day ?? ""), dust: int(b.played?.dust) },
     trip: readTrip(b.trip), trips: int(b.trips), cards: readCards(b.cards), visited: String(b.visited ?? ""), bond: Object.fromEntries(CRITTERS.flatMap((x) => (int(b.bond?.[x.id]) ? [[x.id, int(b.bond?.[x.id])]] : []))), mates: { day: String(b.mates?.day ?? ""), who: words(b.mates?.who, 60) },
-    xp: int(b.xp), skills: readSkills(b.skills), kin: readKin(b.kin), been: readBeen(b.been), tales: readTales(b.tales), making: readMaking(b.making), made: readMade(b.made),
+    xp: int(b.xp), skills: readSkills(b.skills), kin: readKin(b.kin), been: readBeen(b.been), finds: readFinds(b.finds), gear: readGear(b.gear, (id) => id in PACKS), tales: readTales(b.tales), making: readMaking(b.making), made: readMade(b.made),
   };
 }
-export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, maps: b.maps, got: b.got, patches: patchesOf(b) });
+export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, maps: b.maps, got: b.got, patches: patchesOf(b), chapters: legsDone(b.been) });
 /** The places he's been to often enough to wear their patch. */
 export const patchesOf = (b: Pick<Bag, "been">) => PLACES.filter((p) => (b.been[p.id] ?? 0) >= PATCH_AFTER).map((p) => p.id);
 /** Whoever's going, as the trip sees them. */
-export const crewOf = (b: Bag, pal: string, pack: string): Crew => ({ pal, kin: kinOf(b.kin[pal] ?? 0).level, pack, skills: b.skills });
+export const crewOf = (b: Bag, pal: string, pack: string, to: string, charm = "", suit = 0): Crew => ({ pal, kin: kinOf(b.kin[pal] ?? 0).level, pack, skills: b.skills, to, packAt: gearLevel(b.gear, `pack:${pack}`), charm, charmAt: gearLevel(b.gear, `keep:${charm}`), suit, been: b.been, ...(b.trips === 0 && { first: true }) });
+/** The keepsakes he's been given, which is one for every letter that's been delivered. */
+export const keepsOf = (b: Pick<Bag, "been">) => ROAD.filter((p) => (b.been[p] ?? 0) >= STORY);
+/** The crew of the trip he's on. */
+export const crewOut = (b: Bag, t: Trip): Crew => crewOf(b, t.pal, t.pack, t.to, t.charm, t.suit);
 
 /** A steady number from words, the way Tyrone does it (FNV-1a). */
 export function hash(s: string) {
@@ -222,15 +232,18 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
     }
     case "trip": {
       if (b.trip) return no("already");
-      if (!openTo(a.to, b.trips, f.owner) || !LENGTHS.some((l) => l.h === a.h) || (a.pal && !b.critters[a.pal]) || !(a.pack in PACKS) || !owns(`pack:${a.pack}`, statsOf(b, f))) return no("locked");
-      return yes({ trip: { to: a.to, pal: a.pal, at: now, back: now + away(a.h, crewOf(b, a.pal, a.pack)), h: a.h, pack: a.pack, stops: route(a.to, a.h, roll) } }, { to: a.to });
+      const charm = a.charm ?? "";
+      if (charm && (!(charm in CHARMS) || (!f.owner && !keepsOf(b).includes(charm)))) return no("locked");
+      const suit = suited(a.to, f.worn ?? []).length;
+      if (!openTo(a.to, b.been, f.owner) || !LENGTHS.some((l) => l.h === a.h) || (a.pal && !b.critters[a.pal]) || !(a.pack in PACKS) || !owns(`pack:${a.pack}`, statsOf(b, f))) return no("locked");
+      return yes({ trip: { to: a.to, pal: a.pal, at: now, back: now + away(a.h, crewOf(b, a.pal, a.pack, a.to, charm, suit)), h: a.h, pack: a.pack, charm, suit, stops: route(a.to, a.h, roll) } }, { to: a.to });
     }
     case "way": {
       const t = b.trip;
       const s = t?.stops[a.i];
       if (!t || !s || t.back <= now || stopAt(t, a.i) > now) return no("nothing");
       if (s.pick !== undefined) return no("already");
-      const stop = settle(s, a.pick === 1 ? 1 : 0, crewOf(b, t.pal, t.pack), roll);
+      const stop = settle(s, a.pick === 1 ? 1 : 0, crewOut(b, t), roll);
       return yes({ trip: { ...t, stops: t.stops.map((x, i) => (i === a.i ? stop : x)) } }, { stop });
     }
     case "learn":
@@ -238,19 +251,40 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
       return spare(b.xp, b.skills) ? yes({ skills: { ...b.skills, [a.skill]: b.skills[a.skill] + 1 } }, {}) : no("nothing");
     case "home": {
       if (!b.trip || b.trip.back > now) return no("nothing");
-      const { to, pal, pack } = b.trip;
-      const crew = crewOf(b, pal, pack);
+      const { to, pal, h } = b.trip;
+      const crew = crewOut(b, b.trip);
       const stops = finish(b.trip, crew, roll);
       const got = haul({ ...b.trip, stops }, b.cards, crew, roll);
-      const opened = f.owner ? undefined : PLACES[FIRST + b.trips]?.id;
-      const been = { ...b.been, [to]: (b.been[to] ?? 0) + 1 };
-      // The first three trips to a place tell its story. Handing the letter over is worth something by itself.
-      const part = been[to] <= 3 ? been[to] : 0;
-      const thanks = part === 3 ? LETTER_DUST : 0;
+      // Three parts tell a place's story, and an overnight trip gets through two of them. Handing the letter over is worth something by itself.
+      const was = b.been[to] ?? 0;
+      const parts = was >= STORY ? 1 : Math.min(partsIn(h), STORY - was);
+      const been = { ...b.been, [to]: was + parts };
+      const part = was < STORY ? was + parts : 0;
+      const leg = legOf(to);
+      const chapter = part === STORY && legDone(leg, been) ? leg.n : 0;
+      const won = chapter ? legPrize(chapter) : { eggs: 0, dust: 0, finds: 0 };
+      const thanks = (part === STORY ? LETTER_DUST : 0) + won.dust;
+      const eggs = (got.egg ? 1 : 0) + won.eggs;
+      const next = ROAD[ROAD.indexOf(to) + 1];
+      const opened = part === STORY && next && !openTo(next, b.been) ? next : undefined;
+      const patched = was < PATCH_AFTER && been[to] >= PATCH_AFTER;
+      const finds = { ...b.finds, [got.find]: (b.finds[got.find] ?? 0) + got.finds + won.finds };
       const kin = pal ? { ...b.kin, [pal]: (b.kin[pal] ?? 0) + got.kin } : b.kin;
       const grew = pal && kinOf(kin[pal]).level > crew.kin ? kinOf(kin[pal]).level : 0;
-      return yes({ trip: null, trips: b.trips + 1, dust: b.dust + got.dust + thanks, eggs: b.eggs + (got.egg ? 1 : 0), cards: got.card ? { ...b.cards, [got.card.id]: pal } : b.cards, xp: b.xp + got.learned, kin, been, tales: [...b.tales, { to, pal, at: b.trip.at, stops }].slice(-MOST_TALES) },
-        { to, pal, stops, ...(part ? { part } : {}), dust: got.dust + thanks, xp: got.learned, ...(pal ? { kin: got.kin } : {}), ...(grew ? { grew } : {}), ...(been[to] === PATCH_AFTER ? { patch: to } : {}), ...(got.egg ? { eggs: 1 } : {}), ...(got.card ? { card: got.card.id } : {}), ...(opened ? { opened } : {}) });
+      return yes({ trip: null, trips: b.trips + 1, dust: b.dust + got.dust + thanks, eggs: b.eggs + eggs, finds, cards: got.card ? { ...b.cards, [got.card.id]: pal } : b.cards, xp: b.xp + got.learned, kin, been, tales: [...b.tales, { to, pal, at: b.trip.at, stops }].slice(-MOST_TALES) },
+        { to, pal, stops, ...(part ? { part, parts } : {}), ...(chapter ? { chapter, prize: leg.prize } : {}), find: got.find, finds: got.finds + won.finds, dust: got.dust + thanks, xp: got.learned, ...(pal ? { kin: got.kin } : {}), ...(grew ? { grew } : {}), ...(patched ? { patch: to } : {}), ...(eggs ? { eggs } : {}), ...(got.card ? { card: got.card.id } : {}), ...(opened ? { opened } : {}) });
+    }
+    case "build": {
+      const [kind, id] = String(a.id).split(":");
+      const at = gearLevel(b.gear, a.id);
+      const mine = kind === "pack" ? id in PACKS && owns(a.id, statsOf(b, f)) : kind === "keep" && id in CHARMS && (f.owner || keepsOf(b).includes(id));
+      if (!mine) return no("locked");
+      if (at >= TOP_GEAR) return no("already");
+      if (!mayBuild(at, b.dust, b.finds)) return no("dust");
+      const c = COST[at + 1];
+      const finds = { ...b.finds };
+      for (const [k, n] of Object.entries(c.finds)) finds[k as Find] = (finds[k as Find] ?? 0) - n;
+      return yes({ dust: b.dust - c.dust, finds, gear: { ...b.gear, [a.id]: at + 1 } }, { built: a.id, level: at + 1 });
     }
     case "recall":
       return b.trip ? yes({ trip: null }, {}) : no("nothing");

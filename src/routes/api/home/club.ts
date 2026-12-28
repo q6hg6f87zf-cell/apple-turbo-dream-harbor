@@ -20,7 +20,8 @@ function readAct(b: Record<string, unknown>): Act | null {
   if (b.do === "make" && typeof b.k === "string") return { do: "make", k: b.k, of: typeof b.of === "string" ? b.of : "" };
   if (b.do === "toss" && typeof b.id === "number") return { do: "toss", id: Math.trunc(b.id) };
   const l = LENGTHS.find((x) => x.h === b.h);
-  if (b.do === "trip" && l && typeof b.to === "string" && typeof b.pal === "string") return { do: "trip", to: b.to, pal: b.pal, h: l.h, pack: typeof b.pack === "string" ? b.pack : "satchel" };
+  if (b.do === "trip" && l && typeof b.to === "string" && typeof b.pal === "string") return { do: "trip", to: b.to, pal: b.pal, h: l.h, pack: typeof b.pack === "string" ? b.pack : "satchel", ...(typeof b.charm === "string" && { charm: b.charm }) };
+  if (b.do === "build" && typeof b.id === "string" && /^(pack|keep):[a-z]{2,20}$/.test(b.id)) return { do: "build", id: b.id };
   if (b.do === "way" && typeof b.i === "number") return { do: "way", i: Math.trunc(b.i), pick: b.pick === 1 ? 1 : 0 };
   const skill = SKILLS.find((k) => k === b.skill);
   if (b.do === "learn" && skill) return { do: "learn", skill };
