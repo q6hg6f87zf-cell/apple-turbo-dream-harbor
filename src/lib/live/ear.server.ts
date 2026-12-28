@@ -71,12 +71,13 @@ export async function watchMe(sql: Sql, id: string, on: boolean): Promise<"ok" |
 export async function deskOf(sql: Sql, id: string): Promise<Desk | null> {
   const r = (await sql.query<{ proven: string; said: string | null; on: boolean }>("select a.proven, a.profile ->> 'tiktok' as said, (e.always or e.on_until > now()) as on from squad_account a join room_ear e on e.account_id = a.id where a.id = $1 and not a.banned", [id]))[0];
   const host = (r?.proven || r?.said || "").toLowerCase();
-  return r?.on && host ? { id, host, proven: Boolean(r.proven) } : null;
+  // Brent's own LIVE already has somebody listening. Two at once would only count it twice.
+  return r?.on && host && host !== liveHost() ? { id, host, proven: Boolean(r.proven) } : null;
 }
 /** Every member who's switched on. */
 export async function desks(sql: Sql): Promise<Desk[]> {
   return (await sql.query<{ id: string; proven: string; said: string | null }>("select a.id, a.proven, a.profile ->> 'tiktok' as said from squad_account a join room_ear e on e.account_id = a.id where (e.always or e.on_until > now()) and not a.banned limit 500"))
-    .map((r) => ({ id: r.id, host: (r.proven || r.said || "").toLowerCase(), proven: Boolean(r.proven) }));
+    .map((r) => ({ id: r.id, host: (r.proven || r.said || "").toLowerCase(), proven: Boolean(r.proven) })).filter((d) => d.host !== liveHost());
 }
 /** Whoever's turn it is. Safe for anybody to call as often as they like: the leases decide, and an idle look waits `idle` seconds. */
 export async function relay(sql: Sql, idle = 240): Promise<Desk[]> {

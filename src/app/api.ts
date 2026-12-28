@@ -236,7 +236,7 @@ export const getCalendar = async (): Promise<Happening[] | null> => { if (practi
 export const calendar = (body: { do: "going"; id: string; on: boolean } | { do: "drop"; id: string } | { do: "event"; title: string; about: string; link: string; at: string }): Promise<Reply> => (practice ? pretend.onCalendar(body) : call("now", body));
 
 // ---- receipts ----
-export type Watch = { on: boolean; proven: boolean; host: string; code: string; able: boolean; state: string };
+export type Watch = { on: boolean; proven: boolean; host: string; code: string; able: boolean; state: string; /** Brent's own, which Tyrone always watches. */ always?: boolean };
 export const getRooms = async (): Promise<{ brent: RoomRow[]; squad: RoomRow[]; watch: Watch } | null> => { if (practice) return pretend.rooms(); const r = await call("room"); return r.ok ? (r as unknown as { brent: RoomRow[]; squad: RoomRow[]; watch: Watch }) : null; };
 export const getReceipt = async (id: string, q: { before?: string; find?: string; kind?: string } = {}): Promise<Receipt | null> => { if (practice) return pretend.receipt(id, q); const r = await call(`room?${new URLSearchParams({ id, ...(Object.fromEntries(Object.entries(q).filter(([, v]) => v)) as Record<string, string>) })}`); return r.ok ? (r as unknown as Receipt) : null; };
 type Days = { from: string; to: string; tz: string };

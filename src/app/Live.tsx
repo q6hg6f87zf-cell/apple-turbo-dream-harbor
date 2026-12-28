@@ -5,6 +5,7 @@ import type { Pulse } from "../lib/squad/contract";
 import { alerts, doc, getAbout, getReceipt, getRooms, isPractice, room as roomDo, type Watch } from "./api";
 import { ago, Face, Figures, Fold, Icon, num, Pick } from "./bits";
 import { TIKTOK } from "./content";
+import { buzz } from "./sound";
 import type { Engine } from "./engine";
 import { useSpot } from "./spot";
 import { Box, Lever } from "./fields";
@@ -51,8 +52,8 @@ export function Live({ pulse, home, eggs, claim, say, go, ask }: { /** Something
         <>
           <h3>Make your LIVEs count</h3>
           <p>Type this in the chat next time Brent's LIVE. It proves that TikTok is yours, and your points land here.</p>
-          <p className="readout key"><span>moon {home.claim}</span></p>
-          <p className="fine">It works once, so keep it to yourself until then.</p>
+          <CodeLine code={home.claim} />
+          <p className="fine">Copy it now and it's ready to paste the second you're in there. It works once, so keep it to yourself until then.</p>
         </>
       ) : null}
       {week && week.people > 0 && <><h3>This week</h3><Figures items={[["people", week.people], ["comments", week.comments], [week.lives === 1 ? "LIVE" : "LIVEs", week.lives]]} /></>}
@@ -101,10 +102,25 @@ function AboutMine({ ask }: { ask(q: string): void }) {
     </>
   );
 }
+/** The comment that proves a TikTok's theirs, with a button so it's already on their clipboard when they go LIVE. */
+function CodeLine({ code }: { code: string }) {
+  const [done, setDone] = useState(false);
+  const line = useRef<HTMLSpanElement>(null);
+  useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(false), 2600); return () => clearTimeout(t); }, [done]);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(`moon ${code}`); setDone(true); buzz(12); } catch {
+      // Some in-app browsers won't let a page copy. Picking it out leaves them one tap from doing it themselves.
+      if (line.current) getSelection()?.selectAllChildren(line.current);
+    }
+  };
+  return <div className="codeline"><p className="readout key" translate="no"><span ref={line}>moon {code}</span></p><button className={`b ${done ? "sec" : "pri"}`} onClick={() => void copy()}><Icon d={done ? "M5 12.500l4.500 4.500L19 7.500" : "M9 9h10v10H9zM5 15V5h10"} /><span role="status">{done ? "Copied" : "Copy it"}</span></button></div>;
+}
 const EARS: Record<string, string> = { nokey: "", new: "Ready. He's on his way over to look.", listening: "You're LIVE and he's watching.", next: "You're LIVE and he's watching.", shift: "You're LIVE and he's watching.", relieved: "You're LIVE and he's watching.", off: "Ready and waiting. You weren't LIVE last time he looked.", ended: "Your last LIVE is saved below.", badkey: "TikTok's turning him away right now. Brent can fix that.", busy: "He's watching as many LIVEs as he can right now.", lost: "The line to TikTok dropped. He'll try again shortly.", claim: "He can see you, but he needs that code first." };
 function Mine({ watch, rooms, open, load, say, go, ask }: { ask(q: string): void; watch?: Watch; rooms: RoomRow[]; open(id: string): void; load(): Promise<void>; say: Say; go: Go }) {
   const [note, setNote] = useState("");
   if (!watch) return <p className="soft" role="status">Warming up the antenna.</p>;
+  // His own LIVEs have had somebody listening since the day the site opened.
+  if (watch.always) return <><h3>Tyrone's already on it</h3><p>He watches every LIVE you do, by itself. There's nothing to switch on, and no code to type for that.</p><AboutMine ask={ask} /></>;
   const state = !watch.proven && ["listening", "next", "shift", "relieved"].includes(watch.state) ? "claim" : watch.state;
   const flip = async (on: boolean) => {
     const r = await roomDo({ watch: on });
@@ -122,8 +138,8 @@ function Mine({ watch, rooms, open, load, say, go, ask }: { ask(q: string): void
       {watch.on && !watch.proven && watch.code && (
         <>
           <p>The first time, prove it's you: type this in your own chat while you're LIVE.</p>
-          <p className="readout key" translate="no"><span>moon {watch.code}</span></p>
-          <p className="fine">Nothing's kept until he sees it. After that you're set for good.</p>
+          <CodeLine code={watch.code} />
+          <p className="fine">Copy it before you go LIVE, then paste it in your chat once you're on. Nothing's kept until he sees it. After that you're set for good.</p>
         </>
       )}
       {watch.on && EARS[state] && <p className="fine" role="status">{EARS[state]}</p>}

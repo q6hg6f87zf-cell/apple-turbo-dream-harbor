@@ -3,7 +3,7 @@ import { json } from "@/lib/bridge/auth.server";
 import { members } from "@/lib/home/guard.server";
 import { dropRoom, ledger, receipt, rooms, totals } from "@/lib/home/receipts.server";
 import { readSpan } from "@/lib/home/totals";
-import { deskOf, inBackground, listen, liveKey, readEar, watchMe } from "@/lib/live/ear.server";
+import { deskOf, inBackground, listen, liveHost, liveKey, readEar, watchMe } from "@/lib/live/ear.server";
 
 const idIn = (v: unknown) => (typeof v === "string" && /^tt_\d{3,30}$/.test(v) ? v : "");
 /** LIVE receipts, and the switch that has Tyrone watch a member's own LIVE. */
@@ -23,7 +23,7 @@ export const Route = createFileRoute("/api/home/room")({
           return json(q.has("gifts") ? await ledger(sql, me, span, { by: q.get("by") ?? "", find: q.get("find") ?? "", from: Number(q.get("skip")) || 0, all: q.has("all") }) : await totals(sql, me, span));
         }
         const [brent, squad, desk] = await Promise.all([rooms(sql, me, "brent"), rooms(sql, me, "squad"), deskOf(sql, me.id)]);
-        return json({ brent, squad, watch: { on: Boolean(desk), proven: Boolean(me.proven), host: me.proven || me.profile.tiktok, code: me.proven ? "" : me.claim, able: Boolean(liveKey()), state: desk ? (await readEar(sql, desk)).state : "off" } });
+        return json({ brent, squad, watch: { on: Boolean(desk), proven: Boolean(me.proven), host: me.proven || me.profile.tiktok, /** Brent's are always watched, with nothing to switch on. */ always: me.owner && (me.proven || me.profile.tiktok).toLowerCase() === liveHost(), code: me.proven ? "" : me.claim, able: Boolean(liveKey()), state: desk ? (await readEar(sql, desk)).state : "off" } });
       }),
       POST: members("room", async ({ sql, me, body }) => {
         if (typeof body.watch === "boolean") {
