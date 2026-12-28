@@ -9,6 +9,7 @@ import { keepBasics } from "@/lib/home/docs.server";
 import { greet } from "@/lib/home/fire.server";
 import { isPreview, members } from "@/lib/home/guard.server";
 import { mailOn, sendCode, useCode } from "@/lib/home/mail.server";
+import { takeBack } from "@/lib/home/papers.server";
 import { readDoor, type Home } from "@/lib/home/shape";
 import { forgetMemory } from "@/lib/squad/store";
 
@@ -50,6 +51,7 @@ export const Route = createFileRoute("/api/home/me")({
           return json({ ok: true });
         }
         if (body.leave === "for good") {
+          await takeBack(sql, me.id, "all").catch(() => 0);
           await leaveForGood(sql, me.id);
           return json({ ok: true });
         }

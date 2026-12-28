@@ -246,7 +246,7 @@ test("draws know who's who: same name, new name, typed or sent, on the site or n
 
 const add = (part: "likes" | "lore" | "fire" | "us", text: string): Jot => ({ do: "add", part, text });
 test("memory.md: plain headings, his notes never show, and nothing's written over", async () => {
-  assert.deepEqual(splitNotes("Fine dog, partner. [[remember: Has a dog called Biscuit]]\n[[likes: Loves jam]]\n[[change: Works at the mill -> Works at the harbour]]\n[[forget: Looking for a truck]]"), { said: "Fine dog, partner.", notes: [add("us", "Has a dog called Biscuit"), add("likes", "Loves jam"), { do: "change", from: "Works at the mill", to: "Works at the harbour" }, { do: "forget", text: "Looking for a truck" }], acts: [], fire: null });
+  assert.deepEqual(splitNotes("Fine dog, partner. [[remember: Has a dog called Biscuit]]\n[[likes: Loves jam]]\n[[change: Works at the mill -> Works at the harbour]]\n[[forget: Looking for a truck]]"), { said: "Fine dog, partner.", notes: [add("us", "Has a dog called Biscuit"), add("likes", "Loves jam"), { do: "change", from: "Works at the mill", to: "Works at the harbour" }, { do: "forget", text: "Looking for a truck" }], acts: [], fire: null, reel: null });
   for (const cut of ["Hi there [", "Hi there [[", "Hi there [[remember: Has", "Hi there [[remember: Has a dog]", "Hi there [[likes: jam]]\n[[us: x]]"]) assert.equal("Hi there [[remember: x".slice(0, safeLength(cut)), "Hi there");
   assert.equal(safeLength("see [1] and [2] ok"), 18);
   const a = jotAll(BLANK_MEMORY, [add("us", "Has a dog called Biscuit"), add("likes", "Loves saskatoon jam")], "chat")!;

@@ -9,7 +9,11 @@ import { tyroneDid } from "@/lib/home/pocket.server";
 import { plainOrder } from "@/lib/home/images";
 import { lastSeen, spent } from "@/lib/home/images.server";
 import { eyesOn } from "@/lib/home/media.server";
-import { pullFile } from "@/lib/home/papers";
+import { plainFilm } from "@/lib/home/films";
+import { lastFilm } from "@/lib/home/films.server";
+import { PAPERS_AT_ONCE, pullFile, pullPapers } from "@/lib/home/papers";
+import { papersOf, thinkWith, withPapers } from "@/lib/home/papers.server";
+import { xaiOn } from "@/lib/home/xai.server";
 import { answer, begin, brief, dropThread, EVERYONE_PER_DAY, find, PER_DAY, recent, say, think, threads, turnsOf, undo } from "@/lib/home/talk.server";
 
 const idIn = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? v : null);
@@ -25,7 +29,7 @@ export const Route = createFileRoute("/api/home/talk")({
         const q = new URL(request.url).searchParams;
         const id = idIn(q.get("id"));
         if (q.get("find")) return json({ hits: await find(sql, me.id, String(q.get("find"))) });
-        return json(id ? { turns: await turnsOf(sql, me.id, id) } : { threads: await threads(sql, me.id), awake: Boolean(process.env.XAI_API_KEY?.trim()) });
+        return json(id ? { turns: await turnsOf(sql, me.id, id) } : { threads: await threads(sql, me.id), awake: xaiOn() });
       }),
       POST: members("talk", async ({ request, sql, me, body }) => {
         if (body.forget === "all" || idIn(body.forget)) {
@@ -34,15 +38,21 @@ export const Route = createFileRoute("/api/home/talk")({
         }
         const photo = idIn(body.photo);
         const pic = photo ? await eyesOn(sql, photo, me.id) : null;
-        const text = say(body.text) || (pic ? "(sent a photo)" : "");
+        // Only files that are really theirs get a line, whatever they typed themselves.
+        const handed = Array.isArray(body.papers) && body.papers.length ? await papersOf(sql, me.id, body.papers.slice(0, PAPERS_AT_ONCE)) : [];
+        if (Array.isArray(body.papers) && body.papers.length !== handed.length) return json({ error: "file" }, 409);
+        const typed = pullPapers(say(body.text)).said;
+        const text = handed.length ? withPapers(typed, handed) : typed || (pic ? "(sent a photo)" : "");
         const id = idIn(body.id);
         const today = readToday(body.day);
         if (!text) return json({ error: "say something" }, 422);
-        if (!process.env.XAI_API_KEY?.trim()) return json({ error: "asleep" }, 409);
+        if (!xaiOn()) return json({ error: "asleep" }, 409);
         if (!me.owner && !(await allow(sql, `talk:${me.id}`, PER_DAY, 1440))) return json({ error: "enough for today" }, 429);
         if (!(await allow(sql, "talk:everyone", EVERYONE_PER_DAY, 1440))) return json({ error: "enough for today" }, 429);
         const before = id ? await recent(sql, me.id, id) : [];
         const known = await brief(sql, me, [...before.slice(-4).map((t) => t.text), text].join("\n"), "chat", today);
+        const turns = [...before, { who: "me" as const, text, image: pic ?? undefined }];
+        const open = await papersOf(sql, me.id, turns.flatMap((t) => (t.who === "me" ? pullPapers(t.text).papers.map((p) => p.id) : [])));
         const at = await begin(sql, me.id, id, text, pic ? photo : null);
         if (!at) return json({ error: "nobody" }, 404);
         const out = new TextEncoder();
@@ -56,7 +66,8 @@ export const Route = createFileRoute("/api/home/talk")({
             let ticks = 0;
             put({ id: at.thread });
             try {
-              for await (const t of think([...before, { who: "me", text, image: pic ?? undefined }], known, fetch, (n) => { ticks = n; })) {
+              const count = (n: number) => { ticks = n; };
+              for await (const t of open.length ? thinkWith(turns, known, open, fetch, count) : think(turns, known, fetch, count)) {
                 if (gone) break;
                 all += t;
                 // His notes to himself start with "[[". Hold back anything that might be one.
@@ -66,13 +77,13 @@ export const Route = createFileRoute("/api/home/talk")({
               if (!all.trim()) throw new Error("nothing came back");
             } catch (error) {
               console.error("[talk]", error instanceof Error ? error.message : "failed");
-              put({ error: all ? "cut off" : "asleep" });
+              put({ error: all ? "cut off" : error instanceof Error && error.message === "file" ? "file" : "asleep" });
             }
-            await spent(sql, me.id, "chat", ticks);
+            await spent(sql, me.id, open.length ? "file" : "chat", ticks);
             // Kept even if they stopped him halfway, so the thread reads the way it happened.
-            const { said, notes, acts, fire } = splitNotes(all);
+            const { said, notes, acts, fire, reel } = splitNotes(all);
             if (said.length > sent) put({ t: said.slice(sent) });
-            const kept = me.settings.remember ? await jotDown(sql, me.id, notes, "chat", mayShare(pullFile(text).said)).catch(() => 0) : 0;
+            const kept = me.settings.remember ? await jotDown(sql, me.id, notes, "chat", mayShare(pullFile(typed).said)).catch(() => 0) : 0;
             const did = acts.length ? await tyroneDid(sql, me.id, acts, today).catch(() => []) : [];
             if (did.length) put({ did });
             await (said.trim() ? answer(sql, at, said.trim()) : undo(sql, at)).catch((e: unknown) => console.error("[talk]", e instanceof Error ? e.message : "not kept"));
@@ -80,6 +91,11 @@ export const Route = createFileRoute("/api/home/talk")({
               // He only says what he'd like to draw. The page asks for it the same way a person would, so every limit still counts.
               const was = fire.kind === "change" ? await lastSeen(sql, me, at.thread, pic ? photo : null).catch(() => null) : null;
               if (fire.kind === "new" || was) put({ fire: plainOrder({ prompt: fire.prompt, size: fire.size, ratio: fire.ratio ?? was?.ratio ?? "1:1", ...(was && { kind: "change", refs: [was.id] }) }) });
+            }
+            if (reel && said.trim()) {
+              // The same goes for a video. "Make it slower" means the last one that turned up here.
+              const was = reel.kind === "change" ? await lastFilm(sql, me, at.thread).catch(() => null) : null;
+              put({ film: plainFilm({ brief: reel.brief, shape: reel.shape ?? was?.shape ?? "16:9", secs: reel.secs || was?.secs || 10, was: was?.id ?? "" }) });
             }
             if (!said.trim()) put({ id });
             else if (kept) put({ kept });

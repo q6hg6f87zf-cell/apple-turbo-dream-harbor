@@ -1,3 +1,5 @@
+import type { Film, FilmOrder, FilmQuota, FilmWhy } from "../lib/home/films";
+import { MOST_FILE_MB, PIECE, type Paper } from "../lib/home/papers";
 import type { Kind, Made, Making, Order, Quota, Why } from "../lib/home/images";
 import type { Ledger } from "../lib/home/images.server";
 import { practicePictures } from "./pretend-pictures";
@@ -410,16 +412,69 @@ export async function findTalk(words: string): Promise<{ id: string; title: stri
   return r.ok ? (r.hits as { id: string; title: string; text: string; at: string }[]) : [];
 }
 export const forgetThread = (id: string | "all") => (practice ? Promise.resolve({ ok: true } as Reply) : call("talk", { forget: id }));
+/** A file for him to open. It goes up in pieces, because the server won't take a big one whole. */
+export async function sendPaper(f: File, far: (k: number) => void): Promise<{ ok: true; paper: Paper } | { ok: false; error: string }> {
+  if (f.size > MOST_FILE_MB * 1024 * 1024) return { ok: false, error: "big" };
+  if (!f.size) return { ok: false, error: "empty" };
+  if (practice) { for (let k = 1; k <= 5; k += 1) { await new Promise((ok) => setTimeout(ok, 180)); far(k / 5); } return { ok: true, paper: { id: crypto.randomUUID(), name: f.name } }; }
+  const key = crypto.randomUUID();
+  const n = Math.ceil(f.size / PIECE);
+  for (let i = 0; i < n; i += 1) {
+    const bit = f.slice(i * PIECE, (i + 1) * PIECE);
+    const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => no(r.error); r.readAsDataURL(bit); }).catch(() => "");
+    if (!data) return { ok: false, error: "file" };
+    const part = { key, i, n, name: f.name, data };
+    let r = await call("paper", part);
+    if (!r.ok && r.error === "unavailable") { await new Promise((ok) => setTimeout(ok, 900)); r = await call("paper", part); }
+    if (!r.ok) return { ok: false, error: r.error };
+    far((i + 1) / n);
+    if (r.paper) return { ok: true, paper: r.paper as Paper };
+  }
+  return { ok: false, error: "unavailable" };
+}
+
+// ---- videos he writes ----
+export type FilmRoom = { on: boolean; quota: FilmQuota; making: (FilmOrder & { key: string; thread: string | null; at: string })[] };
+type Wrote = { film?: Film; why?: FilmWhy; error?: string; quota?: FilmQuota };
+const practiceFilms = () => import("./pretend-films").then((m) => m.practiceFilms);
+export const getFilms = async (): Promise<FilmRoom | null> => { if (practice) return (await practiceFilms()).room(); const r = await call("film"); return r.ok ? (r as unknown as FilmRoom) : null; };
+export const getFilm = async (id: string): Promise<Film | null | undefined> => { if (practice) return (await practiceFilms()).one(id); const r = await call(`film?id=${id}`); return r.ok ? (r.film as Film) : r.error === "gone" ? null : undefined; };
+export const filmNow = async (key: string): Promise<{ one: { state: "held" | "done" | "failed"; why: FilmWhy | ""; thread: string | null; film?: Film } | null; quota: FilmQuota } | null> => { if (practice) return null; const r = await call(`film?key=${key}`); return r.ok ? (r as unknown as Awaited<ReturnType<typeof filmNow>>) : null; };
+/** It ran here and fell over. He gets told what happened, and sends back a new one. */
+export const mendFilm = async (id: string, broke: string): Promise<Film | null> => { if (practice) return (await practiceFilms()).mend(id); const r = await call("film", { do: "mend", id, broke }); return r.ok ? (r.film as Film) : null; };
+export async function writeFilm(a: FilmOrder & { key: string; thread: string | null }, hear: (m: { thread?: string; lines?: number }) => void): Promise<Wrote> {
+  if (practice) return (await practiceFilms()).make(a, hear);
+  try {
+    const r = await fetch("/api/home/film", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ do: "make", ...a }) });
+    if (!r.ok || !r.body) return (await r.json().catch(() => ({ error: "dropped" }))) as Wrote;
+    const reader = r.body.getReader();
+    const utf = new TextDecoder();
+    let rest = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return { error: "dropped" };
+      rest += utf.decode(value, { stream: true });
+      const lines = rest.split("\n");
+      rest = lines.pop() ?? "";
+      for (const l of lines) {
+        const m = JSON.parse(l) as Wrote & { thread?: string; lines?: number };
+        if (m.film || m.why) return m;
+        if (m.thread || m.lines) hear(m);
+      }
+    }
+  } catch { return { error: "dropped" }; }
+}
 /** Says something to him. `onWords` runs as his answer comes in. */
-export async function ask(text: string, id: string | null, onWords: (t: string) => void, signal: AbortSignal, photo?: string): Promise<{ id: string | null; error?: string; /** Things he wrote in your memory. */ noted?: number; /** Goals and notes he wrote down or ticked. */ did?: string[]; /** A picture he's decided to make. */ fire?: Order }> {
-  if (practice) { const w = practicePictures.wish(text, photo); if (w) { onWords(w.said); return { id: null, fire: w.fire }; } return { id: null, error: "practice" }; }
+export async function ask(text: string, id: string | null, onWords: (t: string) => void, signal: AbortSignal, photo?: string, papers: Paper[] = []): Promise<{ id: string | null; error?: string; /** Things he wrote in your memory. */ noted?: number; /** Goals and notes he wrote down or ticked. */ did?: string[]; /** A picture he's decided to make. */ fire?: Order; /** A video. */ film?: FilmOrder }> {
+  if (practice) { const f = await (await practiceFilms()).wish(text, papers); if (f) { for (const w of f.said.match(/[^\n]*\n?/g) ?? []) { if (signal.aborted) break; onWords(w); await new Promise((ok) => setTimeout(ok, 45)); } return { id: null, film: f.film }; } const w = practicePictures.wish(text, photo); if (w) { onWords(w.said); return { id: null, fire: w.fire }; } return { id: null, error: "practice" }; }
   let noted = 0;
   let did: string[] | undefined;
   let make: Order | undefined;
+  let film: FilmOrder | undefined;
   let kept: string | null = id;
   let error: string | undefined;
   try {
-    const r = await fetch("/api/home/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, id, photo, day: dayHere() }), signal });
+    const r = await fetch("/api/home/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, id, photo, day: dayHere(), ...(papers.length && { papers: papers.map((p) => p.id) }) }), signal });
     if (!r.ok || !r.body) return { id, error: String(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "unavailable") };
     const reader = r.body.getReader();
     const utf = new TextDecoder();
@@ -431,8 +486,9 @@ export async function ask(text: string, id: string | null, onWords: (t: string) 
       const lines = rest.split("\n");
       rest = lines.pop() ?? "";
       for (const l of lines) {
-        const m = JSON.parse(l) as { t?: string; id?: string | null; error?: string; kept?: number; did?: string[]; fire?: Order };
+        const m = JSON.parse(l) as { t?: string; id?: string | null; error?: string; kept?: number; did?: string[]; fire?: Order; film?: FilmOrder };
         if (m.fire) make = m.fire;
+        if (m.film) film = m.film;
         if (m.t) onWords(m.t);
         if (m.id !== undefined) kept = m.id;
         if (m.kept) noted = m.kept;
@@ -443,7 +499,7 @@ export async function ask(text: string, id: string | null, onWords: (t: string) 
   } catch {
     if (!signal.aborted) error = "unavailable";
   }
-  return { id: kept, error, noted, did, fire: make };
+  return { id: kept, error, noted, did, fire: make, film };
 }
 export const alerts = (body?: object): Promise<Reply> => (practice ? Promise.resolve({ ok: false, error: "practice" }) : call("alerts", body));
 export const desk = (body?: object): Promise<Reply> => (practice ? pretend.desk(body as Record<string, unknown> | undefined) : call("desk", body));

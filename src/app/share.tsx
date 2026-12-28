@@ -261,8 +261,13 @@ export function Voice({ url, seconds, seed }: { url: string; seconds: number; se
 export async function keep(m: NonNullable<Said["media"]>): Promise<boolean> {
   const b = await fetch(mediaUrl(m.id)).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
   if (!b) return false;
-  await giveFile(b, m.name || `moon-squad-${m.id.slice(0, 6)}.${{ "image/png": "png", "image/gif": "gif", "image/webp": "webp" }[b.type] ?? "jpg"}`);
+  await giveFile(b, m.name || `moon-squad-${m.id.slice(0, 6)}.${{ "image/png": "png", "image/gif": "gif", "image/webp": "webp", "video/mp4": "mp4" }[b.type] ?? "jpg"}`);
   return true;
+}
+/** A short video. It waits on a picture from the middle, where there's something to see, and plays from the start. */
+export function Clip({ m, name }: { m: NonNullable<Said["media"]>; name: string }) {
+  const begun = useRef(false);
+  return <video className="clip2" src={`${mediaUrl(m.id)}#t=${Math.max(0.1, (m.seconds || 8) * 0.55)}`} onPlay={(e: { currentTarget: HTMLVideoElement }) => { if (!begun.current) { begun.current = true; e.currentTarget.currentTime = 0; } }} controls loop playsInline preload="metadata" aria-label={`${name}'s video`} style={{ aspectRatio: m.w && m.h ? `${m.w}/${m.h}` : "16/9" }} />;
 }
 export function Pic({ m, name }: { m: NonNullable<Said["media"]>; name: string }) {
   const [big, setBig] = useState(false);
@@ -294,12 +299,12 @@ export function Shared({ close, jump }: { close(): void; jump(id: number): void 
   const [big, setBig] = useState<Said | null>(null);
   const load = useCallback(async (before?: number) => { const r = await getShared(before); setAll((was) => (r ? [...(before ? was ?? [] : []), ...r] : was ?? null)); setMore((r?.length ?? 0) >= 60); }, []);
   useEffect(() => void load(), [load]);
-  const list = (all ?? []).filter((s) => s.media?.kind === tab);
+  const list = (all ?? []).filter((s) => (tab === "file" ? s.media?.kind === "file" : s.media?.kind === "photo" || s.media?.kind === "video"));
   return (
     <Sheet title="Pictures and files" close={close}>
       <Pick label="Show" value={tab} options={[["photo", "Pictures"], ["file", "Files"]]} onPick={setTab} />
       {all === undefined ? <p role="status">Looking through the box.</p> : !all ? <p>Couldn't open the box. Try again in a moment.</p> : !list.length ? <p>{tab === "photo" ? "No pictures yet. Yours could be the first." : "No files yet."}</p>
-        : tab === "photo" ? <ul className="wall">{list.map((s) => <li key={s.id}><button aria-label={`Open ${s.from?.name ?? "Tyrone"}'s photo`} onClick={() => setBig(s)}><img src={mediaUrl(s.media!.id)} alt="" loading="lazy" /></button></li>)}</ul>
+        : tab === "photo" ? <ul className="wall">{list.map((s) => <li key={s.id}><button aria-label={`Open ${s.from?.name ?? "Tyrone"}'s photo`} onClick={() => { if (s.media!.kind === "video") { close(); jump(s.id); } else setBig(s); }}>{s.media!.kind === "video" ? <video src={`${mediaUrl(s.media!.id)}#t=${Math.max(0.1, (s.media!.seconds || 8) * 0.55)}`} preload="metadata" muted playsInline /> : <img src={mediaUrl(s.media!.id)} alt="" loading="lazy" />}</button></li>)}</ul>
         : <ul className="filelist">{list.map((s) => <li key={s.id}><FileCard m={s.media!} /><small><span translate="no">{s.from?.name}</span> <button className="link" onClick={() => { close(); jump(s.id); }}>Go to it</button></small></li>)}</ul>}
       {more && <button className="b sec wide-b" onClick={() => void load(all?.at(-1)?.id)}>Earlier</button>}
       {big && <BigPic m={big.media!} name={big.from?.name ?? "Tyrone"} close={() => setBig(null)} find={() => { close(); jump(big.id); }} />}

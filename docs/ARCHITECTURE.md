@@ -174,7 +174,20 @@ What people answered goes to two places: Brent's desk, and their own page for on
 
 A full chat, not a side box. `/api/home/talk` streams from Grok when `XAI_API_KEY` is set: 60 messages a day each, 1,500 for everyone, no limit for Brent. Conversations are kept per account (`squad_thread`, `squad_turn`) and the member can delete them. He is told who he's talking to, what's going on, and what the pages of anyone they mention already show. Nothing private goes in.
 
-**The plus** in his private chat has Create an image, Add a photo, Add a file and Send a GIF. Create an image turns the bar itself into the picture maker (`lens` in `Chat.tsx`), and Options opens the full page. A file is only ever text (`papers.ts`): it travels inside the message after a `::file name::` line, and only the newest one in a chat goes to Grok whole.
+**The plus** in his private chat has what he can make (an image, a video, a document) and what they can hand him (a photo, a file, a GIF). Create an image and Create a video turn the bar itself into the maker (`lens` in `Chat.tsx`).
+
+**Files he opens.** Something short and typed travels inside the message after a `::file name::` line (`papers.ts`), and only the newest one in a chat goes to Grok whole. A PDF, a Word, Excel or PowerPoint file, or anything typed that's too long goes up in 3 MB pieces to `/api/home/paper`, is checked by what's inside it, and is handed to xAI's Files API with a 30-day expiry (`papers.server.ts`). xAI doesn't open Office files, so `office.server.ts` unpacks those to words first. Only the name and xAI's number for it are kept (`squad_paper`), and the message has a `::paper <id> name::` line. When a conversation has files in it, `thinkWith()` uses `/v1/responses` with `store: false` in place of `/v1/chat/completions`. Forgetting the conversation, or leaving for good, deletes them from xAI (`takeBack()`). `papersOf()` only ever finds files that belong to whoever's asking.
+
+**Documents he writes.** `DOC_NOTE` tells him to write one between `::doc pdf Title::` and `::end::` in plain markdown, so it's kept with the conversation and costs only the words. `src/lib/make` turns that into a real PDF, .docx, .xlsx or .txt in the browser, with no library: `page.ts` reads the markdown, `pdf.ts` sets it in the site's own typefaces (`face.ts`), `word.ts` and `excel.ts` write the Office formats (`zip.ts`), and `sums.ts` works out the formulas so a phone's preview shows the answers. `Papers.tsx` has the card.
+
+**Videos he writes.** He writes JavaScript that draws one frame at a time, and the phone that asked films it, so a video costs what the words cost and nothing's rendered on a server.
+
+- *Asking:* the page, or a reply ending in `[[film: 9:16 | 10s | brief]]` or `[[refilm: change]]`. `/api/home/film` counts it the way pictures are counted (`holdFilm()`, `keepFilm()`, `dropFilm()`): 3 a day each, 60 for everybody, none for the team. `author.server.ts` is what he's told, with one of the films in `reels.ts` as an example of how good it should be. `slip()` reads the code for mistakes without running it.
+- *Running it safely:* his code only ever runs in `public/film/kit.js`, inside a worker, inside a sandboxed frame with no address of its own and a policy that blocks every request. It can't see the page, the cookies, storage or the network, and each frame has a time limit. Never run it anywhere else.
+- *Filming:* `camera.ts` takes the frames, WebCodecs makes the H.264, `sound.ts` plays the notes he wrote on our own instruments (no voices), and `mp4.ts` packs it. `reelworks.ts` keeps it going with the chat closed. The last 12 stay in the browser's cache.
+- *When it trips:* the phone sends the error to `do: "mend"`, he fixes the code, and it's filmed again. Twice at most.
+- *Phones:* filming needs Safari 16.4 or a current Chrome, Edge or Firefox. The music needs Safari 26, and without it the video's silent and says so.
+- *The campfire* takes a smaller copy, under 2.8 MB, as `video/mp4` in `squad_media`.
 
 **Bringing a memory over** (`bring.ts`, `Bring.tsx`): they copy a prompt into another AI and paste its answer back. `readBrought()` sorts it onto the page, drops anything that looks like a password, card or ID number, and marks every line private. Nothing's saved until they've ticked it.
 
@@ -182,7 +195,7 @@ A full chat, not a side box. `/api/home/talk` streams from Grok when `XAI_API_KE
 
 **Under the chat** (`pocket.ts`, `Pockets.tsx`): Goals, Notes, Memory and Sketch. In private chats only, he can add to them by ending a reply with `[[goal: ...]]`, `[[note: ...]]` or `[[done: ...]]`, taken out by `splitNotes()` like the memory ones. A sketch is sent to him as a picture.
 
-**The Nightkiln**, the site's picture maker (`Pictures.tsx`, `works.ts`, `images.ts`, `images.server.ts`, `/api/home/image`) asks xAI's `grok-imagine-image-2.0` for one still picture. There's no video anywhere, on purpose.
+**The Nightkiln**, the site's picture maker (`Pictures.tsx`, `works.ts`, `images.ts`, `images.server.ts`, `/api/home/image`) asks xAI's `grok-imagine-image-2.0` for one still picture.
 
 - *Limits.* `images.ts` has them: 2 a day at 1K, 1 a day at 2K, separate, from midnight to midnight in `RESET_ZONE`. Vercel can override them (see Settings). The page only shows the numbers; `hold()` enforces them.
 - *Reserve, then commit.* `hold()` puts a numbered row in `squad_image` before xAI is asked. A unique index on person, day, size and number means the database itself won't let two requests have the same slot, however close together they land. `commit()` saves the picture, the slot and the chat message in one statement. `refund()` lets go of the slot if anything goes wrong, moderation included. A row left behind by a crash is swept up after ten minutes. A press has its own key, so the same press sent twice is one picture.
@@ -191,7 +204,7 @@ A full chat, not a side box. `/api/home/talk` streams from Grok when `XAI_API_KE
 - *The answer is a stream*: `{thread}`, a `{beat}` every four seconds, then `{photo}` or `{why}`, with the new quota. If the line drops the page asks `?key=` how it went, so a locked phone never loses a picture.
 - *The team* (`squad_team`, kept by account) and Brent aren't counted. Brent adds people on his desk, where he can also see who made what and what it cost.
 - *Fix Prompt* sends their words as JSON data under fixed instructions, has its own limit (`FIXES_AN_HOUR`, `FIXES_A_DAY`), and can only ever fill in the text box.
-- *Costs* come from xAI's `usage.cost_in_usd_ticks`: pictures on their own row, chat, campfire and Fix Prompt in `squad_spend`.
+- *Costs* come from xAI's `usage.cost_in_usd_ticks`: pictures on their own row, everything else (chat, campfire, Fix Prompt, files, videos) in `squad_spend`.
 - *Four ways in* (`kind`): `new` from words, `change` one they have, `sketch` from the pad, `like` with up to three photos to go by. The last three go to xAI's `/images/edits`. `starts()` only ever hands over pictures that belong to whoever's asking, and nobody's picture gets undressed or made sexual. Three things see to that whenever there's a picture to go by: `neverOf()`, a list of words, stops it before anything's sent; `decent()` has Grok read the rest and answer yes or no, and anything but a yes means it isn't made; and what's sent to the kiln always ends by saying everybody stays dressed. Don't take any of them out. Each picture sent in costs about a cent more.
 - *Tyrone can light it.* In private chat only, he ends a reply with `[[picture: 1:1 | 1k | what's in it]]` or `[[repaint: ...]]`. `splitNotes()` takes it out and the talk route sends the page a `{fire}`, which starts it exactly as if they'd pressed the button, so the same limits hold.
 - *Off switch:* `pictures-off` in `squad_setting`, a lever on Brent's desk. It's checked on the server before anything's sent, and it holds for everybody, Brent too.
@@ -245,6 +258,9 @@ Errors from browsers (`oops()` in `api.ts`) and from the server (`members()` in 
 | `MEMBER_LIVES` | Vercel, optional | how many members' LIVEs to watch at once (5) |
 | `XAI_API_KEY` | Vercel, optional | lets people talk to Tyrone |
 | `GROK_CHAT_MODEL` | Vercel, optional | which Grok to use |
+| `GROK_FILM_MODEL` | Vercel, optional | which Grok writes the videos, if not the chat one |
+| `FILMS_A_DAY` | Vercel, optional | videos per person per day, if not 3 |
+| `XAI_BASE_URL` | Vercel, optional | where xAI's API is, if it moves again (`https://api.grok.com/v1`) |
 | `IMAGES_1K_A_DAY`, `IMAGES_2K_A_DAY` | Vercel, optional | pictures per person per day, if not 2 and 1 |
 | `IMAGES_EVERYONE_A_DAY` | Vercel, optional | pictures a day for the whole site (150) |
 | `IMAGE_RESET_ZONE` | Vercel, optional | whose midnight starts a new day (`America/Edmonton`) |

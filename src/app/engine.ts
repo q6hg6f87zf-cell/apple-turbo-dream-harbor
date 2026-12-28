@@ -1,3 +1,4 @@
+import { rest } from "./rest";
 import type { Move, World } from "../scene/world.js";
 import { MOON, pick, TRICKS } from "./voice";
 
@@ -219,13 +220,14 @@ export class Engine {
   private frame = (now: number) => {
     this.raf = requestAnimationFrame(this.frame);
     const ms = now - this.last;
+    if (rest.on && ms < 160) return;
     this.last = now;
     if (document.hidden) return;
-    const dt = Math.min(0.05, ms / 1000);
+    const dt = Math.min(rest.on ? 0.2 : 0.05, ms / 1000);
     if (!this.world || this.covered) return;
     this.world.step(dt);
     this.world.draw();
     this.bubble(dt);
-    if (this.world.tune(ms)) this.size3d();
+    if (!rest.on && this.world.tune(ms)) this.size3d();
   };
 }

@@ -54,6 +54,14 @@ export async function checks(sql: Sql, send: typeof fetch = fetch): Promise<Chec
       const asleep = last[0]?.why === "asleep";
       return { ...c, state: asleep ? "bad" : "good", note: asleep ? "xAI refused the last one. Check the key can make pictures, and its credit." : last.some((x) => x.state === "done") ? "The last pictures came through." : "Ready. Nobody's made one yet, so make one to be sure." };
     }),
+    run({ id: "films", name: "Tyrone's videos and files" }, async () => {
+      const c = { id: "films", name: "Tyrone's videos and files" };
+      if (!imagesOn()) return { ...c, state: "off", note: "Uses the same XAI_API_KEY as Tyrone's thinking." };
+      // Goes by what's happened, like the pictures: trying one for real costs a few cents.
+      const [f, p] = await Promise.all([sql.query<{ state: string; why: string }>("select state, why from squad_film where state <> 'held' order by at desc limit 5"), sql.query("select 1 from squad_paper order by at desc limit 1")]);
+      const bad = f.length > 2 && f.every((x) => x.state === "failed" && x.why !== "refused");
+      return { ...c, state: bad || f[0]?.why === "asleep" ? "bad" : "good", note: bad ? "The last few videos didn't come out. Ask him for a simple one and see." : f[0]?.why === "asleep" ? "xAI refused the last one. Check the key and its credit." : `${f.some((x) => x.state === "done") ? "The last videos came through." : "Ready. Nobody's asked for a video yet."} ${p.length ? "Files are going up fine." : "Nobody's handed him a file yet."}` };
+    }),
     run({ id: "store", name: "Picture storage" }, async () => {
       const [c, s] = [{ id: "store", name: "Picture storage" }, await storeSize(sql)];
       const mb = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);

@@ -179,7 +179,7 @@ test("xAI is asked with its own words for size and shape, and asked for the pict
   const { send, seen } = answers(said({ data: [{ b64_json: PNG.toString("base64"), mime_type: "image/png" }], usage: { cost_in_usd_ticks: 800_000_000 } }));
   const r = await draw(ask("2k"), send);
   assert.ok(r.ok && r.body.equals(PNG) && r.mime === "image/png" && r.w === 768 && r.h === 1024 && r.ticks === 800_000_000);
-  assert.equal(seen[0].url, "https://api.x.ai/v1/images/generations");
+  assert.equal(seen[0].url, "https://api.grok.com/v1/images/generations");
   assert.deepEqual(seen[0].body, { model: "grok-imagine-image-2.0", prompt: "a moose on a porch", n: 1, resolution: "2k", aspect_ratio: "3:4", quality: "medium", response_format: "b64_json" });
   assert.equal(seen[0].auth, "Bearer secret-key");
   const jpg = Buffer.concat([Buffer.from("ffd8ffe000040000ffc00011080400030003", "hex"), Buffer.alloc(40)]);
@@ -243,13 +243,13 @@ test("a change goes to the other door, with the picture in hand", async () => {
   assert.ok((await draw(plainOrder({ prompt: "make it red", kind: "change", size: "2k", ratio: "16:9" }), x, 0, ["data:image/jpeg;base64,AA"])).ok);
   assert.ok((await draw(plainOrder({ prompt: "both of them fishing", kind: "like" }), x, 0, ["data:a", "data:b"])).ok);
   assert.ok((await draw(plainOrder({ prompt: "a moose", style: "clay" }), x, 0)).ok);
-  assert.equal(seen[0].url, "https://api.x.ai/v1/images/edits");
+  assert.equal(seen[0].url, "https://api.grok.com/v1/images/edits");
   assert.deepEqual(seen[0].body.image, { type: "image_url", url: "data:image/jpeg;base64,AA" });
   assert.deepEqual([seen[0].body.resolution, seen[0].body.aspect_ratio, seen[0].body.images], ["2k", "16:9", undefined]);
   assert.match(String(seen[0].body.prompt), /^Change this picture: make it red\. Keep everything else exactly/);
   assert.deepEqual(seen[1].body.images, [{ type: "image_url", url: "data:a" }, { type: "image_url", url: "data:b" }]);
   assert.match(String(seen[1].body.prompt), /<IMAGE_0>, <IMAGE_1>/);
-  assert.equal(seen[2].url, "https://api.x.ai/v1/images/generations");
+  assert.equal(seen[2].url, "https://api.grok.com/v1/images/generations");
   assert.match(String(seen[2].body.prompt), /^a moose\. Made as a handmade clay/);
   assert.equal(compose({ prompt: "just this", kind: "new", style: "", refs: 0 }), "just this", "nothing added when nothing's asked");
 });

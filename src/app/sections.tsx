@@ -156,7 +156,7 @@ function Launch({ oops, clear }: { oops: Oops[]; clear(): void }) {
   );
 }
 const usd = (n: number) => `US$${n.toFixed(2)}`;
-const KIND: Record<string, string> = { chat: "Private chats", campfire: "Campfire answers", fix: "Fix Prompt" };
+const KIND: Record<string, string> = { chat: "Private chats", campfire: "Campfire answers", fix: "Fix Prompt", file: "Answers about files", film: "Videos" };
 /** Who's made what, what it came to by xAI's own count, and who the daily limit doesn't apply to. */
 function Bill({ people, act, go }: { people: string[]; act(body: object, line: string): Promise<{ ok: boolean }>; go: Go }) {
   const [l, setL] = useState<Ledger | null | undefined>(undefined);
@@ -169,7 +169,7 @@ function Bill({ people, act, go }: { people: string[]; act(body: object, line: s
   const mb = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
   return (
     <>
-      <Lever on={!l.paused} flip={async (on) => { await act({ pictures: on }, on ? "Nightkiln's lit, boss." : "Nightkiln's out, boss. They'll see it's in for upgrades."); await load(); }}>The Nightkiln is making pictures</Lever>
+      <Lever on={!l.paused} flip={async (on) => { await act({ pictures: on }, on ? "Lit up again, boss." : "Shut for now, boss. They'll see it's in for upgrades."); await load(); }}>Pictures and videos are open</Lever>
       <p className="fine">{l.paused ? "Off. Everybody sees \"Closed for upgrades\", you included, and Tyrone says the same. Nobody's charged anything." : "Switch it off any time. Everybody sees \"Closed for upgrades\" until you switch it back on."}</p>
       <Fold title="The last 30 days">
       <dl className="facts">
@@ -184,7 +184,8 @@ function Bill({ people, act, go }: { people: string[]; act(body: object, line: s
       <p className="fine">You're never counted, and neither is anybody here.</p>
       <div className="mem">{l.team.map((u) => <div key={u}><span>@{u}</span><button onClick={() => void put(u, false)}>Take off</button></div>)}</div>
       <form className="pin" onSubmit={(e) => { e.preventDefault(); if (people.includes(name)) void put(name, true); }}><Box label="Add a username" prefix="@" value={who} onChange={setWho} autoCapitalize="none" autoComplete="off" /><button className="b sec" disabled={!people.includes(name) || l.team.includes(name)}>Add</button></form>
-      {l.rows.length > 0 && <><h3>Lately</h3><ul className="billed">{l.rows.map((r, i) => <li key={r.at + i}><b><button className="link" onClick={() => go(`@${r.u}`)}>@{r.u}</button></b><small>{r.size.toUpperCase()}, {r.ratio}, {ago(r.at)}{r.state === "done" ? `, ${usd(r.usd)}` : r.state === "held" ? ", on its way" : `, didn't come out (${r.why})`}</small><span>{r.prompt}</span></li>)}</ul></>}
+      {l.films.length > 0 && <><h3>Latest videos</h3><ul className="billed">{l.films.map((r, i) => <li key={r.at + i}><b><button className="link" onClick={() => go(`@${r.u}`)}>@{r.u}</button></b><small>{r.shape}, {r.secs} s, {ago(r.at)}{r.state === "done" ? `, ${usd(r.usd)}` : r.state === "held" ? ", on its way" : `, didn't come out (${r.why})`}</small><span>{r.brief}</span></li>)}</ul></>}
+      {l.rows.length > 0 && <><h3>Latest pictures</h3><ul className="billed">{l.rows.map((r, i) => <li key={r.at + i}><b><button className="link" onClick={() => go(`@${r.u}`)}>@{r.u}</button></b><small>{r.size.toUpperCase()}, {r.ratio}, {ago(r.at)}{r.state === "done" ? `, ${usd(r.usd)}` : r.state === "held" ? ", on its way" : `, didn't come out (${r.why})`}</small><span>{r.prompt}</span></li>)}</ul></>}
       </Fold>
     </>
   );

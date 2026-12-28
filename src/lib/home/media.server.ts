@@ -2,7 +2,7 @@ import type { Sql } from "@/lib/db";
 import { allow, type Account } from "./accounts.server";
 import { bucket, fetchFrom, putIn, scrap } from "./video.server";
 
-/** Photos, GIFs, stickers and voice messages. Checked by what's inside them, not by what they claim to be. */
+/** Photos, GIFs, stickers, voice messages and short videos. Checked by what's inside them, not by what they claim to be. */
 export type Media = { mime: string; body: Buffer; name: string };
 export const MOST_MEDIA = 2_900_000;
 export const MEDIA_A_DAY = 60 * 1024 * 1024;
@@ -14,7 +14,8 @@ export function kindOf(b: Buffer): string | null {
   if (s.startsWith("RIFF") && s.slice(8, 12) === "WEBP") return "image/webp";
   if (s.startsWith("\x1a\x45\xdf\xa3")) return "audio/webm";
   if (s.startsWith("OggS")) return "audio/ogg";
-  if (s.slice(4, 8) === "ftyp") return "audio/mp4";
+  // The same wrapper holds sound or a video. A video says so inside.
+  if (s.slice(4, 8) === "ftyp") return b.includes("vide") && (b.includes("avc1") || b.includes("vp09") || b.includes("hvc1")) ? "video/mp4" : "audio/mp4";
   return null;
 }
 /** What they may be called, and what has to be inside for us to believe it. Nothing that runs, nothing that opens as a web page. */

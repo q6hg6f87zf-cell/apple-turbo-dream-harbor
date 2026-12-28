@@ -6,7 +6,7 @@ import { Face, Icon, plate } from "./bits";
 import type { Engine } from "./engine";
 import { tr } from "./lang";
 import { draft } from "./now";
-import { CheerCard, FileCard, FILES, GifPic, GifSheet, keep, MOST_FILE, Pic, PollCard, PollSheet, Recorder, Shared, shrink, StickerSheet, Voice, WHY } from "./share";
+import { CheerCard, Clip, FileCard, FILES, GifPic, GifSheet, keep, MOST_FILE, Pic, PollCard, PollSheet, Recorder, Shared, shrink, StickerSheet, Voice, WHY } from "./share";
 
 const MARK: Record<Mark, string> = { heart: "❤️", laugh: "😂", moon: "🌙", fire: "🔥", wow: "😮" };
 const MARK_NAME: Record<Mark, string> = { heart: "Love", laugh: "Ha", moon: "Moon", fire: "Fire", wow: "Wow" };
@@ -271,6 +271,7 @@ export function Fire({ owner, me, go, say, onSeen, still = false }: { still?: bo
                   {s.re && <button className="re" onClick={() => void jump(s.re!.id)}><b translate="no">{s.re.name}</b> <span translate="no">{s.re.body || "\u2026"}</span></button>}
                   {s.gone ? <p className="soft">Taken down.</p> : s.thinking ? <div className="wait" aria-label="Tyrone is thinking"><i /><i /><i /></div> : <button className="tap" aria-label="Reply, react or report" aria-expanded={pick === s.id} onClick={() => setPick(pick === s.id ? 0 : s.id)} />}
                   {!s.gone && s.media?.kind === "photo" && <Pic m={s.media} name={s.from?.name ?? "Tyrone"} />}
+                  {!s.gone && s.media?.kind === "video" && <Clip m={s.media} name={s.from?.name ?? "Tyrone"} />}
                   {!s.gone && s.media?.kind === "file" && <FileCard m={s.media} />}
                   {!s.gone && s.media?.kind === "voice" && <Voice url={mediaUrl(s.media.id)} seconds={s.media.seconds} seed={s.id} />}
                   {!s.gone && s.sticker && <img className="stk" src={mediaUrl(s.sticker.media)} alt={s.sticker.name} loading="lazy" />}
@@ -285,7 +286,7 @@ export function Fire({ owner, me, go, say, onSeen, still = false }: { still?: bo
                 <div className={`menu${s.mine ? " own" : ""}`}>
                   <span>{MARKS.map((m) => <button key={m} aria-label={MARK_NAME[m]} onClick={() => mark(s, m)}>{MARK[m]}</button>)}</span>
                   <button onClick={() => reply(s)}>Reply</button>
-                  {s.media && s.media.kind !== "voice" && <button onClick={() => { setPick(0); void keep(s.media!).then((ok) => !ok && setNote("That didn't download. Try again.")); }}>{s.media.kind === "file" ? "Save the file" : "Save the picture"}</button>}
+                  {s.media && s.media.kind !== "voice" && <button onClick={() => { setPick(0); void keep(s.media!).then((ok) => !ok && setNote("That didn't download. Try again.")); }}>{s.media.kind === "file" ? "Save the file" : s.media.kind === "video" ? "Save the video" : "Save the picture"}</button>}
                   {s.body && <button onClick={() => { void navigator.clipboard?.writeText(s.body); setPick(0); }}>Copy</button>}
                   {s.mine && s.body && Date.now() - Date.parse(s.at) < 3_600_000 && <button onClick={() => { hold(null); setChange(s); setTo(null); setText(s.body); setPick(0); box.current?.focus(); }}>Fix it</button>}
                   {owner && <button onClick={() => void act(s, { do: "pin", on: !s.pinned }, s.pinned ? "Unpinned, boss." : "Pinned it up, boss.")}>{s.pinned ? "Unpin" : "Pin it"}</button>}

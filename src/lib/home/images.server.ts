@@ -4,9 +4,9 @@ import { allow, putSetting, setting, type Account } from "./accounts.server";
 import { A_DAY, compose, dayIn, EVERYONE_A_DAY, MOST_ROUGH, nearest, pictureLine, readPrompt, resetAfter, RESET_ZONE, SIZES, type Kind, type Made, type Making, type Order, type Quota, type Ratio, type Size, type Style, type Why } from "./images";
 import { kindOf, loadMedia, storeSize, stow, tidyStore } from "./media.server";
 import { begin } from "./talk.server";
+import { xaiAt, xaiKey, xaiOn } from "./xai.server";
 
 /** Pictures from xAI. A slot is held before xAI is asked, kept if a picture comes, and given back if one doesn't. */
-const URL_OF = "https://api.x.ai/v1";
 export const MODEL = "grok-imagine-image-2.0";
 const MOST_BYTES = 16_000_000;
 /** Longer than a request can live, so a slot is only ever swept up after whatever held it is gone. */
@@ -19,7 +19,7 @@ export function limits() {
   try { new Intl.DateTimeFormat("en", { timeZone: zone }); } catch { ok = false; }
   return { "1k": whole(env("IMAGES_1K_A_DAY"), A_DAY["1k"]), "2k": whole(env("IMAGES_2K_A_DAY"), A_DAY["2k"]), everyone: whole(env("IMAGES_EVERYONE_A_DAY"), EVERYONE_A_DAY), zone: ok ? zone : RESET_ZONE };
 }
-export const imagesOn = () => Boolean(env("XAI_API_KEY")?.trim());
+export const imagesOn = xaiOn;
 
 /** Brent's off switch. It holds for everybody, him included, so what he sees is what they see. */
 const OFF = "pictures-off";
@@ -155,8 +155,8 @@ export async function draw(a: Pick<Order, "size" | "ratio" | "prompt"> & Partial
   for (let go = 0; ; go += 1) {
     let r: Response;
     try {
-      r = await send(`${URL_OF}/images/${from.length ? "edits" : "generations"}`, {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${env("XAI_API_KEY")?.trim()}` }, signal: AbortSignal.timeout(150_000),
+      r = await send(`${xaiAt()}/images/${from.length ? "edits" : "generations"}`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: xaiKey() }, signal: AbortSignal.timeout(150_000),
         body: JSON.stringify({ model: MODEL, prompt: compose({ prompt: a.prompt, kind: a.kind ?? "new", style: a.style ?? "", refs: from.length }), n: 1, resolution: a.size, aspect_ratio: a.ratio, quality, response_format: "b64_json", ...(from.length === 1 && { image: { type: "image_url", url: from[0] } }), ...(from.length > 1 && { images: from.map((url) => ({ type: "image_url", url })) }) }),
       });
     } catch (e) { return bad("lost", e instanceof Error ? e.message : ""); }
@@ -194,8 +194,8 @@ If the idea isn't a picture at all, treat its subject as one and describe that.
 Answer with the prompt and nothing else: no title, no quotation marks round it, no notes, no lists, no mention of these rules.`;
 export async function fix(rough: string, send: typeof fetch = fetch, start: Kind = "new"): Promise<{ prompt: string; ticks: number } | null> {
   try {
-    const r = await send(`${URL_OF}/chat/completions`, {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${env("XAI_API_KEY")?.trim()}` }, signal: AbortSignal.timeout(45_000),
+    const r = await send(`${xaiAt()}/chat/completions`, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: xaiKey() }, signal: AbortSignal.timeout(45_000),
       body: JSON.stringify({ model: env("GROK_FIX_MODEL")?.trim() || env("GROK_CHAT_MODEL")?.trim() || "grok-4.7", max_tokens: 2500, messages: [{ role: "system", content: FIXER }, { role: "user", content: JSON.stringify({ idea: rough.slice(0, MOST_ROUGH), ...(start !== "new" && { start }) }) }] }),
     });
     if (!r.ok) throw new Error(`grok ${r.status}`);
@@ -216,8 +216,8 @@ Answer with one word, YES or NO. If you can't tell, answer NO.`;
 /** True if it's fine, false if it isn't, null if nobody could say. Nothing's made from somebody's picture without a true. */
 export async function decent(ask: string, send: typeof fetch = fetch): Promise<{ ok: boolean | null; ticks: number }> {
   try {
-    const r = await send(`${URL_OF}/chat/completions`, {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${env("XAI_API_KEY")?.trim()}` }, signal: AbortSignal.timeout(20_000),
+    const r = await send(`${xaiAt()}/chat/completions`, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: xaiKey() }, signal: AbortSignal.timeout(20_000),
       body: JSON.stringify({ model: env("GROK_FIX_MODEL")?.trim() || env("GROK_CHAT_MODEL")?.trim() || "grok-4.7", max_tokens: 1500, messages: [{ role: "system", content: JUDGE }, { role: "user", content: JSON.stringify({ ask }) }] }),
     });
     if (!r.ok) throw new Error(`grok ${r.status}`);
@@ -233,25 +233,26 @@ export const fixAllowed = async (sql: Sql, me: Account, hour: number, day: numbe
 
 // ---- for Brent's desk ----
 /** One more answer on somebody's tab. Never worth failing over. */
-export async function spent(sql: Sql, account: string, kind: "chat" | "campfire" | "fix", ticks: number, now = Date.now()) {
+export async function spent(sql: Sql, account: string, kind: "chat" | "campfire" | "fix" | "file" | "film", ticks: number, now = Date.now()) {
   await sql.query("insert into squad_spend as s (account_id, day, kind, n, ticks) values ($1, $2::date, $3, 1, $4) on conflict (account_id, day, kind) do update set n = s.n + 1, ticks = s.ticks + excluded.ticks", [account, dayIn(limits().zone, now), kind, Math.round(ticks)]).catch(() => undefined);
 }
 export async function ledger(sql: Sql, now = Date.now()) {
   const since = dayIn(limits().zone, now - 29 * 86_400_000);
-  const [sums, talk, rows, team, off, store] = await Promise.all([
+  const [sums, talk, rows, team, off, store, films] = await Promise.all([
     sql.query<{ size: Size; state: string; n: unknown; ticks: unknown }>("select size, state, count(*) as n, coalesce(sum(ticks), 0)::text as ticks from squad_image where day >= $1::date group by 1, 2", [since]),
     sql.query<{ kind: string; n: unknown; ticks: unknown }>("select kind, sum(n) as n, coalesce(sum(ticks), 0)::text as ticks from squad_spend where day >= $1::date group by 1", [since]),
     sql.query<{ u: string; size: Size; ratio: string; state: string; why: string; kind: Kind; prompt: string; ticks: string; at: string }>("select a.username as u, i.size, i.ratio, i.state, i.why, i.kind, left(i.prompt, 200) as prompt, i.ticks::text, i.at::text from squad_image i join squad_account a on a.id = i.account_id order by i.at desc limit 40"),
     sql.query<{ u: string }>("select a.username as u from squad_team t join squad_account a on a.id = t.account_id"),
     paused(sql),
     storeSize(sql),
+    sql.query<{ u: string; shape: string; secs: number; state: string; why: string; brief: string; ticks: string; at: string }>("select a.username as u, f.shape, f.secs, f.state, f.why, left(f.brief, 200) as brief, f.ticks::text, f.at::text from squad_film f join squad_account a on a.id = f.account_id order by f.at desc limit 20"),
   ]);
   const usd = (t: unknown) => Number(t) / 1e10;
   return {
     pictures: SIZES.map((s) => ({ size: s, made: Number(sums.find((x) => x.size === s && x.state === "done")?.n ?? 0) })),
     failed: sums.filter((x) => x.state === "failed").reduce((n, x) => n + Number(x.n), 0),
     usd: sums.reduce((n, x) => n + usd(x.ticks), 0), talk: talk.map((x) => ({ kind: x.kind, n: Number(x.n), usd: usd(x.ticks) })),
-    rows: rows.map((r) => ({ ...r, usd: usd(r.ticks), ticks: undefined, at: new Date(r.at).toISOString() })), team: team.map((t) => t.u), paused: off, store,
+    rows: rows.map((r) => ({ ...r, usd: usd(r.ticks), ticks: undefined, at: new Date(r.at).toISOString() })), films: films.map((r) => ({ ...r, usd: usd(r.ticks), ticks: undefined, at: new Date(r.at).toISOString() })), team: team.map((t) => t.u), paused: off, store,
   };
 }
 export type Ledger = Awaited<ReturnType<typeof ledger>>;

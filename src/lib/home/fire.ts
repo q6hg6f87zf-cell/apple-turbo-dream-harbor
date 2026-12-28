@@ -18,7 +18,7 @@ export type Said = {
   marks: Partial<Record<Mark, [count: number, mine: boolean]>>;
   edited?: boolean;
   pinned?: boolean;
-  media?: { id: string; kind: "photo" | "voice" | "file"; w: number; h: number; seconds: number; name?: string; bytes?: number };
+  media?: { id: string; kind: "photo" | "voice" | "file" | "video"; w: number; h: number; seconds: number; name?: string; bytes?: number };
   sticker?: { id: string; media: string; name: string };
   gif?: Gif;
   poll?: Poll;

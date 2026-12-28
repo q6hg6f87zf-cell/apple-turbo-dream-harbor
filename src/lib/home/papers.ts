@@ -18,6 +18,30 @@ export function fitPaper(text: string): string {
   const cut = (s: string, n: number) => (s.length > n ? [...s].slice(0, n).join("") : s);
   return file ? `${cut(said, MOST_SAID)}\n${fileLine(file.name, cut(file.body, MOST_PAPER))}`.trim() : cut(said, MOST_SAID);
 }
+
+// ---- the ones Grok has to open ----
+/** PDFs go to xAI as they are. The Office kinds are unpacked to words on the way, because Grok can't open those by himself. */
+export const OPENED = [".pdf", ".docx", ".xlsx", ".pptx"];
+export const MOST_FILE_MB = 20;
+export const PAPERS_AT_ONCE = 3;
+export const PAPERS_A_DAY = 10;
+/** One piece of a big file on its way up. Vercel won't take more than about 4 MB at a time. */
+export const PIECE = 3_000_000;
+export type Paper = { id: string; name: string };
+const PAPER = /^::paper ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}) ([^\n]{1,120}?)::$/;
+/** How a file sits in a conversation: a line each, after the words. */
+export const paperLines = (said: string, l: Paper[]) => [said, ...l.map((p) => `::paper ${p.id} ${nameOf(p.name)}::`)].filter(Boolean).join("\n");
+export function pullPapers(text: string): { said: string; papers: Paper[] } {
+  const papers: Paper[] = [];
+  const said = text.split("\n").filter((l) => { const m = PAPER.exec(l); if (m) papers.push({ id: m[1], name: m[2] }); return !m; }).join("\n").trim();
+  return { said, papers };
+}
+/** The same words for when no file's on the table: he knows what it was called, and that it isn't open. */
+export function unopened(text: string): string {
+  const { said, papers } = pullPapers(text);
+  return papers.length ? [said, ...papers.map((p) => `(They handed you ${p.name} back then. It isn't open in front of you now: if you need it, ask them to send it again.)`)].filter(Boolean).join("\n") : text;
+}
+export const isOpened = (name: string) => OPENED.some((x) => name.toLowerCase().endsWith(x));
 /** RTF and web pages, down to the words. */
 export function plainly(name: string, body: string): string {
   if (/\.rtf$/i.test(name)) return body.replace(/\{\\(?:fonttbl|colortbl|stylesheet|info|\*)[\s\S]*?\}\s*\}?/g, "").replace(/\\par[d]?\b ?/g, "\n").replace(/\\'[0-9a-f]{2}/gi, "").replace(/\\[a-z]+-?\d* ?/gi, "").replace(/[{}]/g, "").trim();
