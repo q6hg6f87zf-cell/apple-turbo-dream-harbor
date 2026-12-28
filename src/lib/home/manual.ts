@@ -6,12 +6,13 @@ import { MAX_HERD, MAX_THINGS } from "./shape";
 import { perkLine, TALES } from "./tales";
 import { kinOf, levelOf, LOOKS, SKILL, SKILLS, spare, TOP_KIN } from "./growth";
 import { craft, CRAFTS } from "./crafts";
-import { lettersBrief } from "./letters";
+import { COST, FINDS, legOf, LEGS, legsDone, nextStop, ROAD, type Find } from "./journey";
+import { letterFor, lettersBrief } from "./letters";
 import { momentOf } from "./moments";
 import { A_DAY, FIXES_AN_HOUR } from "./images";
 import { FILMS_A_DAY } from "./films";
 import { MOST_FILE_MB, PAPERS_A_DAY } from "./papers";
-import { CARDS, LENGTHS, PACKS, placeName, PLACES, packLine } from "./trips";
+import { CARDS, charmLine, LENGTHS, packLine, PACKS, placeName } from "./trips";
 
 /**
  * How everything on the site works, once. The ? button shows the page for exactly where somebody is, and Tyrone reads the same
@@ -96,23 +97,30 @@ export const MANUAL: Entry[] = [
     "Colours are free, always. Tap a part, then pick or mix one.",
     "Pack is what he carries on trips. Pick one, paint it, and sew on a patch from somewhere he's been. He can wear it at home too.",
     "Everything here is yours already. More in the Store has the rest, and what you pick there comes back on him, ready to save."),
-  e("mini.trips", "Georgie's trips", "Send him somewhere with a pack on his back and a friend riding in it.",
-    "Tap him and he'll answer you, here and anywhere else he turns up on the site. The speaker beside him turns his voice off everywhere, and it's in Settings too.",
-    "Pick a place, who rides along, which pack, and how long he's out. Packs and critters each help in their own way.",
-    "He runs into things on the way. You'll get two ways to handle each one, with the chance it works out. Skills make the chance better.",
-    "Don't answer and he'll use his own head. Nothing's ever lost, and when it goes wrong you get a story.",
-    "He brings back dust, and sometimes an egg or a postcard. Leave him out as long as you like.",
-    "Every place has a letter to deliver and somebody it belongs to. Three trips tell the whole story, and he keeps something from each.",
-    "Every trip he finishes opens a new place, and two trips to a place earn its patch."),
-  e("mini.cards", "Album", "Letters, postcards, patches and the stories from his trips.",
-    "Letters keeps everybody he's met and what the moon wrote to them. Tap one to read it again.",
+  e("mini.trips", "Georgie's trips", "His journey: six chapters, four places in each, and a letter to deliver at every one.",
+    "The map shows a chapter at a time. Tap a number at the top to look at another one. A lock means it's further on.",
+    "Places open in order. Three parts tell each place's story, and when the letter's delivered, the road opens to the next place. Overnight trips get through two parts.",
+    "Finish all four and the chapter's done. You get something for Georgie that comes from nowhere else, plus eggs, dust and things to build with.",
+    "He runs into things on the way. You'll get two ways to handle each one, with the chance it works out. Don't answer and he'll use his own head.",
+    "Every place he's been stays open. Go back for its second postcard, or for more of what's lying about there.",
+    "Leave him out as long as you like. Nothing's ever lost. Tap him any time and he'll answer you, and the speaker turns his voice off."),
+  e("mini.gear", "What he takes, and building it up", "Four things to choose before he goes, and all of them help.",
+    "Riding along is a critter. Its job helps him, and it grows on every trip. Give it something shiny he's found and it grows a bit right there.",
+    "On his back is his pack. In his pocket is one of the keepsakes people gave him. Each does one thing well, and it says what.",
+    "Dressed for it is what he's wearing. Every place suits certain hats, wheels and finishes, and up to three of them help when something comes up.",
+    "He finds things on the road, one kind to a chapter: amber, brass gears, sun glass, pearls, cloud silk and star iron.",
+    "Tap Build beside a pack or a keepsake to spend those and some dust on it. There are five levels. Every level does more, and from level 3 it finds him one more thing every trip.",
+    "You can see a pack getting built up: a flag, then lights, then crystal, then a ring of moonlight. A green dot means there's enough to build."),
+  e("mini.cards", "Album", "Letters, keepsakes, postcards, patches and the stories from his trips.",
+    "It's laid out by chapter. Tap somebody he's met to read their story again, and what the moon wrote to them.",
+    "What he's found is everything he's got to build with.",
     "Tap a postcard to read it and see who went along. There are two from each place.",
-    "Patches come from going somewhere twice. Sew one on his pack under Dress up.",
+    "Two parts of a place's story earn its patch. Sew one on his pack under Dress up.",
     "His last twelve trips are at the bottom, with what he ran into and how it went."),
   e("mini.skills", "Skills", "What Georgie's good at, and how grown up his critters are.",
     "He learns from trips, visits, Star Maps, playing with critters and dropping by. Every level gives you a point to spend.",
     "Speed gets him home sooner. Curiosity finds postcards. Knowledge finds dust. Courage finds eggs. Kindness helps his critters grow quicker.",
-    "Critters grow by riding along on trips and playing in the playground, up to level 10. The more they grow, the better they are at their job.",
+    "Critters grow by riding along on trips, playing in the playground, and being given something shiny he's found, up to level 10. The more they grow, the better they are at their job.",
     "Skills never touch the arcade, so a score's always a score. Tricks are at the bottom."),
   e("stories", "Stories", "The squad's own series, played right here.",
     "Pick a shelf at the top: Tyrone, Georgie or the squad.",
@@ -227,7 +235,7 @@ const CALLED: Record<string, RegExp> = {
   play: /bulletin|\bboard\b|pin (it|this|up)|cork|chalk|sticky note|tabl[oó]n|pizarra|babillard|tableau d|craft|makes? (me )?something|playground|island|porch|yard|decorat|studio|time of day|night ?time|day ?time|sunset|sunrise|weather|\bclima\b|atardecer|m[eé]t[eé]o|coucher|patio|parque|isla|terrain de jeu|\bile\b|î(le|les)\b|jardin/i,
   live: /\blives?\b|tiktok|gifts?\b|diamonds?|coins?\b|followers?|totals?\b|regalos?|monedas?|cadeaux?|pi[eè]ces?|alert|receipt|notif|recibo|re[cç]u/i,
   club: /critter|egg|hatch|moon club|dust|tracks?|animal|collect|rar[eo]|legendary|beetle|spider|bug|huevo|bicho|criatura|polvo|œuf|oeuf|bestiole|poussi[eè]re/i,
-  mini: /georgie|mini|trip|\bletters?\b|deliver|keepsake|carta|lettre|postcard|dress|hat\b|outfit|back ?pack|\bpacks?\b|patch|skill|level|speed|courage|curio|kindness|knowledge|mochila|parche|habilidad|sac\b|[eé]cusson|comp[eé]tence|viaje|postal|voyage|carte postale/i,
+  mini: /georgie|mini|trip|journey|chapter|cap[ií]tulo|chapitre|upgrade|build (it|this|him) up|mejorar|am[eé]liorer|amber|brass|sun ?glass|pearls?|silk|star iron|[áa]mbar|perl[ae]s?|laiton|lat[oó]n|soie|\bseda\b|pocket|bolsillo|poche|\bletters?\b|deliver|keepsake|carta|lettre|postcard|dress|hat\b|outfit|back ?pack|\bpacks?\b|patch|skill|level|speed|courage|curio|kindness|knowledge|mochila|parche|habilidad|sac\b|[eé]cusson|comp[eé]tence|viaje|postal|voyage|carte postale/i,
   stories: /stor(y|ies)|episode|series|video|watch|historia|episodio|histoire|[eé]pisode/i,
   store: /\bstore\b|\bshop|\bbuy|\bprice|\bcosts?\b|for sale|tienda|comprar|precio|boutique|magasin|acheter|prix\b/i,
   arcade: /arcade|game|score|star map|moon hop|moon run|star trail|juego|jeux?\b/i,
@@ -256,7 +264,10 @@ export function knows(said: string): string {
     zoo ? [
       `MOON CRITTERS. There are ${CRITTERS.length}. Chances from an egg: ${RARITIES.map((r) => `${r} ${ODDS[r]}%`).join(", ")}. Nobody goes more than ${PITY} hatches without something rare or better. An egg costs ${EGG_PRICE} dust, or it's free from a LIVE, an egg drop, or seven check-ins in a row. Tracks in the yard: one try a day, and the right way depends on the critter (${WAYS.map((w) => w.name.toLowerCase()).join(", ")}). Give a hint if they ask, but don't hand them the answer.`,
       `Checking in gives ${DAILY(1)} dust, up to ${DAILY(10)} on a long streak. The arcade gives up to ${ARCADE_DAILY} a day, a Star Map ${MAP_DUST(1)} or more, a visit to a friend ${VISIT_DUST}, playing with a critter ${PLAY_DUST} each for the first ${PLAYS} a day. ${FRIENDS} days of play makes friends, ${BEST} makes best friends. Nothing's for sale for real money.`,
-      `Trips: ${LENGTHS.map((l) => `${l.name.toLowerCase()} is ${l.h} h for about ${l.dust} dust and a ${Math.round(l.egg * 100)}% chance of an egg`).join("; ")}. ${PLACES.length} places, ${CARDS.length} postcards. Something happens at 1, 2 or 3 points on the way depending on the length; each way of handling it works about half the time to begin with, up to 95% with skill. Packs: ${Object.keys(PACKS).map((k) => `${item(`pack:${k}`)?.name} (${packLine(k).toLowerCase()})`).join(", ")}. Skills: ${SKILLS.map((k) => `${SKILL[k].name} (${SKILL[k].about.toLowerCase()})`).join(", ")}, ten levels each; critters go to level ${TOP_KIN}. The playground holds ${MAX_THINGS} things and ${MAX_HERD} critters at once.`,
+      `Trips: ${LENGTHS.map((l) => `${l.name.toLowerCase()} is ${l.h} h for about ${l.dust} dust and a ${Math.round(l.egg * 100)}% chance of an egg`).join("; ")}. The first trip ever is ten minutes. While there's still a letter to deliver, chapter 1 takes half as long and chapter 2 three quarters. Each chapter further out pays about 15% more and is a little harder. ${CARDS.length} postcards. Something happens at 1, 2 or 3 points on the way depending on the length; each way of handling it works about half the time to begin with, up to 95%.`,
+      `The journey, in order: ${LEGS.map((l) => `chapter ${l.n}, ${l.name}: ${l.places.map(placeName).join(", ")}. He finds ${FINDS[l.find].name.toLowerCase()} there, and finishing it gives the ${item(l.prize)?.name}`).join("; ")}. Letter Carrier is a title for finishing chapter 2, and Moon Mail for chapter 6.`,
+      `Building things up, to level 5: ${Object.entries(COST).map(([n, c]) => `level ${n} takes ${c.dust} dust, ${Object.entries(c.finds).map(([k, m]) => `${m} ${FINDS[k as Find].name.toLowerCase()}`).join(" and ")}`).join("; ")}. Works on packs and keepsakes. Three of anything he's found can go to a critter instead, to help it grow. Keepsakes, once he's been given them: ${ROAD.map((p) => `${letterFor(p)?.keep.name} from ${placeName(p)} (${charmLine(p).toLowerCase()})`).join(", ")}. What he's wearing helps too, 5% each for up to three things that suit the place; his Dressed for it tile says which.`,
+      `Packs: ${Object.keys(PACKS).map((k) => `${item(`pack:${k}`)?.name} (${packLine(k).toLowerCase()})`).join(", ")}. Skills: ${SKILLS.map((k) => `${SKILL[k].name} (${SKILL[k].about.toLowerCase()})`).join(", ")}, ten levels each; critters go to level ${TOP_KIN}. The playground holds ${MAX_THINGS} things and ${MAX_HERD} critters at once.`,
       CRITTERS.map(line).join("\n"),
       `Critters change to look at as they level: ${LOOKS.map((l, i) => `${i + 1}, ${l.toLowerCase()}`).join("; ")}.`,
       `Georgie can make these for the bulletin board, one at a time: ${CRAFTS.map((c) => `${c.name.toLowerCase()} (${c.dust ? `${c.dust} dust` : "free"}, ${c.mins} min)`).join(", ")}.`,
@@ -278,6 +289,7 @@ export function carries(b: Bag, s: Stats, pet: string, now = Date.now()): string
     b.trip ? (b.trip.back > now ? `Their Georgie's away right now: ${placeName(b.trip.to)}${b.trip.pal ? `, with the ${critter(b.trip.pal)?.name}` : ""}, home in about ${Math.max(1, Math.round((b.trip.back - now) / 60_000))} minutes.` : `Their Georgie's just back from ${placeName(b.trip.to)} and hasn't been let in yet. They can do that in the Georgie app.`) : `Their Georgie's at home.${b.trips ? ` He's been on ${b.trips} trip${b.trips === 1 ? "" : "s"}.` : ""}`,
     `Georgie's level ${levelOf(b.xp).level}: ${SKILLS.map((k) => `${SKILL[k].name.toLowerCase()} ${b.skills[k]}`).join(", ")}.${spare(b.xp, b.skills) ? ` They have ${spare(b.xp, b.skills)} skill points to spend, under Georgie, Skills.` : ""}`,
     Object.keys(b.kin).length ? `Critters that have grown: ${Object.entries(b.kin).map(([k, n]) => [critter(k)?.name, kinOf(n).level] as const).filter(([, l]) => l > 1).map(([n, l]) => `${n} level ${l}`).join(", ") || "none past level 1 yet"}.` : "",
+    `His journey: ${legsDone(b.been).length ? `chapters done ${legsDone(b.been).join(", ")}. ` : ""}${nextStop(b.been) ? `Next stop is ${placeName(nextStop(b.been)!)}, in chapter ${legOf(nextStop(b.been)!).n}, ${legOf(nextStop(b.been)!).name}.` : "Every letter's delivered."}${Object.keys(b.finds).length ? ` He's found ${(Object.entries(b.finds) as [Find, number][]).map(([k, n]) => `${n} ${FINDS[k].name.toLowerCase()}`).join(", ")}.` : ""}${Object.keys(b.gear).length ? ` Built up so far: ${Object.entries(b.gear).map(([k, n]) => `${k.startsWith("pack:") ? item(k)?.name : letterFor(k.slice(5))?.keep.name} level ${n}`).join(", ")}.` : ""}`,
     lettersBrief(b.been, b.trip?.to),
     b.making ? `Georgie's making something for their board: ${craft(b.making.k)?.name.toLowerCase()}, ${b.making.back > now ? `done in about ${Math.max(1, Math.round((b.making.back - now) / 60_000))} minutes` : "and it's done. They can pick it up under Bulletin board, Change it, Georgie"}.` : "",
     b.tales.length ? `His last trip: ${placeName(b.tales[b.tales.length - 1].to)}. ${b.tales[b.tales.length - 1].stops.map((x) => { const m = momentOf(x.m); return m && x.pick !== undefined ? `${m.text} He chose "${m.ways[x.pick].say}". ${x.ok ? m.ways[x.pick].good : m.miss}` : ""; }).join(" ")}` : "",

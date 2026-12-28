@@ -125,7 +125,10 @@ test("Tyrone knows how the letters are going, and never gives away what they hav
 });
 test("he can explain boards, letters, crafts and growing critters, in any of the three languages", () => {
   for (const q of ["how does my bulletin board work", "cómo uso el tablón", "comment marche le babillard"]) assert.ok(knows(q).includes("Rub out only takes off"), q);
-  assert.ok(/keeps something from each/.test(knows("who are the letters for")));
+  assert.ok(/keepsakes people gave him/.test(knows("who are the letters for")));
+  for (const q of ["why is chapter 3 locked", "cómo mejoro la mochila", "comment améliorer son sac", "what are sun glass and pearls for"]) assert.ok(/There are five levels/.test(knows(q)) && knows(q).includes("Star iron".toLowerCase()), q);
+  const at = carries(bag({ been: { pines: 3, lake: 3, village: 3, peaks: 3, farm: 1 }, finds: { amber: 9 }, gear: { "pack:satchel": 3, "keep:lake": 2 } }), statsOf(bag(), { points: 0, lives: 0, owner: false }), "");
+  assert.ok(/chapters done 1\. Next stop is The farm, in chapter 2, The Low Country/.test(at) && at.includes("9 amber") && at.includes("Canvas satchel level 3") && at.includes("Half a song level 2"), at);
   assert.ok(LOOKS.length === 10 && knows("what do critters look like at level 8").includes(LOOKS[7].toLowerCase()));
   assert.ok(knows("what can georgie make").includes("paper cranes"));
   assert.ok(knows("make me a picture of a moose").includes("Nightkiln"));
