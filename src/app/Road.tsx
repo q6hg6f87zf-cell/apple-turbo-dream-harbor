@@ -33,9 +33,7 @@ export function Prize({ leg, mini, kit, won = false }: { leg: Leg; mini: Mini; k
 }
 /** Where the four stops sit, as parts of the map. The road runs through them, and off the edge to the next chapter. */
 const AT = [[15, 34], [38, 70], [62, 34], [85, 70]] as const;
-const WAY = "M-4 60C2 34 8 32 15 34S28 70 38 70S52 34 62 34S76 70 85 70S99 46 104 40";
-/** How far along the road each letter gets him. */
-const GONE = [0.06, 0.3, 0.55, 0.8, 1];
+const WAY = ["M-4 60C2 34 8 32 15 34", "S28 70 38 70", "S52 34 62 34", "S76 70 85 70", "S99 46 104 40"];
 
 /** His journey, a chapter at a time. Four stops to a chapter, and each one opens when the letter before it's been delivered. */
 export function Road({ bag, all, to, mini, kit, pick }: { bag: Bag; /** The boss, having a look round. */ all: boolean; to: string; mini: Mini; kit: Kit; pick(id: string): void }) {
@@ -61,7 +59,7 @@ export function Road({ bag, all, to, mini, kit, pick }: { bag: Bag; /** The boss
       <div className="leghead" key={n}><small>{`Chapter ${n}`}</small><h3>{leg.name}</h3><p>{shut ? `It opens when chapter ${n - 1} is done.` : leg.why}</p></div>
       <div className="map">
         <img className="mapart" src={`/places/${leg.places[Math.min(3, got)]}.webp`} alt="" loading="lazy" />
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d={WAY} className="way0" /><path d={WAY} className="way1" pathLength={1} style={{ strokeDasharray: `${shut ? 0 : GONE[got]} 2` }} /></svg>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d={WAY.join("")} className="way0" />{!shut && <path d={WAY.slice(0, got + 1).join("")} className="way1" />}</svg>
         {leg.places.map((id, i) => { const open = openTo(id, been, all); const done = (been[id] ?? 0) >= STORY; return (
           <button key={id} className={`stop ${done ? "done" : open ? "open" : "locked"}${id === next && open ? " next" : ""}`} aria-pressed={to === id} style={{ left: `${AT[i][0]}%`, top: `${AT[i][1]}%` }} onClick={() => tap(id)} aria-label={open ? placeName(id) : "Not yet"}>
             <span className="disc"><img src={`/places/${id}.webp`} alt="" loading="lazy" />{!open && <Icon d={LOCK} />}{done && <em><Icon d={TICK} /></em>}</span>
@@ -70,7 +68,7 @@ export function Road({ bag, all, to, mini, kit, pick }: { bag: Bag; /** The boss
           </button>
         ); })}
       </div>
-      <p className="roadsay" role="status">{told || (shut ? "" : got === 4 ? leg.end : `${got} of 4 letters delivered. He'll find ${FINDS[leg.find].name.toLowerCase()} along here.`)}</p>
+      <p className="roadsay" role="status">{told || (shut ? "" : got === 4 ? leg.end : `${got} of 4 letters delivered. Lying about here: ${FINDS[leg.find].name}.`)}</p>
       <Prize leg={leg} mini={mini} kit={kit} won={got === 4} />
     </div>
   );

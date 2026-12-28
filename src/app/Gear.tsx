@@ -46,15 +46,15 @@ export function Bench({ id, bag, kit, act, close }: { id: string; bag: Bag; kit:
       {c ? <>
         <div className="nextup"><small>{`Level ${lv + 1}`}</small><ul><li>{doesAt(id, lv + 1)}</li>{more > 0 && <li>And he brings home one more find, every trip</li>}{pack && <li>{SHOWS[lv + 1]}</li>}</ul></div>
         <ul className="costs">
-          <li className={bag.dust >= c.dust ? "ok" : undefined}><img src="/icons/dust.webp" alt="" /><b>Moon Dust</b><span translate="no">{`${num(bag.dust)} / ${c.dust}`}</span></li>
-          {(Object.entries(c.finds) as [Find, number][]).map(([k, n]) => <li key={k} className={(bag.finds[k] ?? 0) >= n ? "ok" : undefined}><img src={`/finds/${k}.webp`} alt="" /><b>{FINDS[k].name}</b><small>{`Chapter ${chapterOf(k)}`}</small><span translate="no">{`${bag.finds[k] ?? 0} / ${n}`}</span></li>)}
+          <li className={bag.dust >= c.dust ? "ok" : undefined}><img src="/icons/dust.webp" alt="" /><div><b>Moon Dust</b></div><span translate="no">{`${num(bag.dust)} / ${c.dust}`}</span></li>
+          {(Object.entries(c.finds) as [Find, number][]).map(([k, n]) => <li key={k} className={(bag.finds[k] ?? 0) >= n ? "ok" : undefined}><img src={`/finds/${k}.webp`} alt="" /><div><b>{FINDS[k].name}</b><small>{`Chapter ${chapterOf(k)}`}</small></div><span translate="no">{`${bag.finds[k] ?? 0} / ${n}`}</span></li>)}
         </ul>
         <button className="b pri" disabled={busy || !mayBuild(lv, bag.dust, bag.finds)} onClick={() => void build()}>{mayBuild(lv, bag.dust, bag.finds) ? "Build it up" : "Not enough yet"}</button>
       </> : <p className="fine">There's nothing left to do to it. Georgie's checked twice.</p>}
     </Sheet>
   );
 }
-type Row = { id: string; pic: ReactNode; name: string; does: string; on: boolean; take(): void; lv?: number; gear?: string; /** There's enough to build it up right now. */ ready?: boolean; badge?: number };
+type Row = { id: string; pic: ReactNode; name: string; does: ReactNode; on: boolean; take(): void; lv?: number; gear?: string; /** There's enough to build it up right now. */ ready?: boolean; badge?: number };
 function Rows({ rows, up }: { rows: Row[]; up(id: string): void }) {
   return <ul className="gearrows">{rows.map((r) => <li key={r.id || "none"} className={r.on ? "on" : undefined}><button aria-pressed={r.on} onClick={r.take}>{r.pic}<span><b>{r.name}</b><small>{r.does}</small>{r.lv ? <Notches n={r.lv} /> : null}</span>{r.badge ? <em translate="no">{r.badge}</em> : null}</button>{r.gear && <button className={`up${r.ready ? " set" : ""}`} onClick={() => up(r.gear!)}><Icon d="M12 19V6M6 12l6-6 6 6" /><small>{r.lv === TOP_GEAR ? "Look" : "Build"}</small></button>}</li>)}</ul>;
 }
@@ -98,7 +98,7 @@ export function Loadout({ bag, stats, mini, kit, act, to, load, set, paint, dres
         {tile("suit", "Dressed for it", has[0] ? <Ware id={has[0]} mini={mini} kit={kit} /> : <Ware id={fits.find((x) => owns(x, stats)) ?? fits[0]} mini={mini} kit={kit} />, `${has.length} of ${MOST_SUITS}`, has.length ? `Things go right ${Math.round(has.length * SUIT * 100)}% more often` : "Some things he can wear help out there", null)}
       </div>
       {open === "pal" && <Sheet title="Who's riding along?" close={() => setOpen("")}>
-        <Rows up={() => undefined} rows={[{ id: "", pic: <MiniPic mini={mini} px={160} />, name: "Just him", does: "He's fine. He'll talk to himself.", on: !pal, take: () => { set({ pal: "" }); speak("yes"); } }, ...mine.map((c) => { const l = kinOf(bag.kin[c.id] ?? 0).level; return { id: c.id, pic: <PetPic id={c.id} level={l} />, name: c.name, does: `${TALES[c.id].job}. ${perkLine(c.id, grown(l))}`, on: pal === c.id, take: () => { set({ pal: c.id }); speak("happy"); }, badge: l }; })]} />
+        <Rows up={() => undefined} rows={[{ id: "", pic: <MiniPic mini={mini} px={160} />, name: "Just him", does: "He's fine. He'll talk to himself.", on: !pal, take: () => { set({ pal: "" }); speak("yes"); } }, ...mine.map((c) => { const l = kinOf(bag.kin[c.id] ?? 0).level; return { id: c.id, pic: <PetPic id={c.id} level={l} />, name: c.name, does: <><span>{TALES[c.id].job}</span><br /><span>{perkLine(c.id, grown(l))}</span></>, on: pal === c.id, take: () => { set({ pal: c.id }); speak("happy"); }, badge: l }; })]} />
         {!mine.length && <p className="fine">Hatch a critter in Moon Club and it can ride in his pack.</p>}
         {pal && <Treat id={pal} bag={bag} act={act} key={pal} />}
       </Sheet>}
