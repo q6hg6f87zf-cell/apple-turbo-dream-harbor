@@ -1,3 +1,4 @@
+import { homeZone } from "./zone";
 /** Dates and sums for the LIVE totals page. No database in here, so the page, the server and the tests share one set of rules. */
 export const MOST_DAYS = 180;
 export type Span = { from: string; to: string; tz: string; days: number; /** The same number of days, just before. */ was: { from: string; to: string } };
@@ -8,7 +9,7 @@ export const addDays = (d: string, n: number) => day(ms(d) + n * DAY);
 export const daysIn = (from: string, to: string) => Math.round((ms(to) - ms(from)) / DAY) + 1;
 /** Today, where this person is. */
 export const today = (tz: string, now = Date.now()) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-const zone = (v: unknown) => { try { return typeof v === "string" && v.length < 64 ? new Intl.DateTimeFormat("en", { timeZone: v }).resolvedOptions().timeZone : "America/Edmonton"; } catch { return "America/Edmonton"; } };
+const zone = (v: unknown) => { try { return typeof v === "string" && v.length < 64 ? new Intl.DateTimeFormat("en", { timeZone: v }).resolvedOptions().timeZone : homeZone(); } catch { return homeZone(); } };
 /** "from" and "to" are whole days, both included. Any 180 days you like, not only the latest. */
 export function readSpan(q: { get(k: string): string | null }): Span | null {
   const [from, to] = [q.get("from") ?? "", q.get("to") ?? ""];

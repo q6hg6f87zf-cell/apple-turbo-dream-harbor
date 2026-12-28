@@ -14,6 +14,8 @@ import { tr } from "./lang";
 import { Ground, Meaning } from "./Playground";
 import { WallScreen } from "./Wall";
 import { boardPicture, door, useWall } from "./walls";
+import { RoleTag } from "./Looks";
+import { GiveRoles } from "./Roles";
 import { Signs } from "./Stars";
 import { MOON, pick } from "./voice";
 
@@ -71,6 +73,8 @@ export function PorchPage({ who, owner = false, say, go, onSky, children }: { wh
           {page.username === "tyrone" ? <img className="mug" src="/icons/tyrone.webp" alt="" /> : <Face u={page.username} face={page.face} mini={look.mini} />}
           <div><b className={plate(look.ink, look.mini)} translate="no">{page.name}</b><span><span translate="no">@{page.username}</span>{page.owner && <em>Founder</em>}</span></div>
         </div>
+        {page.roles.length > 0 && <p className="worn">{page.roles.map((r) => <RoleTag key={r.n} n={r.n} c={r.c} />)}</p>}
+        {owner && !page.owner && page.username !== "tyrone" && <GiveRoles who={page.username} done={load} />}
         {look.about && <p className="about" translate="no">{look.about}</p>}
         {page.me ? <div className="row2"><button className="b pri" onClick={() => go("style")}>Style my page</button><button className="b sec" onClick={() => go("play")}>Open my playground</button></div>
           : page.username !== "tyrone" && <div className="row2"><button className="b pri" disabled={page.fived} onClick={() => void act({ do: "five", who }, pick("five", MOON.five), "wave")}>{page.fived ? "High five given" : "High five"}</button>{!page.out && <button className="b sec" onClick={() => void act({ do: "visit", who }, "Georgie's gone over to say hello. He found some dust on the way.", "cheer")}>Send my Georgie over</button>}</div>}
@@ -208,7 +212,7 @@ export function Folks({ go }: { go(place: string): void }) {
           {folks.map((f) => (
             <li key={f.username}><button data-sky={f.sky} onClick={() => go(`@${f.username}`)}>
               <Face u={f.username} face={f.face} mini={f.mini} />
-              <b className={plate(f.ink, f.mini)} translate="no">{f.name}</b><span>{f.owner ? "Runs the place" : f.country ? `${flagOf(f.country)} ${countryName(f.country)}` : f.username === "tyrone" ? "The steward" : "Squad"}</span>
+              <b className={plate(f.ink, f.mini)} translate="no">{f.name}</b>{f.roles?.[0] && <RoleTag n={f.roles[0].n} c={f.roles[0].c} />}<span>{f.owner ? "Runs the place" : f.country ? `${flagOf(f.country)} ${countryName(f.country)}` : f.username === "tyrone" ? "The steward" : "Squad"}</span>
             </button></li>
           ))}
         </ul>

@@ -3,13 +3,14 @@ import type { Account } from "./accounts.server";
 import { commentsOf, receipt, rooms, type Receipt, type RoomRow } from "./receipts.server";
 import { meansMine, wantsRecap, which } from "./recap";
 import { today as dayIn } from "./totals";
+import { homeZone } from "./zone";
 
 /** What Tyrone's given when somebody asks how a LIVE went. Every figure's worked out here, from the same records the receipts show. */
-const TZ = "America/Edmonton";
+const TZ = homeZone();
 const n = (v: number) => Math.round(v).toLocaleString("en-CA");
 const mins = (r: RoomRow) => Math.max(1, Math.round(((r.endedAt ? Date.parse(r.endedAt) : Date.now()) - Date.parse(r.startedAt)) / 6e4));
-const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-CA", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
-const date = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: TZ, weekday: "long", month: "long", day: "numeric" });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-CA", { timeZone: homeZone(Date.parse(iso)), hour: "numeric", minute: "2-digit" });
+const date = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: homeZone(Date.parse(iso)), weekday: "long", month: "long", day: "numeric" });
 const mid = (l: number[]) => { const s = [...l].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : 0; };
 const plain = (s: string, most: number) => [...s.replace(/\s+/g, " ").replace(/\[\[|\]\]|"""/g, "").trim()].slice(0, most).join("");
 const whose = (r: RoomRow, me: Account) => (r.mine || (me.owner && r.name === "Brent") ? "THEIR OWN" : `${plain(r.name, 40).toUpperCase()}'S`);

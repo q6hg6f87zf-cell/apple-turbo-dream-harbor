@@ -3,7 +3,7 @@ import type { Move, World } from "../scene/world.js";
 import { MOON, pick, TRICKS } from "./voice";
 
 type Parts = { sky: HTMLCanvasElement; hero: HTMLElement; say: HTMLElement };
-type Opts = { onNote(text: string): void; onMoon(): void; hello: string };
+type Opts = { onNote(text: string): void; onMoon(): void; hello: string; /** False when their wallpaper is something else, so none of the 3D has to load. */ awake: boolean };
 /** Where Tyrone is needed: on the home screen, or standing over his own chat. */
 type Spot = "home" | "tyrone";
 
@@ -44,6 +44,14 @@ export class Engine {
       this.last = t;
       this.frame(t);
     });
+    if (o.awake) this.need();
+  }
+
+  private called = false;
+  /** Tyrone's moon is wanted after all. */
+  need() {
+    if (this.called) return;
+    this.called = true;
     void this.wake();
   }
 

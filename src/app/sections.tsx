@@ -14,6 +14,7 @@ import type { Engine } from "./engine";
 import { Box, countryOptions, Games, Lever, Socials, toggle, Wheel } from "./fields";
 import { Words } from "./Porch";
 import { Portrait } from "./Portrait";
+import { DeskRoles } from "./Roles";
 import { DeskTickets } from "./Tickets";
 import { Page } from "./Win";
 
@@ -223,6 +224,8 @@ function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
       <h3>Profile rings</h3>
       <p>Add, describe and put away rings in the Rings app.</p>
       <div className="stack"><button className="b sec" onClick={() => go("rings")}>Open Rings</button></div>
+      <h3>Roles</h3>
+      <DeskRoles />
       <h3>Events and draws</h3>
       <p>Add events in the Calendar. In Draws, switch on Official and the winner goes to the campfire.</p>
       <div className="row2"><button className="b sec" onClick={() => go("calendar")}>Open Calendar</button><button className="b sec" onClick={() => go("draws")}>Open Draws</button></div>

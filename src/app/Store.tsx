@@ -5,6 +5,7 @@ import type { Wall } from "../lib/home/board.server";
 import { CARD_SLOTS, inSlot, item, MINI_SLOTS, owns, PAGE_SLOTS, PORCH_SLOTS, SLOT_NAME, toGet, type Item, type Slot, type Stats } from "../lib/home/goods";
 import type { Look, Mini } from "../lib/home/shape";
 import { change } from "./api";
+import { Backdrop } from "./Backdrop";
 import { BLANK, Face, Icon, MiniPic, num, plate, Sheet, useShot } from "./bits";
 import { SceneArt } from "./cards";
 import type { App } from "./content";
@@ -22,6 +23,7 @@ export const SHELVES: { id: string; name: string; what: string; slots: Slot[] }[
   { id: "georgie", name: "Georgie", what: "Paint, hats, packs and what he rolls on", slots: ["hat", "finish", "eyes", "top", "back", "wheel", "aura", "pack"] },
   { id: "play", name: "Playground", what: "Things to put up, places, borders, weather", slots: ["prop", "place", "border", "air"] },
   { id: "wall", name: "Bulletin board", what: "Boards, frames, lights, paper and pens", slots: ["base", "edge", "lights", "hold", "paper", "ink"] },
+  { id: "backs", name: "Wallpapers", what: "Living skies for your screens", slots: ["backdrop"] },
   { id: "page", name: "Your page", what: "How your page, name and picture look", slots: ["panel", "plate", "fx", "perch"] },
   { id: "cards", name: "Squad card", what: "Frames, scenes, foils and titles", slots: ["frame", "scene", "foil", "title"] },
 ];
@@ -61,6 +63,7 @@ function Flat({ g, who, big }: { g: Item; who: Who; big?: boolean }) {
     case "panel": return <i className={`swatch slab p-${k}`} />;
     case "fx": return <i className="swatch dusk"><Air fx={k} few={!big} /></i>;
     case "plate": return <i className="swatch dusk"><strong className={plate("ivory", { ...look.mini, plate: k })} translate="no">{name}</strong></i>;
+    case "backdrop": return <i className="swatch hungup"><img src={`/camp/w-${k}.webp`} alt="" loading="lazy" /></i>;
     case "perch": return <i className="swatch dusk"><Face u={username} face={face} mini={{ ...look.mini, perch: k }} /></i>;
     default: return <BoardBit g={g} look={look} big={big} />;
   }
@@ -108,13 +111,14 @@ function Show({ g, who }: { g: Item; who: Who }) {
     void import("../scene/shelf.js").then((m) => (dead || !c.current ? null : m.makeShow(c.current, g.id, { look: mini, kit, porch, sky, calm: matchMedia("(prefers-reduced-motion:reduce)").matches }))).then((s) => { if (dead) return s?.dispose(); show = s; setState("on"); }).catch((e: unknown) => { console.error("[store]", e); if (!dead) setState("flat"); });
     return () => { dead = true; show?.dispose(); };
   }, [g.id, solid]);
+  if (g.slot === "backdrop") return <div className="window3 sky3"><Backdrop b={{ k: keyOf(g) }} /></div>;
   if (!solid) return <div className="window3"><Turner kind={g.slot}><Flat g={g} who={who} big /></Turner></div>;
   return <div className={`window3${LAND.includes(g.slot) ? " vista" : ""}`}>{state !== "on" && <div className="standin"><Art g={g} who={who} /></div>}{state !== "flat" && <canvas ref={c} className={state === "on" ? "lit3" : undefined} role="img" aria-label={`${tr(g.name)}. ${tr("Drag to turn it.")}`} />}</div>;
 }
 
 /** Where to go for the ones dust won't buy. */
 const EARN = (g: Item): [App, string] => { const n = g.need; return n.run || n.hop || n.trail || n.maps ? ["arcade", "Open Arcade"] : n.lives ? ["live", "Open Live"] : n.points ? ["board", "Open Standings"] : ["club", "Open Moon Club"]; };
-const ON: Partial<Record<Slot, string>> = { prop: "Go and put it up", base: "Go to my board", edge: "Go to my board", lights: "Go to my board", hold: "Go to my board", paper: "Go to my board", ink: "Go to my board", place: "Move there now", border: "Put it round my playground", air: "Turn it on now", panel: "Use it on my page", fx: "Use it on my page", plate: "Put my name on it", perch: "Put it on my picture", frame: "Put it on my card", scene: "Put it on my card", foil: "Put it on my card", title: "Put it on my card", finish: "Paint him now", eyes: "Give him these", pack: "Pack it now" };
+const ON: Partial<Record<Slot, string>> = { backdrop: "Put it on my home screen", prop: "Go and put it up", base: "Go to my board", edge: "Go to my board", lights: "Go to my board", hold: "Go to my board", paper: "Go to my board", ink: "Go to my board", place: "Move there now", border: "Put it round my playground", air: "Turn it on now", panel: "Use it on my page", fx: "Use it on my page", plate: "Put my name on it", perch: "Put it on my picture", frame: "Put it on my card", scene: "Put it on my card", foil: "Put it on my card", title: "Put it on my card", finish: "Paint him now", eyes: "Give him these", pack: "Pack it now" };
 
 type Props = Who & { stats: Stats; bag: Bag; act(a: Act): Promise<Gave | null>; buy(id: string): Promise<boolean>; refresh(): Promise<void>; go(p: string): void; earn(): void; /** Straight to one shelf. */ at?: Slot; /** Hands what they picked back to the screen that sent them here. */ use?(id: string): void };
 /** Everything there is to get, in one place. Other screens only ever show what's already theirs. */
@@ -144,6 +148,7 @@ export function Store({ stats: real, bag, act, buy, refresh, go, earn, at, use, 
     const { look } = who;
     const is = (all: readonly string[]) => all.includes(g.slot);
     if (g.slot === "prop") return go("play");
+    if (g.slot === "backdrop") { setBusy(true); const r = await change({ settings: { wallHome: { k } } }); if (r.ok) await refresh(); setBusy(false); return setNote(r.ok ? "Done. It's behind your home screen." : "That didn't save. Try again in a moment."); }
     if (is(shelfOf("base").slots)) { door.open = true; return go("play"); }
     const next: Look = is(MINI_SLOTS) ? { ...look, mini: { ...look.mini, [g.slot]: k } } : g.slot === "pack" ? { ...look, kit: { ...look.kit, pack: k } } : is(CARD_SLOTS) ? { ...look, card: { ...look.card, [g.slot]: k } } : is(PAGE_SLOTS) ? { ...look, flair: { ...look.flair, [g.slot]: k } } : { ...look, porch: { ...look.porch, [g.slot]: k } };
     setBusy(true);
@@ -174,7 +179,7 @@ export function Store({ stats: real, bag, act, buy, refresh, go, earn, at, use, 
         </section>
         {note && !open && <p className="fine" role="status">{note}</p>}
         <ul className="aisles">
-          {SHELVES.map((s) => <li key={s.id}><button onClick={() => to(s.slots[0])}>{s.id === "wall" ? <BoardBit g={item("lights:bulbs")!} look={who.look} /> : s.id === "georgie" ? <MiniPic mini={{ ...who.look.mini, aura: "none" }} /> : <img src={{ play: "/icons/play.webp", page: "/icons/you.webp", cards: "/icons/cards.webp" }[s.id]} alt="" />}<span><b>{s.name}</b><small>{s.what}</small><em>{tally(s.slots)}</em></span><Icon d="M9 5l7 7-7 7" /></button></li>)}
+          {SHELVES.map((s) => <li key={s.id}><button onClick={() => to(s.slots[0])}>{s.id === "wall" ? <BoardBit g={item("lights:bulbs")!} look={who.look} /> : s.id === "georgie" ? <MiniPic mini={{ ...who.look.mini, aura: "none" }} /> : <img src={{ play: "/icons/play.webp", backs: "/camp/looks.webp", page: "/icons/you.webp", cards: "/icons/cards.webp" }[s.id]} alt="" />}<span><b>{s.name}</b><small>{s.what}</small><em>{tally(s.slots)}</em></span><Icon d="M9 5l7 7-7 7" /></button></li>)}
         </ul>
         <p className="fine">Nothing here costs real money. Some things can't be bought with dust at all. Tap one and it says how to earn it.</p>
         {real.owner && <label className="guest"><input type="checkbox" checked={guest} onChange={() => setGuest(!guest)} /><span>You're the owner, so all of it's yours. Tick this to see it like everybody else.</span></label>}

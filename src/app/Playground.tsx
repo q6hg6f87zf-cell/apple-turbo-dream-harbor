@@ -20,6 +20,7 @@ import { boardPicture, door, useWall } from "./walls";
 import { MOON, pick } from "./voice";
 import { mine as theirs, More, useStore } from "./till";
 import { Voice } from "./Workshop";
+import { homeDay } from "../lib/home/zone";
 
 const SKY_NAME: Record<Sky, string> = { aurora: "Aurora", ember: "Ember", violet: "Violet", neon: "Neon", frost: "Frost", dawn: "Dawn", deep: "Deep water", storm: "Storm" };
 /**
@@ -186,7 +187,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
     if (e.met) {
       const id = e.met;
       const b = days.current;
-      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      const today = homeDay();
       if (b.mates.day === today && b.mates.who.includes(id)) return;
       void act({ do: "play", critter: id }).then((g) => { if (g) setClose({ id, days: (b.bond[id] ?? 0) + 1, up: closeness((b.bond[id] ?? 0) + 1) > closeness(b.bond[id] ?? 0), dust: g.dust ?? 0 }); });
     }

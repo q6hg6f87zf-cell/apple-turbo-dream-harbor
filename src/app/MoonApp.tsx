@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { statsOf, waiting, type Act, type Bag, type Gave } from "../lib/home/bag";
 import { fitLayout, type Layout, type Widget } from "../lib/home/settings";
 import type { Slot } from "../lib/home/goods";
 import type { Home } from "../lib/home/shape";
 import type { Pulse } from "../lib/squad/contract";
 import { change, club as clubDo, getClub, listen, type Club as Purse } from "./api";
+import { isPale, TWO_TONE, type Backdrop as Back } from "../lib/home/backdrop";
 import { Arcade } from "./Arcade";
+import { Backdrop } from "./Backdrop";
+import { Looks, type Where } from "./Looks";
 import { Face, Icon, num, snap, Wordmark } from "./bits";
 import { Standings } from "./Board";
 import { Calendar } from "./Calendar";
@@ -66,6 +69,8 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   const [sky, setSky] = useState("");
   const [purse, setPurse] = useState<Purse | null>(null);
   const [seen, setSeen] = useState(0);
+  /** Goes up when Brent changes the campfire, so it shows straight away. */
+  const [camped, setCamped] = useState(0);
   const [clubTab, setClubTab] = useState<"mine" | "more">("mine");
   const [asked, setAsked] = useState("");
   const [toDraw, setToDraw] = useState("");
@@ -75,6 +80,9 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   const [picking, setPicking] = useState(false);
   const [party, setParty] = useState("");
   const [stuckIn, setStuckIn] = useState("");
+  /** Choosing a wallpaper, and for which screen. */
+  const [looks, setLooks] = useState<Where | "">("");
+  const [camp, setCamp] = useState<{ back: Back | null; auto: boolean } | null>(null);
   /** The part of the site the ? is open for. */
   const [ask, setAsk] = useState("");
   const [read, setRead] = useState(0);
@@ -95,6 +103,16 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   const name = home.profile.callName;
   const top = wins.at(-1);
   const place: Place = top && !(top.leave && wins.length === 1) ? (top.leave ? wins[wins.length - 2].place : top.place) : "home";
+
+  // ---- wallpapers ----
+  const { wallHome, wallChat, wallFire, icons, tint } = home.settings;
+  const [paper, chatPaper] = [wallHome?.k === "moon" ? null : wallHome, wallChat?.k === "moon" ? null : wallChat];
+  /** Which screens still have Tyrone's own moon behind them. */
+  const moonAt = useRef({ home: !paper, chat: !chatPaper });
+  moonAt.current = { home: !paper, chat: !chatPaper };
+  const behind = place === "tyrone" ? chatPaper : paper;
+  const moonUp = !behind;
+  useEffect(() => { const r = document.documentElement; r.classList.toggle("papered", Boolean(paper)); r.classList.toggle("pale", isPale(paper)); r.classList.toggle("clean", Boolean(paper && TWO_TONE.includes(paper.k))); return () => r.classList.remove("papered", "pale", "clean"); }, [paper]);
 
   const { now: town, stale } = useNow(place === "home" && !edit && !picking);
   /** Tickets with an answer they haven't seen, less any they've opened since we last asked. */
@@ -117,6 +135,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     });
     setSky("");
     engine.current?.show(to === "tyrone" ? "tyrone" : "home");
+    if (to === "tyrone" && moonAt.current.chat) engine.current?.need();
   }, []);
   const go = useCallback((p: string) => {
     if (p === "style" || p === "you") setStyling(p === "style");
@@ -141,8 +160,9 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   }, []);
   useEffect(() => {
     // The apps with their own scene, or none at all, let Tyrone's rest.
-    engine.current?.cover(settled && place !== "home" && place !== "tyrone");
-  }, [settled, place]);
+    engine.current?.cover((settled && place !== "home" && place !== "tyrone") || !moonUp);
+    if (moonUp) engine.current?.need();
+  }, [settled, place, moonUp]);
   const spotOf = useCallback((p: Place) => {
     const id = p.startsWith("@") ? "folks" : p;
     return document.querySelector<HTMLElement>(`[data-icon="${id}"]`)?.getBoundingClientRect() ?? null;
@@ -155,7 +175,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
 
   // ---- what Tyrone says ----
   const say = useCallback<Engine["say"]>((line, move) => {
-    if (now.current === "home" || now.current === "tyrone") return engine.current?.say(tr(line), move);
+    if ((now.current === "home" && moonAt.current.home) || (now.current === "tyrone" && moonAt.current.chat)) return engine.current?.say(tr(line), move);
     if (line) setToast({ line, id: Date.now() });
   }, []);
   useEffect(() => {
@@ -165,7 +185,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   }, [toast]);
 
   useEffect(() => {
-    const e = new Engine({ sky: canvas.current!, hero: hero.current!, say: bubble.current! }, { onNote: setNote, onMoon: () => shine.current(), hello: fresh ? MOON.first(name) : tr(MOON.back(name)) });
+    const e = new Engine({ sky: canvas.current!, hero: hero.current!, say: bubble.current! }, { onNote: setNote, onMoon: () => shine.current(), awake: here() === "tyrone" ? moonAt.current.chat : moonAt.current.home, hello: fresh ? MOON.first(name) : tr(MOON.back(name)) });
     engine.current = e;
     // Back from linking Discord, or opened on a link such as /#club or /#@jess.
     const auth = new URLSearchParams(location.search).get("auth");
@@ -221,7 +241,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     const p = PARTIES[k];
     chirp(k);
     engine.current?.moon(p.id);
-    engine.current?.say(tr(p.line), p.move);
+    say(p.line, p.move);
     setParty("");
     if (!matchMedia("(prefers-reduced-motion:reduce)").matches) requestAnimationFrame(() => setParty(p.id));
   };
@@ -279,7 +299,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   useEffect(() => { if (knock) void listen(); }, [knock, stamp, live?.viewers]);
   const mumble = useCallback((s: number) => engine.current?.mumble(s), []);
   // Asking for a trick while paused means you want to see it.
-  const trick: typeof say = (l, move) => { if (still && move) { engine.current?.setStill(false); pause(); } engine.current?.say(l, move); };
+  const trick: typeof say = (l, move) => { if (still && move) { engine.current?.setStill(false); pause(); } if (moonAt.current.chat) engine.current?.say(l, move); else if (l) say(l); };
   const isLive = Boolean(live);
   useEffect(() => { engine.current?.setLive(isLive || demo); }, [isLive, demo]);
   useEffect(() => { engine.current?.layout(); }, [isLive, Boolean(purse), edit, placed]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -297,14 +317,14 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p.startsWith("@")) return <Page><PorchPage who={p.slice(1)} owner={home.owner} say={say} go={go} onSky={setSky}><AboutTyrone /></PorchPage></Page>;
     switch (p as App) {
       case "world": return <WorldMap still={still} live={isLive} say={say} go={go} refresh={refresh} />;
-      case "tyrone": return <Chat owner={home.owner} mini={home.look.mini} critters={stats.critters} still={still} memory={<Memory home={home} refresh={refresh} say={say} />} name={name} act={trick} mumble={mumble} go={go} first={asked} onFirst={() => setAsked("")} />;
-      case "fire": return <Fire still={still} owner={home.owner} me={home.username} go={go} say={say} onSeen={sawFire} />;
+      case "tyrone": return <Chat flat={!moonAt.current.chat} onWallpaper={() => setLooks("chat")} owner={home.owner} mini={home.look.mini} critters={stats.critters} still={still} memory={<Memory home={home} refresh={refresh} say={say} />} name={name} act={trick} mumble={mumble} go={go} first={asked} onFirst={() => setAsked("")} />;
+      case "fire": return <Fire still={still} back={wallFire} spot={home.spot} lang={home.settings.lang} onCamp={setCamp} onWallpaper={() => setLooks("fire")} fresh={camped} owner={home.owner} me={home.username} go={go} say={say} onSeen={sawFire} />;
       case "you": return styling && openPurse ? <StylePage look={look} name={name} username={home.username} face={look.show === "photo" ? home.face : undefined} stats={stats} onSaved={refresh} say={say} go={go} /> : <You home={home} refresh={refresh} say={say} go={go} live={isLive} />;
       case "calendar": return <Calendar owner={home.owner} say={say} go={go} />;
       case "stars": return <Stars home={home} refresh={refresh} say={say} ask={tyrone} />;
       case "memory": return <Memory home={home} refresh={refresh} say={say} />;
       case "draws": return <Draws key={toDraw} start={toDraw} owner={home.owner} proven={home.proven} say={say} go={go} />;
-      case "settings": return <Settings home={home} widgets={placed.widgets} setWidgets={setWidgets} resetHome={() => void keepLayout(START_LAYOUT)} still={still} pause={pause} refresh={refresh} say={say} />;
+      case "settings": return <Settings onWallpaper={() => setLooks("home")} home={home} widgets={placed.widgets} setWidgets={setWidgets} resetHome={() => void keepLayout(START_LAYOUT)} still={still} pause={pause} refresh={refresh} say={say} />;
       case "live": return <Live pulse={pulse} home={home} eggs={left?.live ?? 0} claim={async () => { if (await act({ do: "live" })) say("Attendance noted, partner. In egg form."); }} say={say} go={go} ask={tyrone} />;
       case "board": return <Standings pulse={pulse} standing={home.standing} name={name} go={go} />;
       case "help": return <Help from={stuckIn} dots={answers} say={say} go={go} seen={() => setRead((n) => n + 1)} />;
@@ -332,7 +352,8 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   return (
     <StoreDoor.Provider value={doorway}>
     <div className={opened ? "os opened" : "os"}>
-      <canvas id="sky" ref={canvas} role="img" aria-label="Tyrone, a one-wheeled robot with a television for a head, riding across a small moon. Drag to look around, tap him to say hello." />
+      <canvas id="sky" ref={canvas} hidden={!moonUp} role="img" aria-label="Tyrone, a one-wheeled robot with a television for a head, riding across a small moon. Drag to look around, tap him to say hello." />
+      {behind && <Backdrop key={place === "tyrone" ? "chat" : "home"} b={behind} still={still || Boolean(looks) || (settled && place !== "home" && place !== "tyrone")} aim={place === "home" ? 0.37 : 0.3} spot={home.spot} lang={home.settings.lang} />}
       <div className="top" inert={opened}>
         <span className="note" role="status">{note}</span>
         <span className="right">
@@ -341,7 +362,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
           <button className="pause" onClick={pause} aria-label={still ? "Play the scene" : "Pause the scene"}><Icon d={still ? "M8 5.5l11 6.5-11 6.5z" : "M8.5 5.5v13M15.5 5.5v13"} /></button>
         </span>
       </div>
-      <main id="hero" ref={hero} inert={opened}>
+      <main id="hero" data-icons={icons} style={{ "--tint": tint } as CSSProperties} ref={hero} inert={opened}>
         <div className="head">
           <h1><Wordmark /><button className="cres-b" aria-label="Moon" onClick={() => shine.current()} /></h1>
           <p>Good people and one very odd robot.</p>
@@ -349,14 +370,14 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
         <div id="cta">
           {live && <LiveButton live={live} />}
           {!live && town?.draw && <button className="drawnow" onClick={() => { setToDraw(town.draw!.id); go("draws"); }}><img src="/icons/draws.webp" alt="" /><span><b translate="no">{town.draw.title}</b><small>{town.draw.starts ? "The draw's on right now" : "The draw's about to start"}</small></span><em>Watch</em></button>}
-          <HomeGrid layout={placed} edit={edit} setEdit={setEdit} save={(l) => void keepLayout(l)} art={face} badge={badge} open={launch} onWidgets={() => setPicking(true)} hidden={opened}
+          <HomeGrid layout={placed} edit={edit} setEdit={setEdit} save={(l) => void keepLayout(l)} art={face} badge={badge} open={launch} onWidgets={() => setPicking(true)} onWallpaper={() => setLooks("home")} hidden={opened}
             widgets={<Widgets on={placed.widgets} home={home} now={town} pulse={pulse} bag={purse?.bag ?? null} left={left} act={async (a, line) => { const g = await act(a); if (g) say(line, "cheer"); }} go={go} club={() => { setClubTab("more"); go("club"); }} />} />
         </div>
       </main>
-      <div id="shelf" />
+      <div id="shelf" data-icons={icons} style={{ "--tint": tint } as CSSProperties} />
       {party && <Party id={party} mini={look.mini} />}
       {picking && <WidgetSheet close={() => setPicking(false)}><WidgetPicker on={placed.widgets} set={setWidgets} /></WidgetSheet>}
-      <div id="say" ref={bubble} role="status" aria-live="polite"><b /></div>
+      <div id="say" ref={bubble} hidden={!moonUp} role="status" aria-live="polite"><b /></div>
       {wins.map((w) => (
         <Win key={w.id} app={w.place.startsWith("@") ? "page" : w.place} title={w.place.startsWith("@") ? (w.place === `@${home.username}` ? "My page" : w.place === "@tyrone" ? "Tyrone's page" : w.place) : APPS[w.place as App]} icon={w.place.startsWith("@") ? undefined : w.place === "you" ? mine : art(w.place as App)} spot={() => spotOf(w.place)} come={w.come} leave={w.leave}
           sky={w.place.startsWith("@") ? sky : undefined} clear={w.place === "tyrone"} onHome={() => go("home")} onBack={depth() > 1 ? () => history.back() : undefined} onHelp={w.place === "help" ? undefined : () => setAsk(w.place.startsWith("@") ? "page" : spotIn(w.place))} onDone={(gone) => done(w.id, gone)}>
@@ -365,6 +386,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       ))}
       {ask && <HelpHere spot={ask} close={() => setAsk("")} tell={(app) => { setAsk(""); setStuckIn(app); go("help"); }} tyrone={(q) => { setAsk(""); tyrone(q); }} />}
       {toast && <div className="toast" key={toast.id} role="status"><img src="/icons/tyrone.webp" alt="" /><b>{toast.line}</b></div>}
+      {looks && <Looks at={looks} close={() => setLooks("")} settings={home.settings} look={look} owner={home.owner} name={name} stats={stats} spot={home.spot} still={still} art={face} refresh={refresh} toStore={(use) => openStore("backdrop", use)} go={go} camp={camp} campChanged={() => setCamped((n) => n + 1)} />}
       {shelf && openPurse && <StoreSheet {...till(openPurse)} at={shelf.slot} use={shelf.use} close={() => setShelf(null)} />}
     </div>
     </StoreDoor.Provider>

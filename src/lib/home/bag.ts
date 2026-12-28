@@ -1,7 +1,8 @@
 import { critter, CRITTERS, item, owns, type Rarity, type Stats, type Way } from "./goods";
 import { craft, LEARN_CRAFT, MOST_MADE, readMade, readMaking, type Made, type Making } from "./crafts";
 import { kinOf, LEARN, KIN, NO_SKILLS, readKin, readSkills, spare, TOP_KIN, TOP_SKILL, type Skill, type Skills } from "./growth";
-import { CHARMS, COST, gearLevel, legDone, legOf, legPrize, legsDone, mayBuild, openTo, partsIn, readFinds, readGear, ROAD, STORY, suited, TOP_GEAR, TREAT, TREAT_TAKES, type Find } from "./journey";
+import { CHARMS, COST, gearLevel, legDone, legOf, legPrize, legsDone, mayBuild, openTo, partsIn, readFinds, readGear, ROAD, STORY, suited, told, TOP_GEAR, TREAT, TREAT_TAKES, type Find } from "./journey";
+import { homeDay } from "./zone";
 import { away, finish, haul, LETTER_DUST, LENGTHS, MOST_TALES, PACKS, PATCH_AFTER, PLACES, readBeen, readCards, readTales, readTrip, route, settle, stopAt, type Crew, type Hours, type Stop, type Tale2, type Trip } from "./trips";
 
 /**
@@ -115,7 +116,7 @@ export type Gave = { dust?: number; eggs?: number; critter?: string; fresh?: boo
 export type Played = { ok: true; bag: Bag; gave: Gave } | { ok: false; error: "already" | "nothing" | "dust" | "eggs" | "locked" };
 
 /** Days turn over where Brent is. */
-export const dayOf = (now: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+export const dayOf = homeDay;
 const before = (day: string) => new Date(Date.parse(`${day}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 const int = (v: unknown, max = 1e9) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.trunc(v))) : 0);
 export function readBag(v: unknown): Bag {
@@ -130,7 +131,7 @@ export function readBag(v: unknown): Bag {
     xp: int(b.xp), skills: readSkills(b.skills), kin: readKin(b.kin), been: readBeen(b.been), finds: readFinds(b.finds), gear: readGear(b.gear, (id) => id in PACKS), tales: readTales(b.tales), making: readMaking(b.making), made: readMade(b.made),
   };
 }
-export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, maps: b.maps, got: b.got, patches: patchesOf(b), chapters: legsDone(b.been), gear: b.gear });
+export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, maps: b.maps, got: b.got, patches: patchesOf(b), letters: ROAD.filter((p) => told(b.been, p)), chapters: legsDone(b.been), gear: b.gear });
 /** The places he's been to often enough to wear their patch. */
 export const patchesOf = (b: Pick<Bag, "been">) => PLACES.filter((p) => (b.been[p.id] ?? 0) >= PATCH_AFTER).map((p) => p.id);
 /** Whoever's going, as the trip sees them. */

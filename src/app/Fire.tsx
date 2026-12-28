@@ -8,6 +8,10 @@ import { tr } from "./lang";
 import { draft } from "./now";
 import { Places } from "./Places";
 import { CheerCard, Clip, FileCard, FILES, GifPic, GifSheet, keep, MOST_FILE, Pic, PollCard, PollSheet, Recorder, Shared, shrink, StickerSheet, Voice, WHY } from "./share";
+import type { Backdrop } from "../lib/home/backdrop";
+import { Backdrop as Back } from "./Backdrop";
+import { dye, RoleTag } from "./Looks";
+import type { Spot } from "./skymap";
 
 const MARK: Record<Mark, string> = { heart: "❤️", laugh: "😂", moon: "🌙", fire: "🔥", wow: "😮" };
 const MARK_NAME: Record<Mark, string> = { heart: "Love", laugh: "Ha", moon: "Moon", fire: "Fire", wow: "Wow" };
@@ -31,14 +35,17 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString(document.documen
 const day = (iso: string) => { const d = new Date(iso); const n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5); if (n === 0 || n === 1) { const w = new Intl.RelativeTimeFormat(document.documentElement.lang || "en", { numeric: "auto" }).format(-n, "day"); return w.charAt(0).toUpperCase() + w.slice(1); } return d.toLocaleDateString(document.documentElement.lang || [], { weekday: "long", month: "long", day: "numeric" }); };
 
 type Held = { kind: "file"; url: string; blob: Blob; name: string } | { kind: "photo"; url: string; blob: Blob; w: number; h: number } | { kind: "sticker"; id: string; url: string; name: string } | { kind: "gif"; url: string; gif: Gif };
+/** A wallpaper nobody's arrived to late: it fades in over the plain fire once it's there. */
+const Hung = ({ b, spot, lang, still }: { b: Backdrop; spot: Spot | null; lang: string; still: boolean }) => <div className="hung"><Back b={b} spot={spot} lang={lang} still={still} /></div>;
 /** Everybody round one fire. Say Tyrone's name and he pulls up a chair. */
-export function Fire({ owner, me, go, say, onSeen, still = false }: { still?: boolean; owner: boolean; me: string; go(p: string): void; say: Engine["say"]; onSeen(id: number): void }) {
+export function Fire({ owner, me, go, say, onSeen, still = false, back, spot, lang, onCamp, onWallpaper, fresh }: { /** Their own wallpaper for it, if they've hung one. Only they see it. */ back: Backdrop | null; spot: Spot | null; lang: string; onCamp(c: { back: Backdrop | null; auto: boolean }): void; onWallpaper(): void; /** Goes up when Brent's just changed it. */ fresh: number; still?: boolean; owner: boolean; me: string; go(p: string): void; say: Engine["say"]; onSeen(id: number): void }) {
   const [said, setSaid] = useState<Said[] | null>(null);
   const [here, setHere] = useState<Room["here"] | null>(null);
   const [text, setText] = useState(() => draft.get("fire"));
   const [tray, setTray] = useState<"" | "more" | "stickers" | "gifs" | "poll" | "voice">("");
   const [find, setFind] = useState<string | null>(null);
   const [hits, setHits] = useState<Said[] | null>(null);
+  const [camp, setCamp] = useState<Backdrop | null>(null);
   const [pinned, setPinned] = useState<Said | null>(null);
   const [change, setChange] = useState<Said | null>(null);
   const [glow, setGlow] = useState(0);
@@ -66,6 +73,7 @@ export function Fire({ owner, me, go, say, onSeen, still = false }: { still?: bo
   const stuck = useRef(true);
   const busy = useRef(false);
   const quick = useRef<() => void>(() => undefined);
+  useEffect(() => { if (fresh) quick.current(); }, [fresh]);
 
   const merge = useCallback((next: Said[]) => setSaid((now) => { const m = new Map((now ?? []).map((s) => [s.id, s])); for (const s of next) m.set(s.id, s); return [...m.values()].sort((a, b) => a.id - b.id); }), []);
   // Looks for new words often while people are talking, less when it's quiet, and never in a tab nobody's looking at.
@@ -85,6 +93,8 @@ export function Fire({ owner, me, go, say, onSeen, still = false }: { still?: bo
         rev.current = r.rev;
         setHere(r.here);
         setPinned(r.pinned);
+        setCamp((c) => (JSON.stringify(c) === JSON.stringify(r.back) ? c : r.back));
+        onCamp({ back: r.back, auto: r.auto });
         if (first && r.said.length < 50) setMore(false);
         merge(r.said);
       }
@@ -242,8 +252,11 @@ export function Fire({ owner, me, go, say, onSeen, still = false }: { still?: bo
   const faces = new Map([...(here?.faces ?? []), ...(said ?? []).flatMap((s) => (s.from ? [s.from] : []))].map((p) => [p.u, p.mini]));
   const quickly = useMemo(() => fits(text), [text]);
   const shown = (said ?? []).filter((s) => !s.gone || s.re || s.mine);
+  const wall = back ?? camp;
   return (
-    <div className="fire">
+    <>
+    {wall && <Hung key={wall.k} b={wall} spot={spot} lang={lang} still={still} />}
+    <div className={`fire${wall ? " walled" : ""}`}>
       <div className="firebar">
         {find === null ? (
           <>
@@ -274,10 +287,10 @@ export function Fire({ owner, me, go, say, onSeen, still = false }: { still?: bo
             <div key={s.id} id={`s${s.id}`} className={`wrap${glow === s.id ? " glow" : ""}`}>
               {newDay && <h3 className="day" translate="no">{day(s.at)}</h3>}
               {s.event && !s.gone ? <article className="msg event"><CheerCard e={s.event} body={s.body} go={go} mini={faces.get(s.event.u ?? "") ?? s.event.mini} wave={s.event.u && s.event.u !== me ? () => { setTo(s); setText((t) => t || `@${s.event!.u} `); box.current?.focus(); } : undefined} /><button className="tap2" aria-label="React" aria-expanded={pick === s.id} onClick={() => setPick(pick === s.id ? 0 : s.id)}>{marks.length ? null : <Icon d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4c0 5.2-7 9.6-7 9.6z" />}</button>{marks.length > 0 && <div className="marks">{marks.map((m) => <button key={m} aria-pressed={s.marks[m]![1]} aria-label={`${MARK_NAME[m]}, ${s.marks[m]![0]}`} onClick={() => mark(s, m)}>{MARK[m]} {s.marks[m]![0]}</button>)}</div>}</article> : (
-              <article className={`msg${(s.sticker || (s.gif && !s.body)) && !s.gone ? " stick" : ""}${s.mine ? " own" : ""}${run ? " run" : ""}${s.from ? "" : " tyrone"}`}>
+              <article style={s.mine || s.from ? dye(s.from?.bubble) : undefined} className={`msg${s.from?.bubble ? " dyed" : ""}${(s.sticker || (s.gif && !s.body)) && !s.gone ? " stick" : ""}${s.mine ? " own" : ""}${run ? " run" : ""}${s.from ? "" : " tyrone"}`}>
                 {!s.mine && <button className="who" tabIndex={run ? -1 : 0} onClick={() => go(`@${s.from?.u ?? "tyrone"}`)} aria-label={s.from?.name ?? "Tyrone"}>{!run && <Face u={s.from?.u ?? "tyrone"} face={s.from?.face} mini={s.from?.mini} />}</button>}
                 <div className="bub">
-                  {!run && !s.mine && <header><b translate="no" className={s.from ? plate(s.from.ink, s.from.mini) : "k-mint"}>{s.from?.name ?? "Tyrone"}</b>{s.from?.owner && <em>Brent</em>}{!s.from && <em>Steward</em>}<time translate="no">{clock(s.at)}</time></header>}
+                  {!run && !s.mine && <header><b translate="no" className={s.from ? plate(s.from.ink, s.from.mini) : "k-mint"}>{s.from?.name ?? "Tyrone"}</b>{s.from?.owner ? <em className="role founder">Founder</em> : s.from?.role && <RoleTag n={s.from.role.n} c={s.from.role.c} />}{!s.from && <em>Steward</em>}<time translate="no">{clock(s.at)}</time></header>}
                   {s.re && <button className="re" onClick={() => void jump(s.re!.id)}><b translate="no">{s.re.name}</b> <span translate="no">{s.re.body || "\u2026"}</span></button>}
                   {s.gone ? <p className="soft">Taken down.</p> : s.thinking ? <div className="wait" aria-label="Tyrone is thinking"><i /><i /><i /></div> : <button className="tap" aria-label="Reply, react or report" aria-expanded={pick === s.id} onClick={() => setPick(pick === s.id ? 0 : s.id)} />}
                   {!s.gone && s.media?.kind === "photo" && <Pic m={s.media} name={s.from?.name ?? "Tyrone"} />}
@@ -333,6 +346,7 @@ export function Fire({ owner, me, go, say, onSeen, still = false }: { still?: bo
             <button type="button" onClick={() => setTray("stickers")}><Icon d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6zM20 13h-4a3 3 0 0 0-3 3v4M9 9.5h.01M14.5 9.5h.01" />Sticker</button>
             <button type="button" onClick={() => setTray("voice")}><Icon d="M12 4a2.6 2.6 0 0 1 2.6 2.6v5a2.6 2.6 0 0 1-5.2 0v-5A2.6 2.6 0 0 1 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V21" />Voice</button>
             <button type="button" onClick={() => setTray("poll")}><Icon d="M5 20V11M12 20V4M19 20v-6" />Poll</button>
+            <button type="button" onClick={() => { setTray(""); onWallpaper(); }}><Icon d="M12 3.500a8.500 8.500 0 1 0 0 17c1.500 0 2-1 1.500-2-.7-1.500.3-2.800 2-2.800h2.300c1.600 0 2.700-1.300 2.700-3.200 0-5-3.800-9-8.500-9zM8 10.500h.01M11.500 7.500h.01M15.500 9h.01" />Colours</button>
           </div>
         )}
         <input ref={papers} type="file" accept={FILES.join(",")} hidden onChange={(e: { target: HTMLInputElement }) => { paper(e.target.files?.[0]); e.target.value = ""; }} />
@@ -352,5 +366,6 @@ export function Fire({ owner, me, go, say, onSeen, still = false }: { still?: bo
       {tray === "gifs" && <GifSheet close={() => setTray("")} send={(g) => { hold({ kind: "gif", gif: g, url: "own" in g ? `/gifs/${g.own}.webp` : g.src }); setTray(""); setNote(""); }} />}
       {tray === "poll" && <PollSheet close={() => setTray("")} done={() => { setTray(""); stuck.current = true; quick.current(); }} />}
     </div>
+    </>
   );
 }

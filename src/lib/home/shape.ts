@@ -2,6 +2,7 @@
  * What a member's account holds, and the only way anything gets into it.
  * The browser and the server share this file, so a form and the check behind it can't disagree.
  */
+import type { Badge } from "./backdrop";
 import { ROAD } from "./journey";
 import { CARD_SLOTS, CRITTERS, inSlot, critter, MINI_SLOTS, owns, PAGE_SLOTS, PORCH_SLOTS, type CardSlot, type MiniSlot, type PageSlot, type PorchSlot, type Stats } from "./goods";
 import { COUNTRIES, REGIONS } from "./places";
@@ -72,14 +73,14 @@ export type Flair = Record<PageSlot, string>;
 export const EMPTY_FLAIR: Flair = { panel: "night", fx: "none", plate: "none", perch: "none" };
 /** Puts the two that travel on the mini, leaving plain ones off. */
 const carry = (mini: Mini, f: Flair, kit: Kit): Mini => { const { perch: _p, plate: _q, kit: _k, rider: _r, grown: _g, ...m } = mini; return { ...m, ...(kit.home && { kit }), ...(f.perch !== "none" && { perch: f.perch }), ...(f.plate !== "none" && { plate: f.plate }) }; };
-export type Look = { sky: Sky; ink: Ink; font: Font; pet: Pet | ""; motto: string; about: string; song: string; things: Thing[]; /** Critters out to play. Empty means whoever he found last, and "none" means he'd like the place to himself. */ herd: string[]; mini: Mini; card: Card; porch: Porch; /** What time it is in the playground. */ clock: Clock; kit: Kit; flair: Flair; /** Which one everybody sees next to your name. */ show: "mini" | "photo" };
+export type Look = { /** The colour of what they say at the campfire, or "" for the usual gold. */ bubble: string; sky: Sky; ink: Ink; font: Font; pet: Pet | ""; motto: string; about: string; song: string; things: Thing[]; /** Critters out to play. Empty means whoever he found last, and "none" means he'd like the place to himself. */ herd: string[]; mini: Mini; card: Card; porch: Porch; /** What time it is in the playground. */ clock: Clock; kit: Kit; flair: Flair; /** Which one everybody sees next to your name. */ show: "mini" | "photo" };
 /** What's there the first time anybody opens it, so nobody starts in an empty field. */
 export const START_THINGS: Thing[] = [{ k: "lantern", x: 1.7, z: 0.4, r: 0, s: 1 }, { k: "stump", x: -1.9, z: -0.6, r: 20, s: 1 }, { k: "sapling", x: 2.9, z: -2.2, r: 0, s: 1.2 }, { k: "flowers", x: -2.7, z: 1.4, r: 0, s: 1 }, { k: "rocks", x: 0.6, z: -3, r: 40, s: 1 }];
 /** The bulletin board. Everybody has one, it can be moved and turned like anything else, and it can't be thrown away. */
 export const BOARD_THING: Thing = { k: "board", x: -1.5, z: -2.7, r: 16, s: 1 };
 /** Adds it wherever there's room, for anybody who hasn't got one yet. */
 export const withBoard = (all: Thing[]): Thing[] => { const things = all.filter((t) => t.k !== "board").slice(0, MAX_THINGS); const one = all.find((t) => t.k === "board"); if (one) return [...things, one]; const spots = [[-1.5, -2.7, 16], [1.7, -2.8, -14], [-3.1, -1.3, 38], [3.2, -1.2, -38], [0, -3.4, 0]]; const [x, z, r] = spots.find(([a, b]) => things.every((t) => Math.hypot(t.x - a, t.z - b) > 1.15)) ?? spots[0]; return [...things, { ...BOARD_THING, x, z, r }]; };
-export const EMPTY_LOOK: Look = { sky: "aurora", ink: "ivory", font: "moon", pet: "", motto: "", about: "", song: "", things: withBoard(START_THINGS), herd: [], mini: EMPTY_MINI, card: EMPTY_CARD, porch: EMPTY_PORCH, clock: REAL, kit: EMPTY_KIT, flair: EMPTY_FLAIR, show: "mini" };
+export const EMPTY_LOOK: Look = { bubble: "", sky: "aurora", ink: "ivory", font: "moon", pet: "", motto: "", about: "", song: "", things: withBoard(START_THINGS), herd: [], mini: EMPTY_MINI, card: EMPTY_CARD, porch: EMPTY_PORCH, clock: REAL, kit: EMPTY_KIT, flair: EMPTY_FLAIR, show: "mini" };
 export const MAX_THINGS = 24;
 export const MAX_HERD = 6;
 /** Who's actually out there right now: the best friend first, then whoever was picked, or the last few he found. */
@@ -106,6 +107,9 @@ export type Home =
       standing: Standing | null;
       memories: { id: string; claim: string }[];
       settings: Settings;
+      /** Roughly where they are, for the sky overhead. Never shown to anybody else. */
+      spot: { lat: number; lon: number; name: string } | null;
+      roles: Badge[];
       /** Their address, whether it's proved, and whether the site can send mail at all. */
       mail: { to: string; ok: boolean; on: boolean };
       /** Discord people have no password until they set one. */
@@ -126,6 +130,8 @@ export type Page = {
   trip: string;
   name: string;
   owner: boolean;
+  /** What Brent's given them, the one that counts first. */
+  roles: Badge[];
   me: boolean;
   face?: string;
   look: Look;
@@ -158,7 +164,7 @@ export type Tie = {
 };
 export type Turn = { who: "me" | "tyrone"; text: string; /** Something the site tells him just before this, that nobody typed. */ news?: string; /** A photo they sent, by id. */ photo?: string | null; /** The same photo, on its way to him. */ image?: string; /** Several, from the campfire. */ images?: string[] };
 export type Thread = { id: string; title: string; at: string };
-export type Folk = { username: string; face?: string; name: string; country: string; mini: Mini; sky: Sky; ink: Ink; owner: boolean };
+export type Folk = { username: string; face?: string; name: string; country: string; mini: Mini; sky: Sky; ink: Ink; owner: boolean; roles?: Badge[] };
 
 // eslint-disable-next-line no-control-regex
 const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g;
@@ -291,6 +297,7 @@ export function readLook(v: unknown): Look {
   const pack = obj(c.kit);
   const kit: Kit = { pack: inSlot("pack").some((g) => g.id === `pack:${pack.pack}`) ? String(pack.pack) : EMPTY_KIT.pack, main: hex(pack.main, EMPTY_KIT.main), flap: hex(pack.flap, EMPTY_KIT.flap), patch: ROAD.includes(String(pack.patch)) ? String(pack.patch) : "", home: pack.home === true, ...(typeof pack.lv === "number" && pack.lv > 1 && { lv: Math.min(5, Math.trunc(pack.lv)) }) };
   return {
+    bubble: hex(c.bubble, ""),
     sky: oneOf(c.sky, SKIES) ?? EMPTY_LOOK.sky,
     ink: oneOf(c.ink, INKS) ?? EMPTY_LOOK.ink,
     font: oneOf(c.font, FONTS) ?? "moon",

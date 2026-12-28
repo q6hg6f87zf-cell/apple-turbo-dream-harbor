@@ -1,3 +1,4 @@
+import type { Backdrop, Badge } from "./backdrop";
 import type { Gif } from "./gifs";
 import type { Ink, Mini } from "./shape";
 
@@ -13,7 +14,7 @@ export type Said = {
   thinking: boolean;
   mine: boolean;
   /** Null is Tyrone. */
-  from: (Someone & { ink: Ink; owner: boolean }) | null;
+  from: (Someone & { ink: Ink; owner: boolean; /** The colour they talk in, and the role that counts most. */ bubble?: string; role?: Badge }) | null;
   re: { id: number; name: string; body: string } | null;
   marks: Partial<Record<Mark, [count: number, mine: boolean]>>;
   edited?: boolean;
@@ -30,7 +31,7 @@ export type Said = {
 export type Poll = { id: string; question: string; options: { text: string; votes: number; mine: boolean }[]; voters: number; many: boolean; secret: boolean; endsAt: string; over: boolean };
 export type Cheer = { kind: "club" | "lives" | "streak" | "critters" | "legendary" | "birthday" | "event" | "soon" | "draw" | "poll" | "welcome" | "episode"; u?: string; name?: string; n?: number; what?: string; more?: string; /** The newcomer's Georgie, as he looked walking in. */ mini?: Mini };
 export type Sticker = { id: string; media: string; name: string; by: string; mine: boolean };
-export type Fire = { pinned: Said | null; said: Said[]; rev: number; here: { n: number; faces: Someone[] } };
+export type Fire = { /** What Brent's put up behind it, or what the calendar has. Null is just the fire. */ back: Backdrop | null; auto: boolean; pinned: Said | null; said: Said[]; rev: number; here: { n: number; faces: Someone[] } };
 export const MOST_SAID = 800;
 
 // eslint-disable-next-line no-control-regex

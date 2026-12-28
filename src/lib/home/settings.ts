@@ -1,3 +1,5 @@
+import { isHex, readBackdrop, ICON_STYLES, TINT_PICKS, type Backdrop, type IconStyle } from "./backdrop";
+
 /** The choices that belong to a person rather than their page: language, home screen, and what Tyrone may do. */
 export const LANGS = { en: "English", es: "Español", fr: "Français" } as const;
 export type Lang = keyof typeof LANGS;
@@ -7,8 +9,8 @@ export type Slot = string | Folder;
 export const WIDGETS = ["today", "rank", "next", "fire", "live", "stars"] as const;
 export type Widget = (typeof WIDGETS)[number];
 export type Layout = { dock: string[]; pages: Slot[][]; widgets: Widget[] };
-export type Settings = { lang: Lang; /** Shout-outs at the campfire. */ cheer: boolean; /** Tyrone may add to their memory. */ remember: boolean; layout: Layout | null };
-export const START_SETTINGS: Settings = { lang: "en", cheer: true, remember: true, layout: null };
+export type Settings = { lang: Lang; /** Shout-outs at the campfire. */ cheer: boolean; /** Tyrone may add to their memory. */ remember: boolean; layout: Layout | null; /** What's behind each of them. Null is how it comes: Tyrone's moon, and at the campfire whatever Brent's put up. */ wallHome: Backdrop | null; wallChat: Backdrop | null; wallFire: Backdrop | null; icons: IconStyle; /** The one colour, when the icons are tinted. */ tint: string };
+export const START_SETTINGS: Settings = { lang: "en", cheer: true, remember: true, layout: null, wallHome: null, wallChat: null, wallFire: null, icons: "now", tint: TINT_PICKS[0] };
 export const PER_PAGE = 8;
 export const IN_DOCK = 4;
 export const IN_FOLDER = 4;
@@ -45,5 +47,6 @@ export function addLast(pages: Slot[][], a: Slot) {
 export function readSettings(v: unknown): Settings {
   const s = (v && typeof v === "object" ? v : {}) as Partial<Settings>;
   const raw = JSON.stringify(s.layout ?? null);
-  return { lang: s.lang && s.lang in LANGS ? s.lang : "en", cheer: s.cheer !== false, remember: s.remember !== false, layout: raw.length < 6000 && s.layout && typeof s.layout === "object" ? s.layout : null };
+  return { lang: s.lang && s.lang in LANGS ? s.lang : "en", cheer: s.cheer !== false, remember: s.remember !== false, layout: raw.length < 6000 && s.layout && typeof s.layout === "object" ? s.layout : null,
+    wallHome: readBackdrop(s.wallHome), wallChat: readBackdrop(s.wallChat), wallFire: readBackdrop(s.wallFire), icons: ICON_STYLES.find(([k]) => k === s.icons)?.[0] ?? "now", tint: isHex(s.tint) ? s.tint : TINT_PICKS[0] };
 }

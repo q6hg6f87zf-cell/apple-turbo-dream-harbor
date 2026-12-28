@@ -1,3 +1,4 @@
+import { homeZone } from "./zone";
 /**
  * The picture maker's rules, in one place. The page and the server both read this file, but only the server's copy decides anything.
  * The numbers can also be changed in Vercel without touching the code: see `limits()` in images.server.ts.
@@ -11,7 +12,7 @@ export type Size = (typeof SIZES)[number];
 export const A_DAY: Record<Size, number> = { "1k": 5, "2k": 0 };
 export const soon = (q: Pick<Quota, "limits">, s: Size) => q.limits[s] === 0;
 /** When a day starts and ends: midnight here, summer and winter. */
-export const RESET_ZONE = "America/Edmonton";
+export const RESET_ZONE = homeZone();
 /** For the whole site, so a bad day can only cost so much. */
 export const EVERYONE_A_DAY = 150;
 /** Requests to xAI per person in 24 hours, the failed ones included, so a prompt that keeps getting refused can't be sent all night. */

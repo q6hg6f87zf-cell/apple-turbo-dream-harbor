@@ -17,6 +17,8 @@ import { engaged, readSpan, type Fan, type Sent, type Totals } from "../lib/home
 import { LIBRARY_MD } from "../lib/home/library";
 import { SOUL_MD } from "../lib/home/soul";
 import type { Happening, Now } from "../lib/home/town.server";
+import { readBackdrop, seasonOn, type Badge } from "../lib/home/backdrop";
+import { homeDay } from "../lib/home/zone";
 import { MARKS, readFire, readPoll, summons, type Fire, type Mark, type Said, type Sticker } from "../lib/home/fire";
 import { readRing, type Ring, type RingSet } from "../lib/home/rings";
 import { readGoal, readJot, tally, type Goal, type Jot, type Pocket } from "../lib/home/pocket";
@@ -48,7 +50,12 @@ export type KeptGoal = Pick<Goal, "id" | "title" | "kind" | "target" | "due" | "
 export type KeptPocket = { goals: KeptGoal[]; jots: Jot[] };
 const facts = (): Facts => ({ points: STANDING.points, lives: STANDING.lives, sessions: ["practice-live"], drop: state.drop && state.drop.until > Date.now() ? state.drop.id : null, owner: Boolean(stage.read()?.owner), seed: stage.read()?.username ?? "", worn: wornOf(stage.read()?.look?.mini ?? {}) });
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
-const someone = (u: string) => { const d = MADE_UP.find((m) => m.dot.u === u)!.dot; return { u: d.u, name: d.name, mini: d.mini, ink: d.ink, owner: d.owner }; };
+/** Roles and the campfire's background, the way Brent's desk would keep them. */
+type Kept = { id: number; name: string; color: string; who: { u: string; name: string }[] };
+const roles = (): Kept[] => stage.read()?.roles ?? [{ id: 1, name: "Moderator", color: "#4a9aff", who: [{ u: "juniper", name: "Juniper" }] }, { id: 2, name: "Night Owl", color: "#8a7aff", who: [{ u: "wren", name: "Wren" }] }];
+export const rolesOf = (u: string): Badge[] => roles().filter((r) => r.who.some((w) => w.u === u)).map((r) => ({ n: r.name, c: r.color }));
+const camp = (): Pick<Fire, "back" | "auto"> => { const own = stage.read()?.camp; if (own) return { back: own.back, auto: false }; const s = seasonOn(homeDay()); return { back: s ? { k: `season:${s}` } : null, auto: true }; };
+const someone = (u: string) => { const d = MADE_UP.find((m) => m.dot.u === u)!.dot; return { u: d.u, name: d.name, mini: d.mini, ink: d.ink, owner: d.owner, ...(u === "maple_jo" && { bubble: "#2ac8d8" }), ...(rolesOf(u)[0] && { role: rolesOf(u)[0] }) }; };
 const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 const line = (u: string | null, body: string, m: number, more: Partial<Said> = {}): Said => ({ id: (state.next += 1), at: ago(m), body, gone: false, thinking: false, mine: false, from: u ? someone(u) : null, re: null, marks: {}, ...more });
 function room(): Said[] {
@@ -104,7 +111,7 @@ export const pretend = {
     const rows = all.map((x, i): BoardRow => ({ key: x.u, name: x.name, value: x.value, rank: all.findIndex((y) => y.value === x.value) + 1, movement: category === "points" ? [2, 0, -1, 1, 0, -2, 0][i % 7] || null : null, me: x.me, u: x.u, mini: x.mini, face: x.face }));
     return { period, category, label: "", people: rows.length, updatedAt: new Date().toISOString(), rows, me: rows.find((r) => r.me) ?? null };
   },
-  fire: (): Fire => ({ pinned: room().find((s) => s.pinned && !s.gone) ?? null, said: room().map((s) => ({ ...s })), rev: Date.now(), here: { n: 4, faces: ["juniper", "wren", "bayou"].map(someone) } }),
+  fire: (): Fire => ({ ...camp(), pinned: room().find((s) => s.pinned && !s.gone) ?? null, said: room().map((s) => ({ ...s })), rev: Date.now(), here: { n: 4, faces: ["juniper", "wren", "bayou"].map(someone) } }),
   async onFire(b: { do: string; id?: number | string; text?: string; to?: number | null; mark?: Mark; on?: boolean; media?: string; sticker?: string; gif?: unknown; name?: string; pick?: number; [k: string]: unknown }): Promise<Reply> {
     const k = stage.read();
     if (!k) return { ok: false, error: "guest" };
@@ -117,11 +124,12 @@ export const pretend = {
       if (!body && !b.media && !st && !gif) return { ok: false, error: "text" };
       const re = all.find((s) => s.id === b.to);
       const last = all.at(-1);
-      const me = { u: k.username, name: k.profile.callName, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, ink: k.look.ink, owner: Boolean(k.owner) };
+      const me = { u: k.username, name: k.profile.callName, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, ink: k.look.ink, owner: Boolean(k.owner), ...(k.look.bubble && { bubble: k.look.bubble }), ...(rolesOf(k.username)[0] && { role: rolesOf(k.username)[0] }) };
       const s = line(null, body, 0, { mine: true, from: me, re: re ? { id: re.id, name: re.from?.name ?? "Tyrone", body: re.body } : null, ...(b.media && { media: { id: b.media, kind: b.media.startsWith("voice") ? "voice" as const : b.media.startsWith("file") ? "file" as const : b.media.startsWith("clip") ? "video" as const : "photo" as const, w: 0, h: 0, seconds: 0, ...state.names.get(b.media) } }), ...(st && { sticker: { id: st.id, media: st.media, name: st.name } }), ...(gif && { gif }) });
       all.push(s);
       return { ok: true, id: s.id, woke: Boolean(body) && summons(body, { toTyrone: Boolean(re && !re.from), talking: Boolean(last && !last.from) }) };
     }
+    if (b.do === "back") { stage.write({ ...k, camp: b.back === "calendar" ? undefined : { back: readBackdrop(b.back) } }); return { ok: true }; }
     if (b.do === "poll") {
       const p = readPoll(b);
       if (!p) return { ok: false, error: "poll" };
@@ -468,9 +476,19 @@ export const pretend = {
   },
   drop: () => (state.drop && state.drop.until > Date.now() ? state.drop : null),
   async desk(b?: Record<string, unknown>): Promise<Reply> {
+    const k = stage.read();
+    if (b?.do && k) {
+      let all = roles();
+      if (b.do === "role") { const name = String(b.name ?? "").trim().slice(0, 20); if (!name) return { ok: false, error: "name" }; if (all.some((r) => r.name.toLowerCase() === name.toLowerCase() && r.id !== b.role)) return { ok: false, error: "taken" }; all = b.role ? all.map((r) => (r.id === b.role ? { ...r, name, color: String(b.color) } : r)) : [...all, { id: Date.now(), name, color: String(b.color), who: [] }]; }
+      if (b.do === "unrole") all = all.filter((r) => r.id !== b.role);
+      if (b.do === "first") all = [...all.filter((r) => r.id === b.role), ...all.filter((r) => r.id !== b.role)];
+      if (b.do === "give") { const u = String(b.who); const name = u === k.username ? k.profile.callName : MADE_UP.find((m) => m.dot.u === u)?.dot.name; if (!name) return { ok: false, error: "nobody" }; all = all.map((r) => (r.id !== b.role ? r : { ...r, who: b.on === false ? r.who.filter((w) => w.u !== u) : [...r.who.filter((w) => w.u !== u), { u, name }] })); }
+      stage.write({ ...k, roles: all });
+      return { ok: true, roles: all };
+    }
     if (b?.eggs) state.drop = { id: `practice:${Date.now()}`, until: Date.now() + DROP_MINUTES * 60_000 };
     if (typeof b?.live === "boolean") state.live = b.live;
     if (typeof b?.pictures === "boolean") practicePictures.pause(!b.pictures);
-    return { ok: true, told: 0, live: state.live, ear: { on: false, state: "new", triedAt: null, host: "fancybannock_" }, faces: [], flagged: [], said: [], oops: [], alerts: 0, people: [] };
+    return { ok: true, told: 0, live: state.live, ear: { on: false, state: "new", triedAt: null, host: "fancybannock_" }, faces: [], flagged: [], said: [], oops: [], alerts: 0, people: [], roles: roles() };
   },
 };

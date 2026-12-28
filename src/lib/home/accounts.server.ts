@@ -1,3 +1,6 @@
+import { mayHang } from "./backdrop";
+import { readWorn, rolesFor, WORN } from "./roles.server";
+import { overhead } from "./overhead.server";
 import { dayOf } from "./bag";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import type { Sql } from "@/lib/db";
@@ -177,7 +180,17 @@ export async function setHidden(sql: Sql, a: Account, hidden: boolean) {
 /** Changes only what's named, so two tabs saving different things don't undo each other. */
 export async function saveSettings(sql: Sql, a: Account, c: unknown) {
   const next = readSettings({ ...a.settings, ...(c && typeof c === "object" ? c : {}) });
+  const hung = [next.wallHome, next.wallChat, next.wallFire];
+  if (hung.some((b) => b && b.k !== "moon")) {
+    const { stats } = await readPurse(sql, a);
+    for (const k of ["wallHome", "wallChat", "wallFire"] as const) if (next[k] && !mayHang(next[k]!, stats)) next[k] = null;
+  }
   await sql.query("update squad_account set settings = $2::jsonb where id = $1", [a.id, JSON.stringify(next)]);
+  // A picture sent up only to be a wallpaper goes with the wallpaper, unless Brent's hung it at the campfire.
+  const was = [a.settings.wallHome, a.settings.wallChat, a.settings.wallFire].flatMap((b) => b?.photo ?? []);
+  const now = hung.flatMap((b) => b?.photo ?? []);
+  const loose = was.filter((p) => !now.includes(p) && /^[0-9a-f-]{36}$/.test(p));
+  if (loose.length) await sql.query("delete from squad_media m where m.id = any($1::uuid[]) and m.account_id = $2 and m.paper and not exists (select 1 from squad_setting s where s.name = 'fire-back' and s.value -> 'back' ->> 'photo' = m.id::text)", [loose, a.id]);
   return next;
 }
 /** `discordId` must come from Discord's own login, never from the browser. */
@@ -214,7 +227,7 @@ export async function readHome(sql: Sql, a: Account): Promise<Home> {
     standingOf(sql, a.personKey),
     a.discordId ? sql.query<{ id: string; claim: string }>("select id, claim from hollow_tyrone_memory where discord_id = $1 order by created_at desc limit 50", [a.discordId]) : Promise.resolve([]),
   ]);
-  return { state: "in", username: a.username, owner: a.owner, profile: a.profile, look: a.look, hidden: a.hidden, discord: Boolean(a.discordId), face: a.face, claim: a.claim, proven: a.proven, starKey: a.personKey ?? sha(a.id).slice(0, 18), standing, memories, settings: a.settings, mail: { to: a.email, ok: a.emailOk, on: Boolean(process.env.RESEND_API_KEY?.trim()) }, password: a.hasPassword, stars: chart(a.profile.birth) };
+  return { state: "in", username: a.username, owner: a.owner, profile: a.profile, look: a.look, hidden: a.hidden, discord: Boolean(a.discordId), face: a.face, claim: a.claim, proven: a.proven, starKey: a.personKey ?? sha(a.id).slice(0, 18), standing, memories, settings: a.settings, spot: overhead(a.profile), roles: await rolesFor(sql, a.id), mail: { to: a.email, ok: a.emailOk, on: Boolean(process.env.RESEND_API_KEY?.trim()) }, password: a.hasPassword, stars: chart(a.profile.birth) };
 }
 
 // ---- pages ----
@@ -229,7 +242,7 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
   const a = account(rows[0]);
   const show = new Set(a.profile.show);
   const today = dayOf(Date.now());
-  const [standing, fives, notes, guests, out, purse] = await Promise.all([
+  const [standing, fives, notes, guests, out, purse, roles] = await Promise.all([
     standingOf(sql, a.hidden && a.id !== viewer.id ? null : a.personKey),
     sql.query<{ n: unknown; mine: boolean | null }>("select count(*) as n, bool_or(from_id = $2 and on_day = current_date) as mine from squad_five where to_id = $1", [a.id, viewer.id]),
     sql.query<{ id: string; username: string; profile: unknown; page: unknown; body: string; at: string; mine: boolean; face: string | null }>(
@@ -240,12 +253,13 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
     sql.query<{ username: string; profile: unknown; page: unknown }>("select g.username, g.profile, g.page from squad_visit v join squad_account g on g.id = v.guest_id where v.host_id = $1 and v.day = $2 and not g.banned order by v.at limit 12", [a.id, today]),
     sql.query<{ here: boolean }>("select host_id = $2 as here from squad_visit where guest_id = $1 and day = $3", [viewer.id, a.id, today]),
     readPurse(sql, a),
+    rolesFor(sql, a.id),
   ]);
   const links: Page["links"] = {};
   for (const k of SOCIALS) if (show.has(k) && a.profile[k]) links[k] = a.profile[k];
   for (const k of GAMES) if (show.has(k) && a.profile.games[k]) links[k] = a.profile.games[k];
   return {
-    username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, face: faceFor(a.look, a.face), look: { ...a.look, herd: outside(a.look, purse.stats) }, kin: kinLevels(purse.bag.kin, outside(a.look, purse.stats)), trip: purse.bag.trip && purse.bag.trip.back > Date.now() ? purse.bag.trip.to : "",
+    username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, face: faceFor(a.look, a.face), roles, look: { ...a.look, herd: outside(a.look, purse.stats) }, kin: kinLevels(purse.bag.kin, outside(a.look, purse.stats)), trip: purse.bag.trip && purse.bag.trip.back > Date.now() ? purse.bag.trip.to : "",
     from: { country: a.profile.country, region: show.has("region") ? a.profile.region : "", city: show.has("city") ? a.profile.city : "" },
     links, standing, starKey: a.personKey ?? sha(a.id).slice(0, 18), ...shownBirth(a.profile), fives: num(fives[0]?.n), fived: Boolean(fives[0]?.mine),
     notes: notes.map((n): Note => ({ id: n.id, from: n.username, name: readProfile(n.profile).callName, mini: readLook(n.page).mini, face: faceFor(readLook(n.page), n.face), body: n.body, at: new Date(n.at).toISOString(), mine: n.mine || viewer.owner })),
@@ -254,13 +268,13 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
   };
 }
 export async function readFolks(sql: Sql, find = ""): Promise<Folk[]> {
-  const rows = await sql.query<Row>(
-    `select ${COLS} from ${FROM} where a.met_at is not null and not a.banned
+  const rows = await sql.query<Row & { roles: unknown }>(
+    `select ${COLS}, ${WORN} as roles from ${FROM} where a.met_at is not null and not a.banned
        and ($1 = '' or a.username like '%' || $1 || '%' or lower(a.profile ->> 'callName') like '%' || $1 || '%')
      order by a.is_owner desc, a.seen_at desc limit 120`,
     [find.toLowerCase().replace(/[%_\\]/g, "")],
   );
-  return rows.map(account).map((a) => ({ username: a.username, face: faceFor(a.look, a.face), name: a.profile.callName, country: a.profile.country, mini: a.look.mini, sky: a.look.sky, ink: a.look.ink, owner: a.owner }));
+  return rows.map((r) => ({ ...account(r), roles: readWorn(r.roles) })).map((a) => ({ roles: a.roles, username: a.username, face: faceFor(a.look, a.face), name: a.profile.callName, country: a.profile.country, mini: a.look.mini, sky: a.look.sky, ink: a.look.ink, owner: a.owner }));
 }
 const idOf = async (sql: Sql, username: string) => (await sql.query<{ id: string }>("select id from squad_account where username = $1 and met_at is not null and not banned", [username]))[0]?.id ?? null;
 export async function giveFive(sql: Sql, from: Account, username: string) {

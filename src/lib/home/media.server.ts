@@ -42,7 +42,7 @@ export async function saveMedia(sql: Sql, me: Account, b: Record<string, unknown
   if (!me.owner && !(await allow(sql, `media:${me.id}`, 80, 1440))) return "slow down";
   const today = Number((await sql.query<{ n: unknown }>("select coalesce(sum(greatest(bytes, octet_length(body))), 0) as n from squad_media where account_id = $1 and at > now() - interval '1 day'", [me.id]))[0].n);
   if (!me.owner && today + body.length > MEDIA_A_DAY) return "slow down";
-  const id = (await sql.query<{ id: string }>("insert into squad_media (account_id, mime, body, w, h, seconds, still, name) values ($1, $2, decode($3, 'base64'), $4, $5, $6, decode($7, 'base64'), $8) returning id", [me.id, mime, body.toString("base64"), whole(b.w, 8000), whole(b.h, 8000), whole(b.seconds, 120), still, name]))[0].id;
+  const id = (await sql.query<{ id: string }>("insert into squad_media (account_id, mime, body, w, h, seconds, still, name, paper) values ($1, $2, decode($3, 'base64'), $4, $5, $6, decode($7, 'base64'), $8, $9) returning id", [me.id, mime, body.toString("base64"), whole(b.w, 8000), whole(b.h, 8000), whole(b.seconds, 120), still, name, b.paper === true && mime.startsWith("image/")]))[0].id;
   if (typeof b.small === "string") await saveSmall(sql, me.id, id, b.small);
   if (body.length > ROOMY) await stow(sql, id).catch(() => false);
   return id;
@@ -90,7 +90,7 @@ export async function loadMedia(sql: Sql, id: string, mine: string, small = fals
   const r = (await sql.query<{ mime: string; name: string; b: string; kept: string; s: string | null }>(
     `select m.mime, m.name, m.kept, ${small ? "encode(m.small, 'base64')" : "null"} as s, encode(${small ? "case when m.small is null then m.body else ''::bytea end" : "m.body"}, 'base64') as b from squad_media m join squad_account a on a.id = m.account_id where m.id = $1 and (m.account_id = $2
        or exists (select 1 from squad_ticket t join squad_account o on o.id = $2 and o.is_owner where t.media_id = m.id)
-       or (not a.banned and (exists (select 1 from squad_say s where s.media_id = m.id and not s.gone) or exists (select 1 from squad_sticker k where k.media_id = m.id and not k.gone) or exists (select 1 from squad_episode e where e.poster_id = m.id and e.live and not e.gone) or exists (select 1 from squad_story t where t.poster_id = m.id and not t.gone) or exists (select 1 from squad_wall w where w.account_id = m.account_id and w.pics @> array[m.id]))))`, [id, mine]))[0];
+       or (not a.banned and (exists (select 1 from squad_say s where s.media_id = m.id and not s.gone) or exists (select 1 from squad_sticker k where k.media_id = m.id and not k.gone) or exists (select 1 from squad_episode e where e.poster_id = m.id and e.live and not e.gone) or exists (select 1 from squad_story t where t.poster_id = m.id and not t.gone) or exists (select 1 from squad_wall w where w.account_id = m.account_id and w.pics @> array[m.id]) or exists (select 1 from squad_setting f where f.name = 'fire-back' and a.is_owner and f.value ->> 'auto' = 'false' and f.value -> 'back' ->> 'photo' = m.id::text))))`, [id, mine]))[0];
   if (!r) return null;
   if (r.s) { const body = Buffer.from(r.s, "base64"); return { mime: kindOf(body) ?? "image/jpeg", name: "", body }; }
   if (r.kept) {

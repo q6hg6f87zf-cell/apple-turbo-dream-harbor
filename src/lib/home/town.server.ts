@@ -9,6 +9,7 @@ import { critter, CRITTERS } from "./goods";
 import { roomsOn, type RoomRow } from "./receipts.server";
 import { faceFor } from "./accounts.server";
 import { readLook, readProfile, tidy, type Mini } from "./shape";
+import { homeZone } from "./zone";
 
 /** What's on, what's coming, and Tyrone's shouts at the campfire. */
 export type Happening = { id: string; kind: "event" | "birthday"; title: string; about: string; link: string; at: string; going: number; mine: boolean; u?: string; mini?: Mini; face?: string };
@@ -16,7 +17,7 @@ export type Now = { v: string; said: number; last: { name: string; body: string 
 const CLUB = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000];
 const LIVES = [10, 25, 50, 100, 250, 500];
 const STREAK = [7, 30, 100, 365];
-const TZ = "America/Edmonton";
+const TZ = homeZone();
 const n = (v: number) => v.toLocaleString("en-CA");
 const top = (list: number[], v: number) => list.filter((x) => v >= x).at(-1) ?? 0;
 

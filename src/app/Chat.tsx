@@ -36,7 +36,7 @@ const earMaker = () => (typeof window === "undefined" ? undefined : ((window as 
 /** Talking to Tyrone. The whole screen is his: he's right there above the words, and he moves while he talks. */
 /** Who can turn up in a video, if they'd like. Anything else, they just describe. */
 const STARS = ["Tyrone", "My Georgie"];
-export function Chat({ mini, critters, still = false, name, act, mumble, go, first, onFirst, memory, owner }: { owner: boolean; mini: Mini; critters: string[]; still?: boolean; /** What he remembers, ready to open in a sheet. */ memory: ReactNode; name: string; /** Something to ask him the moment this opens. */ first: string; onFirst(): void; act: Engine["say"]; mumble(seconds: number): void; go(p: string): void }) {
+export function Chat({ flat, onWallpaper, mini, critters, still = false, name, act, mumble, go, first, onFirst, memory, owner }: { /** Their own wallpaper's up, so there's no Tyrone standing over the words. */ flat: boolean; onWallpaper(): void; owner: boolean; mini: Mini; critters: string[]; still?: boolean; /** What he remembers, ready to open in a sheet. */ memory: ReactNode; name: string; /** Something to ask him the moment this opens. */ first: string; onFirst(): void; act: Engine["say"]; mumble(seconds: number): void; go(p: string): void }) {
   const [lines, setLines] = useState<Line[]>(desk.lines);
   const [text, setText] = useState(() => draft.get("chat"));
   useEffect(() => { draft.set("chat", text); }, [text]);
@@ -370,7 +370,7 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
   };
   return (
     <>
-    <section id="chat" aria-label="Talk to Tyrone" className={real ? "on" : undefined}>
+    <section id="chat" aria-label="Talk to Tyrone" className={`${real ? "on" : ""}${flat ? " flat" : ""}` || undefined}>
       <header>
         <button aria-label="Past conversations" aria-expanded={shelf === "past"} onClick={() => setShelf(shelf === "past" ? "" : "past")}><Icon d="M4 7h16M4 12h10M4 17h13" /></button>
         <span />
@@ -380,6 +380,7 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
         <i className="room" />
         {!real && (
           <div className="hello">
+            {flat && <img className="hisface" src="/icons/tyrone.webp" alt="" />}
             <h3><span>{hour()}</span>, <span translate="no">{name}</span>.</h3>
             <p>{awake || isPractice() ? "What's on your mind?" : "My thinking's switched off till Brent plugs it in. Come back soon, partner."}</p>
             <div className="chips">{(canDraw || isPractice()) && <button className="hot3" onClick={lensOn}>Create an image</button>}{(reels.on || isPractice()) && <button className="hot3" onClick={() => filmOn()}>Create a video</button>}{STARTERS.map((s) => <button key={s} onClick={() => void send(s)}>{s}</button>)}</div>
@@ -413,6 +414,7 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
           <button role="menuitem" className="after" onClick={() => { setShelf(""); file.current?.click(); }}><Icon d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4zM12 10.200a3.200 3.200 0 1 0 0 6.400 3.200 3.200 0 0 0 0-6.400z" /><span><b>Add a photo</b><small>Take one or pick one, and he'll have a look</small></span></button>
           <button role="menuitem" onClick={() => { setShelf(""); doc.current?.click(); }}><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 15.500h6" /><span><b>Add a file</b><small>PDF, Word, Excel, slides or notes</small></span></button>
           <button role="menuitem" onClick={() => setShelf("gifs")}><i translate="no">GIF</i><span><b>Send a GIF</b><small>From the squad's own</small></span></button>
+          <button role="menuitem" className="after" onClick={() => { setShelf(""); onWallpaper(); }}><Icon d="M5 4h14v16H5zM5 15l4-4 3.500 3.500 2-2L19 16.500M14.500 8.500h.01" /><span><b>Change the wallpaper</b><small>What's behind this chat</small></span></button>
         </div>
       )}
       {shelf === "picture" && <Maker again={seed} make={picture} close={() => { setSeed(null); setShelf((s) => (s === "picture" ? "" : s)); }} />}

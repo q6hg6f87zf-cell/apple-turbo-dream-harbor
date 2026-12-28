@@ -4,12 +4,13 @@ import { readFire, readPoll, summons, type Cheer, type Fire, type Mark, type Pol
 import { gifTitle, pullGif, readGif } from "./gifs";
 import { welcome } from "./hello";
 import { pullLooked } from "./look";
+import { fireBack, readWorn, WORN } from "./roles.server";
 import { readLook, readProfile, type Turn } from "./shape";
 
 /** The campfire: one room where every member talks, and Tyrone joins in when somebody says his name. */
-type Row = { gif: unknown; id: string; rev: string; at: string; body: string; gone: boolean; thinking: boolean; mine: boolean; username: string | null; owner: boolean | null; profile: unknown; page: unknown; face: string | null; re: string | null; re_body: string | null; re_name: string | null; re_gone: boolean | null; marks: Record<string, [number, boolean]> | null; edited: boolean; pinned: boolean; event: Cheer | null; media: Said["media"] | null; sticker: Said["sticker"] | null; poll: Poll | null };
+type Row = { roles: unknown; gif: unknown; id: string; rev: string; at: string; body: string; gone: boolean; thinking: boolean; mine: boolean; username: string | null; owner: boolean | null; profile: unknown; page: unknown; face: string | null; re: string | null; re_body: string | null; re_name: string | null; re_gone: boolean | null; marks: Record<string, [number, boolean]> | null; edited: boolean; pinned: boolean; event: Cheer | null; media: Said["media"] | null; sticker: Said["sticker"] | null; poll: Poll | null };
 const SELECT = `select s.id::text, s.rev::text, s.at::text, s.body, s.gone, (s.thinking and s.at > now() - interval '110 seconds') as thinking, coalesce(s.account_id = $1, false) as mine,
-    a.username, a.is_owner as owner, a.profile, a.page, (select f.stamp from squad_face f where f.account_id = a.id) as face,
+    a.username, a.is_owner as owner, a.profile, a.page, ${WORN} as roles, (select f.stamp from squad_face f where f.account_id = a.id) as face,
     r.id::text as re, left(r.body, 140) as re_body, r.gone as re_gone, case when r.account_id is null and r.id is not null then 'Tyrone' else ra.profile ->> 'callName' end as re_name,
     (select jsonb_object_agg(m.mark, jsonb_build_array(m.n, m.me)) from (select mark, count(*) as n, bool_or(account_id = $1) as me from squad_say_mark where say_id = s.id group by mark) m) as marks,
     s.edited, s.pinned_at is not null as pinned, s.event, s.gif,
@@ -26,7 +27,7 @@ const said = (r: Row): Said => {
   const mine = r.username || r.gone ? { said: r.body, from: [] } : pullLooked(r.body);
   return {
     id: Number(r.id), at: new Date(r.at).toISOString(), body: r.gone ? "" : mine.said, gone: r.gone || (!r.username && !r.body && !r.thinking && !r.event && !r.gif), thinking: r.thinking, mine: r.mine,
-    from: r.username ? { u: r.username, name: readProfile(r.profile).callName, mini: look.mini, face: faceFor(look, r.face), ink: look.ink, owner: Boolean(r.owner) } : null,
+    from: r.username ? { u: r.username, name: readProfile(r.profile).callName, mini: look.mini, face: faceFor(look, r.face), ink: look.ink, owner: Boolean(r.owner), ...(look.bubble && { bubble: look.bubble }), ...(readWorn(r.roles)[0] && { role: readWorn(r.roles)[0] }) } : null,
     re: r.re ? { id: Number(r.re), name: r.re_name ?? "", body: r.re_gone ? "" : (r.re_body ?? "").replace(/\s*\n::looked[\s\S]*$/, "") } : null,
     ...(mine.from.length && { places: mine.from }),
     ...(r.edited && !r.gone && { edited: true }), ...(r.pinned && !r.gone && { pinned: true }), ...(r.event && { event: r.event }),
@@ -47,6 +48,7 @@ export async function listen(sql: Sql, me: Account, { after = null, before = nul
     `select a.username, a.profile, a.page, (select f.stamp from squad_face f where f.account_id = a.id) as face, count(*) over () as n from squad_account a where a.fire_at > now() - interval '50 seconds' and not a.banned and a.id <> $1 order by a.fire_at desc limit 8`, [me.id]) : [];
   const pin = before === null ? (await sql.query<Row>(`${SELECT} and s.pinned_at is not null and not s.gone order by s.pinned_at desc limit 1`, [me.id]))[0] : undefined;
   return {
+    ...(await fireBack(sql)),
     pinned: pin ? said(pin) : null,
     said: rows.map(said).sort((a, b) => a.id - b.id),
     rev: Math.max(after ?? 0, ...rows.map((r) => Number(r.rev))),

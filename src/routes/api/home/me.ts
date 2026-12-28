@@ -12,6 +12,7 @@ import { mailOn, sendCode, useCode } from "@/lib/home/mail.server";
 import { takeBack } from "@/lib/home/papers.server";
 import { readDoor, type Home } from "@/lib/home/shape";
 import { forgetMemory } from "@/lib/squad/store";
+import { homeZone } from "@/lib/home/zone";
 
 const same = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 
@@ -46,7 +47,7 @@ export const Route = createFileRoute("/api/home/me")({
           const gap = await meet(sql, me);
           if (gap) return json({ error: "check", field: gap }, 422);
           // On the page before they've said a word to him, so he knows them from the first hello.
-          if (!me.met) await keepBasics(sql, me.id, me.profile, new Date().toLocaleDateString("en-CA", { timeZone: "America/Edmonton", month: "long", day: "numeric", year: "numeric" })).catch((e: unknown) => console.error("[memory]", e instanceof Error ? e.message : "failed"));
+          if (!me.met) await keepBasics(sql, me.id, me.profile, new Date().toLocaleDateString("en-CA", { timeZone: homeZone(), month: "long", day: "numeric", year: "numeric" })).catch((e: unknown) => console.error("[memory]", e instanceof Error ? e.message : "failed"));
           await greet(sql, me).catch((e: unknown) => console.error("[hello]", e instanceof Error ? e.message : "failed"));
           return json({ ok: true });
         }

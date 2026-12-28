@@ -5,10 +5,11 @@ import { getLedger, getTotals } from "./api";
 import { Face, Fold, Icon, num } from "./bits";
 import { Box, Drop } from "./fields";
 import { tr } from "./lang";
+import { homeZone } from "../lib/home/zone";
 
 type Go = (place: string) => void;
 type Range = Pick<Span, "from" | "to">;
-const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Edmonton";
+const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || homeZone();
 const lang = () => document.documentElement.lang || "en";
 const say = (d: string, long = false) => new Date(`${d}T12:00:00`).toLocaleDateString(lang(), long ? { weekday: "short", month: "short", day: "numeric" } : { month: "short", day: "numeric" });
 const hours = (m: number) => (m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`);

@@ -31,6 +31,7 @@ import { totals } from "./receipts.server";
 import { addDays, diamonds, readSpan, today as totalsToday } from "./totals";
 import { onNow } from "./draws.server";
 import { readTie } from "./world.server";
+import { homeZone } from "./zone";
 
 /** A real conversation with Tyrone. Spends Brent's xAI key, so it's members only and counted (see the route). */
 export const PER_DAY = 60;
@@ -125,14 +126,14 @@ function birthdayNote(me: Account, today: string) {
 
 /** Their own LIVEs, when it's just the two of them. Coins are money, so they never come up at the campfire. */
 async function liveBrief(sql: Sql, me: Account, said: string): Promise<string> {
-  const span = (days: number) => { const to = totalsToday("America/Edmonton"); return readSpan(new URLSearchParams({ from: addDays(to, 1 - days), to, tz: "America/Edmonton" }))!; };
+  const span = (days: number) => { const to = totalsToday(homeZone()); return readSpan(new URLSearchParams({ from: addDays(to, 1 - days), to, tz: homeZone() }))!; };
   const [some, about] = await Promise.all([sql.query(`select 1 from live_room where account_id = $1${me.owner ? " or account_id is null" : ""} limit 1`, [me.id]), readAbout(sql, me.id)]);
   const asked = aboutLives(said);
   if (!some.length) return asked ? `THEIR LIVES: nothing's been counted for them yet. If they go LIVE on TikTok, they can switch on "watch my LIVEs" under Live, My LIVE, and from then on you'll have real numbers to go on.${about ? ` They describe their LIVEs like this: """${about}"""` : ""}` : "";
   if (asked) {
     // The dates they named, or the last 90 days, which holds a month and the two before it.
     const [from, to] = said.match(/\b20\d\d-\d\d-\d\d\b/g)?.slice(-2) ?? [];
-    const [t, skills] = await Promise.all([totals(sql, me, (from && to && readSpan(new URLSearchParams({ from, to, tz: "America/Edmonton" }))) || span(90)), readSkills(sql)]);
+    const [t, skills] = await Promise.all([totals(sql, me, (from && to && readSpan(new URLSearchParams({ from, to, tz: homeZone() }))) || span(90)), readSkills(sql)]);
     return `${skills}\n\n${coachBrief(t, about)}\n\nFor other dates, they can pick any two up to 180 days apart under Live, Totals.`;
   }
   const t = await totals(sql, me, span(30));
@@ -155,7 +156,7 @@ export async function facts(sql: Sql, me: Account, said: string): Promise<string
   const s = standing?.standing;
   return [
     "WHAT YOU CAN SEE",
-    `It's ${new Date().toLocaleString("en-CA", { timeZone: "America/Edmonton", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })} where Brent is, in Alberta.`,
+    `It's ${new Date().toLocaleString("en-CA", { timeZone: homeZone(), weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })} where Brent is, in Alberta.`,
     `You're talking with ${p.callName} (@${me.username})${me.owner ? ", who is Brent himself, your maker" : ""}${p.country ? `, from ${p.region ? `${p.region}, ` : ""}${countryName(p.country)}` : ""}.${me.look.about ? ` Their page says: "${me.look.about}".` : ""}${s ? ` They have ${Math.round(s.points)} Moon Points, number ${s.squadRank} in the squad, and came to ${s.lives} LIVEs.` : ""}`,
     pulse.live ? `Brent is LIVE on TikTok right now${pulse.live.counted ? `, with ${pulse.live.viewers} watching` : ""}.` : "Brent isn't LIVE right now, as far as you can tell.",
     pulse.week ? `This week: ${pulse.week.lives} LIVEs, ${pulse.week.people} people, ${pulse.week.comments} comments.` : "",

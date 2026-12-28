@@ -40,7 +40,7 @@ export const legOf = (place: string): Leg => LEGS.find((l) => (l.places as strin
 /** Three parts to each place's story. */
 export const STORY = 3;
 type Been = Record<string, number>;
-const told = (been: Been, place: string) => (been[place] ?? 0) >= STORY;
+export const told = (been: Been, place: string) => (been[place] ?? 0) >= STORY;
 /** The first place is always open. After that it takes the letter before, in the right hands. Anywhere he's already been stays open. */
 export function openTo(place: string, been: Been, owner = false): boolean {
   const i = ROAD.indexOf(place);

@@ -1,3 +1,4 @@
+import type { Backdrop } from "../lib/home/backdrop";
 import type { Lesson } from "../lib/home/lessons";
 import type { Slate, Film, FilmOrder, FilmQuota, FilmWhy } from "../lib/home/films";
 import { MOST_FILE_MB, PIECE, type Paper } from "../lib/home/papers";
@@ -11,7 +12,7 @@ import type { Gif } from "../lib/home/gifs";
 import type { Ticket } from "../lib/home/tickets";
 import { countryName } from "../lib/home/places";
 import { DRESSED, MADE_UP, madeUpTie } from "./made-up";
-import { type KeptPocket, pretend, STANDING } from "./pretend";
+import { type KeptPocket, pretend, rolesOf, STANDING } from "./pretend";
 import type { Act, Arcade, Bag, Facts, Gave } from "../lib/home/bag";
 import type { Fire, Mark, Said } from "../lib/home/fire";
 import type { Sticker } from "../lib/home/fire";
@@ -142,7 +143,7 @@ export async function moreGifs(q: string, page = 1): Promise<{ on: boolean; gifs
   return r.ok ? { on: Boolean(r.on), gifs: r.gifs as Gif[] } : { on: false, gifs: [] };
 }
 export type FireAct = { do: "say"; text: string; to: number | null; media?: string; sticker?: string; gif?: Gif } | { do: "wake" | "drop" | "flag"; id: number } | { do: "mark"; id: number; mark: Mark; on: boolean } | { do: "edit"; id: number; text: string } | { do: "pin"; id: number; on: boolean }
-  | { do: "tongue"; id: number } | { do: "poll"; question: string; options: string[]; minutes: number; many: boolean; secret: boolean } | { do: "vote"; id: string; pick: number } | { do: "endpoll" | "unsticker"; id: string } | { do: "sticker"; id: string; name: string };
+  | { do: "tongue"; id: number } | { do: "poll"; question: string; options: string[]; minutes: number; many: boolean; secret: boolean } | { do: "vote"; id: string; pick: number } | { do: "endpoll" | "unsticker"; id: string } | { do: "sticker"; id: string; name: string } | { do: "back"; back: Backdrop | null | "calendar" };
 export const fire = (body: FireAct): Promise<Reply> => (practice ? pretend.onFire(body) : call("fire", body));
 
 // ---- the Nightkiln ----
@@ -221,7 +222,7 @@ async function stillOf(b: Blob): Promise<string | undefined> {
     return undefined;
   }
 }
-export async function sendMedia(b: Blob, size: { w?: number; h?: number; seconds?: number; name?: string } = {}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+export async function sendMedia(b: Blob, size: { w?: number; h?: number; seconds?: number; name?: string; /** Only for a wallpaper, so it goes when the wallpaper does. */ paper?: boolean } = {}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   if (practice) return { ok: true, id: pretend.keepMedia(b, size.name) };
   const still = b.type.startsWith("image/") && b.type !== "image/jpeg" && b.type !== "image/png" ? await stillOf(b) : undefined;
   const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => no(r.error); r.readAsDataURL(b); });
@@ -514,10 +515,11 @@ export async function ask(text: string, id: string | null, onWords: (t: string) 
   return { id: kept, error, noted, did, from, fire: make, film };
 }
 export const alerts = (body?: object): Promise<Reply> => (practice ? Promise.resolve({ ok: false, error: "practice" }) : call("alerts", body));
-export const desk = (body?: object): Promise<Reply> => (practice ? pretend.desk(body as Record<string, unknown> | undefined) : call("desk", body));
+export const desk = (body?: object, only?: "roles"): Promise<Reply> => (practice ? pretend.desk(body as Record<string, unknown> | undefined) : call(only ? `desk?${only}=1` : "desk", body));
 
 /** Tyrone keeps a page too. It doubles as an example of what a page can be. */
 export const TYRONE: Page = {
+  roles: [],
   username: "tyrone", name: "Tyrone", owner: false, me: false, from: { country: "", region: "The porch", city: "" }, links: {}, standing: null, starKey: "tyrone-t0888", birthday: { month: 4, day: 1 }, stars: null, fives: 0, fived: true, guests: [], out: "", trip: "", notes: [], since: "2026-04-01T00:00:00.000Z",
   look: {
     ...EMPTY_LOOK,
@@ -530,7 +532,7 @@ export const TYRONE: Page = {
 
 /** Near enough for a practice run. The real map works it out on the server. */
 const HOMES: Record<string, [number, number]> = { CA: [54.6, -115.4], US: [39.2, -96.6], GB: [52.9, -1.4], IE: [53.2, -7.9], AU: [-27.2, 133.4], BR: [-14.4, -51.9], NZ: [-39.8, 175.2], ZA: [-29.4, 24.7], DE: [50.9, 10.1], PH: [13.7, 122.4] };
-export type Kept = { /** What they said their LIVEs are like. */ about?: string; /** Where Georgie dropped in, and the day. */ sent?: string; /** Came in with Discord. */ pal?: boolean; proved?: boolean; settings?: unknown; docs?: Page1[]; owner?: boolean; /** Just joined, so the campfire has their welcome up. */ hello?: boolean; pocket?: KeptPocket; bag?: unknown; username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[]; face?: string };
+export type Kept = { /** What they said their LIVEs are like. */ about?: string; /** Where Georgie dropped in, and the day. */ sent?: string; /** Came in with Discord. */ pal?: boolean; proved?: boolean; settings?: unknown; /** What Brent's hung at the campfire, and the roles he's made, while trying it as him. */ camp?: { back: Backdrop | null }; roles?: { id: number; name: string; color: string; who: { u: string; name: string }[] }[]; docs?: Page1[]; owner?: boolean; /** Just joined, so the campfire has their welcome up. */ hello?: boolean; pocket?: KeptPocket; bag?: unknown; username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[]; face?: string };
 /** Nothing's really sent from the practice copy, so this is always the code. */
 export const PRACTICE_CODE = "246810";
 export const stage = {
@@ -553,7 +555,7 @@ export const stage = {
   home(): Home {
     const k = stage.read();
     if (!k?.in) return { state: "guest", practice: true, discord: true, mail: true };
-    return k.met ? { state: "in", username: k.username, owner: Boolean(k.owner), profile: k.profile, look: k.look, hidden: k.hidden, discord: false, face: k.face, claim: "PR4C71", proven: k.profile.tiktok, starKey: `practice-${k.username}`, standing: STANDING, memories: [], settings: readSettings(k.settings), mail: { to: k.email, ok: Boolean(k.proved), on: true }, password: Boolean(k.email), stars: chart(k.profile.birth) } : { state: "new", username: k.username, profile: k.profile, ...(k.email && !k.proved && { mail: k.email }) };
+    return k.met ? { state: "in", username: k.username, owner: Boolean(k.owner), profile: k.profile, look: k.look, hidden: k.hidden, discord: false, face: k.face, claim: "PR4C71", proven: k.profile.tiktok, starKey: `practice-${k.username}`, standing: STANDING, memories: [], settings: readSettings(k.settings), spot: k.profile.country in HOMES ? { lat: HOMES[k.profile.country][0], lon: HOMES[k.profile.country][1], name: k.profile.region || countryName(k.profile.country) } : null, roles: rolesOf(k.username), mail: { to: k.email, ok: Boolean(k.proved), on: true }, password: Boolean(k.email), stars: chart(k.profile.birth) } : { state: "new", username: k.username, profile: k.profile, ...(k.email && !k.proved && { mail: k.email }) };
   },
   async door(b: { do: string; email?: string; username?: string; password?: string; code?: string }): Promise<Reply> {
     const d = readDoor(b);
@@ -616,13 +618,13 @@ export const stage = {
   page(who: string): Page | null {
     const k = stage.read();
     const m = MADE_UP.find((x) => x.dot.u === who)?.dot;
-    if (m) return { username: m.u, guests: MADE_UP.slice(2, 4).filter((x) => x.dot.u !== m.u).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })).concat(k?.sent === `${m.u}:${new Date().toDateString()}` ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini }] : []), out: !k?.sent?.endsWith(new Date().toDateString()) ? "" : k.sent.startsWith(`${m.u}:`) ? "here" : "away", trip: "", name: m.name, owner: m.owner, me: false, look: { ...EMPTY_LOOK, ink: m.ink, mini: m.mini, flair: { ...EMPTY_FLAIR, ...DRESSED[m.u] }, herd: ["porch-cat", "ladybug"], things: [...START_THINGS, { k: "swing", x: -2.4, z: -2.4, r: 30, s: 1 }, { k: "firepit", x: 0.6, z: -1.4, r: 0, s: 1 }], about: "Made up, so you can see what a page looks like." }, from: { country: "", region: m.where, city: "" }, links: { tiktok: m.u.replace("_", "."), instagram: m.u, youtube: m.u, epic: `${m.name} 64`, xbox: m.name }, standing: { ...STANDING, points: 640 }, starKey: m.u, birthday: { month: 1, day: 9 }, stars: null, fives: 3, fived: false, notes: [], since: "2026-12-01T00:00:00.000Z" };
+    if (m) return { roles: rolesOf(m.u), username: m.u, guests: MADE_UP.slice(2, 4).filter((x) => x.dot.u !== m.u).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })).concat(k?.sent === `${m.u}:${new Date().toDateString()}` ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini }] : []), out: !k?.sent?.endsWith(new Date().toDateString()) ? "" : k.sent.startsWith(`${m.u}:`) ? "here" : "away", trip: "", name: m.name, owner: m.owner, me: false, look: { ...EMPTY_LOOK, ink: m.ink, mini: m.mini, flair: { ...EMPTY_FLAIR, ...DRESSED[m.u] }, herd: ["porch-cat", "ladybug"], things: [...START_THINGS, { k: "swing", x: -2.4, z: -2.4, r: 30, s: 1 }, { k: "firepit", x: 0.6, z: -1.4, r: 0, s: 1 }], about: "Made up, so you can see what a page looks like." }, from: { country: "", region: m.where, city: "" }, links: { tiktok: m.u.replace("_", "."), instagram: m.u, youtube: m.u, epic: `${m.name} 64`, xbox: m.name }, standing: { ...STANDING, points: 640 }, starKey: m.u, birthday: { month: 1, day: 9 }, stars: null, fives: 3, fived: false, notes: [], since: "2026-12-01T00:00:00.000Z" };
     if (!k?.met || k.username !== who) return null;
     const p = k.profile;
     const links: Page["links"] = {};
     for (const s of SOCIALS) if (p.show.includes(s) && p[s]) links[s] = p[s];
     for (const g of GAMES) if (p.show.includes(g) && p.games[g]) links[g] = p.games[g];
-    return { username: k.username, name: p.callName, guests: MADE_UP.slice(5, 7).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })), out: "", trip: "", owner: Boolean(k.owner), me: true, face: k.look.show === "photo" ? k.face : undefined, look: { ...k.look, herd: outside(k.look, pretend.stats()) }, from: { country: p.country, region: p.show.includes("region") ? p.region : "", city: p.show.includes("city") ? p.city : "" }, links, standing: STANDING, starKey: `practice-${k.username}`, ...shownBirth(p), fives: 0, fived: false, notes: k.notes, since: new Date().toISOString() };
+    return { username: k.username, name: p.callName, guests: MADE_UP.slice(5, 7).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })), out: "", trip: "", owner: Boolean(k.owner), me: true, face: k.look.show === "photo" ? k.face : undefined, roles: rolesOf(k.username), look: { ...k.look, herd: outside(k.look, pretend.stats()) }, from: { country: p.country, region: p.show.includes("region") ? p.region : "", city: p.show.includes("city") ? p.city : "" }, links, standing: STANDING, starKey: `practice-${k.username}`, ...shownBirth(p), fives: 0, fived: false, notes: k.notes, since: new Date().toISOString() };
   },
   async face(face: string): Promise<Reply> {
     const k = stage.read();
@@ -640,7 +642,7 @@ export const stage = {
   },
   folks(): Folk[] {
     const k = stage.read();
-    return k?.met ? [{ username: k.username, face: k.look.show === "photo" ? k.face : undefined, name: k.profile.callName, country: k.profile.country, mini: k.look.mini, sky: k.look.sky, ink: k.look.ink, owner: Boolean(k.owner) }, ...MADE_UP.slice(1).map((m) => ({ username: m.dot.u, name: m.dot.name, country: "", mini: m.dot.mini, sky: "aurora" as const, ink: m.dot.ink, owner: false }))] : [];
+    return k?.met ? [{ roles: rolesOf(k.username), username: k.username, face: k.look.show === "photo" ? k.face : undefined, name: k.profile.callName, country: k.profile.country, mini: k.look.mini, sky: k.look.sky, ink: k.look.ink, owner: Boolean(k.owner) }, ...MADE_UP.slice(1).map((m) => ({ roles: rolesOf(m.dot.u), username: m.dot.u, name: m.dot.name, country: "", mini: m.dot.mini, sky: "aurora" as const, ink: m.dot.ink, owner: false }))] : [];
   },
   async onPage(b: Record<string, unknown>): Promise<Reply> {
     const k = stage.read();

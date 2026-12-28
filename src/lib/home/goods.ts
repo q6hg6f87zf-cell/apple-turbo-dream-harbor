@@ -50,7 +50,7 @@ export const ODDS = Object.fromEntries(RARITIES.map((r) => [r, Math.round((CRITT
 // ---- what it takes ----
 /** One of these per item. `points` is lifetime Moon Points; `run` and `trail` are best scores in the arcade. */
 export type Need = { free?: true; dust?: number; points?: number; critters?: number; critter?: string; streak?: number; lives?: number; run?: number; trail?: number; /** Moons in Moon Hop. */ hop?: number; /** Star Maps solved. */ maps?: number; /** A chapter of Georgie's journey, every letter delivered. */ chapter?: number };
-export type Stats = { points: number; lives: number; streak: number; critters: string[]; run: number; trail: number; hop: number; maps: number; got: string[]; owner: boolean; /** Places he's been often enough to wear their patch. */ patches?: string[]; /** Chapters of his journey that are done. */ chapters?: number[]; /** How built up his things are. */ gear?: Record<string, number> };
+export type Stats = { points: number; lives: number; streak: number; critters: string[]; run: number; trail: number; hop: number; maps: number; got: string[]; owner: boolean; /** Places he's been often enough to wear their patch. */ patches?: string[]; /** Places whose letter's been delivered. */ letters?: string[]; /** Chapters of his journey that are done. */ chapters?: number[]; /** How built up his things are. */ gear?: Record<string, number> };
 export type Item = { id: string; slot: Slot; name: string; need: Need };
 export const MINI_SLOTS = ["finish", "eyes", "top", "hat", "back", "wheel", "aura"] as const;
 export const CARD_SLOTS = ["frame", "scene", "foil", "title"] as const;
@@ -62,8 +62,8 @@ export const PAGE_SLOTS = ["panel", "fx", "plate", "perch"] as const;
 export type PageSlot = (typeof PAGE_SLOTS)[number];
 export type CardSlot = (typeof CARD_SLOTS)[number];
 export type PorchSlot = (typeof PORCH_SLOTS)[number];
-export type Slot = MiniSlot | CardSlot | PorchSlot | PageSlot | "prop" | "pack" | "base" | "edge" | "hold" | "lights" | "paper" | "ink";
-export const SLOT_NAME: Record<Slot, string> = { finish: "Paint", eyes: "Eyes", top: "Antenna", hat: "Hat", back: "On his back", wheel: "Wheel", aura: "Aura", frame: "Frame", scene: "Scene", foil: "Foil", title: "Title", place: "Place", border: "Border", air: "Weather", prop: "Things", pack: "Pack", panel: "Page", fx: "In the air", plate: "Name", perch: "Picture", base: "Board", edge: "Board frame", hold: "Pins", lights: "Lights", paper: "Paper", ink: "Pens and paint" };
+export type Slot = MiniSlot | CardSlot | PorchSlot | PageSlot | "prop" | "pack" | "base" | "edge" | "hold" | "lights" | "paper" | "ink" | "backdrop";
+export const SLOT_NAME: Record<Slot, string> = { backdrop: "Wallpaper", finish: "Paint", eyes: "Eyes", top: "Antenna", hat: "Hat", back: "On his back", wheel: "Wheel", aura: "Aura", frame: "Frame", scene: "Scene", foil: "Foil", title: "Title", place: "Place", border: "Border", air: "Weather", prop: "Things", pack: "Pack", panel: "Page", fx: "In the air", plate: "Name", perch: "Picture", base: "Board", edge: "Board frame", hold: "Pins", lights: "Lights", paper: "Paper", ink: "Pens and paint" };
 const free: Need = { free: true };
 const row = (slot: Slot, list: [string, string, Need][]): Item[] => list.map(([id, name, need]) => ({ id: `${slot}:${id}`, slot, name, need }));
 /** The first of each slot is what everybody starts with. */
@@ -98,6 +98,8 @@ export const GOODS: Item[] = [
   ...row("lights", [["none", "No lights", free], ["bunting", "Bunting", { dust: 40 }], ["bulbs", "Coloured bulbs", { dust: 70 }], ["stars", "Paper stars", { dust: 80 }], ["fairy", "Fairy lights", { dust: 90 }], ["jars", "Fireflies in jars", { dust: 110 }], ["lanterns", "Paper lanterns", { dust: 120 }]]),
   ...row("paper", [["sticky", "Sticky note", free], ["lined", "Lined page", free], ["torn", "Torn page", free], ["none", "Straight onto the board", free], ["kraft", "Brown paper", { dust: 25 }], ["graph", "Graph paper", { dust: 25 }], ["ticket", "Ticket", { dust: 35 }], ["scroll", "Old scroll", { dust: 50 }], ["leaf", "Maple leaf", { dust: 60 }], ["moon", "Moon paper", { dust: 80 }]]),
   ...row("ink", [["pencil", "Pencil", free], ["marker", "Markers", { dust: 40 }], ["chalk", "Chalk", { dust: 40 }], ["crayon", "Crayons", { dust: 30 }], ["paint", "Paint and a brush", { dust: 70 }], ["glitter", "Glitter glue", { dust: 90 }], ["gold", "Gold leaf", { dust: 120 }], ["neon", "Neon", { dust: 150 }]]),
+  // Wallpapers with something going on in them. The plain ones are everybody's, see backdrop.ts.
+  ...row("backdrop", [["stars", "The stars over your town", { dust: 220 }], ["aurora", "Northern lights", { dust: 160 }], ["lanterns", "Lantern night", { dust: 120 }]]),
 ];
 export const item = (id: string) => GOODS.find((g) => g.id === id);
 export const inSlot = (slot: Slot) => GOODS.filter((g) => g.slot === slot);

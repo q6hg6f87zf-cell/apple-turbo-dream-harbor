@@ -5,12 +5,12 @@ import { APPS, type App } from "./content";
 import { canJoin, empty, folderOf, idOf, join, lift, place, rename, spotAt, sweep, type Spot } from "./moveapps";
 
 type Drag = { id: string; x: number; y: number; dx: number; dy: number };
-type Props = { layout: Layout; edit: boolean; setEdit(on: boolean): void; save(l: Layout): void; art(a: App): ReactNode; badge(a: App): string; open(a: App): void; widgets: ReactNode; onWidgets(): void; /** An app is open over it. */ hidden: boolean };
+type Props = { layout: Layout; edit: boolean; setEdit(on: boolean): void; save(l: Layout): void; art(a: App): ReactNode; badge(a: App): string; open(a: App): void; widgets: ReactNode; onWidgets(): void; onWallpaper(): void; /** An app is open over it. */ hidden: boolean };
 const name = (id: string) => APPS[id as App] ?? "Folder";
 /** What a folder shows from outside: up to four small icons, each one whole, in its own colours. */
 const Four = ({ apps, art }: { apps: string[]; art(a: App): ReactNode }) => <i className="four">{apps.slice(0, IN_FOLDER).map((a) => <i key={a} className={`i-${a}`}>{art(a as App)}</i>)}</i>;
 /** The icons, the dock and the folders. Hold one to rearrange, drop one on another for a folder. */
-export function HomeGrid({ layout, edit, setEdit, save, art, badge, open, widgets, onWidgets, hidden }: Props) {
+export function HomeGrid({ layout, edit, setEdit, save, art, badge, open, widgets, onWidgets, onWallpaper, hidden }: Props) {
   const [l, setL] = useState(layout);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [onto, setOnto] = useState("");
@@ -174,7 +174,7 @@ export function HomeGrid({ layout, edit, setEdit, save, art, badge, open, widget
   return (
     <>
       <div className={`grid-home${edit ? " edit" : ""}`}>
-        {edit ? <div className="editbar"><button className="b sec" onClick={onWidgets}>Widgets</button><span>Put them anywhere. Drop one on another for a folder of up to four.</span><button className="b pri" onClick={quit}>Done</button></div> : widgets}
+        {edit ? <div className="editbar"><button className="b sec" onClick={onWallpaper}>Wallpaper</button><button className="b sec" onClick={onWidgets}>Widgets</button><span>Put them anywhere. Drop one on another for a folder of up to four.</span><button className="b pri" onClick={quit}>Done</button></div> : widgets}
         <div className="strip" ref={strip} onScroll={(e: { currentTarget: HTMLElement }) => setPage(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
           {pages.map((p, k) => <nav key={k} ref={(n: HTMLElement | null) => { if (n) cells.current[k] = n; }} className="tiles" aria-label={`Apps, page ${k + 1}`}>{edit && Array.from({ length: PER_PAGE }, (_, i) => <i key={`gap${i}`} className={p[i] ? "gap2" : "gap2 free"} style={{ gridArea: `${Math.floor(i / 4) + 1} / ${(i % 4) + 1}` }} />)}{p.map((s, i) => s !== "" && one(idOf(s), `${k}:${i}`, { page: k, i }, false, i))}</nav>)}
         </div>

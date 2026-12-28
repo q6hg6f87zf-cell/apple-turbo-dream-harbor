@@ -20,7 +20,7 @@ export function WidgetPicker({ on, set }: { on: Widget[]; set(w: Widget[]): void
   return <div className="wpick">{WIDGETS.map((w) => <Lever key={w} on={on.includes(w)} flip={(v) => set(v ? [...on, w] : on.filter((x) => x !== w))}><b>{WIDGET_NAME[w][0]}</b><small>{WIDGET_NAME[w][1]}</small></Lever>)}</div>;
 }
 
-export function Settings({ home, widgets, setWidgets, resetHome, still, pause, refresh, say }: { home: Extract<Home, { state: "in" }>; widgets: Widget[]; setWidgets(w: Widget[]): void; resetHome(): void; still: boolean; pause(): void; refresh(): Promise<void>; say: Engine["say"] }) {
+export function Settings({ onWallpaper, home, widgets, setWidgets, resetHome, still, pause, refresh, say }: { onWallpaper(): void; home: Extract<Home, { state: "in" }>; widgets: Widget[]; setWidgets(w: Widget[]): void; resetHome(): void; still: boolean; pause(): void; refresh(): Promise<void>; say: Engine["say"] }) {
   const [sure, setSure] = useState("");
   const [trouble, setTrouble] = useState(false);
   const save = async (body: object, line: string) => {
@@ -36,6 +36,8 @@ export function Settings({ home, widgets, setWidgets, resetHome, still, pause, r
       <h3>Language</h3>
       <div translate="no"><Pick label="Language" value={home.settings.lang} options={Object.entries(LANGS) as [Lang, string][]} onPick={(lang) => void set({ lang }, "")} /></div>
       <p className="fine">Tyrone answers you in it too. What people write stays exactly as they wrote it.</p>
+      <h3>Wallpaper and icons</h3>
+      <button className="b sec wide-b lookdoor" onClick={onWallpaper}><img src="/camp/looks.webp" alt="" /><span><b>Change how it looks</b><small>Wallpapers, app icons and the colour you talk in</small></span></button>
       <h3>Home screen</h3>
       <WidgetPicker on={widgets} set={setWidgets} />
       <p className="fine">Hold any app on the home screen to move it, or drop one on another to make a folder.</p>

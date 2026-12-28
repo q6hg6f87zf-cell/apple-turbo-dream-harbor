@@ -13,6 +13,7 @@ import { brief, newsFor, EVERYONE_PER_DAY } from "@/lib/home/talk.server";
 import { converse, type Found } from "@/lib/home/converse.server";
 import { looked, mayLook } from "@/lib/home/look.server";
 import { lookedLine, pullLooked } from "@/lib/home/look";
+import { setFireBack } from "@/lib/home/roles.server";
 import { intoTongue } from "@/lib/home/tongue.server";
 
 const id = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null);
@@ -47,6 +48,7 @@ export const Route = createFileRoute("/api/home/fire")({
           const made = await newPoll(sql, me, body);
           return made ? json({ ok: true, id: made }) : json({ error: "poll" }, 422);
         }
+        if (body.do === "back") return (await setFireBack(sql, me, body.back)) ? json({ ok: true }) : json({ error: "nothing to do" }, me.owner ? 422 : 403);
         const it = uuid(body.id);
         if (it && body.do === "vote") return (await vote(sql, me, it, body.pick)) ? json({ ok: true }) : json({ error: "closed" }, 409);
         if (it && body.do === "endpoll") return (await endPoll(sql, me, it)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
