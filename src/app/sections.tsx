@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { SOUL_MD } from "../lib/home/soul";
 import { countryName, REGIONS } from "../lib/home/places";
 import { canWear, type Ring } from "../lib/home/rings";
 import type { Home, Profile } from "../lib/home/shape";
 import type { Check } from "../lib/home/check.server";
 import type { Oops } from "../lib/home/oops.server";
-import { backup, change, desk, doc, getRings, getSoul, runChecks, isPractice, listen } from "./api";
+import { backup, change, desk, doc, getRings, getSoul, runChecks, isPractice, listen, type Souls } from "./api";
 import { ago, Face, Icon, MiniPic, num, Pick } from "./bits";
 import { FoilCard } from "./cards";
 import { TIKTOK, WORKS } from "./content";
@@ -190,8 +189,8 @@ function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
       <h3>Events and draws</h3>
       <p>Add events in the Calendar. In Draws, switch on Official and the winner goes to the campfire.</p>
       <div className="row2"><button className="b sec" onClick={() => go("calendar")}>Open Calendar</button><button className="b sec" onClick={() => go("draws")}>Open Draws</button></div>
-      <h3>Tyrone's soul</h3>
-      <Soul say={say} />
+      <h3>What Tyrone reads</h3>
+      <Papers2 say={say} />
       <h3>Keep a copy of everything</h3>
       <Backup />
       <h3>Counting your LIVEs</h3>
@@ -228,17 +227,22 @@ function OwnerCode({ refresh }: { refresh(): Promise<void> }) {
     </details>
   );
 }
-/** soul.md: who he is, everywhere he talks. */
-function Soul({ say }: { say: Say }) {
-  const [text, setText] = useState<string | null>(null);
-  const [was, setWas] = useState("");
+/** The two pages Brent writes for him: who he is (soul.md), and how he helps people with their LIVEs (skills.md). */
+const PAPERS = { soul: ["soul.md", "Who he is. He reads it before every word, at the campfire and in private.", "I feel different, boss. Good different."], skills: ["skills.md", "How he goes about helping somebody with their LIVEs. He reads it whenever a member asks about their own.", "Got it, boss. I'll coach like that from here on."] } as const;
+function Papers2({ say }: { say: Say }) {
+  const [all, setAll] = useState<Souls | null>(null);
+  const [on, setOn] = useState<keyof typeof PAPERS | "">("");
+  const [text, setText] = useState("");
   const [bad, setBad] = useState(false);
-  if (text === null) return <><p>One page that says who he is. He reads it before every word, at the campfire and in private.</p><div className="stack"><button className="b sec" onClick={async () => { const r = await getSoul(); if (r) { setText(r.soul); setWas(r.soul); } }}>Read his soul.md</button></div></>;
+  const read = async (k: keyof typeof PAPERS) => { const r = all ?? (await getSoul()); if (r) { setAll(r); setText(r[k]); setOn(k); setBad(false); } };
+  if (!on || !all) return <>{(Object.keys(PAPERS) as (keyof typeof PAPERS)[]).map((k) => <div key={k}><p><b translate="no">{PAPERS[k][0]}</b> {PAPERS[k][1]}</p><div className="stack"><button className="b sec" onClick={() => void read(k)}>{`Read ${PAPERS[k][0]}`}</button></div></div>)}</>;
+  const first = on === "soul" ? all.first : all.firstSkills;
   return (
     <>
-      <label className="paper"><b>soul.md</b><span>Change it and he changes everywhere, from his next sentence.</span><textarea translate="no" rows={16} value={text} onChange={(e: { target: { value: string } }) => setText(e.target.value)} /></label>
+      <label className="paper"><b translate="no">{PAPERS[on][0]}</b><span>Change it and he changes everywhere, from his next sentence.</span><textarea translate="no" rows={16} value={text} onChange={(e: { target: { value: string } }) => setText(e.target.value)} /></label>
       {bad && <p className="trouble" role="alert">That didn't save. Try again in a moment.</p>}
-      <div className="row2"><button className="b pri" disabled={text === was || !text.trim()} onClick={async () => { const r = await doc({ soul: text }); setBad(!r.ok); if (r.ok) { setWas(text); say("I feel different, boss. Good different.", "nod"); } }}>Save his soul</button><button className="b sec" disabled={text === SOUL_MD} onClick={() => setText(SOUL_MD)}>Bring back the first one</button></div>
+      <div className="row2"><button className="b pri" disabled={text === all[on] || !text.trim()} onClick={async () => { const r = await doc(on === "soul" ? { soul: text } : { skills: text }); setBad(!r.ok); if (r.ok) { setAll({ ...all, [on]: text }); say(PAPERS[on][2], "nod"); } }}>Save it</button><button className="b sec" disabled={text === first} onClick={() => setText(first)}>Bring back the first one</button></div>
+      <button className="link" onClick={() => setOn("")}>Close it</button>
     </>
   );
 }

@@ -47,7 +47,7 @@ export function Stories({ owner, say }: { owner: boolean; say: Engine["say"] }) 
         <div className="marquee empty"><span className="bulbs" aria-hidden="true" /><img src={shelf2 === "georgie" ? "/stories/art-georgie.jpg" : shelf2 === "tyrone" ? "/stories/art-series.jpg" : "/stories/art-timeline.jpg"} alt="" style={shelf2 === "georgie" ? { objectPosition: "50% 72%" } : undefined} /><span className="bill"><b>Coming soon</b><small>{shelf2 === "georgie" ? "Georgie's in makeup." : "Tyrone's saving you a seat."}</small></span></div>
       )}
       {half.length > 0 && <><h3>Keep watching</h3><div className="reels">{half.map(({ e, s }) => <Still key={e.id} e={e} s={s} go={() => setOn(e.id)} />)}</div></>}
-      {shown.map((s) => (
+      {shown.filter((s) => s.episodes.length || owner || shelf2 !== "all").map((s) => (
         <section key={s.id} className="serial">
           <header><img src={coverOf(s)} alt="" loading="lazy" /><div><h3>{s.title}</h3><p>{s.about}</p>{owner && <button className="link" onClick={() => setShelf(s)}>Change this series</button>}</div></header>
           {s.episodes.length ? (
@@ -63,6 +63,7 @@ export function Stories({ owner, say }: { owner: boolean; say: Engine["say"] }) 
           ) : <p className="soft">First episode's on its way.</p>}
         </section>
       ))}
+      {shelf2 === "all" && !owner && shown.some((s) => !s.episodes.length) && <><h3>On the way</h3><ul className="onway">{shown.filter((s) => !s.episodes.length).map((s) => <li key={s.id}><img src={coverOf(s)} alt="" loading="lazy" /><b>{s.title}</b></li>)}</ul></>}
       {now && <Screen key={now.e.id} e={now.e} s={now.s} n={now.s.episodes.indexOf(now.e) + 1} next={after} onNext={() => after && setOn(after.id)} close={() => { setOn(""); void load(); }} />}
       {edit && <Reel stories={all} was={edit.e} from={edit.s} upload={upload} close={() => setEdit(null)} done={(line) => { setEdit(null); say(line, "cheer"); void load(); }} />}
       {shelf && <Series first={shelf2 === "all" ? "squad" : shelf2} was={shelf === "new" ? undefined : shelf} close={() => setShelf(null)} done={(line) => { setShelf(null); say(line, "nod"); void load(); }} />}

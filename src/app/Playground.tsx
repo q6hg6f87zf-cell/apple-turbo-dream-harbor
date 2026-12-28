@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Act, Bag, Gave } from "../lib/home/bag";
 import { critter, CRITTERS, inSlot, item, owns, toGet, type PorchSlot, type Stats } from "../lib/home/goods";
+import { clockFace, hourNow, PRESETS, type Clock } from "../lib/home/hours";
 import { CLOSE, closeness, COMMANDS, meant, nameOf, understand } from "../lib/home/play";
 import { FREE_THINGS, MAX_HERD, MAX_THINGS, outside, SHOP_PROPS, SKIES, type Look, type Mini, type Sky } from "../lib/home/shape";
 import { placeName } from "../lib/home/trips";
@@ -59,7 +60,7 @@ export function Ground({ look, herd, visitors, pals, away = false, mine = true, 
     return () => { dead = true; world.current?.dispose(); world.current = null; tell.current.onWorld?.(null); };
     // Once. Everything after that is a change to the same place.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const all = JSON.stringify([look.sky, look.porch, look.things, look.mini, herd, visitors?.map((v) => v.u), pals, away]);
+  const all = JSON.stringify([look.sky, look.porch, look.clock, look.things, look.mini, herd, visitors?.map((v) => v.u), pals, away]);
   useEffect(() => { if (state === "ready") void world.current?.set(now.current); }, [all, state]);
   useEffect(() => { world.current?.setStill(still); }, [still, state]);
   return (
@@ -227,7 +228,7 @@ export function Playground({ look: first, bag, stats, dust, act, buy, say, onSav
             </> : <div className="none"><img src="/critters/face/alley-fox.webp" alt="" /><p>Nobody's moved in yet. Hatch an egg or follow the tracks in Moon Club, and whoever you find can live here.</p><button className="b sec" onClick={() => go("club")}>Open Moon Club</button></div>)}
             {tool === "place" && rack("place", (k) => `/far/s/${k}.webp`)}
             {tool === "border" && rack("border", (k) => `/things/b-${k}.webp`)}
-            {tool === "sky" && <><div className="swatches">{SKIES.map((k) => <button key={k} data-sky={k} aria-pressed={look.sky === k} onClick={() => set({ sky: k })}><i /><span>{SKY_NAME[k]}</span></button>)}</div><h3>Weather</h3>{rack("air", () => "")}</>}
+            {tool === "sky" && <><Hours clock={look.clock} world={world} set={(clock) => set({ clock })} /><h3>Night sky</h3><div className="swatches">{SKIES.map((k) => <button key={k} data-sky={k} aria-pressed={look.sky === k} onClick={() => set({ sky: k })}><i /><span>{SKY_NAME[k]}</span></button>)}</div><h3>Weather</h3>{rack("air", () => "")}</>}
           </div>
           {want && <div className="wanted">{slotOf === "prop" && <img src={`/things/${wanted}.webp`} alt="" />}<Price g={item(want)!} stats={stats} dust={dust} busy={buying} buy={(id) => void pay(id)} /><button className="link" onClick={() => setWant("")}>{slotOf === "prop" ? "Never mind" : "Put it back how it was"}</button></div>}
         </div>
@@ -250,6 +251,42 @@ export function Playground({ look: first, bag, stats, dust, act, buy, say, onSav
       )}
       {photo && <Photo blob={photo} close={() => setPhoto(null)} />}
     </div>
+  );
+}
+const tongue = () => document.documentElement.lang || "en";
+/**
+ * What time it is out there. The slider moves the light as fast as a finger does, straight in the scene, and only what
+ * they settle on is saved. While the day's going round by itself, the slider goes round with it.
+ */
+function Hours({ clock, world, set }: { clock: Clock; world: World | null; set(c: Clock): void }) {
+  const bar = useRef<HTMLInputElement>(null);
+  const face = useRef<HTMLElement>(null);
+  const held = useRef(false);
+  const now = useRef(clock);
+  now.current = clock;
+  const show = useCallback((h: number) => { const at = clockFace(h, tongue()); if (face.current) face.current.textContent = at; bar.current?.setAttribute("aria-valuetext", at); }, []);
+  useEffect(() => {
+    const follow = () => { if (held.current) return; const h = world?.hour() ?? (now.current.mode === "real" ? hourNow() : now.current.hour); if (bar.current) bar.current.value = String(h); show(h); };
+    follow();
+    const t = setInterval(follow, 200);
+    return () => clearInterval(t);
+  }, [world, show]);
+  const slide = (e: { currentTarget: HTMLInputElement }) => { held.current = true; const hour = Number(e.currentTarget.value) % 24; world?.time({ ...clock, mode: "still", hour }); show(hour); };
+  const settle = () => { if (!held.current) return; held.current = false; set({ ...clock, mode: "still", hour: Math.round((Number(bar.current!.value) % 24) * 100) / 100 }); };
+  const near = clock.mode === "still" ? PRESETS.find((p) => Math.abs(p.hour - clock.hour) < 0.26)?.id : undefined;
+  return (
+    <section className="hours">
+      <div className="hourtop"><h3>Time of day</h3><b ref={face} translate="no" /></div>
+      <div className="suns" role="group" aria-label="Time of day">{PRESETS.map((p) => <button key={p.id} className={`sun-${p.id}`} aria-pressed={near === p.id} onClick={() => set({ ...clock, mode: "still", hour: p.hour })}><i /><span>{p.name}</span></button>)}</div>
+      <input ref={bar} className="dial" type="range" min={0} max={24} step={0.05} defaultValue={clock.hour} aria-label="What time it is" onInput={slide} onPointerUp={settle} onKeyUp={settle} onBlur={settle} onPointerCancel={settle} />
+      <div className="chips" role="group" aria-label="Does time pass?">
+        <button aria-pressed={clock.mode === "still"} onClick={() => set({ ...clock, mode: "still", hour: Math.round((world?.hour() ?? clock.hour) * 100) / 100 })}>Hold it there</button>
+        <button aria-pressed={clock.mode === "loop" && clock.pace === "slow"} onClick={() => set({ ...clock, mode: "loop", pace: "slow" })}>Slow days</button>
+        <button aria-pressed={clock.mode === "loop" && clock.pace === "quick"} onClick={() => set({ ...clock, mode: "loop", pace: "quick" })}>Quick days</button>
+        <button aria-pressed={clock.mode === "real"} onClick={() => set({ ...clock, mode: "real" })}>Same as outside</button>
+      </div>
+      <p className="fine">{clock.mode === "real" ? "It's morning in there when it's morning where you are." : clock.mode === "loop" ? "The day goes round by itself. Lamps come on when it gets dark." : "It stays like this until you change it."}</p>
+    </section>
   );
 }
 function Photo({ blob, close }: { blob: Blob; close(): void }) {

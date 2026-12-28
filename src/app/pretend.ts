@@ -1,3 +1,4 @@
+import { readGif } from "../lib/home/gifs";
 import type { Check } from "../lib/home/check.server";
 import type { Score } from "../lib/home/purse.server";
 import { solves, starMap } from "../lib/home/starmap";
@@ -5,7 +6,8 @@ import type { Episode, Story } from "../lib/home/stories.server";
 import { STORIES } from "./content";
 import { dayOf, play, readBag, statsOf, type Act, type Facts } from "../lib/home/bag";
 import { DROP_MINUTES, type Drop } from "../lib/home/drops";
-import { BLANK_MEMORY } from "../lib/home/docs";
+import { SKILLS_MD } from "../lib/home/coach";
+import { BLANK_MEMORY, withBasics } from "../lib/home/docs";
 import { lock, readDraw, readEntries, run, sha256, shown, type Draw, type Entry } from "../lib/home/draws";
 import type { OneDraw, Typed } from "../lib/home/draws.server";
 import type { Receipt, RoomRow } from "../lib/home/receipts.server";
@@ -29,7 +31,7 @@ import { MOON, pick } from "./voice";
  * made-up people. Nothing here runs on the real site.
  */
 export const STANDING: Standing = { points: 1240, lives: 12, rank: 6, squadRank: 5, week: { points: 86, rank: 4 } };
-const state: { sets: RingSet[]; names: Map<string, { name: string; bytes: number }>; drop: Drop | null; live: boolean; said: Said[]; next: number; rings: { ring: Ring; blob: Blob; url: string }[]; bits: { id: string; ring: unknown; parts: Uint8Array[] } | null; edits: Record<string, Partial<Ring>>; files: Map<string, string>; stickers: Sticker[]; draws: { draw: Draw; typed: Typed[]; live: Entry[]; secret: string; auto?: number }[]; events: Happening[]; soul: string; watch: boolean; stories: Story[]; films: Map<string, string>; opened: number; best: Record<string, number> } = { sets: [{ name: "The first two", about: "The ones that started it. Drawn the week the site went up.", openedAt: "2026-01-02T00:00:00Z", retiredAt: "", place: 0 }, { name: "Winter 2025", about: "Drawn in one long weekend with the power out. They were only ever going to be around for the season.", openedAt: "2025-12-01T00:00:00Z", retiredAt: "2026-03-20T00:00:00Z", place: 1 }], names: new Map(), drop: null, live: false, said: [], next: 100, rings: [], bits: null, edits: {}, files: new Map(), stickers: [], draws: [], events: [], soul: SOUL_MD, watch: false, stories: [], films: new Map(), opened: 0, best: {} };
+const state: { sets: RingSet[]; names: Map<string, { name: string; bytes: number }>; drop: Drop | null; live: boolean; said: Said[]; next: number; rings: { ring: Ring; blob: Blob; url: string }[]; bits: { id: string; ring: unknown; parts: Uint8Array[] } | null; edits: Record<string, Partial<Ring>>; files: Map<string, string>; stickers: Sticker[]; draws: { draw: Draw; typed: Typed[]; live: Entry[]; secret: string; auto?: number }[]; events: Happening[]; soul: string; skills: string; watch: boolean; stories: Story[]; films: Map<string, string>; opened: number; best: Record<string, number> } = { sets: [{ name: "The first two", about: "The ones that started it. Drawn the week the site went up.", openedAt: "2026-01-02T00:00:00Z", retiredAt: "", place: 0 }, { name: "Winter 2025", about: "Drawn in one long weekend with the power out. They were only ever going to be around for the season.", openedAt: "2025-12-01T00:00:00Z", retiredAt: "2026-03-20T00:00:00Z", place: 1 }], names: new Map(), drop: null, live: false, said: [], next: 100, rings: [], bits: null, edits: {}, files: new Map(), stickers: [], draws: [], events: [], soul: SOUL_MD, skills: SKILLS_MD, watch: false, stories: [], films: new Map(), opened: 0, best: {} };
 /** A practice goal carries its own ticks. */
 export type KeptGoal = Pick<Goal, "id" | "title" | "kind" | "target" | "due" | "finished" | "by"> & { ticks: Record<string, number> };
 export type KeptPocket = { goals: KeptGoal[]; jots: Jot[] };
@@ -76,7 +78,7 @@ export const pretend = {
     if (!k) return { ok: false, error: "guest" };
     const r = play(readBag(k.bag), a, facts(), Date.now(), Math.random());
     // Nobody wants to wait eight hours to see how it works.
-    if (r.ok && a.do === "trip" && r.bag.trip) r.bag.trip = { ...r.bag.trip, back: Date.now() + 8000 + a.h * 1500 };
+    if (r.ok && a.do === "trip" && r.bag.trip) r.bag.trip = { ...r.bag.trip, back: Date.now() + 24_000 + a.h * 4000 };
     if (r.ok) stage.write({ ...k, bag: r.bag });
     if (r.ok && a.do === "game") state.best[a.game] = Math.max(state.best[a.game] ?? 0, a.score);
     return r;
@@ -91,7 +93,7 @@ export const pretend = {
     return { period, category, label: "", people: rows.length, updatedAt: new Date().toISOString(), rows, me: rows.find((r) => r.me) ?? null };
   },
   fire: (): Fire => ({ pinned: room().find((s) => s.pinned && !s.gone) ?? null, said: room().map((s) => ({ ...s })), rev: Date.now(), here: { n: 4, faces: ["juniper", "wren", "bayou"].map(someone) } }),
-  async onFire(b: { do: string; id?: number | string; text?: string; to?: number | null; mark?: Mark; on?: boolean; media?: string; sticker?: string; name?: string; pick?: number; [k: string]: unknown }): Promise<Reply> {
+  async onFire(b: { do: string; id?: number | string; text?: string; to?: number | null; mark?: Mark; on?: boolean; media?: string; sticker?: string; gif?: unknown; name?: string; pick?: number; [k: string]: unknown }): Promise<Reply> {
     const k = stage.read();
     if (!k) return { ok: false, error: "guest" };
     const all = room();
@@ -99,11 +101,12 @@ export const pretend = {
     if (b.do === "say") {
       const body = readFire(b.text);
       const st = state.stickers.find((s) => s.id === b.sticker);
-      if (!body && !b.media && !st) return { ok: false, error: "text" };
+      const gif = readGif(b.gif);
+      if (!body && !b.media && !st && !gif) return { ok: false, error: "text" };
       const re = all.find((s) => s.id === b.to);
       const last = all.at(-1);
       const me = { u: k.username, name: k.profile.callName, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, ink: k.look.ink, owner: Boolean(k.owner) };
-      const s = line(null, body, 0, { mine: true, from: me, re: re ? { id: re.id, name: re.from?.name ?? "Tyrone", body: re.body } : null, ...(b.media && { media: { id: b.media, kind: b.media.startsWith("voice") ? "voice" as const : b.media.startsWith("file") ? "file" as const : "photo" as const, w: 0, h: 0, seconds: 0, ...state.names.get(b.media) } }), ...(st && { sticker: { id: st.id, media: st.media, name: st.name } }) });
+      const s = line(null, body, 0, { mine: true, from: me, re: re ? { id: re.id, name: re.from?.name ?? "Tyrone", body: re.body } : null, ...(b.media && { media: { id: b.media, kind: b.media.startsWith("voice") ? "voice" as const : b.media.startsWith("file") ? "file" as const : "photo" as const, w: 0, h: 0, seconds: 0, ...state.names.get(b.media) } }), ...(st && { sticker: { id: st.id, media: st.media, name: st.name } }), ...(gif && { gif }) });
       all.push(s);
       return { ok: true, id: s.id, woke: Boolean(body) && summons(body, { toTyrone: Boolean(re && !re.from), talking: Boolean(last && !last.from) }) };
     }
@@ -315,13 +318,21 @@ export const pretend = {
     state.best.map = Date.now() - state.opened;
     return { ...r, ms: state.best.map };
   },
-  memory(): { memory: string; pages: Page1[] } { const d = stage.read()?.docs ?? []; return { memory: d[0]?.body ?? BLANK_MEMORY.replace("campfire\n", "campfire\n- Always has the coffee on\n").replace("us\n", "us\n- This is the practice copy, so nobody's really writing this down\n"), pages: d }; },
-  soul: () => ({ soul: state.soul, first: SOUL_MD }),
+  memory(): { memory: string; pages: Page1[] } {
+    const k = stage.read();
+    const d = k?.docs ?? [];
+    const first = BLANK_MEMORY.replace("dislikes\n", "dislikes\n- Coffee first, talking second\n").replace("Just between us\n", "Just between us\n- This is the practice copy, so nobody's really writing this down\n");
+    return { memory: k ? withBasics(d[0]?.body ?? first, k.profile) : first, pages: d };
+  },
+  soul: () => ({ soul: state.soul, first: SOUL_MD, skills: state.skills, firstSkills: SKILLS_MD }),
+  about: () => stage.read()?.about ?? "",
   async onDoc(b: Record<string, unknown>): Promise<Reply> {
     const k = stage.read();
     if (typeof b.soul === "string") state.soul = b.soul;
+    if (typeof b.skills === "string") state.skills = b.skills;
+    if (k && typeof b.about === "string") stage.write({ ...k, about: b.about });
     if (k && typeof b.memory === "string") stage.write({ ...k, docs: [{ id: String(Date.now()), body: b.memory, by: "me" as const, at: new Date().toISOString() }, ...(k.docs ?? [])].slice(0, 20) });
-    if (k && b.forget) stage.write({ ...k, docs: [] });
+    if (k && b.forget) stage.write({ ...k, docs: [{ id: String(Date.now()), body: BLANK_MEMORY, by: "me" as const, at: new Date().toISOString() }] });
     return { ok: true };
   },
   draws() {

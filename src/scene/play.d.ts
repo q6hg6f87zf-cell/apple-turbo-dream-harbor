@@ -1,3 +1,4 @@
+import type { Clock } from "../lib/home/hours";
 import type { Look } from "../lib/home/shape";
 import type { Mini } from "../lib/home/shape";
 import type { Mood } from "../app/chirps";
@@ -11,6 +12,9 @@ export type Playground = {
   add(k: string): void;
   tweak(o: { turn?: number; size?: number; gone?: boolean }): void;
   setStill(on: boolean): void;
+  /** The hour out there right now, 0 to 24. */
+  hour(): number;
+  time(c: Clock): void;
   view(o: { yaw?: number; pitch?: number; dist?: number }): void;
   pose(): Promise<void>;
   shot(w?: number, h?: number): Promise<Blob | null>;

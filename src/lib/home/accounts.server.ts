@@ -151,7 +151,7 @@ export async function saveProfile(sql: Sql, a: Account, change: unknown): Promis
   const r = editProfile(a.profile, change);
   if (!r.ok) return r;
   const gap = missing(r.value);
-  if (a.met && gap) return { ok: false, field: gap }; // Once you're in, the must-haves stay filled.
+  if (a.met && gap && gap !== missing(a.profile)) return { ok: false, field: gap }; // Once you're in, the must-haves stay filled.
   await sql.query("update squad_account set profile = $2::jsonb where id = $1", [a.id, JSON.stringify(r.value)]);
   return { ok: true, profile: r.value, missing: gap };
 }

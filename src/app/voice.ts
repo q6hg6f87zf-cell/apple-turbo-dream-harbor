@@ -47,6 +47,7 @@ export const ERRORS: Record<string, string> = {
 export const NOPE: Record<string, string> = {
   map: "Yes or no will do, partner. Light or no light?",
   callName: "I need something to holler, partner.",
+  birth: "I need the month and the day, partner. I'd hate to miss it.",
   tiktok: "That doesn't look like a TikTok handle. Letters, numbers, dots and underscores.",
   snapchat: "Snapchat wouldn't take that name, partner. Check it.",
   instagram: "Instagram wouldn't take that name, partner. Check it.",

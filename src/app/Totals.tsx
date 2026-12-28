@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, change, csv, daysIn, diamonds, MOST_DAYS, today, type Fan, type Sent, type Span, type Totals as All } from "../lib/home/totals";
+import { findings } from "../lib/home/coach";
 import { getLedger, getTotals } from "./api";
-import { Face, Icon, num } from "./bits";
+import { Face, Fold, Icon, num } from "./bits";
 import { Box, Drop } from "./fields";
+import { tr } from "./lang";
 
 type Go = (place: string) => void;
 type Range = Pick<Span, "from" | "to">;
@@ -22,7 +24,7 @@ type Line = keyof typeof LINES;
 const SORTS = { score: "Most engaged", coins: "Coins sent", comments: "Comments", likes: "Likes", lives: "LIVEs they came to", shares: "Shares", best: "Biggest gift", last: "Seen last" } as const;
 
 /** Somebody's own LIVEs, added up between any two dates. Only ever shown to whoever's LIVEs they are. */
-export function Totals({ open, go, start }: { open(id: string): void; go: Go; /** Where the switch is, for somebody with nothing here yet. */ start(): void }) {
+export function Totals({ open, go, start, ask }: { open(id: string): void; go: Go; /** Take these dates to Tyrone. */ ask(q: string): void; /** Where the switch is, for somebody with nothing here yet. */ start(): void }) {
   const tz = useMemo(zone, []);
   const now = useMemo(() => today(tz), [tz]);
   const [chip, setChip] = useState<Chip>("30");
@@ -37,6 +39,7 @@ export function Totals({ open, go, start }: { open(id: string): void; go: Go; /*
     const r = await getTotals({ ...range, tz });
     if (want.current === mine) setT((was) => r ?? was ?? null);
   }, [range, tz, bad]);
+  const [every, setEvery] = useState(false);
   useEffect(() => { void load(); const i = setInterval(() => { if (!document.hidden && range.to >= now) void load(); }, 30_000); return () => clearInterval(i); }, [load, range.to, now]);
   if (t === undefined) return <p className="soft" role="status">Adding it all up.</p>;
   if (!t) return <p className="soft">Couldn't reach the totals. Try again in a moment.</p>;
@@ -57,21 +60,33 @@ export function Totals({ open, go, start }: { open(id: string): void; go: Go; /*
         {s.coins > 1 && <small>{`About ${num(diamonds(s.coins))} diamonds in your TikTok balance. TikTok doesn't publish its rate, so that's a guess at half.`}</small>}
       </section>
       <dl className="sumgrid">
-        {([["LIVEs", s.lives, t.was?.lives], ["on air", s.minutes, t.was?.minutes, hours(s.minutes)], ["people", s.people, t.was?.people], ["new faces", s.fresh, t.was?.fresh], ["comments", s.comments, t.was?.comments], ["likes", s.likes, t.was?.likes], ["new followers", s.follows, t.was?.follows], ["shares", s.shares, t.was?.shares], ["gifts", s.gifts, t.was?.gifts], ["people who sent", s.givers, t.was?.givers], ["most watching", s.peak, t.was?.peak], ["coins an hour", s.minutes ? Math.round((s.coins / s.minutes) * 60) : 0, t.was?.minutes ? Math.round((t.was.coins / t.was.minutes) * 60) : undefined]] as [string, number, number | undefined, string?][]).map(([name, v, was, as]) => <div key={name}><dd translate="no">{as ?? num(v)}</dd><dt>{name}</dt><Up now={v} was={was} small /></div>)}
+        {([["LIVEs", s.lives, t.was?.lives], ["on air", s.minutes, t.was?.minutes, hours(s.minutes)], ["people", s.people, t.was?.people], ["comments", s.comments, t.was?.comments], ["new followers", s.follows, t.was?.follows], ["coins an hour", s.minutes ? Math.round((s.coins / s.minutes) * 60) : 0, t.was?.minutes ? Math.round((t.was.coins / t.was.minutes) * 60) : undefined], ["new faces", s.fresh, t.was?.fresh], ["likes", s.likes, t.was?.likes], ["shares", s.shares, t.was?.shares], ["gifts", s.gifts, t.was?.gifts], ["people who sent", s.givers, t.was?.givers], ["most watching", s.peak, t.was?.peak]] as [string, number, number | undefined, string?][]).slice(0, every ? 12 : 6).map(([name, v, was, as]) => <div key={name}><dd translate="no">{as ?? num(v)}</dd><dt>{name}</dt><Up now={v} was={was} small /></div>)}
       </dl>
-      {t.was && <p className="fine">{`Arrows compare with the ${days === 1 ? "day" : `${days} days`} just before.`}</p>}
+      <button className="link more6" onClick={() => setEvery(!every)}>{every ? "Fewer numbers" : "Every number"}</button>
+      {every && t.was && <p className="fine">{`Arrows compare with the ${days === 1 ? "day" : `${days} days`} just before.`}</p>}
       {s.lives === 0 ? <p className="soft">No LIVEs in those days.</p> : (<>
+        <Standout t={t} ask={ask} />
         <Days t={t} />
-        <Fans fans={t.fans} go={go} />
-        <Ledger range={t} go={go} open={open} />
-        {t.gifts.length > 0 && <><h3>What they sent</h3><ul className="giftrow">{t.gifts.slice(0, 40).map((g) => <li key={g.name}><Gift pic={g.pic} /><b translate="no">{g.name}</b><span translate="no">×{num(g.many)}</span><small><span translate="no">{num(g.coins)}</span> coins</small></li>)}</ul></>}
-        {t.joined.length > 0 && <Joined list={t.joined} go={go} />}
-        {t.week.length > 1 && <Week week={t.week} />}
-        <Lives lives={t.lives} open={open} />
-        <Take t={t} />
+        <Fold title="Your people" side={num(t.fans.length)}><Fans fans={t.fans} go={go} /></Fold>
+        {s.gifts > 0 && <Fold title="Every gift" side={num(s.gifts)}><Ledger range={t} go={go} open={open} /></Fold>}
+        {t.gifts.length > 0 && <Fold title="What they sent" side={num(t.gifts.length)}><ul className="giftrow">{t.gifts.slice(0, 40).map((g) => <li key={g.name}><Gift pic={g.pic} /><b translate="no">{g.name}</b><span translate="no">×{num(g.many)}</span><small><span translate="no">{num(g.coins)}</span> coins</small></li>)}</ul></Fold>}
+        {t.joined.length > 0 && <Fold title="New followers" side={num(t.joined.length)}><Joined list={t.joined} go={go} /></Fold>}
+        {t.week.length > 1 && <Fold title="Your best nights"><Week week={t.week} /></Fold>}
+        <Fold title="Every LIVE" side={num(t.lives.length)}><Lives lives={t.lives} open={open} /></Fold>
+        <Fold title="Take it with you"><Take t={t} /></Fold>
       </>)}
       <p className="fine">Counted straight from your LIVEs as they happened. Gifts to a guest or to the other side of a match are in the receipt, not in here. Only you can see this page.</p>
     </div>
+  );
+}
+/** The few things worth knowing first, worked out from their own numbers. Tyrone takes it from there. */
+function Standout({ t, ask }: { t: All; ask(q: string): void }) {
+  const list = useMemo(() => findings(t), [t]);
+  return (
+    <>
+      {list.length > 0 && <><h3>What stands out</h3><ul className="finds2">{list.map((f) => <li key={f.id} className={f.tone}><b>{f.title}</b><span>{f.body}</span></li>)}</ul></>}
+      <button className="b pri wide-b" onClick={() => ask(tr(`Have a look at my LIVEs from ${t.from} to ${t.to}. What stands out, and what would you try next?`))}>Talk it through with Tyrone</button>
+    </>
   );
 }
 function Up({ now, was, small }: { now: number; was?: number; small?: boolean }) {
@@ -129,7 +144,7 @@ function Fans({ fans, go }: { fans: Fan[]; go: Go }) {
   const big = (f: Fan) => (by === "last" ? say(f.last.slice(0, 10)) : num(f[by]));
   return (
     <>
-      <h3>Your people</h3>
+      
       <Drop label="Sort by" blank={null} value={by} options={Object.entries(SORTS)} onPick={(v) => { setBy(v as keyof typeof SORTS); setMost(10); }} />
       {by === "score" && <p className="fine">A point for a comment, 3 for a share, 5 for following, 5 for every LIVE they turned up to, and one for each 100 likes. Coins don't come into it.</p>}
       {fans.length > 10 && <Box label="Find a name or an @" value={find} onChange={setFind} type="search" autoComplete="off" autoCapitalize="none" />}
@@ -153,7 +168,7 @@ function Ledger({ range, go, open }: { range: All; go: Go; open(id: string): voi
   if (!range.sum.gifts) return null;
   return (
     <>
-      <h3>Every gift</h3>
+      
       <Drop label="Order" blank={null} value={by} options={ORDERS} onPick={setBy} />
       <Box label="Find a person or a gift" value={find} onChange={setFind} type="search" autoComplete="off" autoCapitalize="none" />
       {rows && <ul className="ledger">{rows.map((g) => (
@@ -171,7 +186,7 @@ function Joined({ list, go }: { list: All["joined"]; go: Go }) {
   const [all, setAll] = useState(false);
   return (
     <>
-      <h3>New followers</h3>
+      
       <ul className="ins">{list.slice(0, all ? 500 : 6).map((j) => <li key={j.name + j.at + j.when}>{j.u ? <button className="link" translate="no" onClick={() => go(`@${j.u}`)}>{j.name}</button> : <b translate="no">{j.name}</b>}{j.at && <a href={`https://www.tiktok.com/@${encodeURIComponent(j.at)}`} target="_blank" rel="noopener noreferrer" translate="no">@{j.at}</a>}<small translate="no">{say(j.when.slice(0, 10))}</small></li>)}</ul>
       {list.length > 6 && <button className="link" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${num(list.length)}`}</button>}
     </>
@@ -182,7 +197,7 @@ function Week({ week }: { week: All["week"] }) {
   const most = Math.max(1, ...week.map((w) => w.coins / w.lives));
   const best = week.reduce((a, b) => (b.coins / b.lives > a.coins / a.lives ? b : a));
   const day = (wd: number) => new Date(Date.UTC(2026, 1, 1 + wd, 12)).toLocaleDateString(lang(), { weekday: "long", timeZone: "UTC" });
-  return <><h3>Your best nights</h3><p className="fine">Coins in an average LIVE, by the day it started.</p><ul className="nights">{week.map((w) => <li key={w.wd} className={w === best ? "top1" : undefined}><b translate="no">{day(w.wd)}</b><i><u style={{ width: `${(w.coins / w.lives / most) * 100}%` }} /></i><span translate="no">{num(Math.round(w.coins / w.lives))}</span></li>)}</ul></>;
+  return <><p className="fine">Coins in an average LIVE, by the day it started.</p><ul className="nights">{week.map((w) => <li key={w.wd} className={w === best ? "top1" : undefined}><b translate="no">{day(w.wd)}</b><i><u style={{ width: `${(w.coins / w.lives / most) * 100}%` }} /></i><span translate="no">{num(Math.round(w.coins / w.lives))}</span></li>)}</ul></>;
 }
 const LSORT = [["startedAt", "Newest first"], ["coins", "Most coins"], ["people", "Most people"], ["comments", "Most comments"], ["likes", "Most likes"], ["follows", "Most new followers"], ["minutes", "Longest"]] as [keyof All["lives"][number], string][];
 function Lives({ lives, open }: { lives: All["lives"]; open(id: string): void }) {
@@ -191,7 +206,7 @@ function Lives({ lives, open }: { lives: All["lives"]; open(id: string): void })
   const list = [...lives].sort((a, b) => (by === "startedAt" ? b.startedAt.localeCompare(a.startedAt) : Number(b[by]) - Number(a[by])));
   return (
     <>
-      <h3>Every LIVE</h3>
+      
       <Drop label="Order" blank={null} value={by} options={LSORT as [string, string][]} onPick={(v) => setBy(v as keyof All["lives"][number])} />
       <ul className="rooms">{list.slice(0, all ? 400 : 6).map((l) => <li key={l.id}><button onClick={() => open(l.id)}><span className="txt"><b translate="no">{say(l.startedAt.slice(0, 10), true)}</b><span>{`${hours(l.minutes)}, ${num(l.comments)} comments, ${num(l.likes)} likes`}</span></span><span className="sums"><b translate="no">{num(l.people)}</b><small>people</small></span><span className="sums"><b translate="no">{num(l.coins)}</b><small>coins</small></span></button></li>)}</ul>
       {list.length > 6 && <button className="link" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${num(list.length)}`}</button>}
@@ -219,5 +234,5 @@ function Take({ t }: { t: All }) {
     if (r) await give(`gifts ${t.from} to ${t.to}.csv`, csv(r.sent));
   };
   const lives = () => give(`lives ${t.from} to ${t.to}.csv`, [["Started (UTC)", "Minutes", "People", "Most watching", "Comments", "Likes", "New followers", "Shares", "Gifts", "Coins"], ...t.lives.map((l) => [l.startedAt, l.minutes, l.people, l.peak, l.comments, l.likes, l.follows, l.shares, l.gifts, l.coins])].map((r) => r.join(",")).join("\r\n"));
-  return <><h3>Take it with you</h3><p>Files that open in Numbers, Excel or Google Sheets.</p><div className="row2"><button className="b sec" onClick={() => void gifts()}>Every gift</button><button className="b sec" onClick={() => void lives()}>Every LIVE</button></div>{note && <p className="fine" role="status">{note}</p>}</>;
+  return <><p>Files that open in Numbers, Excel or Google Sheets.</p><div className="row2"><button className="b sec" onClick={() => void gifts()}>Every gift</button><button className="b sec" onClick={() => void lives()}>Every LIVE</button></div>{note && <p className="fine" role="status">{note}</p>}</>;
 }

@@ -104,8 +104,8 @@ function Details({ birth, country: home, done }: { birth: Birth; country: string
         </>
       )}
       {note && <p className="trouble" role="status">{note}</p>}
-      <button className="b pri" disabled={busy || !b.month}>Save</button>
-      {birth.month > 0 && <button type="button" className="b sec" onClick={() => void done({ ...birth, month: 0, day: 0 })}><Icon d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7" />Forget my birthday</button>}
+      <button className="b pri" disabled={busy || !b.month || !b.day}>Save</button>
+      {birth.year > 0 && <button type="button" className="b sec" onClick={() => void done({ ...birth, year: 0, time: "", tz: "", lat: null, lon: null, place: "" })}><Icon d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7" />Forget the year and the place</button>}
     </form>
   );
 }

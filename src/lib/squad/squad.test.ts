@@ -40,7 +40,7 @@ async function member(id: string) {
     assert.ok(typeof made === "object");
     const token = await openSession(sql, made.id);
     tokens.set(id, token);
-    assert.ok((await saveProfile(sql, (await whoIs(sql, token))!, { callName: name, adult: true, rules: true, noTiktok: true, country: "IS", map: "off" })).ok);
+    assert.ok((await saveProfile(sql, (await whoIs(sql, token))!, { birth: { month: 6, day: 15 }, callName: name, adult: true, rules: true, noTiktok: true, country: "IS", map: "off" })).ok);
     assert.equal(await meet(sql, (await whoIs(sql, token))!), null);
     assert.ok(await linkDiscord(sql, made.id, id));
   }

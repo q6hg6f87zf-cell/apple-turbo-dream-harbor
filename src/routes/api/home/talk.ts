@@ -3,7 +3,7 @@ import { json } from "@/lib/bridge/auth.server";
 import { allow } from "@/lib/home/accounts.server";
 import { members } from "@/lib/home/guard.server";
 import { jotDown } from "@/lib/home/docs.server";
-import { safeLength, splitNotes } from "@/lib/home/docs";
+import { mayShare, safeLength, splitNotes } from "@/lib/home/docs";
 import { readToday } from "@/lib/home/pocket";
 import { tyroneDid } from "@/lib/home/pocket.server";
 import { eyesOn } from "@/lib/home/media.server";
@@ -67,12 +67,12 @@ export const Route = createFileRoute("/api/home/talk")({
             // Kept even if they stopped him halfway, so the thread reads the way it happened.
             const { said, notes, acts } = splitNotes(all);
             if (said.length > sent) put({ t: said.slice(sent) });
-            if (me.settings.remember) await jotDown(sql, me.id, notes, "quiet").catch(() => undefined);
+            const kept = me.settings.remember ? await jotDown(sql, me.id, notes, "chat", mayShare(text)).catch(() => 0) : 0;
             const did = acts.length ? await tyroneDid(sql, me.id, acts, today).catch(() => []) : [];
             if (did.length) put({ did });
             await (said.trim() ? answer(sql, at, said.trim()) : undo(sql, at)).catch((e: unknown) => console.error("[talk]", e instanceof Error ? e.message : "not kept"));
             if (!said.trim()) put({ id });
-            else if (notes.length && me.settings.remember) put({ kept: notes.length });
+            else if (kept) put({ kept });
             if (!gone) c.close();
           },
           cancel() {

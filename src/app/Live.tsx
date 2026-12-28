@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Guest, Moment, Receipt, RoomRow } from "../lib/home/receipts.server";
 import type { Home } from "../lib/home/shape";
 import type { Pulse } from "../lib/squad/contract";
-import { alerts, getReceipt, getRooms, isPractice, room as roomDo, type Watch } from "./api";
-import { ago, Face, Figures, Icon, num, Pick } from "./bits";
+import { alerts, doc, getAbout, getReceipt, getRooms, isPractice, room as roomDo, type Watch } from "./api";
+import { ago, Face, Figures, Fold, Icon, num, Pick } from "./bits";
 import { TIKTOK } from "./content";
 import type { Engine } from "./engine";
 import { useSpot } from "./spot";
 import { Box, Lever } from "./fields";
+import { tr } from "./lang";
 import { Totals } from "./Totals";
 import { Page } from "./Win";
 
@@ -18,7 +19,7 @@ const long = (r: RoomRow) => { const m = Math.max(1, Math.round((Date.parse(r.en
 const dated = (iso: string) => new Date(iso).toLocaleDateString(lang(), { weekday: "short", month: "short", day: "numeric" });
 
 /** What's on, everything that really happened, and your own LIVE. */
-export function Live({ pulse, home, eggs, claim, say, go }: { pulse: Pulse | null; home: Extract<Home, { state: "in" }>; /** LIVEs you were counted in and haven't claimed for. */ eggs: number; claim(): Promise<void>; say: Say; go: Go }) {
+export function Live({ pulse, home, eggs, claim, say, go, ask }: { /** Something to take to Tyrone. */ ask(q: string): void; pulse: Pulse | null; home: Extract<Home, { state: "in" }>; /** LIVEs you were counted in and haven't claimed for. */ eggs: number; claim(): Promise<void>; say: Say; go: Go }) {
   const live = pulse?.live;
   const week = pulse?.week;
   const drop = pulse?.drop;
@@ -33,7 +34,7 @@ export function Live({ pulse, home, eggs, claim, say, go }: { pulse: Pulse | nul
   return (
     <Page className="live">
       <Pick label="LIVE" value={tab} options={[["now", "Now"], ["past", "Receipts"], ["sums", "Totals"], ["mine", "My LIVE"]]} onPick={setTab} />
-      {tab === "sums" ? <Totals open={setOpen} go={go} start={() => setTab("mine")} /> : tab === "past" ? <Past rooms={rooms} open={setOpen} /> : tab === "mine" ? <Mine watch={rooms?.watch} rooms={rooms?.squad.filter((r) => r.mine) ?? []} open={setOpen} load={load} say={say} go={go} /> : (<>
+      {tab === "sums" ? <Totals open={setOpen} go={go} ask={ask} start={() => setTab("mine")} /> : tab === "past" ? <Past rooms={rooms} open={setOpen} /> : tab === "mine" ? <Mine watch={rooms?.watch} rooms={rooms?.squad.filter((r) => r.mine) ?? []} open={setOpen} load={load} say={say} go={go} ask={ask} /> : (<>
       <div className={`air${live ? " on" : ""}`}>
         <img src="/icons/live.webp" alt="" />
         <h3>{live ? "Brent is LIVE" : "Nobody's on the air"}</h3>
@@ -54,8 +55,7 @@ export function Live({ pulse, home, eggs, claim, say, go }: { pulse: Pulse | nul
         </>
       ) : null}
       {week && week.people > 0 && <><h3>This week</h3><Figures items={[["people", week.people], ["comments", week.comments], [week.lives === 1 ? "LIVE" : "LIVEs", week.lives]]} /></>}
-      <h3>Showing up pays</h3>
-      <dl className="facts tall"><div><dt>An egg and 10 dust</dt><dd>For every LIVE you say something in.</dd></div><div><dt>Egg drops</dt><dd>20 minutes in, then every hour he's on.</dd></div><div><dt>Moon Points</dt><dd>They move you up the Standings and unlock the best paint.</dd></div></dl>
+      <Fold title="Showing up pays"><dl className="facts tall"><div><dt>An egg and 10 dust</dt><dd>For every LIVE you say something in.</dd></div><div><dt>Egg drops</dt><dd>20 minutes in, then every hour he's on.</dd></div><div><dt>Moon Points</dt><dd>They move you up the Standings and unlock the best paint.</dd></div></dl></Fold>
       </>)}
     </Page>
   );
@@ -84,8 +84,24 @@ function Past({ rooms, open }: { rooms: { brent: RoomRow[]; squad: RoomRow[] } |
     </>
   );
 }
+/** In their own words, so his advice fits the LIVEs they're really doing. */
+function AboutMine({ ask }: { ask(q: string): void }) {
+  const [was, setWas] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [note, setNote] = useState("");
+  useEffect(() => { void getAbout().then((a) => { if (a !== null) { setWas(a); setText(a); } }); }, []);
+  if (was === null) return null;
+  return (
+    <>
+      <h3>Tell Tyrone about your LIVEs</h3>
+      <label className="paper"><b>What they're like</b><span>What you do, who turns up, what you're after, and anything you won't do. Only he reads it.</span><textarea translate="no" rows={5} maxLength={2000} value={text} onChange={(e: { target: { value: string } }) => { setText(e.target.value); setNote(""); }} placeholder={tr("I play guitar and take requests, most nights around nine. I'd like more people talking. I never beg for gifts.")} /></label>
+      {note && <p className="fine" role="status">{note}</p>}
+      <div className="row2"><button className="b pri" disabled={text === was} onClick={async () => { const r = await doc({ about: text }); if (r.ok) setWas(text); setNote(r.ok ? "He's read it." : "That didn't save. Try again in a moment."); }}>Save it</button><button className="b sec" disabled={!was || text !== was} onClick={() => ask(tr("You've read what my LIVEs are like. Going by that and my numbers, how can I make them better?"))}>Ask him for ideas</button></div>
+    </>
+  );
+}
 const EARS: Record<string, string> = { nokey: "", new: "Ready. He's on his way over to look.", listening: "You're LIVE and he's watching.", next: "You're LIVE and he's watching.", shift: "You're LIVE and he's watching.", relieved: "You're LIVE and he's watching.", off: "Ready and waiting. You weren't LIVE last time he looked.", ended: "Your last LIVE is saved below.", badkey: "TikTok's turning him away right now. Brent can fix that.", busy: "He's watching as many LIVEs as he can right now.", lost: "The line to TikTok dropped. He'll try again shortly.", claim: "He can see you, but he needs that code first." };
-function Mine({ watch, rooms, open, load, say, go }: { watch?: Watch; rooms: RoomRow[]; open(id: string): void; load(): Promise<void>; say: Say; go: Go }) {
+function Mine({ watch, rooms, open, load, say, go, ask }: { ask(q: string): void; watch?: Watch; rooms: RoomRow[]; open(id: string): void; load(): Promise<void>; say: Say; go: Go }) {
   const [note, setNote] = useState("");
   if (!watch) return <p className="soft" role="status">Warming up the antenna.</p>;
   const state = !watch.proven && ["listening", "next", "shift", "relieved"].includes(watch.state) ? "claim" : watch.state;
@@ -114,6 +130,7 @@ function Mine({ watch, rooms, open, load, say, go }: { watch?: Watch; rooms: Roo
       {watch.on && watch.proven && <p className="fine">It stays on until you switch it off. He looks for you every ten minutes or so, and that button brings him straight over.</p>}
       {watch.on && <p className="fine">Everybody in the squad can see its receipts. Tell your viewers Tyrone's in the room. You can delete any LIVE afterwards.</p>}
       <p className="fine">Running a loveaway? Start one in <button className="link" onClick={() => go("draws")}>Draws</button> and gifts from your LIVE can fill the list by themselves.</p>
+      <AboutMine ask={ask} />
       {rooms.length > 0 && <><h3>Your LIVEs so far</h3><ul className="rooms">{rooms.map((r) => <Row key={r.id} r={r} open={open} />)}</ul></>}
     </>
   );

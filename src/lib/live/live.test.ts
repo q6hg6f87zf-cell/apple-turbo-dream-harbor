@@ -231,7 +231,7 @@ async function member(username: string, extra: object = {}) {
   assert.ok(typeof made === "object");
   const token = await openSession(sql, made.id);
   const who = async () => (await whoIs(sql, token))!;
-  const r = await saveProfile(sql, await who(), { callName: username, adult: true, rules: true, noTiktok: true, country: "IS", map: "on", ...extra });
+  const r = await saveProfile(sql, await who(), { birth: { month: 6, day: 15 }, callName: username, adult: true, rules: true, noTiktok: true, country: "IS", map: "on", ...extra });
   assert.ok(r.ok, r.ok ? "" : r.field);
   assert.equal(await meet(sql, await who()), null);
   return who;

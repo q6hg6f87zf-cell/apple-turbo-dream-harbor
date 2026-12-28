@@ -23,7 +23,7 @@ export const Icon = ({ d }: { d: string }) => (
 
 type Shot = { pic: Promise<string>; wants: number };
 const shots = new Map<string, Shot>();
-function shot({ perch: _p, plate: _q, ...mini }: Mini, kind: "face" | "full", px: number): Shot {
+function shot({ perch: _p, plate: _q, ...mini }: Mini, kind: "face" | "full" | "pack", px: number): Shot {
   const key = `${kind}${px}${JSON.stringify(mini)}`;
   let s = shots.get(key);
   if (!s) {
@@ -38,9 +38,9 @@ function shot({ perch: _p, plate: _q, ...mini }: Mini, kind: "face" | "full", px
   return s;
 }
 /** A picture of a mini, taken once and kept for as long as the page is open. */
-export const snap = (mini: Mini, kind: "face" | "full" = "face", px = 176) => shot(mini, kind, px).pic;
+export const snap = (mini: Mini, kind: "face" | "full" | "pack" = "face", px = 176) => shot(mini, kind, px).pic;
 /** Somebody's mini Tyrone, dressed the way they dressed him. Waits until it's nearly on screen before it's drawn. */
-export function MiniPic({ mini, kind = "face", px = 176, className = "" }: { mini: Mini; kind?: "face" | "full"; px?: number; className?: string }) {
+export function MiniPic({ mini, kind = "face", px = 176, className = "" }: { mini: Mini; kind?: "face" | "full" | "pack"; px?: number; className?: string }) {
   const el = useRef<HTMLImageElement>(null);
   const [src, setSrc] = useState("");
   const key = JSON.stringify({ ...mini, perch: undefined, plate: undefined });
@@ -137,4 +137,9 @@ export function Sheet({ title, close, busy, className = "", children }: { title:
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => { box.current?.showModal(); }, []);
   return <dialog ref={box} className={`lore sheet ${className}`} aria-label={title} onCancel={(e: { preventDefault(): void }) => busy && e.preventDefault()} onClose={close}><header><h2>{title}</h2><button aria-label="Close" disabled={busy} onClick={() => box.current?.close()}><Icon d="M5 5l14 14M19 5L5 19" /></button></header>{children}</dialog>;
+}
+/** Something worth having that isn't worth looking at every time. Nothing inside it loads until it's opened. */
+export function Fold({ title, side = "", open = false, children }: { title: string; /** A word or a number on the right. */ side?: string; open?: boolean; children: ReactNode }) {
+  const [on, setOn] = useState(open);
+  return <section className="fold"><h3><button aria-expanded={on} onClick={() => setOn(!on)}><span>{title}</span>{side && <small translate="no">{side}</small>}<Icon d="M6 9l6 6 6-6" /></button></h3>{on && <div>{children}</div>}</section>;
 }

@@ -1,5 +1,7 @@
 import type { Sql } from "@/lib/db";
-import { BLANK_MEMORY, jot, MOST_MEMORY, readDoc } from "./docs";
+import { SKILLS_MD } from "./coach";
+import { BLANK_MEMORY, isBlank, jotAll, MOST_MEMORY, readDoc, withBasics, type Jot } from "./docs";
+import type { Profile } from "./shape";
 import { SOUL_MD } from "./soul";
 
 /** Soul and memories. Saving writes a new page and leaves the old ones, so nothing's ever lost to a slip or an update. */
@@ -13,6 +15,26 @@ export async function saveSoul(sql: Sql, v: unknown) {
   if (body.length < 40) return false;
   await sql.query("insert into squad_doc (kind, body) values ('soul', $1)", [body]);
   return true;
+}
+/** skills.md: how he helps people with their LIVEs. */
+export async function readSkills(sql: Sql) {
+  return (await sql.query<{ body: string }>("select body from squad_doc where kind = 'skills' order by id desc limit 1"))[0]?.body ?? SKILLS_MD;
+}
+export async function saveSkills(sql: Sql, v: unknown) {
+  const body = readDoc(v, 20_000);
+  if (body.length < 40) return false;
+  await sql.query("insert into squad_doc (kind, body) values ('skills', $1)", [body]);
+  return true;
+}
+/** What somebody says their own LIVEs are like. Only they and Tyrone see it. */
+export const MOST_ABOUT = 2000;
+export async function readAbout(sql: Sql, id: string) {
+  return (await sql.query<{ body: string }>("select body from squad_doc where kind = 'live' and account_id = $1 order by id desc limit 1", [id]))[0]?.body ?? "";
+}
+export async function saveAbout(sql: Sql, id: string, v: unknown) {
+  const body = readDoc(v, MOST_ABOUT);
+  if (body !== (await readAbout(sql, id))) await sql.query("insert into squad_doc (kind, account_id, body) values ('live', $1, $2)", [id, body]);
+  return body;
 }
 export async function readMemory(sql: Sql, id: string) {
   return (await sql.query<{ body: string }>("select body from squad_doc where kind = 'memory' and account_id = $1 order by id desc limit 1", [id]))[0]?.body ?? BLANK_MEMORY;
@@ -29,10 +51,17 @@ export async function saveMemory(sql: Sql, id: string, v: unknown, by: "me" | "t
 export async function forgetAll(sql: Sql, id: string) {
   await sql.query("delete from squad_doc where kind = 'memory' and account_id = $1", [id]);
 }
-export async function jotDown(sql: Sql, id: string, notes: string[], where: "open" | "quiet") {
-  if (!notes.length) return;
-  let md = await readMemory(sql, id);
-  let changed = false;
-  for (const n of notes) { const next = jot(md, n, where); if (next) { md = next; changed = true; } }
-  if (changed) await saveMemory(sql, id, md, "tyrone");
+/** What they told him at the door, on the page before they've said a word to him, and kept in step after that. */
+export async function keepBasics(sql: Sql, id: string, p: Profile, joined = "") {
+  const was = await readMemory(sql, id);
+  const next = withBasics(was, p, joined);
+  if (next !== was && !(isBlank(was) && isBlank(next))) await saveMemory(sql, id, next, "tyrone");
+}
+/** Writes down, changes or lets go of what he's noted. Returns how many things he had to say, if the page changed. */
+export async function jotDown(sql: Sql, id: string, notes: Jot[], where: "chat" | "fire", share = false): Promise<number> {
+  if (!notes.length) return 0;
+  const next = jotAll(await readMemory(sql, id), notes, where, share);
+  if (!next) return 0;
+  await saveMemory(sql, id, next, "tyrone");
+  return notes.length;
 }

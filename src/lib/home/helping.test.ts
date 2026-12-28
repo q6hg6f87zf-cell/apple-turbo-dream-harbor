@@ -7,7 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { FAQ, search } from "../../app/faq";
 import type { Sql } from "../db";
 import { join, makeOwner, meet, openSession, readPage, saveProfile, visit, whoIs, type Account } from "./accounts.server";
-import { dayOf, play, readBag, START_BAG, waiting, type Facts } from "./bag";
+import { dayOf, play, readBag, START_BAG, statsOf, waiting, type Facts } from "./bag";
 import { CRITTERS, inSlot } from "./goods";
 import { loadMedia, saveMedia } from "./media.server";
 import { doIt, readPurse } from "./purse.server";
@@ -15,7 +15,10 @@ import { saveStory, stories } from "./stories.server";
 import { helpOf, perkLine, TALES } from "./tales";
 import { KINDS, LOCKED, readAsk, topicsOf } from "./tickets";
 import { addToMine, answer, deskTickets, dropTicket, helpDots, knock, myTickets, openTicket, readDeskOne, readMine, setState } from "./tickets.server";
-import { away, CARDS, FIRST, haul, LENGTHS, oddsOf, openTo, PLACES, type Trip } from "./trips";
+import { kinOf, levelOf, NO_SKILLS, SKILLS, spare, TOP_KIN, TOP_SKILL } from "./growth";
+import { momentOf, MOMENTS } from "./moments";
+import { dress, readLook } from "./shape";
+import { away, CARDS, chance, FIRST, haul, LENGTHS, oddsOf, openTo, PACKS, PLACES, route, settle, stopAt, type Crew, type Trip } from "./trips";
 
 const pg = new PGlite();
 const sql = { query: async (text: string, params: unknown[] = []) => (await pg.query(text, params)).rows } as unknown as Sql;
@@ -31,7 +34,7 @@ async function person(username: string): Promise<Account> {
   assert.ok("id" in r, JSON.stringify(r));
   const token = await openSession(sql, r.id);
   const me = async () => (await whoIs(sql, token))!;
-  assert.ok((await saveProfile(sql, await me(), { callName: username, adult: true, rules: true, tiktok: username, country: "US", region: "Texas", map: "off" })).ok);
+  assert.ok((await saveProfile(sql, await me(), { callName: username, adult: true, rules: true, birth: { month: 6, day: 15 }, tiktok: username, country: "US", region: "Texas", map: "off" })).ok);
   await meet(sql, await me());
   return me();
 }
@@ -53,7 +56,7 @@ test("every critter has art, a story and a job, and every place has postcards", 
 test("Georgie goes, can't be hurried, and comes back with what he found", () => {
   const t0 = Date.parse("2026-12-27T18:00:00Z");
   const bag = readBag({ ...START_BAG, critters: { "black-wolf": 1 } });
-  const go = (b = bag, to = PLACES[0].id, pal = "") => play(b, { do: "trip", to, pal, h: 4 }, NOBODY, t0, 0.5);
+  const go = (b = bag, to = PLACES[0].id, pal = "") => play(b, { do: "trip", to, pal, h: 4, pack: "satchel" }, NOBODY, t0, 0.5);
   assert.deepEqual([go(bag, PLACES[FIRST].id), go(bag, "narnia"), go(bag, PLACES[0].id, "bull-moose")].map((r) => !r.ok && r.error), ["locked", "locked", "locked"]);
   const out = go(bag, PLACES[0].id, "black-wolf");
   assert.ok(out.ok);
@@ -62,7 +65,7 @@ test("Georgie goes, can't be hurried, and comes back with what he found", () => 
   assert.equal(waiting(out.bag, NOBODY, t0 + 1000).home, false);
   assert.ok(!play(out.bag, { do: "home" }, NOBODY, out.bag.trip!.back - 1, 0.5).ok);
   const back = play(readBag(JSON.parse(JSON.stringify(out.bag))), { do: "home" }, NOBODY, out.bag.trip!.back + 9e9, 0.1);
-  assert.ok(back.ok && back.bag.trip === null && back.bag.trips === 1 && back.gave.dust === 14);
+  assert.ok(back.ok && back.bag.trip === null && back.bag.trips === 1 && back.gave.dust! >= 14 && back.gave.stops!.every((x) => x.alone));
   assert.equal(back.gave.opened, PLACES[FIRST].id);
   assert.ok(openTo(PLACES[FIRST].id, 1) && !openTo(PLACES[FIRST].id, 0) && openTo("station", 0, true));
   assert.ok(!play(back.bag, { do: "home" }, NOBODY, t0 + 9e9, 0.1).ok, "and he can't come back twice");
@@ -70,25 +73,73 @@ test("Georgie goes, can't be hurried, and comes back with what he found", () => 
   assert.ok(early.ok && early.bag.dust === bag.dust && early.bag.trip === null);
 });
 
+const crew = (pal = "", more: Partial<Crew> = {}): Crew => ({ pal, kin: 1, pack: "satchel", skills: NO_SKILLS, ...more });
+const EXPERT = Object.fromEntries(SKILLS.map((k) => [k, TOP_SKILL])) as typeof NO_SKILLS;
+let seed = 7;
+const roll = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
 test("what he finds is as likely as the screen says", () => {
-  let x = 7;
-  const roll = () => (x = (x * 48271) % 2147483647) / 2147483647;
-  for (const [h, pal] of [[1, ""], [8, ""], [8, "moon-jelly"], [4, "antenna-wisp"]] as const) {
-    const t: Trip = { to: "peaks", pal, h, at: 0, back: 1 };
+  for (const [h, c] of [[1, crew()], [8, crew()], [8, crew("moon-jelly")], [4, crew("antenna-wisp", { kin: 6 })], [8, crew("", { pack: "crater", skills: { ...NO_SKILLS, courage: 5, curiosity: 3 } })]] as const) {
+    const t: Trip = { to: "peaks", pal: c.pal, h, at: 0, back: 1, pack: c.pack, stops: [] };
     const N = 20_000;
-    let eggs = 0;
-    let cards = 0;
-    let first = 0;
-    for (let i = 0; i < N; i += 1) { const r = haul(t, {}, roll()); eggs += Number(r.egg); cards += Number(Boolean(r.card)); first += Number(r.card?.id === "peaks-1"); }
-    const o = oddsOf(h, pal);
-    assert.ok(Math.abs(eggs / N - o.egg) < 0.012, `${h}h ${pal} eggs ${eggs / N} not ${o.egg}`);
-    assert.ok(Math.abs(cards / N - o.card) < 0.015, `${h}h ${pal} cards ${cards / N} not ${o.card}`);
+    let [eggs, cards, first] = [0, 0, 0];
+    for (let i = 0; i < N; i += 1) { const r = haul(t, {}, c, roll()); eggs += Number(r.egg); cards += Number(Boolean(r.card)); first += Number(r.card?.id === "peaks-1"); }
+    const o = oddsOf(h, c);
+    assert.ok(Math.abs(eggs / N - o.egg) < 0.012, `${h}h ${c.pal} eggs ${eggs / N} not ${o.egg}`);
+    assert.ok(Math.abs(cards / N - o.card) < 0.015, `${h}h ${c.pal} cards ${cards / N} not ${o.card}`);
     assert.ok(Math.abs(first / cards - 0.5) < 0.03, "both cards turn up as often");
   }
-  assert.equal(haul({ to: "peaks", pal: "", h: 8, at: 0, back: 1 }, { "peaks-1": "", "peaks-2": "" }, 0.01).card, null, "never the same one twice");
-  // The longest trips, all day long, stay below what a couple of eggs cost.
-  const best = Math.max(...LENGTHS.flatMap((l) => ["", ...CRITTERS.map((c) => c.id)].map((p) => (oddsOf(l.h, p).dust * 86_400_000) / away(l.h, p))));
-  assert.ok(best < 200, `${best} dust a day`);
+  assert.equal(haul({ to: "peaks", pal: "", h: 8, at: 0, back: 1, pack: "satchel", stops: [] }, { "peaks-1": "", "peaks-2": "" }, crew(), 0.01).card, null, "never the same one twice");
+  // Out and back all day long, a new Georgie finds a handful of eggs' worth. One who's learned everything there is does well, not wild.
+  const best = (c: (pal: string) => Crew) => Math.max(...LENGTHS.flatMap((l) => ["", ...CRITTERS.map((x) => x.id)].flatMap((p) => Object.keys(PACKS).map((pack) => (oddsOf(l.h, { ...c(p), pack }).dust * 86_400_000) / away(l.h, { ...c(p), pack })))));
+  assert.ok(best((p) => crew(p)) < 250, `${best((p) => crew(p))} dust a day`);
+  assert.ok(best((p) => crew(p, { kin: TOP_KIN, skills: EXPERT })) < 420, `${best((p) => crew(p, { kin: TOP_KIN, skills: EXPERT }))} dust a day`);
+});
+test("on the way: two choices at a time, no peeking, and nothing's lost by leaving it to him", () => {
+  assert.equal(new Set(MOMENTS.map((m) => m.id)).size, MOMENTS.length);
+  for (const p of PLACES) assert.equal(MOMENTS.filter((m) => m.place === p.id).length, 2, p.id);
+  for (const m of MOMENTS) assert.ok(SKILLS.includes(m.ways[0].skill) && SKILLS.includes(m.ways[1].skill) && m.ways[0].skill !== m.ways[1].skill && m.miss, m.id);
+  for (const [h, n] of [[1, 1], [4, 2], [8, 3]] as const) for (const p of PLACES) for (let i = 0; i < 20; i += 1) { const r = route(p.id, h, roll()); assert.equal(r.length, n); assert.equal(new Set(r.map((x) => x.m)).size, n); assert.ok(r.every((x) => ["road", p.id].includes(x.m.replace(/-\d$/, "")))); }
+  const t0 = Date.parse("2026-12-27T18:00:00Z");
+  const out = play(readBag({ ...START_BAG, critters: { "alley-fox": 1 } }), { do: "trip", to: "peaks", pal: "alley-fox", h: 8, pack: "satchel" }, NOBODY, t0, 0.3);
+  assert.ok(out.ok);
+  const [b, t] = [out.bag, out.bag.trip!];
+  assert.deepEqual([play(b, { do: "way", i: 0, pick: 0 }, NOBODY, t0 + 5, 0.1), play(b, { do: "way", i: 9, pick: 0 }, NOBODY, t.back - 1, 0.1), play(b, { do: "way", i: 0, pick: 0 }, NOBODY, t.back + 1, 0.1)].map((r) => !r.ok && r.error), ["nothing", "nothing", "nothing"]);
+  const one = play(b, { do: "way", i: 0, pick: 1 }, NOBODY, stopAt(t, 0) + 1, 0.01);
+  assert.ok(one.ok && one.gave.stop!.ok && one.gave.stop!.pick === 1 && !one.bag.trip!.stops[1].ok);
+  assert.ok(!play(one.bag, { do: "way", i: 0, pick: 0 }, NOBODY, stopAt(t, 0) + 2, 0.01).ok, "no second goes");
+  const home = play(readBag(JSON.parse(JSON.stringify(one.bag))), { do: "home" }, NOBODY, t.back, 0.42);
+  assert.ok(home.ok && home.gave.stops!.length === 3 && !home.gave.stops![0].alone && home.gave.stops![1].alone && home.gave.xp! > 40 && home.gave.kin! > 30);
+  assert.deepEqual([home.bag.been.peaks, home.bag.tales.length, home.bag.xp, home.bag.kin["alley-fox"]], [1, 1, home.gave.xp, home.gave.kin]);
+  assert.equal(home.gave.grew, 2, "a long trip's enough for a first level");
+  assert.ok(!statsOf(home.bag, NOBODY).patches!.includes("peaks") && statsOf({ ...home.bag, been: { peaks: 2 } }, NOBODY).patches!.includes("peaks"));
+  // The chance on the button is the chance there is, and it's never hopeless or certain.
+  const m = momentOf("peaks-1")!;
+  for (const c of [crew(), crew("porcupine", { kin: 10, skills: EXPERT }), crew("", { skills: { ...NO_SKILLS, courage: 4 } })]) {
+    let won = 0;
+    for (let i = 0; i < 20_000; i += 1) won += Number(settle({ m: m.id }, 0, c, roll()).ok);
+    assert.ok(Math.abs(won / 20_000 - chance("courage", c)) < 0.012 && chance("courage", c) >= 0.5 && chance("courage", c) <= 0.95);
+  }
+});
+test("getting better at things: points come from learning, and can't be spent twice", () => {
+  assert.deepEqual([levelOf(0).level, levelOf(29).level, levelOf(30).level, levelOf(70).level, levelOf(1e9).level], [0, 0, 1, 2, 50]);
+  assert.deepEqual([kinOf(0).level, kinOf(20).level, kinOf(59).level, kinOf(60).level, kinOf(900).level, kinOf(1e9).level], [1, 2, 2, 3, 10, 10]);
+  const b = readBag({ ...START_BAG, xp: 71 });
+  assert.equal(spare(b.xp, b.skills), 2);
+  const one = play(b, { do: "learn", skill: "kindness" }, NOBODY, 0, 0);
+  assert.ok(one.ok && one.bag.skills.kindness === 1);
+  const two = one.ok ? play(one.bag, { do: "learn", skill: "kindness" }, NOBODY, 0, 0) : one;
+  assert.ok(two.ok && !play(two.bag, { do: "learn", skill: "speed" }, NOBODY, 0, 0).ok);
+  assert.ok(!play(readBag({ ...START_BAG, xp: 1e6, skills: EXPERT }), { do: "learn", skill: "speed" }, NOBODY, 0, 0).ok, "ten's the top");
+  assert.deepEqual(readBag({ skills: { speed: 99, magic: 4 }, kin: { "alley-fox": 5, dragon: 9 }, been: { peaks: 2, narnia: 4 }, tales: [{ to: "narnia" }] } as never).skills, { ...NO_SKILLS, speed: 10 });
+});
+test("packs: only the ones they own, only patches they've earned, and it stays off at home unless they say", () => {
+  const s = { points: 0, lives: 0, streak: 0, critters: [], run: 0, trail: 0, hop: 0, maps: 0, got: [] as string[], owner: false, patches: ["lake"] };
+  const want = readLook({ kit: { pack: "chest", main: "#112233", flap: "red", patch: "lake", home: true } });
+  assert.deepEqual(want.kit, { pack: "chest", main: "#112233", flap: "#6a3a20", patch: "lake", home: true });
+  assert.deepEqual([dress(want, s).kit.pack, dress(want, { ...s, got: ["pack:chest"] }).kit.pack, dress(want, { ...s, patches: [] }).kit.patch], ["satchel", "chest", ""]);
+  assert.equal(dress(want, s).mini.kit?.main, "#112233");
+  assert.equal(dress(readLook({ ...want, kit: { ...want.kit, home: false } }), s).mini.kit, undefined);
+  assert.ok(!play(readBag(START_BAG), { do: "trip", to: "peaks", pal: "", h: 1, pack: "chest" }, NOBODY, 0, 0.5).ok, "and not on a trip either");
 });
 
 test("a visit is one porch a day, seen by whoever lives there", async () => {

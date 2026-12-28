@@ -157,7 +157,9 @@ export async function makeMini(look) {
   const full = look.hat && look.hat !== 'none' && !['phones', 'fox', 'antlers', 'halo', 'flowers'].includes(look.hat), ant = new T.Group(); ant.position.set(full ? -.185 : -.08, .27, full ? -.1 : 0); if (full) ant.rotation.z = .22; ant.add(put(P.antenna, metal));
   const top = new T.Group(); top.position.y = .1; (TOPS[look.top] ?? TOPS.ball)(top, c, tick, P); ant.add(top); body.add(ant);
   const hat = new T.Group(); hat.position.set(0, .196, .01); HATS[look.hat]?.(hat, c, tick); body.add(hat);
-  const back = new T.Group(); back.position.z = -.18; BACKS[look.back]?.(back, c, tick); body.add(back);
+  const back = new T.Group(); back.position.z = -.18; const packed = Boolean(look.kit); if (!packed) BACKS[look.back]?.(back, c, tick); body.add(back);
+  // Only loaded for somebody who's wearing one.
+  if (packed) back.add(await (await import('./packs.js')).makePack({ T, PI, col, put, flat, glow, ball, lathe, tube, slab, paint }, look.kit, look.rider, tick));
   const wheel = new T.Group(); wheel.position.y = .11; const tyre = look.wheel === 'moon' ? paint('moon', '#fff', '#fff') : flat('#2b2130', .65); if (look.wheel === 'moon') { tyre.emissive = col('#ffe9b0'); tyre.emissiveIntensity = .25; } wheel.add(put(P.wheel, tyre), put(P.hub, look.wheel === 'gold' ? flat('#ffbd3f', .2, 1) : metal)); WHEELS[look.wheel]?.(wheel, c); rig.add(wheel, body);
   const air = aura(look.aura, tick); rig.add(air); if (back.userData.wait) await back.userData.wait;
   let act = null, at = 0, last = 0, roll = 0;
@@ -231,8 +233,8 @@ export function shoot(look, kind = 'face', px = 192, wanted = () => true) {
     if (!wanted()) throw new Error('nobody waiting');
     booth ??= (() => { const gl = renderer(document.createElement('canvas'), { preserveDrawingBuffer: true }), scene = new T.Scene(); light(gl, scene); return { gl, scene, cam: new T.PerspectiveCamera(22, 1, .1, 20) }; })();
     const { gl, scene, cam } = booth, m = await makeMini(look); gl.setSize(px, px, false); scene.add(m.root); PX.value = px / 2;
-    const tall = ['wizard', 'crown', 'halo', 'antlers', 'party', 'toque', 'tophat', 'cowboy', 'chef', 'santa', 'pirate', 'frog', 'astro', 'miner', 'beanie'].includes(look.hat) || ['note', 'snowflake', 'satellite', 'planet'].includes(look.top); const [h, y] = kind === 'full' ? [look.back === 'balloon' || look.back === 'flag' ? 1.62 : look.back === 'wings' || look.back === 'moth' || look.back === 'cape' || look.back === 'surf' || look.back === 'butterfly' || look.back === 'sword' || look.aura !== 'none' ? 1.3 : 1.2, look.back === 'balloon' || look.back === 'flag' ? .72 : .57] : look.hat === 'astro' ? [1.2, .6] : [tall ? 1.02 : .9, tall ? .66 : .58];
-    m.root.rotation.y = kind === 'full' ? -.38 : -.24; cam.position.set(0, y + .12, h / (2 * Math.tan(11 * PI / 180))); cam.lookAt(0, y, 0); cam.updateProjectionMatrix();
+    const tall = ['wizard', 'crown', 'halo', 'antlers', 'party', 'toque', 'tophat', 'cowboy', 'chef', 'santa', 'pirate', 'frog', 'astro', 'miner', 'beanie'].includes(look.hat) || ['note', 'snowflake', 'satellite', 'planet'].includes(look.top); const carrying = look.kit && kind !== 'face'; const [h, y] = kind === 'pack' ? look.rider ? [1.62, .72] : ['lamp', 'radio'].includes(look.kit?.pack) ? [1.42, .68] : [1.2, .56] : carrying ? [look.rider ? 1.5 : 1.24, look.rider ? .68 : .6] : kind === 'full' ? [look.back === 'balloon' || look.back === 'flag' ? 1.62 : look.back === 'wings' || look.back === 'moth' || look.back === 'cape' || look.back === 'surf' || look.back === 'butterfly' || look.back === 'sword' || look.aura !== 'none' ? 1.3 : 1.2, look.back === 'balloon' || look.back === 'flag' ? .72 : .57] : look.hat === 'astro' ? [1.2, .6] : [tall ? 1.02 : .9, tall ? .66 : .58];
+    m.root.rotation.y = kind === 'pack' ? Math.PI - .4 : carrying ? -.62 : kind === 'full' ? -.38 : -.24; cam.position.set(0, y + .12, h / (2 * Math.tan(11 * PI / 180))); cam.lookAt(0, y, 0); cam.updateProjectionMatrix();
     U.t.value = 2.4; m.step(2.4); m.body.rotation.z = 0; gl.render(scene, cam); scene.remove(m.root);
     const url = await new Promise((ok, no) => gl.domElement.toBlob(b => b ? ok(URL.createObjectURL(b)) : no(new Error('blank')), 'image/png')); m.dispose(); return url;
   });

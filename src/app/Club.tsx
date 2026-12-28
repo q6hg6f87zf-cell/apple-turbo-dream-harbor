@@ -4,7 +4,7 @@ import { critter, CRITTERS, ODDS, RARITIES, WAYS, type Rarity, type Way } from "
 import type { Look } from "../lib/home/shape";
 import { perkLine, TALES } from "../lib/home/tales";
 import type { Club as Purse } from "./api";
-import { Count, num, Pick } from "./bits";
+import { Count, Fold, num, Pick } from "./bits";
 import { FoilCard } from "./cards";
 import type { Engine } from "./engine";
 import { useSpot } from "./spot";
@@ -32,10 +32,15 @@ export function MoonClub({ purse, act, look, onPet, say, go, start }: { purse: P
   const [tab, setTab] = useState(start);
   useSpot(`club.${tab}`);
   const [open, setOpen] = useState<string | null>(null);
-  const [kind, setKind] = useState<Rarity | "all">("all");
   const mine = purse.bag.critters;
   const found = Object.keys(mine).length;
-  const list = CRITTERS.filter((c) => kind === "all" || c.rarity === kind);
+  const pen = (c: (typeof CRITTERS)[number]) => (
+    <li key={c.id}><button className={`pen t-${c.rarity}${mine[c.id] ? "" : " dark"}`} onClick={() => setOpen(c.id)} aria-label={mine[c.id] ? `${c.name}, ${c.rarity}, you have ${mine[c.id]}` : `Not found yet: ${c.name}, ${c.rarity}`}>
+      <img src={`/critters/face/${c.id}.webp`} alt="" loading="lazy" />
+      <b>{c.name}</b><small>{cap(c.rarity)}</small>
+      {mine[c.id] > 1 && <em>{mine[c.id]}</em>}
+    </button></li>
+  );
   return (
     <Page className="club">
       <PurseBar purse={purse} />
@@ -43,17 +48,9 @@ export function MoonClub({ purse, act, look, onPet, say, go, start }: { purse: P
       <div className="duo" data-tab={tab}>
         <div className="mine-side">
           <div className="tally"><h3>{found === CRITTERS.length ? "Every last one" : `${found} of ${CRITTERS.length} found`}</h3><i className="meter"><u style={{ width: `${Math.max(3, (found / CRITTERS.length) * 100)}%` }} /></i></div>
-          <Pick label="Rarity" value={kind} options={[["all", "All"], ...RARITIES.map((r): [Rarity, string] => [r, cap(r)])]} onPick={setKind} />
-          <ul className="pens">
-            {list.map((c) => (
-              <li key={c.id}><button className={`pen t-${c.rarity}${mine[c.id] ? "" : " dark"}`} onClick={() => setOpen(c.id)} aria-label={mine[c.id] ? `${c.name}, ${c.rarity}, you have ${mine[c.id]}` : `Not found yet: ${c.name}, ${c.rarity}`}>
-                <img src={`/critters/face/${c.id}.webp`} alt="" loading="lazy" />
-                <b>{c.name}</b><small>{cap(c.rarity)}</small>
-                {mine[c.id] > 1 && <em>{mine[c.id]}</em>}
-              </button></li>
-            ))}
-          </ul>
+          <ul className="pens">{CRITTERS.filter((c) => mine[c.id]).map(pen)}</ul>
           {!found && <p className="soft">Nobody's moved in yet. Your first egg is waiting under Acquire / Hatch.</p>}
+          {found < CRITTERS.length && <Fold title="Still out there" side={num(CRITTERS.length - found)} open={found < 3}><ul className="pens">{CRITTERS.filter((c) => !mine[c.id]).map(pen)}</ul></Fold>}
         </div>
         <div className="more-side"><Acquire purse={purse} act={act} say={say} go={go} show={(id) => { setTab("mine"); setOpen(id); }} /></div>
       </div>
@@ -157,9 +154,10 @@ function Acquire({ purse, act, say, go, show }: { purse: Purse; act: Do; say: En
         <Way icon="arcade" name="The arcade" text="Up to 60 dust a day for playing." act={<button className="b sec" onClick={() => go("arcade")}>Play</button>} />
       </ul>
 
-      <h3>What's in an egg</h3>
+      <Fold title="What's in an egg">
       <dl className="facts">{RARITIES.map((r) => <div key={r}><dt>{cap(r)}</dt><dd>{ODDS[r]}%</dd></div>)}</dl>
       <p className="fine">Go {PITY - 1} eggs without a rare one and the next is rare for sure. A critter you already have turns into dust. Nothing here can be bought with real money.</p>
+      </Fold>
     </>
   );
 }

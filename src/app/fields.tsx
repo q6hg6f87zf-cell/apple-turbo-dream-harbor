@@ -135,8 +135,8 @@ export function BirthDay({ birth, set }: { birth: Birth; set(b: Birth): void }) 
   const days = birth.month ? new Date(2000, birth.month, 0).getDate() : 31;
   return (
     <div className="bday">
-      <Drop label="Month" value={String(birth.month || "")} options={MONTHS.map((_, i) => [String(i + 1), monthName(i)])} onPick={(v) => { const month = Number(v); set(month ? { ...birth, month, day: Math.min(birth.day || 1, new Date(2000, month, 0).getDate()) } : NO_BIRTH); }} />
-      <Drop label="Day" value={String(birth.day || "")} options={Array.from({ length: days }, (_, i) => [String(i + 1), String(i + 1)])} onPick={(v) => set({ ...birth, month: birth.month || 1, day: Number(v) || 1 })} />
+      <Drop label="Month" value={String(birth.month || "")} options={MONTHS.map((_, i) => [String(i + 1), monthName(i)])} onPick={(v) => { const month = Number(v); set(month ? { ...birth, month, day: Math.min(birth.day, new Date(2000, month, 0).getDate()) } : NO_BIRTH); }} />
+      <Drop label="Day" value={String(birth.day || "")} options={Array.from({ length: days }, (_, i) => [String(i + 1), String(i + 1)])} onPick={(v) => set({ ...birth, day: Number(v) })} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { critter, CRITTERS, item, owns, type Rarity, type Stats, type Way } from "./goods";
-import { away, FIRST, haul, LENGTHS, openTo, PLACES, readCards, readTrip, type Hours, type Trip } from "./trips";
+import { kinOf, LEARN, KIN, NO_SKILLS, readKin, readSkills, spare, TOP_SKILL, type Skill, type Skills } from "./growth";
+import { away, finish, FIRST, haul, LENGTHS, MOST_TALES, openTo, PACKS, PATCH_AFTER, PLACES, readBeen, readCards, readTales, readTrip, route, settle, stopAt, type Crew, type Hours, type Stop, type Tale2, type Trip } from "./trips";
 
 /**
  * What somebody's carrying, and every way to get more. Pure sums: no clock, dice or database of its own, so the server
@@ -44,8 +45,16 @@ export type Bag = {
   /** Days Georgie's spent with each critter, and who he's played with today. */
   bond: Record<string, number>;
   mates: { day: string; who: string[] };
+  /** Everything Georgie's learned, and where he's put it. */
+  xp: number;
+  skills: Skills;
+  /** What each critter's picked up, riding along and playing. */
+  kin: Record<string, number>;
+  /** How often he's been to each place, and the stories he came home with. */
+  been: Record<string, number>;
+  tales: Tale2[];
 };
-export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, dry: 0, run: 0, trail: 0, hop: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 }, trip: null, trips: 0, cards: {}, visited: "", bond: {}, mates: { day: "", who: [] } };
+export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, dry: 0, run: 0, trail: 0, hop: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 }, trip: null, trips: 0, cards: {}, visited: "", bond: {}, mates: { day: "", who: [] }, xp: 0, skills: NO_SKILLS, kin: {}, been: {}, tales: [] };
 export const EGG_PRICE = 40;
 export const ARCADE_DAILY = 60;
 /** No more than this many hatches without something rare. */
@@ -76,14 +85,17 @@ export type Act =
   | { do: "game"; game: Arcade; score: number }
   | { do: "map"; day: string }
   /** Off he goes, and back he comes. */
-  | { do: "trip"; to: string; pal: string; h: Hours }
+  | { do: "trip"; to: string; pal: string; h: Hours; pack: string }
+  /** Telling him which way to go, or leaving it to him. */
+  | { do: "way"; i: number; pick: 0 | 1 }
+  | { do: "learn"; skill: Skill }
   | { do: "home" }
   | { do: "recall" }
   /** An afternoon in the playground with one of them. */
   | { do: "play"; critter: string }
   /** Only ever done by the server, once the visit itself is written down. */
   | { do: "visit" };
-export type Gave = { dust?: number; eggs?: number; critter?: string; fresh?: boolean; item?: string; line?: string; best?: boolean; caught?: boolean; card?: string; to?: string; pal?: string; opened?: string };
+export type Gave = { dust?: number; eggs?: number; critter?: string; fresh?: boolean; item?: string; line?: string; best?: boolean; caught?: boolean; card?: string; to?: string; pal?: string; opened?: string; /** What he learned, what his friend did, and what grew. */ xp?: number; kin?: number; grew?: number; patch?: string; stops?: Stop[]; stop?: Stop };
 export type Played = { ok: true; bag: Bag; gave: Gave } | { ok: false; error: "already" | "nothing" | "dust" | "eggs" | "locked" };
 
 /** Days turn over where Brent is. */
@@ -99,9 +111,14 @@ export function readBag(v: unknown): Bag {
     day: String(b.day ?? ""), streak: int(b.streak), longest: int(b.longest), tracked: String(b.tracked ?? ""), lives: words(b.lives, 60), drop: String(b.drop ?? ""),
     turned: typeof b.turned === "number" ? Math.max(-1, Math.trunc(b.turned)) : -1, dry: int(b.dry), run: int(b.run), trail: int(b.trail), hop: int(b.hop), maps: int(b.maps), mapDay: String(b.mapDay ?? ""), mapRun: int(b.mapRun), played: { day: String(b.played?.day ?? ""), dust: int(b.played?.dust) },
     trip: readTrip(b.trip), trips: int(b.trips), cards: readCards(b.cards), visited: String(b.visited ?? ""), bond: Object.fromEntries(CRITTERS.flatMap((x) => (int(b.bond?.[x.id]) ? [[x.id, int(b.bond?.[x.id])]] : []))), mates: { day: String(b.mates?.day ?? ""), who: words(b.mates?.who, 60) },
+    xp: int(b.xp), skills: readSkills(b.skills), kin: readKin(b.kin), been: readBeen(b.been), tales: readTales(b.tales),
   };
 }
-export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, maps: b.maps, got: b.got });
+export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, maps: b.maps, got: b.got, patches: patchesOf(b) });
+/** The places he's been to often enough to wear their patch. */
+export const patchesOf = (b: Pick<Bag, "been">) => PLACES.filter((p) => (b.been[p.id] ?? 0) >= PATCH_AFTER).map((p) => p.id);
+/** Whoever's going, as the trip sees them. */
+export const crewOf = (b: Bag, pal: string, pack: string): Crew => ({ pal, kin: kinOf(b.kin[pal] ?? 0).level, pack, skills: b.skills });
 
 /** A steady number from words, the way Tyrone does it (FNV-1a). */
 export function hash(s: string) {
@@ -143,7 +160,7 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
       const streak = b.day === before(day) ? b.streak + 1 : 1;
       const eggs = streak % 7 === 0 ? 1 : 0;
       const dust = DAILY(streak);
-      return yes({ day, streak, longest: Math.max(b.longest, streak), dust: b.dust + dust, eggs: b.eggs + eggs }, { dust, ...(eggs ? { eggs } : {}) });
+      return yes({ day, streak, longest: Math.max(b.longest, streak), dust: b.dust + dust, eggs: b.eggs + eggs, xp: b.xp + LEARN.daily }, { dust, ...(eggs ? { eggs } : {}) });
     }
     case "track": {
       if (b.tracked === day) return no("already");
@@ -193,20 +210,36 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
       if (b.mapDay === a.day) return no("already");
       const run = b.mapDay === before(a.day) ? b.mapRun + 1 : 1;
       const dust = MAP_DUST(run);
-      return yes({ mapDay: a.day, mapRun: run, maps: b.maps + 1, dust: b.dust + dust, eggs: b.eggs + (run % 7 === 0 ? 1 : 0) }, { dust, ...(run % 7 === 0 ? { eggs: 1 } : {}) });
+      return yes({ xp: b.xp + LEARN.map, mapDay: a.day, mapRun: run, maps: b.maps + 1, dust: b.dust + dust, eggs: b.eggs + (run % 7 === 0 ? 1 : 0) }, { dust, ...(run % 7 === 0 ? { eggs: 1 } : {}) });
     }
     case "trip": {
       if (b.trip) return no("already");
-      if (!openTo(a.to, b.trips, f.owner) || !LENGTHS.some((l) => l.h === a.h) || (a.pal && !b.critters[a.pal])) return no("locked");
-      return yes({ trip: { to: a.to, pal: a.pal, at: now, back: now + away(a.h, a.pal), h: a.h } }, { to: a.to });
+      if (!openTo(a.to, b.trips, f.owner) || !LENGTHS.some((l) => l.h === a.h) || (a.pal && !b.critters[a.pal]) || !(a.pack in PACKS) || !owns(`pack:${a.pack}`, statsOf(b, f))) return no("locked");
+      return yes({ trip: { to: a.to, pal: a.pal, at: now, back: now + away(a.h, crewOf(b, a.pal, a.pack)), h: a.h, pack: a.pack, stops: route(a.to, a.h, roll) } }, { to: a.to });
     }
+    case "way": {
+      const t = b.trip;
+      const s = t?.stops[a.i];
+      if (!t || !s || t.back <= now || stopAt(t, a.i) > now) return no("nothing");
+      if (s.pick !== undefined) return no("already");
+      const stop = settle(s, a.pick === 1 ? 1 : 0, crewOf(b, t.pal, t.pack), roll);
+      return yes({ trip: { ...t, stops: t.stops.map((x, i) => (i === a.i ? stop : x)) } }, { stop });
+    }
+    case "learn":
+      if (!(a.skill in b.skills) || b.skills[a.skill] >= TOP_SKILL) return no("already");
+      return spare(b.xp, b.skills) ? yes({ skills: { ...b.skills, [a.skill]: b.skills[a.skill] + 1 } }, {}) : no("nothing");
     case "home": {
       if (!b.trip || b.trip.back > now) return no("nothing");
-      const { to, pal } = b.trip;
-      const got = haul(b.trip, b.cards, roll);
+      const { to, pal, pack } = b.trip;
+      const crew = crewOf(b, pal, pack);
+      const stops = finish(b.trip, crew, roll);
+      const got = haul({ ...b.trip, stops }, b.cards, crew, roll);
       const opened = f.owner ? undefined : PLACES[FIRST + b.trips]?.id;
-      return yes({ trip: null, trips: b.trips + 1, dust: b.dust + got.dust, eggs: b.eggs + (got.egg ? 1 : 0), cards: got.card ? { ...b.cards, [got.card.id]: pal } : b.cards },
-        { to, pal, dust: got.dust, ...(got.egg ? { eggs: 1 } : {}), ...(got.card ? { card: got.card.id } : {}), ...(opened ? { opened } : {}) });
+      const been = { ...b.been, [to]: (b.been[to] ?? 0) + 1 };
+      const kin = pal ? { ...b.kin, [pal]: (b.kin[pal] ?? 0) + got.kin } : b.kin;
+      const grew = pal && kinOf(kin[pal]).level > crew.kin ? kinOf(kin[pal]).level : 0;
+      return yes({ trip: null, trips: b.trips + 1, dust: b.dust + got.dust, eggs: b.eggs + (got.egg ? 1 : 0), cards: got.card ? { ...b.cards, [got.card.id]: pal } : b.cards, xp: b.xp + got.learned, kin, been, tales: [...b.tales, { to, pal, at: b.trip.at, stops }].slice(-MOST_TALES) },
+        { to, pal, stops, dust: got.dust, xp: got.learned, ...(pal ? { kin: got.kin } : {}), ...(grew ? { grew } : {}), ...(been[to] === PATCH_AFTER ? { patch: to } : {}), ...(got.egg ? { eggs: 1 } : {}), ...(got.card ? { card: got.card.id } : {}), ...(opened ? { opened } : {}) });
     }
     case "recall":
       return b.trip ? yes({ trip: null }, {}) : no("nothing");
@@ -215,10 +248,10 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
       const who = b.mates.day === day ? b.mates.who : [];
       if (!critter(a.critter) || who.includes(a.critter)) return no("already");
       const dust = who.length < PLAYS ? PLAY_DUST : 0;
-      return yes({ bond: { ...b.bond, [a.critter]: (b.bond[a.critter] ?? 0) + 1 }, mates: { day, who: [...who, a.critter] }, dust: b.dust + dust }, { dust, critter: a.critter });
+      return yes({ bond: { ...b.bond, [a.critter]: (b.bond[a.critter] ?? 0) + 1 }, mates: { day, who: [...who, a.critter] }, dust: b.dust + dust, ...(who.length < PLAYS && { xp: b.xp + LEARN.play, kin: { ...b.kin, [a.critter]: (b.kin[a.critter] ?? 0) + KIN.play } }) }, { dust, critter: a.critter });
     }
     case "visit":
-      return b.visited === day ? no("already") : yes({ visited: day, dust: b.dust + VISIT_DUST }, { dust: VISIT_DUST });
+      return b.visited === day ? no("already") : yes({ visited: day, dust: b.dust + VISIT_DUST + Math.floor(b.skills.kindness / 2), xp: b.xp + LEARN.visit }, { dust: VISIT_DUST + Math.floor(b.skills.kindness / 2) });
   }
 }
 /** What's waiting to be picked up, for the dots on the app icons. */

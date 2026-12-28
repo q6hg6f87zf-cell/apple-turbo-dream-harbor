@@ -1,9 +1,11 @@
 import { ARCADE_DAILY, BEST, DAILY, EGG_PRICE, FRIENDS, MAP_DUST, PITY, PLAY_DUST, PLAYS, VISIT_DUST, type Bag } from "./bag";
-import { CRITTERS, critter, GOODS, ODDS, RARITIES, SLOT_NAME, WAYS, type Item, type Slot, type Stats } from "./goods";
+import { CRITTERS, critter, GOODS, item, ODDS, RARITIES, SLOT_NAME, WAYS, type Item, type Slot, type Stats } from "./goods";
 import { IN_FOLDER } from "./settings";
 import { MAX_HERD, MAX_THINGS } from "./shape";
 import { perkLine, TALES } from "./tales";
-import { CARDS, LENGTHS, placeName, PLACES } from "./trips";
+import { kinOf, levelOf, SKILL, SKILLS, spare, TOP_KIN } from "./growth";
+import { momentOf } from "./moments";
+import { CARDS, LENGTHS, PACKS, placeName, PLACES } from "./trips";
 
 /**
  * How everything on the site works, once. The ? button shows the page for exactly where somebody is, and Tyrone reads the same
@@ -24,7 +26,8 @@ export const MANUAL: Entry[] = [
     "Play with the same critter on three different days and they're friends. Seven, and they're best friends."),
   e("play.build", "Decorating your playground", "Put things up, move them around, and change the place itself.",
     "Tap something in the tray to put it up. Tap it on the ground to pick it, then drag it, turn it or change its size.",
-    "Place is what's all around you. Border is what runs round the edge. Sky has the weather in it too.",
+    "Place is what's all around you. Border is what runs round the edge.",
+    "Sky has the time of day, the night sky and the weather. Slide to any hour and hold it there, let the days go round by themselves, or keep it the same as outside. Lamps and glowing borders come on when it gets dark.",
     "Critters is who's out to play, up to six at a time. The heart picks Georgie's best friend.",
     "Places, borders and weather can be tried before you buy. It saves by itself."),
   e("live.now", "LIVE, right now", "Tells you when Brent or somebody from the squad is LIVE, and gets you counted.",
@@ -39,6 +42,7 @@ export const MANUAL: Entry[] = [
   e("live.sums", "LIVE totals", "Your own LIVEs added up, between any two dates.",
     "Pick 7 days, a month, 180 days, or your own first and last day. Up to 180 days at once, as far back as he's been listening.",
     "You get coins, comments, likes, new followers, shares, people, hours on air and coins an hour, next to the same number of days before.",
+    "What stands out comes first: what's climbing, your best night, who's stopped coming and who's new. Tap Talk it through and Tyrone goes over it with you.",
     "Your people can be sorted by most engaged, coins, comments, likes, LIVEs they came to and more.",
     "Every gift is listed with who, what, how many, the price and the time. Save it all as a file for a spreadsheet at the bottom.",
     "TikTok counts gifts in coins and pays hosts in diamonds. It doesn't publish the rate, so diamonds here are a guess at half.",
@@ -46,6 +50,7 @@ export const MANUAL: Entry[] = [
   e("live.mine", "Your own LIVE", "If you go LIVE too, Tyrone can sit in on yours.",
     "Switch it on, then type the code in your own chat once to prove it's you. After that it stays on until you switch it off.",
     "He looks for you every ten minutes or so. Tap I'm LIVE right now and he comes straight over.",
+    "Tell him what your LIVEs are like, in your own words, and his advice fits them. Only he reads it.",
     "The squad can see your receipts, and only you can see your totals. You can delete any LIVE, whenever you like."),
   e("club.mine", "Your critters", "Every Moon Critter you've found, and the ones you haven't.",
     "Tap one for its story, its job, and how rare it is.",
@@ -56,20 +61,26 @@ export const MANUAL: Entry[] = [
     "Every night a new critter leaves tracks in the yard. You get one try, so read the hint before you choose.",
     "Eggs come from LIVEs, egg drops, and 40 Moon Dust. The chances are printed under the egg.",
     "Already have the one that hatches? You get dust for it."),
-  e("mini.dress", "Dressing Georgie", "Paint him any colour, then hats, wheels, wings and all the rest.",
+  e("mini.dress", "Dressing Georgie", "Paint him any colour, then hats, wheels, wings, packs and all the rest.",
     "Colours are free, always. Tap a part, then pick or mix one.",
+    "Pack is what he carries on trips. Pick one, paint it, and sew on a patch from somewhere he's been. He can wear it at home too.",
     "You can try on anything, even what you haven't earned. Only yours can be saved.",
     "Under each locked thing it says how to get it: dust, points, a critter or a score."),
-  e("mini.trips", "Georgie's trips", "Send him somewhere. He always comes home with something.",
-    "Pick a place, who goes with him, and how long he's out.",
-    "He brings back dust, and sometimes an egg or a postcard. Leave him out as long as you like. Nothing's lost.",
-    "Every trip he finishes opens a new place."),
-  e("mini.cards", "Postcards", "The ones he's sent home, with Tyrone's translation on the back.",
-    "Tap one to read it and see who went along.",
-    "There are two from each place. The empty spots show you what's left."),
-  e("mini.tricks", "Tricks", "Things he can do on the spot.",
-    "Tap a trick and he'll have a go. Some go better than others.",
-    "There's a lot more room for this in the Playground."),
+  e("mini.trips", "Georgie's trips", "Send him somewhere with a pack on his back and a friend riding in it.",
+    "Pick a place, who rides along, which pack, and how long he's out. Packs and critters each help in their own way.",
+    "He runs into things on the way. You'll get two ways to handle each one, with the chance it works out. Skills make the chance better.",
+    "Don't answer and he'll use his own head. Nothing's ever lost, and when it goes wrong you get a story.",
+    "He brings back dust, and sometimes an egg or a postcard. Leave him out as long as you like.",
+    "Every trip he finishes opens a new place, and two trips to a place earn its patch."),
+  e("mini.cards", "Album", "Postcards, patches and the stories from his trips.",
+    "Tap a postcard to read it and see who went along. There are two from each place.",
+    "Patches come from going somewhere twice. Sew one on his pack under Dress up.",
+    "His last twelve trips are at the bottom, with what he ran into and how it went."),
+  e("mini.skills", "Skills", "What Georgie's good at, and how grown up his critters are.",
+    "He learns from trips, visits, Star Maps, playing with critters and dropping by. Every level gives you a point to spend.",
+    "Speed gets him home sooner. Curiosity finds postcards. Knowledge finds dust. Courage finds eggs. Kindness helps his critters grow quicker.",
+    "Critters grow by riding along on trips and playing in the playground, up to level 10. The more they grow, the better they are at their job.",
+    "Skills never touch the arcade, so a score's always a score. Tricks are at the bottom."),
   e("stories", "Stories", "The squad's own series, played right here.",
     "Pick a shelf at the top: Tyrone, Georgie or the squad.",
     "It remembers where you stopped, on any device.",
@@ -108,11 +119,13 @@ export const MANUAL: Entry[] = [
     "A ring you made a picture with is yours, and keeps working after it's retired.",
     "Save it at full quality and put it on your TikTok."),
   e("stars", "Stars", "Your signs, worked out from your birthday.",
-    "Add your birthday for your sun sign. The time and place make the rest right.",
+    "Your sun sign's there from day one. Add the year, time and place for the rest.",
     "Tyrone can read them for you. He has opinions."),
   e("memory", "Memory", "Everything Tyrone remembers about you, in plain words.",
-    "Read it, change it, or wipe it. It's yours.",
-    "Only what's under the open heading can come up at the campfire. The rest stays between you two."),
+    "It starts with what you told him when you joined, then fills up as you talk: likes and dislikes, squad lore, campfire notes, and what's just between you two.",
+    "Tap a line to change it. Its lock says who may hear it: closed is only you and him, open is fine at the campfire.",
+    "Anything you tell him in private is locked, unless you say it's fine to share. He fixes lines that go out of date and lets go of ones that are over.",
+    "The whole page, a copy to keep, and every earlier version are at the bottom."),
   e("settings", "Settings", "Language, widgets, privacy and your account.",
     "Tyrone answers you in whichever language you pick.",
     "What others see is up to you: your light on the map, your name on the boards.",
@@ -123,7 +136,7 @@ export const MANUAL: Entry[] = [
     "Lights show an area, never an address. Take yours off in Settings."),
   e("fire", "Campfire", "Where the whole squad talks.",
     "Say Tyrone's name and he'll answer. Reply to him and he'll keep going.",
-    "The plus has photos, files, stickers, voice messages and polls. Files can be PDFs, Word, Excel, PowerPoint, text or MP3s, up to 2.9 MB.",
+    "The plus has photos, GIFs, files, stickers, voice messages and polls. Files can be PDFs, Word, Excel, PowerPoint, text or MP3s, up to 2.9 MB.",
     "Open a picture and tap Save to keep it. The picture button at the top has everything anybody's shared.",
     "Tap a message to react, reply or report it. Old ones stay, and you can search them.",
     "Tyrone welcomes everybody new, once. Say hello to them."),
@@ -131,7 +144,9 @@ export const MANUAL: Entry[] = [
     "Ask him anything, including how the site works. He knows every app.",
     "Goals keeps things you want to do every day, every week or just once. Tap the circle when you've done one. Missing a day costs nothing.",
     "Notes is for anything you want to jot down. Ask him to add a goal or a note and he'll write it for you.",
-    "Memory is what he knows about you. Sketch is a drawing pad: show him and he'll tell you what he sees.",
+    "Memory is what he knows about you.",
+    "Sketch is a pad you can build a whole collage on: draw, and add words, photos, critters and shapes. Drag anything to move it, pinch to make it bigger, smaller or turn it. Show him and he'll tell you what he sees.",
+    "Ask big questions. He's got all the room he needs, so you get the whole answer.",
     "Send a photo or use the microphone. Old talks are kept. You can search them, or delete them.",
     "He won't tell anybody else what you say here, or what's in your goals and notes."),
   e("you", "You", "Your name, your picture, and what people see of you.",
@@ -156,10 +171,10 @@ export const entry = (spot: string): Entry | undefined => MANUAL.find((m) => m.i
 /** What people call each app when they aren't reading the label. */
 const CALLED: Record<string, RegExp> = {
   home: /home ?screen|folder|widget|rearrang|move (my|the|an) app|pantalla|carpeta|[eé]cran d'accueil|dossier/i,
-  play: /playground|island|porch|yard|decorat|studio|patio|parque|isla|terrain de jeu|[iî]le|jardin/i,
+  play: /playground|island|porch|yard|decorat|studio|time of day|night ?time|day ?time|sunset|sunrise|weather|clima|atardecer|m[eé]t[eé]o|coucher|patio|parque|isla|terrain de jeu|[iî]le|jardin/i,
   live: /\blives?\b|tiktok|gifts?\b|diamonds?|coins?\b|followers?|totals?\b|regalos?|monedas?|cadeaux?|pi[eè]ces?|alert|receipt|notif|recibo|re[cç]u/i,
   club: /critter|egg|hatch|moon club|dust|tracks?|animal|collect|rar[eo]|legendary|beetle|spider|bug|huevo|bicho|criatura|polvo|œuf|oeuf|bestiole|poussi[eè]re/i,
-  mini: /georgie|mini|trip|postcard|dress|hat\b|outfit|viaje|postal|voyage|carte postale/i,
+  mini: /georgie|mini|trip|postcard|dress|hat\b|outfit|back ?pack|\bpacks?\b|patch|skill|level|speed|courage|curio|kindness|knowledge|mochila|parche|habilidad|sac\b|[eé]cusson|comp[eé]tence|viaje|postal|voyage|carte postale/i,
   stories: /stor(y|ies)|episode|series|video|watch|historia|episodio|histoire|[eé]pisode/i,
   arcade: /arcade|game|score|star map|moon hop|moon run|star trail|juego|jeux?\b/i,
   board: /standing|rank|points?|leaderboard|place|tabla|puntos|tableau|classement/i,
@@ -168,7 +183,7 @@ const CALLED: Record<string, RegExp> = {
   folks: /folks|members?|everybody|who's here|miembros|membres/i,
   cards: /cards?\b|foil|cartas?|cartes?/i, rings: /rings?\b|vault|retired|collection|profile pic|avatar|anillo|anneau/i, stars: /zodiac|sign|horoscope|birth ?chart|signo|signe/i,
   memory: /remember|memor|forget|recuerd|souvien/i, settings: /setting|language|password|delete my|ajuste|idioma|r[eé]glage|langue/i,
-  world: /world|map|globe|mundo|mapa|monde|carte du/i, fire: /campfire|chat|sticker|poll|files?\b|photos?|pictures?|upload|download|archivo|fichier|fogata|feu/i, tyrone: /you work|talk to you|how do you|goals?\b|notes?\b|sketch|draw you|remind|metas?\b|notas?|objectifs?|dessin/i, you: /my page|styl(e|ing)|banner|background|nameplate|my picture|profile|perfil|profil/i,
+  world: /world|map|globe|mundo|mapa|monde|carte du/i, fire: /campfire|chat|sticker|gifs?\b|poll|files?\b|photos?|pictures?|upload|download|archivo|fichier|fogata|feu/i, tyrone: /you work|talk to you|how do you|goals?\b|notes?\b|sketch|draw you|remind|metas?\b|notas?|objectifs?|dessin/i, you: /my page|styl(e|ing)|banner|background|nameplate|my picture|profile|perfil|profil/i,
 };
 const want = (g: Item): string => { const n = g.need; return n.free ? "free" : n.dust !== undefined ? `${n.dust} dust` : n.points ? `${n.points} Moon Points` : n.lives ? `${n.lives} LIVEs` : n.streak ? `${n.streak}-day streak` : n.critters ? `${n.critters} different critters` : n.critter ? `find the ${critter(n.critter)?.name}` : n.run ? `${n.run} m in Moon Run` : n.hop ? `${n.hop} moons in Moon Hop` : n.maps ? `${n.maps} Star Maps solved` : `${n.trail} stars in Star Trail`; };
 /** What he knows about how the place works, for this question. A short line for every app always, and the whole page for the ones that came up. */
@@ -187,7 +202,7 @@ export function knows(said: string): string {
     zoo ? [
       `MOON CRITTERS. There are ${CRITTERS.length}. Chances from an egg: ${RARITIES.map((r) => `${r} ${ODDS[r]}%`).join(", ")}. Nobody goes more than ${PITY} hatches without something rare or better. An egg costs ${EGG_PRICE} dust, or it's free from a LIVE, an egg drop, or seven check-ins in a row. Tracks in the yard: one try a day, and the right way depends on the critter (${WAYS.map((w) => w.name.toLowerCase()).join(", ")}). Give a hint if they ask, but don't hand them the answer.`,
       `Checking in gives ${DAILY(1)} dust, up to ${DAILY(10)} on a long streak. The arcade gives up to ${ARCADE_DAILY} a day, a Star Map ${MAP_DUST(1)} or more, a visit to a friend ${VISIT_DUST}, playing with a critter ${PLAY_DUST} each for the first ${PLAYS} a day. ${FRIENDS} days of play makes friends, ${BEST} makes best friends. Nothing's for sale for real money.`,
-      `Trips: ${LENGTHS.map((l) => `${l.name.toLowerCase()} is ${l.h} h for about ${l.dust} dust and a ${Math.round(l.egg * 100)}% chance of an egg`).join("; ")}. ${PLACES.length} places, ${CARDS.length} postcards. The playground holds ${MAX_THINGS} things and ${MAX_HERD} critters at once.`,
+      `Trips: ${LENGTHS.map((l) => `${l.name.toLowerCase()} is ${l.h} h for about ${l.dust} dust and a ${Math.round(l.egg * 100)}% chance of an egg`).join("; ")}. ${PLACES.length} places, ${CARDS.length} postcards. Something happens at 1, 2 or 3 points on the way depending on the length; each way of handling it works about half the time to begin with, up to 95% with skill. Packs: ${Object.entries(PACKS).map(([k, p]) => `${item(`pack:${k}`)?.name} (${p.about.toLowerCase()})`).join(", ")}. Skills: ${SKILLS.map((k) => `${SKILL[k].name} (${SKILL[k].about.toLowerCase()})`).join(", ")}, ten levels each; critters go to level ${TOP_KIN}. The playground holds ${MAX_THINGS} things and ${MAX_HERD} critters at once.`,
       CRITTERS.map(line).join("\n"),
       named.length ? `THE ONES THEY MENTIONED\n${named.slice(0, 4).map((c) => `- ${c.name}. How it behaves when you track it: "${c.hint}" What you say when somebody finds one: "${c.line}" Your story about it: "${TALES[c.id]?.tale}" ${c.rarity === "legendary" ? "Legendary, about as rare as it gets." : ""}`).join("\n")}` : "",
     ].filter(Boolean).join("\n") : "",
@@ -205,6 +220,9 @@ export function carries(b: Bag, s: Stats, pet: string, now = Date.now()): string
     has.length ? `They've found ${has.length} of ${CRITTERS.length} critters: ${has.map((k) => critter(k)?.name).join(", ")}.${left.length ? ` Still out there: ${left.map((c) => c.name).join(", ")}.` : ""}` : "They haven't found any critters yet.",
     `Best scores: Moon Hop ${b.hop}, Moon Run ${b.run} m, Star Trail ${b.trail}, Star Maps solved ${b.maps}.`,
     b.trip ? (b.trip.back > now ? `Their Georgie's away right now: ${placeName(b.trip.to)}${b.trip.pal ? `, with the ${critter(b.trip.pal)?.name}` : ""}, home in about ${Math.max(1, Math.round((b.trip.back - now) / 60_000))} minutes.` : `Their Georgie's just back from ${placeName(b.trip.to)} and hasn't been let in yet. They can do that in the Georgie app.`) : `Their Georgie's at home.${b.trips ? ` He's been on ${b.trips} trip${b.trips === 1 ? "" : "s"}.` : ""}`,
+    `Georgie's level ${levelOf(b.xp).level}: ${SKILLS.map((k) => `${SKILL[k].name.toLowerCase()} ${b.skills[k]}`).join(", ")}.${spare(b.xp, b.skills) ? ` They have ${spare(b.xp, b.skills)} skill points to spend, under Georgie, Skills.` : ""}`,
+    Object.keys(b.kin).length ? `Critters that have grown: ${Object.entries(b.kin).map(([k, n]) => [critter(k)?.name, kinOf(n).level] as const).filter(([, l]) => l > 1).map(([n, l]) => `${n} level ${l}`).join(", ") || "none past level 1 yet"}.` : "",
+    b.tales.length ? `His last trip: ${placeName(b.tales[b.tales.length - 1].to)}. ${b.tales[b.tales.length - 1].stops.map((x) => { const m = momentOf(x.m); return m && x.pick !== undefined ? `${m.text} He chose "${m.ways[x.pick].say}". ${x.ok ? m.ways[x.pick].good : m.miss}` : ""; }).join(" ")}` : "",
     pals.length ? `Friends in the playground: ${pals.join(", ")}.` : "",
     pet && (has.includes(pet) || s.owner) ? `Their Georgie's best friend is the ${critter(pet)?.name}.` : "",
   ].filter(Boolean).join("\n");

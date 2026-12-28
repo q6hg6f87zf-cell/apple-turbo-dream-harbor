@@ -124,6 +124,8 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     history.pushState({ deep: deep.current }, "", `#${to}`);
     show(to, false);
   }, [show]);
+  /** Opens a fresh conversation with something already asked. */
+  const tyrone = (q: string) => { setAsked(q); go("tyrone"); };
   const done = useCallback((id: number, gone: boolean) => {
     // Whatever just finished moving decides what's left: the closed one goes, or everything under the new one does.
     setWins((w) => (gone ? w.filter((x) => x.id !== id) : w.slice(Math.max(0, w.findIndex((x) => x.id === id)))));
@@ -284,15 +286,15 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p.startsWith("@")) return <Page><PorchPage who={p.slice(1)} say={say} go={go} onSky={setSky}><AboutTyrone /></PorchPage></Page>;
     switch (p as App) {
       case "world": return <WorldMap still={still} live={isLive} say={say} go={go} refresh={refresh} />;
-      case "tyrone": return <Chat memory={<Memory home={home} refresh={refresh} say={say} />} name={name} act={trick} mumble={mumble} go={go} first={asked} onFirst={() => setAsked("")} />;
-      case "fire": return <Fire owner={home.owner} me={home.username} go={go} say={say} onSeen={sawFire} />;
+      case "tyrone": return <Chat mini={home.look.mini} critters={stats.critters} still={still} memory={<Memory home={home} refresh={refresh} say={say} />} name={name} act={trick} mumble={mumble} go={go} first={asked} onFirst={() => setAsked("")} />;
+      case "fire": return <Fire still={still} owner={home.owner} me={home.username} go={go} say={say} onSeen={sawFire} />;
       case "you": return styling && openPurse ? <StylePage look={look} name={name} username={home.username} face={look.show === "photo" ? home.face : undefined} stats={stats} dust={openPurse.bag.dust} buy={buy} onSaved={refresh} say={say} go={go} /> : <You home={home} refresh={refresh} say={say} go={go} live={isLive} />;
       case "calendar": return <Calendar owner={home.owner} say={say} go={go} />;
-      case "stars": return <Stars home={home} refresh={refresh} say={say} ask={(q) => { setAsked(q); go("tyrone"); }} />;
+      case "stars": return <Stars home={home} refresh={refresh} say={say} ask={tyrone} />;
       case "memory": return <Memory home={home} refresh={refresh} say={say} />;
       case "draws": return <Draws key={toDraw} start={toDraw} owner={home.owner} proven={home.proven} say={say} go={go} />;
       case "settings": return <Settings home={home} widgets={placed.widgets} setWidgets={setWidgets} resetHome={() => void keepLayout(START_LAYOUT)} still={still} pause={pause} refresh={refresh} say={say} />;
-      case "live": return <Live pulse={pulse} home={home} eggs={left?.live ?? 0} claim={async () => { if (await act({ do: "live" })) say("Attendance noted, partner. In egg form."); }} say={say} go={go} />;
+      case "live": return <Live pulse={pulse} home={home} eggs={left?.live ?? 0} claim={async () => { if (await act({ do: "live" })) say("Attendance noted, partner. In egg form."); }} say={say} go={go} ask={tyrone} />;
       case "board": return <Standings pulse={pulse} standing={home.standing} name={name} go={go} />;
       case "help": return <Help from={stuckIn} dots={answers} say={say} go={go} seen={() => setRead((n) => n + 1)} />;
       case "stories": return <Stories owner={home.owner} say={say} />;
@@ -349,7 +351,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
           {inside(w.place)}
         </Win>
       ))}
-      {ask && <HelpHere spot={ask} close={() => setAsk("")} tell={(app) => { setAsk(""); setStuckIn(app); go("help"); }} tyrone={(q) => { setAsk(""); setAsked(q); go("tyrone"); }} />}
+      {ask && <HelpHere spot={ask} close={() => setAsk("")} tell={(app) => { setAsk(""); setStuckIn(app); go("help"); }} tyrone={(q) => { setAsk(""); tyrone(q); }} />}
       {toast && <div className="toast" key={toast.id} role="status"><img src="/icons/tyrone.webp" alt="" /><b>{toast.line}</b></div>}
     </div>
   );

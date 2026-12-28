@@ -35,7 +35,7 @@ async function rider(username: string) {
   assert.ok(typeof made === "object");
   const token = await openSession(sql, made.id);
   const me = async () => (await whoIs(sql, token))!;
-  assert.ok((await saveProfile(sql, await me(), { callName: username, adult: true, rules: true, tiktok: username, country: "US", region: "Texas", map: "off" })).ok);
+  assert.ok((await saveProfile(sql, await me(), { callName: username, adult: true, rules: true, birth: { month: 6, day: 15 }, tiktok: username, country: "US", region: "Texas", map: "off" })).ok);
   await meet(sql, await me());
   return { token, id: made.id, me };
 }

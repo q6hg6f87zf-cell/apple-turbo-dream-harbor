@@ -8,8 +8,11 @@ import type { Sql } from "../db";
 import { keyOf } from "../live/hear";
 import { deskOf, listen as hearLive, roomKnocks, watchMe } from "../live/ear.server";
 import { join, makeOwner, meet, openSession, readPage, saveProfile, saveSettings, setHidden, whoIs } from "./accounts.server";
-import { BLANK_MEMORY, jot, OPEN, openHalf, QUIET, safeLength, splitNotes } from "./docs";
-import { jotDown, memoryPages, readMemory, readSoul, saveMemory, saveSoul } from "./docs.server";
+import { BLANK_MEMORY, jotAll, mayShare, openHalf, readMemo, safeLength, splitNotes, writeMemo, type Jot } from "./docs";
+import { forgetAll, jotDown, keepBasics, memoryPages, readAbout, readMemory, readSkills, readSoul, saveAbout, saveMemory, saveSkills, saveSoul } from "./docs.server";
+import { aboutLives, coachBrief, findings, read as readLives } from "./coach";
+import { editProfile, missing } from "./shape";
+import type { Fan, Totals } from "./totals";
 import { check, drum, hands, hits, lock, play, readDraw, readEntries, run, sha256, tidyEntries, type Entry } from "./draws";
 import { addEntries, draws, editDraw, entriesOf, linkEntry, lockDraw, newDraw, onNow, reopenDraw, runDraw, sentPrize, tellDraw, untold } from "./draws.server";
 import { amend, endPoll, listen, newPoll, newSticker, pin, search, speak, stickers, vote } from "./fire.server";
@@ -35,7 +38,7 @@ async function rider(username: string, more: object = {}) {
   assert.ok(typeof made === "object");
   const token = await openSession(sql, made.id);
   const me = async () => (await whoIs(sql, token))!;
-  const r = await saveProfile(sql, await me(), { callName: username, adult: true, rules: true, tiktok: username, country: "US", region: "Texas", map: "off", ...more });
+  const r = await saveProfile(sql, await me(), { callName: username, adult: true, rules: true, birth: { month: 6, day: 15 }, tiktok: username, country: "US", region: "Texas", map: "off", ...more });
   assert.ok(r.ok);
   await meet(sql, await me());
   return { id: made.id, me };
@@ -241,32 +244,90 @@ test("draws know who's who: same name, new name, typed or sent, on the site or n
   assert.equal(await sentPrize(sql, me, id, true), true);
 });
 
-test("memory.md: two halves, his notes never show, and nothing's written over", async () => {
-  assert.deepEqual(splitNotes("Fine dog, partner. [[remember: Has a dog called Biscuit]]"), { said: "Fine dog, partner.", notes: ["Has a dog called Biscuit"], acts: [] });
-  for (const cut of ["Hi there [", "Hi there [[", "Hi there [[remember: Has", "Hi there [[remember: Has a dog]"]) assert.equal("Hi there [[remember: x".slice(0, safeLength(cut)), "Hi there");
+const add = (part: "likes" | "lore" | "fire" | "us", text: string): Jot => ({ do: "add", part, text });
+test("memory.md: plain headings, his notes never show, and nothing's written over", async () => {
+  assert.deepEqual(splitNotes("Fine dog, partner. [[remember: Has a dog called Biscuit]]\n[[likes: Loves jam]]\n[[change: Works at the mill -> Works at the harbour]]\n[[forget: Looking for a truck]]"), { said: "Fine dog, partner.", notes: [add("us", "Has a dog called Biscuit"), add("likes", "Loves jam"), { do: "change", from: "Works at the mill", to: "Works at the harbour" }, { do: "forget", text: "Looking for a truck" }], acts: [] });
+  for (const cut of ["Hi there [", "Hi there [[", "Hi there [[remember: Has", "Hi there [[remember: Has a dog]", "Hi there [[likes: jam]]\n[[us: x]]"]) assert.equal("Hi there [[remember: x".slice(0, safeLength(cut)), "Hi there");
   assert.equal(safeLength("see [1] and [2] ok"), 18);
-  const a = jot(BLANK_MEMORY, "Has a dog called Biscuit", "quiet")!;
-  const b = jot(a, "- Drives a truck", "open")!;
-  assert.equal(openHalf(b), "- Drives a truck");
-  assert.equal(jot(b, "has a dog called biscuit.", "open"), null);
-  assert.ok(b.indexOf("Biscuit") > b.indexOf(QUIET) && b.indexOf("truck") < b.indexOf(QUIET) && b.indexOf("truck") > b.indexOf(OPEN));
+  const a = jotAll(BLANK_MEMORY, [add("us", "Has a dog called Biscuit"), add("likes", "Loves saskatoon jam")], "chat")!;
+  assert.match(a, /dislikes\n- Loves saskatoon jam \(just us\)\n[\s\S]*Just between us\n- Has a dog called Biscuit\n/);
+  assert.equal(openHalf(a), ""); // Said in private, so it stays there, whatever heading it's under.
+  const b = jotAll(a, [add("likes", "Hates raisins"), add("fire", "Drives a truck")], "fire")!;
+  assert.equal(readMemo("## Fine to mention at the campfire\n- Has a dog").fire[0]?.text, "Has a dog", "pages from before keep their place");
+  assert.equal(openHalf(b), "## Likes and dislikes\n- Hates raisins\n## Campfire notes\n- Drives a truck");
+  assert.equal(jotAll(b, [add("fire", "has a dog called biscuit.")], "chat"), null); // Already written down.
   assert.equal(openHalf("no headings at all, all private"), "");
-  const jess = await rider("jess");
-  await jotDown(sql, jess.id, ["Has a dog called Biscuit"], "quiet");
-  await jotDown(sql, jess.id, ["Drives a truck"], "open");
-  const me = await jess.me();
-  const [chat, fire] = [await brief(sql, me, "hi", "chat"), await brief(sql, me, "hi", "fire")];
-  assert.ok(chat.includes("Biscuit") && chat.includes("truck") && fire.includes("truck") && !fire.includes("Biscuit"));
-  await saveMemory(sql, jess.id, "# Mine now");
-  assert.equal(await readMemory(sql, jess.id), "# Mine now");
-  assert.deepEqual((await memoryPages(sql, jess.id)).map((p) => p.by), ["me", "tyrone", "tyrone"]);
+  assert.equal(openHalf("## My own heading\n- something\n## Squad lore\n- The jam war"), "## Squad lore\n- The jam war");
+});
+test("memory.md: private lines can't be passed on, changed or found out from the campfire", () => {
+  const md = jotAll(BLANK_MEMORY, [add("us", "Works at the mill"), add("lore", "Won the jam war")], "chat")!;
+  assert.equal(jotAll(md, [{ do: "forget", text: "Works at the mill" }, { do: "change", from: "Won the jam war", to: "Lost the jam war" }], "fire"), null);
+  // Asking for the campfire in private isn't enough: they have to have said it's fine.
+  assert.equal(openHalf(jotAll(BLANK_MEMORY, [add("fire", "Has a cat called Toast")], "chat")!), "");
+  assert.match(openHalf(jotAll(BLANK_MEMORY, [add("fire", "Has a cat called Toast")], "chat", mayShare("You can tell everybody about Toast"))!), /Toast/);
+  assert.ok(mayShare("that's fine to share") && mayShare("puedes contarlo") && !mayShare("don't tell everybody") && !mayShare("I have a cat"));
+  const now = jotAll(md, [{ do: "change", from: "works at the mill", to: "Works at the harbour since May" }], "chat")!;
+  assert.ok(now.includes("harbour since May") && !now.includes("at the mill"));
+  assert.ok(!jotAll(now, [{ do: "forget", text: "harbour" }], "chat")!.includes("harbour"));
+  const two = jotAll(BLANK_MEMORY, [add("us", "Has a sister in Calgary"), add("us", "Has a brother in Calgary")], "chat")!;
+  assert.equal(jotAll(two, [{ do: "forget", text: "Calgary" }], "chat"), null); // Which one? He doesn't guess.
+  assert.equal(writeMemo(readMemo(now)), now);
+});
+test("memory.md: filled in from the door, private where they said so, and kept in step", async () => {
+  const birth = { month: 3, day: 9, year: 0 };
+  const jess = await rider("jess", { birth, country: "CA", region: "Alberta", tiktok: "jess.moon", noTiktok: false, city: "Banff", show: ["region", "tiktok"] });
+  await keepBasics(sql, jess.id, (await jess.me()).profile, "December 28, 2026");
+  const md = await readMemory(sql, jess.id);
+  assert.match(md, /Goes by jess\n- Birthday is March 9 \(just us\)\n- Lives in Alberta, Canada\n- Lives in or near Banff \(just us\)\n- On TikTok as @jess\.moon\n/);
+  assert.ok(!openHalf(md).includes("March") && openHalf(md).includes("Alberta") && !openHalf(md).includes("Banff"));
+  await saveMemory(sql, jess.id, md.replace("## The basics\n", "## The basics\n- Left handed\n"));
+  const p = editProfile((await jess.me()).profile, { country: "US", region: "Texas", show: ["birthday"] });
+  assert.ok(p.ok);
+  await keepBasics(sql, jess.id, p.ok ? p.value : (await jess.me()).profile);
+  const next = await readMemory(sql, jess.id);
+  assert.ok(next.includes("Left handed") && next.includes("Lives in Texas") && !next.includes("Alberta") && next.includes("Joined the squad on December 28, 2026") && openHalf(next).includes("March 9"));
+  assert.equal(missing({ ...(await jess.me()).profile, birth: { ...birth, month: 0, day: 0, time: "", tz: "", lat: null, lon: null, place: "" } }), "birth");
+  assert.ok(await jotDown(sql, jess.id, [add("us", "Has a dog called Biscuit")], "chat"));
+  assert.equal((await memoryPages(sql, jess.id)).length, 4); // Every page is still there.
+  const said = await brief(sql, await jess.me(), "hello", "fire");
+  assert.ok(!said.includes("Biscuit") && said.includes("March 9") && (await brief(sql, await jess.me(), "hello", "chat")).includes("Biscuit"));
+  assert.match(await brief(sql, await jess.me(), "hello", "chat", "2027-03-09"), /BIRTHDAY/);
+  await forgetAll(sql, jess.id);
+  assert.equal(await readMemory(sql, jess.id), BLANK_MEMORY);
   assert.ok((await readSoul(sql)).startsWith("# Tyrone"));
   await saveSoul(sql, "# Tyrone\nA changed soul, long enough to count as one.");
-  assert.ok((await brief(sql, me, "hi", "fire")).includes("changed soul"));
-  await saveSettings(sql, me, { lang: "fr" });
+  assert.ok((await brief(sql, await jess.me(), "hi", "fire")).includes("changed soul"));
+  await saveSettings(sql, await jess.me(), { lang: "fr" });
   assert.match(await brief(sql, await jess.me(), "hi", "chat"), /Answer in French/);
 });
 
+/** A made-up month of LIVEs: Fridays are good, and the last few are better than the first few. */
+const night = (i: number, coins: number, more = {}) => ({ id: `${i}`, startedAt: new Date(Date.UTC(2026, 10, 1 + i * 3, 3)).toISOString(), minutes: 60, people: 20 + i, peak: 9, comments: 100, likes: 10, follows: 2, shares: 0, gifts: 3, coins, ...more });
+const fan = (name: string, more: Partial<Fan>): Fan => ({ key: name, name, at: name, coins: 0, gifts: 0, comments: 10, likes: 0, shares: 0, follows: 0, lives: 3, best: 0, score: 0, last: "2026-11-28T04:00:00.000Z", fresh: false, ...more });
+const month = (lives: Totals["lives"], fans: Fan[]): Totals => ({ from: "2026-11-01", to: "2026-11-30", tz: "America/Edmonton", sum: { lives: lives.length, minutes: 600, people: 40, fresh: 5, comments: 1000, likes: 100, shares: 4, follows: 20, gifts: 30, coins: 5000, givers: 5, peak: 9 }, was: null, days: [], fans, gifts: [], joined: [], lives, week: [], since: "2026-11-01" });
+test("coach: trends only when there's enough to see one, and one wild night can't fool him", async () => {
+  const few = month([night(1, 100), night(2, 9000)], []);
+  assert.deepEqual(findings(few).map((f) => f.id), ["few"]);
+  assert.match(coachBrief(few, ""), /too few to call anything a trend/);
+  const t = month([100, 100, 100, 100, 100, 200, 220, 200, 210, 90000].map((c, i) => night(i, c)), [
+    fan("big", { coins: 4000, comments: 1 }), fan("ann", { coins: 300, comments: 90, lives: 9 }), fan("gone", { comments: 60, lives: 4, last: "2026-11-05T04:00:00.000Z" }), fan("newbie", { fresh: true, lives: 2 }), fan("chatty", { comments: 80 }), fan("bob", { coins: 200 })]);
+  const r = readLives(t);
+  assert.deepEqual([r.halves[0].was, r.halves[0].now, r.halves[0].change], [100, 210, 110]); // Not the 90,000.
+  assert.deepEqual([r.leans, r.fading.map((f) => f.name), r.rising.map((f) => f.name)], [100, ["gone"], ["newbie"]]);
+  assert.ok(r.quiet.some((f) => f.name === "chatty") && !r.quiet.some((f) => f.name === "gone"));
+  assert.ok(findings(t).some((f) => f.id === "coins" && f.tone === "up") && findings(t).length <= 5);
+  assert.ok(aboutLives("how were my diamonds last week?") && aboutLives("mis directos") && !aboutLives("tell me a joke"));
+  const [jess, bob] = [await rider("jess"), await rider("bob")];
+  await saveAbout(sql, jess.id, "I play guitar, mostly requests.");
+  assert.equal(await readAbout(sql, bob.id), "");
+  assert.match(await brief(sql, await jess.me(), "how are my lives doing", "chat"), /nothing's been counted[\s\S]*play guitar/);
+  await sql.query("insert into live_room (session_id, account_id, host, is_live, started_at, ended_at, coins) values ('tt_1', $1, 'jess', false, now() - interval '3 hours', now() - interval '1 hour', 700)", [jess.id]);
+  await saveSkills(sql, "# Helping\nMy own way of coaching, long enough to keep.");
+  const said = await brief(sql, await jess.me(), "how are my lives doing", "chat");
+  assert.ok((await readSkills(sql)).includes("My own way") && said.includes("My own way") && said.includes("play guitar") && said.includes("700 coins"));
+  const fire = await brief(sql, await jess.me(), "how are my lives doing", "fire");
+  assert.ok(!fire.includes("700 coins") && !fire.includes("play guitar"));
+});
 test("the campfire: polls, stickers, edits, pins and search", async () => {
   const [ann, bob] = [await (await rider("ann")).me(), await (await rider("bob")).me()];
   const gif = Buffer.concat([Buffer.from("GIF89a"), Buffer.alloc(80, 1)]);
@@ -304,7 +365,7 @@ test("the campfire: polls, stickers, edits, pins and search", async () => {
 test("the crier: birthdays, milestones and events, each shouted once", async () => {
   const noon = Date.parse("2026-12-27T19:00:00Z");
   const birth = { month: 12, day: 27, year: 1990, time: "", tz: "" };
-  const [ann, bob, cat] = [await rider("ann", { birth }), await rider("bob", { birth }), await rider("cat", { birth, show: [] })];
+  const [ann, bob, cat] = [await rider("ann", { birth, show: ["birthday"] }), await rider("bob", { birth, show: ["birthday"] }), await rider("cat", { birth })];
   await saveSettings(sql, await bob.me(), { cheer: false });
   await sql.query("insert into squad_purse (account_id, bag) values ($1, $2::jsonb)", [ann.id, JSON.stringify({ longest: 8, critters: { "little-moon": 1 } })]);
   assert.ok(await saveEvent(sql, { title: "Movie night", at: new Date(Date.now() + 40 * 60_000).toISOString() }));

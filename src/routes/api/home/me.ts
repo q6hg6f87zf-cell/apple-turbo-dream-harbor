@@ -5,6 +5,7 @@ import { getSql } from "@/lib/db";
 import { env } from "@/lib/env.server";
 import { discordConfigured, readRiderSession, requestIsSecure } from "@/lib/auth/discord-native.server";
 import { allow, leaveForGood, linkDiscord, makeOwner, meet, newPassword, provedEmail, readHome, rightPassword, setEmail, renewSession, saveLook, sessionCookie, saveProfile, saveSettings, setHidden, tokenOf, whoIs } from "@/lib/home/accounts.server";
+import { keepBasics } from "@/lib/home/docs.server";
 import { greet } from "@/lib/home/fire.server";
 import { isPreview, members } from "@/lib/home/guard.server";
 import { mailOn, sendCode, useCode } from "@/lib/home/mail.server";
@@ -37,11 +38,14 @@ export const Route = createFileRoute("/api/home/me")({
       POST: members("home me", async ({ request, sql, me, body }) => {
         if ("profile" in body) {
           const r = await saveProfile(sql, me, body.profile);
+          if (r.ok && me.met) await keepBasics(sql, me.id, r.profile).catch((e: unknown) => console.error("[memory]", e instanceof Error ? e.message : "failed"));
           return r.ok ? json({ ok: true, missing: r.missing }) : json({ error: "check", field: r.field }, 422);
         }
         if (body.done === true) {
           const gap = await meet(sql, me);
           if (gap) return json({ error: "check", field: gap }, 422);
+          // On the page before they've said a word to him, so he knows them from the first hello.
+          if (!me.met) await keepBasics(sql, me.id, me.profile, new Date().toLocaleDateString("en-CA", { timeZone: "America/Edmonton", month: "long", day: "numeric", year: "numeric" })).catch((e: unknown) => console.error("[memory]", e instanceof Error ? e.message : "failed"));
           await greet(sql, me).catch((e: unknown) => console.error("[hello]", e instanceof Error ? e.message : "failed"));
           return json({ ok: true });
         }

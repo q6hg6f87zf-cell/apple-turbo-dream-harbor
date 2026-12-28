@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { inSlot, item, MINI_SLOTS, owns, SLOT_NAME, toGet, type Item, type MiniSlot, type Stats } from "../lib/home/goods";
-import { TINTS, type Look, type Mini } from "../lib/home/shape";
+import { TINTS, type Kit, type Look, type Mini } from "../lib/home/shape";
+import { PACKS, PLACES } from "../lib/home/trips";
 import type { Stage } from "../scene/mini.js";
 import { change } from "./api";
 import { MiniPic, Pick } from "./bits";
 import type { Engine } from "./engine";
+import { Lever } from "./fields";
 import { MOON, pick } from "./voice";
 
 export const TINT_NAME: Record<(typeof TINTS)[number], string> = { paint: "Body", trim: "Trim", metal: "Metal", glow: "Eyes" };
@@ -63,24 +65,49 @@ export function Price({ g, stats, dust, buy, busy }: { g: Item; stats: Stats; du
   );
 }
 
-const TABS = ["colours", ...MINI_SLOTS] as const;
+/** The pack he takes on trips: which one, its colours, and a patch from somewhere he's been. */
+function Packing({ kit, set, mini, stats }: { kit: Kit; set(c: Partial<Kit>): void; mini: Mini; stats: Stats }) {
+  const dots = (k: "main" | "flap", name: string) => (
+    <div className="dots" role="group" aria-label={name}>
+      {PALETTE.map((c) => <button type="button" key={c} style={{ background: c }} aria-label={c} aria-pressed={kit[k] === c} onClick={() => set({ [k]: c })} />)}
+      <label className="any" style={{ background: PALETTE.includes(kit[k]) ? undefined : kit[k] }}><input type="color" aria-label="Any colour" value={kit[k]} onInput={(e: { currentTarget: { value: string } }) => set({ [k]: e.currentTarget.value })} /></label>
+    </div>
+  );
+  const sewn = PLACES.filter((p) => stats.owner || stats.patches?.includes(p.id));
+  return (
+    <div className="packing">
+      <div className="racks">{inSlot("pack").map((g) => { const k = g.id.split(":")[1]; const got = owns(g.id, stats); return <button key={k} className={got ? undefined : "locked"} aria-pressed={kit.pack === k} onClick={() => set({ pack: k })}><MiniPic mini={{ ...mini, kit: { ...kit, pack: k, home: true } }} kind="pack" px={200} /><b>{g.name}</b><small>{got ? PACKS[k].about : g.need.dust !== undefined ? `${g.need.dust} dust` : toGet(g, stats).how}</small></button>; })}</div>
+      <h3>Main colour</h3>{dots("main", "Main colour")}
+      <h3>Straps and flap</h3>{dots("flap", "Straps and flap")}
+      <h3>Patch</h3>
+      {sewn.length ? <div className="patches pickp"><button aria-pressed={!kit.patch} onClick={() => set({ patch: "" })}><i /><b>None</b></button>{sewn.map((p) => <button key={p.id} aria-pressed={kit.patch === p.id} onClick={() => set({ patch: p.id })}><img src={`/far/s/${p.id}.webp`} alt="" loading="lazy" /><b>{p.name}</b></button>)}</div> : <p className="fine">Two trips to a place earns its patch.</p>}
+      <Lever on={kit.home} flip={(home) => set({ home })}>He wears it at home too</Lever>
+    </div>
+  );
+}
+const TABS = ["colours", "pack", ...MINI_SLOTS] as const;
 /** Paint him, dress him, and see what's still to earn. Locked things can be tried on, just not kept. */
-export function Workshop({ look, stats, dust, buy, onSaved, say, still }: { look: Look; stats: Stats; dust: number; buy(id: string): Promise<boolean>; onSaved(): Promise<void>; say: Engine["say"]; still: boolean }) {
+export function Workshop({ look, stats, dust, buy, onSaved, say, still, first = "colours" }: { first?: (typeof TABS)[number]; look: Look; stats: Stats; dust: number; buy(id: string): Promise<boolean>; onSaved(): Promise<void>; say: Engine["say"]; still: boolean }) {
   const [mini, setMini] = useState(look.mini);
-  const [tab, setTab] = useState<(typeof TABS)[number]>("colours");
+  const [tab, setTab] = useState<(typeof TABS)[number]>(first);
+  const [kit, setKit] = useState(look.kit);
   const [busy, setBusy] = useState(false);
   const [stuck, setStuck] = useState(false);
   const stage = useRef<Stage | null>(null);
   const set = useCallback((c: Partial<Mini>) => setMini((m) => ({ ...m, ...c })), []);
-  const locked = MINI_SLOTS.map((k) => `${k}:${mini[k]}`).filter((id) => !owns(id, stats));
-  const same = JSON.stringify(mini) === JSON.stringify(look.mini);
-  const slot = tab === "colours" ? null : tab;
+  const locked = MINI_SLOTS.map((k) => `${k}:${mini[k]}`).concat(`pack:${kit.pack}`).filter((id) => !owns(id, stats));
+  const same = JSON.stringify([mini, kit]) === JSON.stringify([look.mini, look.kit]);
+  const slot = tab === "colours" || tab === "pack" ? null : tab;
+  // On the turntable he wears the pack while they're choosing one, or if it stays on around the house.
+  const { kit: _k, rider: _r, ...bare } = mini;
+  const worn = useMemo(() => (tab === "pack" || kit.home ? { ...bare, kit } : (bare as Mini)), [JSON.stringify(bare), tab, kit]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { stage.current?.turn(tab === "pack" ? Math.PI - 0.7 : -0.35); }, [tab]);
   // Every choice pictured on your own mini, in your own colours.
-  const shown = useMemo(() => (slot ? inSlot(slot).map((g) => ({ g, mini: { ...mini, [slot]: g.id.split(":")[1], ...(slot !== "aura" && { aura: "none" }), ...(slot !== "back" && { back: "none" }) } as Mini })) : []), [slot, mini]);
+  const shown = useMemo(() => (slot ? inSlot(slot).map((g) => ({ g, mini: { ...bare, [slot]: g.id.split(":")[1], ...(slot !== "aura" && { aura: "none" }), ...(slot !== "back" && { back: "none" }) } as Mini })) : []), [slot, mini]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     setBusy(true);
     setStuck(false);
-    const r = await change({ look: { ...look, mini } });
+    const r = await change({ look: { ...look, mini, kit } });
     setBusy(false);
     if (!r.ok) return setStuck(true);
     stage.current?.act("hop");
@@ -91,11 +118,11 @@ export function Workshop({ look, stats, dust, buy, onSaved, say, still }: { look
   return (
     <div className="shop">
       <div className="booth">
-        <MiniStage mini={mini} still={still} onStage={(s) => { stage.current = s; }} />
-        <div className="acts"><button onClick={() => { set(shuffle(stats)); stage.current?.act("spin"); }}>Surprise me</button>{!same && <button onClick={() => setMini(look.mini)}>Undo</button>}</div>
+        <MiniStage mini={worn} still={still} onStage={(s) => { stage.current = s; if (tab === "pack") s?.turn(Math.PI - 0.7); }} />
+        <div className="acts"><button onClick={() => { set(shuffle(stats)); stage.current?.act("spin"); }}>Surprise me</button>{!same && <button onClick={() => { setMini(look.mini); setKit(look.kit); }}>Undo</button>}</div>
       </div>
       <div className="choose">
-        <Pick label="What to change" value={tab} options={TABS.map((t) => [t, t === "colours" ? "Colours" : SLOT_NAME[t as MiniSlot]])} onPick={setTab} />
+        <Pick label="What to change" value={tab} options={TABS.map((t) => [t, t === "colours" ? "Colours" : t === "pack" ? SLOT_NAME.pack : SLOT_NAME[t as MiniSlot]])} onPick={setTab} />
         {slot ? (
           <div className="racks">
             {shown.map(({ g, mini: m }) => {
@@ -110,7 +137,7 @@ export function Workshop({ look, stats, dust, buy, onSaved, say, still }: { look
               );
             })}
           </div>
-        ) : <Tints mini={mini} set={set} />}
+        ) : tab === "pack" ? <Packing kit={kit} set={(c) => setKit((k) => ({ ...k, ...c }))} mini={bare as Mini} stats={stats} /> : <Tints mini={mini} set={set} />}
       </div>
       <div className="till">
         {last ? <Price g={item(last)!} stats={stats} dust={dust} busy={busy} buy={async (id) => { setBusy(true); if (await buy(id)) stage.current?.act("spin"); setBusy(false); }} />

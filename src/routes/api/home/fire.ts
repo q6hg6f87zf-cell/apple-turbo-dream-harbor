@@ -5,6 +5,7 @@ import { MARKS } from "@/lib/home/fire";
 import { splitNotes } from "@/lib/home/docs";
 import { jotDown } from "@/lib/home/docs.server";
 import { amend, dropSticker, endPoll, hear, hush, listen, mark, newPoll, newSticker, pin, report, search, seat, settle, shared, speak, stickers, vote } from "@/lib/home/fire.server";
+import { klipy, klipyOn } from "@/lib/home/gifs.server";
 import { eyesOn } from "@/lib/home/media.server";
 import { members } from "@/lib/home/guard.server";
 import { brief, EVERYONE_PER_DAY, think } from "@/lib/home/talk.server";
@@ -21,6 +22,10 @@ export const Route = createFileRoute("/api/home/fire")({
       GET: members("fire", async ({ request, sql, me }) => {
         const q = new URL(request.url).searchParams;
         if (q.has("stickers")) return json({ stickers: await stickers(sql, me) });
+        if (q.has("gifs")) {
+          const on = klipyOn();
+          return json({ on, gifs: on && (await allow(sql, `gifs:${me.id}`, 60, 10)) ? await klipy(me.id, String(q.get("q") ?? "").trim().slice(0, 60), Math.min(20, Math.max(1, num(q.get("page")) ?? 1)), me.settings.lang) : [] });
+        }
         if (q.has("shared")) return json({ said: await shared(sql, me, num(q.get("before"))) });
         if (q.get("find")) return json({ said: await search(sql, me, String(q.get("find"))) });
         return json(await listen(sql, me, { after: num(q.get("after")), before: num(q.get("before")), around: num(q.get("around")) }));
@@ -29,7 +34,7 @@ export const Route = createFileRoute("/api/home/fire")({
         const at = id(body.id);
         if (body.do === "say") {
           if (!me.owner && (!(await allow(sql, `fire:${me.id}`, 15, 1)) || !(await allow(sql, `fire-day:${me.id}`, 600, 1440)))) return json({ error: "slow down" }, 429);
-          const r = await speak(sql, me, body.text, body.to, { media: uuid(body.media), sticker: uuid(body.sticker) });
+          const r = await speak(sql, me, body.text, body.to, { media: uuid(body.media), sticker: uuid(body.sticker), gif: body.gif });
           return r ? json({ ok: true, ...r }) : json({ error: "text" }, 422);
         }
         if (body.do === "poll") {
@@ -67,7 +72,7 @@ const seen = (await Promise.all(s.photos.map(async (p) => ({ ...p, url: await ey
               for await (const w of think(turns, system)) words += w;
               const { said, notes } = splitNotes(words);
               words = said;
-              if (me.settings.remember) await jotDown(sql, me.id, notes, "open");
+              if (me.settings.remember) await jotDown(sql, me.id, notes, "fire");
             }
           } catch (error) {
             console.error("[fire]", error instanceof Error ? error.message : "failed");

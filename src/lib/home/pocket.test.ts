@@ -28,7 +28,7 @@ async function rider(username: string, more: object = {}) {
   assert.ok(typeof made === "object");
   const token = await openSession(sql, made.id);
   const me = async () => (await whoIs(sql, token))!;
-  const r = await saveProfile(sql, await me(), { callName: username, adult: true, rules: true, noTiktok: true, country: "CA", region: "Alberta", map: "off", ...more });
+  const r = await saveProfile(sql, await me(), { callName: username, adult: true, rules: true, birth: { month: 6, day: 15 }, noTiktok: true, country: "CA", region: "Alberta", map: "off", ...more });
   assert.ok(r.ok, r.ok ? "" : r.field);
   return { id: made.id, me };
 }
@@ -78,7 +78,7 @@ test("goals and notes: theirs alone, ticked, finished and taken back", async () 
 
 test("Tyrone can write a goal or a note, only through his own line, and only sees them in private", async () => {
   const s = splitNotes("Done, partner. [[goal: weekly x3 | Go for a run]] [[note: Dentist rings back Tuesday]] [[remember: Runs]]");
-  assert.deepEqual([s.said, s.notes, s.acts.map((a) => a.kind)], ["Done, partner.", ["Runs"], ["goal", "note"]]);
+  assert.deepEqual([s.said, s.notes, s.acts.map((a) => a.kind)], ["Done, partner.", [{ do: "add", part: "us", text: "Runs" }], ["goal", "note"]]);
   assert.deepEqual(readAct("goal", "once by 2027-03-01 | Finish the shed"), { do: "goal", goal: { kind: "once", target: 1, due: "2027-03-01", title: "Finish the shed" } });
   const jess = await rider("jess");
   await meet(sql, await jess.me());

@@ -90,7 +90,7 @@ before(async () => {
 });
 beforeEach(() => pg.exec("truncate squad_account, squad_try, squad_say, squad_cheer, squad_oops cascade"));
 after(() => pg.close());
-const ANSWERS = { adult: true, rules: true, country: "US", region: "Texas", map: "off" };
+const ANSWERS = { birth: { month: 6, day: 15 }, adult: true, rules: true, country: "US", region: "Texas", map: "off" };
 async function rider(username: string, more: object = {}) {
   const made = await join(sql, { email: `${username}@example.com`, username, password: "campfire coffee" });
   assert.ok(typeof made === "object");

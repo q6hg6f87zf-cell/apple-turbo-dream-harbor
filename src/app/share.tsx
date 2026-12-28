@@ -1,8 +1,11 @@
+import { findGifs, gifName, GIFS, type Gif } from "../lib/home/gifs";
+import { moreGifs } from "./api";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Mini } from "../lib/home/shape";
 import { POLL_TIMES, type Cheer, type Poll, type Said, type Sticker } from "../lib/home/fire";
 import { fire, getShared, getStickers, mediaUrl, sendMedia } from "./api";
 import { Icon, MiniPic, num, Pick } from "./bits";
+import { tr } from "./lang";
 import { ASK, hello, NEXT } from "../lib/home/hello";
 import { Box, Drop, Lever } from "./fields";
 import { cutOut, giveFile, openPhoto } from "./framing";
@@ -121,6 +124,29 @@ export function StickerSheet({ owner, close, send }: { owner: boolean; close(): 
           <div className="row2"><button className="b pri" onClick={() => file.current?.click()}>Make one</button>{all?.some((s) => s.mine || owner) && <button className="b sec" onClick={() => setTidy(!tidy)}>{tidy ? "Done" : "Take some down"}</button>}</div>
         </>
       )}
+    </Sheet>
+  );
+}
+
+/** One GIF, moving, or its still if they've asked for less movement. Tap a still one and it plays once more. */
+export function GifPic({ g, still = false }: { g: Gif; still?: boolean }) {
+  const [on, setOn] = useState(!still);
+  if ("own" in g) return <img className="gif" src={`/gifs/${g.own}${on ? "" : "-0"}.webp`} width={240} height={240} alt={tr(gifName(g.own))} loading="lazy" onClick={on ? undefined : () => setOn(true)} />;
+  return <span className="gif far" style={{ aspectRatio: `${g.w}/${g.h}` }}>{on ? <img src={g.src} alt={g.title} loading="lazy" referrerPolicy="no-referrer" translate="no" /> : <button className="b sec" onClick={() => setOn(true)}>Play the GIF</button>}</span>;
+}
+/** Every GIF we've got, and KLIPY's underneath if Brent's switched it on. */
+export function GifSheet({ close, send, ours = false }: { close(): void; send(g: Gif): void; /** Only the squad's own. */ ours?: boolean }) {
+  const [q, setQ] = useState("");
+  const [far, setFar] = useState<{ on: boolean; gifs: Gif[] }>({ on: false, gifs: [] });
+  const [page, setPage] = useState(1);
+  useEffect(() => { if (ours) return; let old = false; const t = setTimeout(() => void moreGifs(q.trim()).then((r) => { if (!old) { setFar(r); setPage(1); } }), q ? 350 : 0); return () => { old = true; clearTimeout(t); }; }, [q, ours]);
+  const mine = q.trim() ? findGifs(q, tr) : GIFS.map((g) => g[0]);
+  return (
+    <Sheet title="GIFs" close={close}>
+      <input className="gifind" type="search" value={q} aria-label="Search GIFs" placeholder={far.on ? "Search KLIPY" : tr("Good night, haha, moose")} translate="no" onChange={(e: { target: { value: string } }) => setQ(e.target.value)} />
+      <div className="gifs">{mine.map((id) => <button key={id} aria-label={tr(gifName(id))} onClick={() => send({ own: id })}><img src={`/gifs/${id}.webp`} alt="" loading="lazy" width={240} height={240} /></button>)}</div>
+      {!mine.length && !far.gifs.length && <p className="soft">Nothing for that. Try one word.</p>}
+      {far.on && far.gifs.length > 0 && <><h3 className="kl" translate="no">Powered by KLIPY</h3><div className="gifs loose">{far.gifs.map((g, i) => "src" in g && <button key={g.src + i} aria-label={g.title} onClick={() => send(g)}><img src={g.src} alt="" loading="lazy" referrerPolicy="no-referrer" /></button>)}</div><button className="b sec" onClick={() => void moreGifs(q.trim(), page + 1).then((r) => { setPage(page + 1); setFar((f) => ({ on: true, gifs: [...f.gifs, ...r.gifs] })); })}>More</button></>}
     </Sheet>
   );
 }

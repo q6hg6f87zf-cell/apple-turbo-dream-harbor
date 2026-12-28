@@ -33,16 +33,17 @@ export function Rules() {
         </ul>
         <h2>Who sees it</h2>
         <ul>
-          <li>Members see your page and what you post. Your birthday, town and handles only show if you switch them on.</li>
+          <li>Members see your page and what you post. Your birthday and town only show if you switch them on, and you can switch off any handle.</li>
           <li>Brent can see your answers, except the notes Tyrone keeps, your conversations with Tyrone, your email and your year of birth. He runs the database, so he could look those up if he had to, for a safety problem for example.</li>
           <li>Nothing here is sold, and there are no ads or ad trackers.</li>
         </ul>
         <h2>Who helps run it</h2>
         <ul>
           <li>Vercel runs the site and Neon keeps the database.</li>
-          <li>xAI does Tyrone's thinking. What you say to him goes there, along with his notes on you, your goals and notes, your LIVE totals if you go LIVE, pictures and drawings you show him, and recent campfire talk when he's called over.</li>
+          <li>xAI does Tyrone's thinking. What you say to him goes there, along with his notes on you, your goals and notes, your LIVE totals and what you've said about your LIVEs if you go LIVE, pictures and drawings you show him, and recent campfire talk when he's called over.</li>
           <li>Resend delivers emails: codes, and Brent's answers to people who couldn't get in. Cloudflare stores the story videos.</li>
           <li>If you use Discord to come in, Discord tells the site who you are and nothing else.</li>
+          <li>The squad's own GIFs come from this site. If Brent switches on the bigger library, those pictures come from KLIPY, who can see that somebody asked for one, but not your name.</li>
           <li>YouTube and TikTok videos only load when you press play, and then those sites know you watched.</li>
         </ul>
         <h2>Cookies</h2>

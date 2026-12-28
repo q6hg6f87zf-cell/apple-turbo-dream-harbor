@@ -13,7 +13,7 @@ import { editProfile, EMPTY_PROFILE, handle, MAX_THINGS, missing, readDoor, read
 const pg = new PGlite();
 const sql = { query: async (text: string, params: unknown[] = []) => (await pg.query(text, params)).rows } as unknown as Sql;
 const PASS = "campfire coffee";
-const GOOD = { callName: "Jess", adult: true, rules: true, tiktok: "jess.moon", country: "US", region: "Texas", city: "Marfa", snapchat: "jess_snaps", games: { epic: "JessWins" }, show: ["tiktok", "region", "epic"], map: "on" };
+const GOOD = { birth: { month: 6, day: 15 }, callName: "Jess", adult: true, rules: true, tiktok: "jess.moon", country: "US", region: "Texas", city: "Marfa", snapchat: "jess_snaps", games: { epic: "JessWins" }, show: ["tiktok", "region", "epic"], map: "on" };
 
 before(async () => {
   await pg.waitReady;
@@ -87,7 +87,7 @@ test("tries run out, then come back", async () => {
 test("nobody gets past Tyrone with an answer missing", async () => {
   const r = await rider("jess", {});
   assert.equal((await readHome(sql, await r.me())).state, "new");
-  for (const k of ["adult", "callName", "tiktok", "country", "region", "map", "rules"]) {
+  for (const k of ["adult", "callName", "tiktok", "birth", "country", "region", "map", "rules"]) {
     const without: Record<string, unknown> = { ...EMPTY_PROFILE, ...GOOD };
     if (k === "callName") delete without.callName;
     else without[k] = typeof without[k] === "boolean" ? false : "";

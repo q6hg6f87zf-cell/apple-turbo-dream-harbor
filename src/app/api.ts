@@ -1,3 +1,4 @@
+import type { Gif } from "../lib/home/gifs";
 import type { Ticket } from "../lib/home/tickets";
 import { countryName } from "../lib/home/places";
 import { DRESSED, MADE_UP, madeUpTie } from "./made-up";
@@ -118,7 +119,13 @@ export async function getStickers(): Promise<Sticker[]> {
   const r = await call("fire?stickers=1");
   return r.ok ? (r.stickers as Sticker[]) : [];
 }
-export type FireAct = { do: "say"; text: string; to: number | null; media?: string; sticker?: string } | { do: "wake" | "drop" | "flag"; id: number } | { do: "mark"; id: number; mark: Mark; on: boolean } | { do: "edit"; id: number; text: string } | { do: "pin"; id: number; on: boolean }
+/** KLIPY's side of the GIF drawer, when Brent's switched it on. */
+export async function moreGifs(q: string, page = 1): Promise<{ on: boolean; gifs: Gif[] }> {
+  if (practice) return { on: false, gifs: [] };
+  const r = await call(`fire?gifs=1&page=${page}&q=${encodeURIComponent(q)}`);
+  return r.ok ? { on: Boolean(r.on), gifs: r.gifs as Gif[] } : { on: false, gifs: [] };
+}
+export type FireAct = { do: "say"; text: string; to: number | null; media?: string; sticker?: string; gif?: Gif } | { do: "wake" | "drop" | "flag"; id: number } | { do: "mark"; id: number; mark: Mark; on: boolean } | { do: "edit"; id: number; text: string } | { do: "pin"; id: number; on: boolean }
   | { do: "poll"; question: string; options: string[]; minutes: number; many: boolean; secret: boolean } | { do: "vote"; id: string; pick: number } | { do: "endpoll" | "unsticker"; id: string } | { do: "sticker"; id: string; name: string };
 export const fire = (body: FireAct): Promise<Reply> => (practice ? pretend.onFire(body) : call("fire", body));
 
@@ -246,8 +253,11 @@ export const runChecks = async (): Promise<Check[] | null> => { if (practice) re
 // ---- memory and soul ----
 export type Page1 = { id: string; body: string; by: "me" | "tyrone"; at: string };
 export const getMemory = async (): Promise<{ memory: string; pages: Page1[] } | null> => { if (practice) return pretend.memory(); const r = await call("doc"); return r.ok ? (r as unknown as { memory: string; pages: Page1[] }) : null; };
-export const getSoul = async (): Promise<{ soul: string; first: string } | null> => { if (practice) return pretend.soul(); const r = await call("doc?soul=1"); return r.ok ? (r as unknown as { soul: string; first: string }) : null; };
-export const doc = (body: { memory: string } | { soul: string } | { forget: true }): Promise<Reply> => (practice ? pretend.onDoc(body) : call("doc", body));
+export const getSoul = async (): Promise<Souls | null> => { if (practice) return pretend.soul(); const r = await call("doc?soul=1"); return r.ok ? (r as unknown as Souls) : null; };
+export type Souls = { soul: string; first: string; skills: string; firstSkills: string };
+/** What somebody says their own LIVEs are like. */
+export const getAbout = async (): Promise<string | null> => { if (practice) return pretend.about(); const r = await call("doc?live=1"); return r.ok ? String(r.about ?? "") : null; };
+export const doc = (body: { memory: string } | { soul: string } | { skills: string } | { about: string } | { forget: true }): Promise<Reply> => (practice ? pretend.onDoc(body) : call("doc", body));
 
 // ---- goals and notes ----
 const dayHere = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -377,7 +387,7 @@ export const TYRONE: Page = {
 
 /** Near enough for a practice run. The real map works it out on the server. */
 const HOMES: Record<string, [number, number]> = { CA: [54.6, -115.4], US: [39.2, -96.6], GB: [52.9, -1.4], IE: [53.2, -7.9], AU: [-27.2, 133.4], BR: [-14.4, -51.9], NZ: [-39.8, 175.2], ZA: [-29.4, 24.7], DE: [50.9, 10.1], PH: [13.7, 122.4] };
-export type Kept = { /** Where Georgie dropped in, and the day. */ sent?: string; /** Came in with Discord. */ pal?: boolean; proved?: boolean; settings?: unknown; docs?: Page1[]; owner?: boolean; /** Just joined, so the campfire has their welcome up. */ hello?: boolean; pocket?: KeptPocket; bag?: unknown; username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[]; face?: string };
+export type Kept = { /** What they said their LIVEs are like. */ about?: string; /** Where Georgie dropped in, and the day. */ sent?: string; /** Came in with Discord. */ pal?: boolean; proved?: boolean; settings?: unknown; docs?: Page1[]; owner?: boolean; /** Just joined, so the campfire has their welcome up. */ hello?: boolean; pocket?: KeptPocket; bag?: unknown; username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[]; face?: string };
 /** Nothing's really sent from the practice copy, so this is always the code. */
 export const PRACTICE_CODE = "246810";
 export const stage = {

@@ -53,6 +53,7 @@ Every member has one: a small 3D island where their Georgie and critters live. I
 - `src/scene/play.js` is the engine: Georgie's brain, the camera, a small scene for every critter (`meet`), a use for every thing (`use`), everything he can be told (`CMD`), and building. Scenes are generators that yield seconds to wait or a question to wait on, so each one reads like a script. One moon light casts shadows; lamps are three shared lights that go to whatever's nearest. A phone that can't keep up gets fewer pixels before it loses anything else.
 - `plot.js` is the ground, 3D borders, sky and weather. `things.js` is everything that stands on it. `critters3d.js` is the critters. `kit.js` is the shared shapes; `bake()` joins a model into a few draws.
 - `public/far` is what's in the distance, painted from the same 3D places as Georgie's postcards.
+- **Time of day** (`src/lib/home/hours.ts`) is typed keyframes: sun, sky, ground light, haze, how much the far country takes the colour, and how brightly lamps and borders glow. `lightAt(hour, weather)` mixes them, and `daylight()` in `play.js` puts the answer on the scene once a frame, with no React involved. `look.clock` is held still, looping (slow or quick), or the visitor's own clock. Weather softens it.
 - What's saved is `look.porch` (place, border, weather), `look.things` (`{k,x,z,r,s}`, up to 24), and `look.herd` (critters out to play, up to six). `dress()` takes off anything they don't own.
 - `src/lib/home/play.ts` has his commands, the ear (`understand`, English, Spanish and French), and Tyrone's translation for everything. Georgie never gets a spoken line. His sounds are made on the spot in `chirps.ts`.
 - `bag.bond` counts the days he's played with each critter. Three makes friends, seven makes best friends, and nothing's ever taken away for a missed day.
@@ -92,6 +93,8 @@ Links are refused except TikTok, YouTube, Spotify and this site. Writers take do
 
 **Not only words.** Photos, GIFs, stickers and voice messages go into `squad_media`, checked by what's inside the file (`media.server.ts`), 2.9 MB each. Photos are redrawn in the browser first, which drops where and when they were taken. Somebody's upload is only readable by them until it's been said or made into a sticker. Polls hold up to six answers and end by themselves. `event` on a message is a celebration: the page words it, so everybody reads it in their own language.
 
+**GIFs.** 32 of our own in `public/gifs` (`gifs.ts` has their names and what people type for them), each with a still for people who've asked for less movement. They were filmed from Georgie and the critters; `docs/tools/gifs.*` has the studio. With `KLIPY_API_KEY` set, a search of KLIPY's library opens underneath, asked from the server (`gifs.server.ts`) with everything rated G and no member's name. `readGif()` only lets through ours or an https address at klipy.com. Tyrone can send one of ours by ending with `::gif party::`.
+
 **Files.** PDF, Word, Excel, PowerPoint, text, CSV and MP3, 2.9 MB each, known by what's inside them and always handed over as a download, never opened in the page. "Pictures and files" is everything that's been shared.
 
 **The welcome** is said once per member, when they finish the interview (`greet()`, `hello.ts`). It only uses what they chose to show, and the page puts it into the reader's language from its parts.
@@ -120,7 +123,9 @@ Links are refused except TikTok, YouTube, Spotify and this site. Writers take do
 ## Soul and memory
 
 - **soul.md** (`soul.ts` is the first one, `squad_doc` keeps Brent's edits and every version) opens every prompt, at the campfire and in private.
-- **memory.md** is one page per member in two halves. Only "Fine to mention at the campfire" is ever read out loud; the other half is for private chats. Tyrone adds to it by ending a reply with `[[remember: ...]]`, which `splitNotes()` takes out before anybody sees it. Every version is kept, so nothing's written over.
+- **memory.md** (`docs.ts`) is one page per member: The basics, Likes and dislikes, Squad lore, Campfire notes, Just between us. The basics are filled in from the interview the moment it's done, and follow what they change under You (`keepBasics`). A line ending "(just us)", and everything under Just between us, never reaches the campfire: `openHalf()` cuts it out before the prompt is built, so it isn't a matter of him behaving.
+- He keeps it up by ending a reply with `[[likes: ]]`, `[[lore: ]]`, `[[us: ]]`, `[[campfire: ]]`, `[[change: old -> new]]` or `[[forget: ]]`. `splitNotes()` takes them out before anybody sees them, `jotAll()` files them. Things said in private are locked unless they said it's fine to share (`mayShare`). From the campfire he can't add, change or find a private line. Every version is kept.
+- **skills.md** (`coach.ts`) is how he reads LIVE numbers: what's a trend and what's one lucky night, who matters, what diamonds are, and what he never does. Brent can change it on his desk, like soul.md. It only goes in when somebody's asking about their LIVEs, next to their own numbers for 90 days (or the dates they said) already worked out by `read()`, and what they've said their LIVEs are like (`squad_doc` kind `live`). `findings()` is the short version on the Totals page. Fewer than six LIVEs and he won't call anything a trend.
 
 ## Languages
 
@@ -169,6 +174,8 @@ What people answered goes to two places: Brent's desk, and their own page for on
 A full chat, not a side box. `/api/home/talk` streams from Grok when `XAI_API_KEY` is set: 60 messages a day each, 1,500 for everyone, no limit for Brent. Conversations are kept per account (`squad_thread`, `squad_turn`) and the member can delete them. He is told who he's talking to, what's going on, and what the pages of anyone they mention already show. Nothing private goes in.
 
 **Under the chat** (`pocket.ts`, `Pockets.tsx`): Goals, Notes, Memory and Sketch. In private chats only, he can add to them by ending a reply with `[[goal: ...]]`, `[[note: ...]]` or `[[done: ...]]`, taken out by `splitNotes()` like the memory ones. A sketch is sent to him as a picture.
+
+**The sketch pad** (`Sketch.tsx`, geometry and painting in `collage.ts`) is a list of layers: pen lines, words, pictures and shapes. Everything but the pen lines can be dragged, pinched and turned, and the page is painted again from the list each time. The eraser takes ink off through a spare canvas, so it never touches a photo. It's kept in IndexedDB on their device. He's sent the finished picture, and the words on it as text.
 
 ## Dressing a page
 
@@ -219,6 +226,7 @@ Errors from browsers (`oops()` in `api.ts`) and from the server (`members()` in 
 | `RESEND_API_KEY` | Vercel, optional | emails with codes in them |
 | `MAIL_FROM` | Vercel, optional | who they come from, if not `tyrone@thehollowrealm.com` |
 | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Vercel, optional | uploading episodes |
+| `KLIPY_API_KEY` | Vercel, optional | a whole library of GIFs under the squad's own. Free at partner.klipy.com |
 | `VITE_DISCORD_INVITE` | Vercel | the Join button, e.g. `https://discord.gg/abc123` |
 | `MIGRATE_PREVIEW` | Vercel preview, optional | set to `1` only if previews have their own database |
 
@@ -238,6 +246,9 @@ To go back, redeploy the previous version in Vercel. Nothing in the old tables w
 
 - `src/lib/home/trips.ts` has the places, the lengths, the 24 postcards and the odds. `tales.ts` has a story and a job for every critter. The job is real: `pace`, `dust`, `luck` or `cards`, worth 15, 25, 40 or 60 percent by rarity (speed stops at 50).
 - A trip lives in the bag (`bag.trip`), and the server's clock says when he's back. There's nothing to feed, nothing runs out, and nobody's worse off for leaving him out there. Keep it that way.
+- **On the way** (`moments.ts`) he runs into 1, 2 or 3 things. Each has two ways to go, tied to two different skills, and `chance()` is the number on the button. If they don't answer he picks for himself. Working out pays a little more; going wrong pays a story. Nothing's ever taken away.
+- **Packs** (`packs.js`, slot `pack` in `GOODS`, perks in `PACKS`) take two colours and a patch, and a critter rides in them. Two trips to a place earn its patch. `look.kit` is what he wears.
+- **Growing** (`growth.ts`): five skills (Speed, Curiosity, Knowledge, Courage, Kindness), ten levels each, a point for each of his levels. Critters go from 1 to 10 by riding along and playing. Skills never touch the arcade, so a score's always a score.
 - He can drop in on one member a day (`squad_visit`). That's worth 6 dust, and he's there in their playground until midnight in Edmonton.
 - To add a critter: a line in `CRITTERS`, one in `TALES`, a model in `critters3d.js`, a line in `MEANT`, `public/critters/<id>.webp` (420 px at most) and `public/critters/face/<id>.webp` (160 square). `helping.test.ts` fails if any of them is missing. To add a postcard: a line in `CARDS`.
 

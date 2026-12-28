@@ -1,3 +1,4 @@
+import type { Gif } from "./gifs";
 import type { Ink, Mini } from "./shape";
 
 /** The campfire's shapes and rules, shared by the page and the server. */
@@ -19,6 +20,7 @@ export type Said = {
   pinned?: boolean;
   media?: { id: string; kind: "photo" | "voice" | "file"; w: number; h: number; seconds: number; name?: string; bytes?: number };
   sticker?: { id: string; media: string; name: string };
+  gif?: Gif;
   poll?: Poll;
   /** Something being celebrated: the page words it in the reader's own language. */
   event?: Cheer;

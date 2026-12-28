@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Standing } from "../lib/home/shape";
 import type { BoardRow, Category, Period, Pulse } from "../lib/squad/contract";
-import { ago, Face, num, Pick } from "./bits";
+import { ago, Face, Fold, num, Pick } from "./bits";
 import { POINTS } from "./content";
 import { useBoard } from "./data";
 import { clubs } from "./rank";
@@ -69,9 +69,10 @@ export function Standings({ pulse, standing, name, go }: { pulse: Pulse | null; 
         </>
       ) : <p className="soft" role="status">{period === "live" ? "Nobody's on this one. It fills up when Brent goes LIVE." : "Nobody's on this board yet."}</p>}
       <p className="fine">{pulse?.updatedAt ? `Tyrone last counted ${ago(pulse.updatedAt)}.` : "Nobody's counted a LIVE yet. The board fills in once Brent's on."}</p>
-      <h3>How points work</h3>
+      <Fold title="How points work">
       <dl className="facts">{POINTS.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
       <p className="fine">You never have to spend to be on the board.</p>
+      </Fold>
     </Page>
   );
 }

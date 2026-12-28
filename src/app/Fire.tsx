@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { fits, gifName, type Gif } from "../lib/home/gifs";
 import { MARKS, MOST_SAID, type Fire as Room, type Mark, type Said } from "../lib/home/fire";
 import { findFire, fire, getFire, mediaUrl, sendMedia } from "./api";
 import { Face, Icon, plate } from "./bits";
 import type { Engine } from "./engine";
+import { tr } from "./lang";
 import { draft } from "./now";
-import { CheerCard, FileCard, FILES, keep, MOST_FILE, Pic, PollCard, PollSheet, Recorder, Shared, shrink, StickerSheet, Voice, WHY } from "./share";
+import { CheerCard, FileCard, FILES, GifPic, GifSheet, keep, MOST_FILE, Pic, PollCard, PollSheet, Recorder, Shared, shrink, StickerSheet, Voice, WHY } from "./share";
 
 const MARK: Record<Mark, string> = { heart: "❤️", laugh: "😂", moon: "🌙", fire: "🔥", wow: "😮" };
 const MARK_NAME: Record<Mark, string> = { heart: "Love", laugh: "Ha", moon: "Moon", fire: "Fire", wow: "Wow" };
@@ -27,13 +29,13 @@ function Text({ body, go }: { body: string; go(p: string): void }) {
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(document.documentElement.lang || [], { hour: "numeric", minute: "2-digit" });
 const day = (iso: string) => { const d = new Date(iso); const n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5); if (n === 0 || n === 1) { const w = new Intl.RelativeTimeFormat(document.documentElement.lang || "en", { numeric: "auto" }).format(-n, "day"); return w.charAt(0).toUpperCase() + w.slice(1); } return d.toLocaleDateString(document.documentElement.lang || [], { weekday: "long", month: "long", day: "numeric" }); };
 
-type Held = { kind: "file"; url: string; blob: Blob; name: string } | { kind: "photo"; url: string; blob: Blob; w: number; h: number } | { kind: "sticker"; id: string; url: string; name: string };
+type Held = { kind: "file"; url: string; blob: Blob; name: string } | { kind: "photo"; url: string; blob: Blob; w: number; h: number } | { kind: "sticker"; id: string; url: string; name: string } | { kind: "gif"; url: string; gif: Gif };
 /** Everybody round one fire. Say Tyrone's name and he pulls up a chair. */
-export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: string; go(p: string): void; say: Engine["say"]; onSeen(id: number): void }) {
+export function Fire({ owner, me, go, say, onSeen, still = false }: { still?: boolean; owner: boolean; me: string; go(p: string): void; say: Engine["say"]; onSeen(id: number): void }) {
   const [said, setSaid] = useState<Said[] | null>(null);
   const [here, setHere] = useState<Room["here"] | null>(null);
   const [text, setText] = useState(() => draft.get("fire"));
-  const [tray, setTray] = useState<"" | "more" | "stickers" | "poll" | "voice">("");
+  const [tray, setTray] = useState<"" | "more" | "stickers" | "gifs" | "poll" | "voice">("");
   const [find, setFind] = useState<string | null>(null);
   const [hits, setHits] = useState<Said[] | null>(null);
   const [pinned, setPinned] = useState<Said | null>(null);
@@ -150,7 +152,7 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
     setTimeout(() => setGlow(0), 2600);
   };
   /** Says it, whatever it's made of. False means it didn't go, and nothing they picked or wrote is lost. */
-  const put = async (words: string, extra: { media?: string; sticker?: string } = {}): Promise<boolean> => {
+  const put = async (words: string, extra: { media?: string; sticker?: string; gif?: Gif } = {}): Promise<boolean> => {
     const re = to;
     if (away) await newest();
     stuck.current = true;
@@ -207,7 +209,7 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
       const up = await sendMedia(held.blob, { name: held.name });
       if (up.ok) sent = await put(body, { media: up.id });
       else setNote(up.error === "file" ? "That file isn't what its name says it is, so it can't go up." : WHY[up.error] ?? WHY.unavailable);
-    } else sent = await put(body, held ? { sticker: held.id } : {});
+    } else sent = await put(body, held?.kind === "sticker" ? { sticker: held.id } : held?.kind === "gif" ? { gif: held.gif } : {});
     busy.current = false;
     setGoing(false);
     if (sent && held) { setText(""); hold(null); }
@@ -228,6 +230,7 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
   const names = half === undefined ? [] : [...new Map([...(here?.faces ?? []), ...(said ?? []).flatMap((s) => (s.from ? [s.from] : []))].map((p) => [p.u, p])).values()].filter((p) => p.u !== me && (p.u.startsWith(half) || p.name.toLowerCase().startsWith(half))).slice(0, 5);
   /** Georgies we've already got to hand, by whose they are. */
   const faces = new Map([...(here?.faces ?? []), ...(said ?? []).flatMap((s) => (s.from ? [s.from] : []))].map((p) => [p.u, p.mini]));
+  const quickly = useMemo(() => fits(text), [text]);
   const shown = (said ?? []).filter((s) => !s.gone || s.re || s.mine);
   return (
     <div className="fire">
@@ -261,7 +264,7 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
             <div key={s.id} id={`s${s.id}`} className={`wrap${glow === s.id ? " glow" : ""}`}>
               {newDay && <h3 className="day" translate="no">{day(s.at)}</h3>}
               {s.event && !s.gone ? <article className="msg event"><CheerCard e={s.event} body={s.body} go={go} mini={faces.get(s.event.u ?? "") ?? s.event.mini} wave={s.event.u && s.event.u !== me ? () => { setTo(s); setText((t) => t || `@${s.event!.u} `); box.current?.focus(); } : undefined} /><button className="tap2" aria-label="React" aria-expanded={pick === s.id} onClick={() => setPick(pick === s.id ? 0 : s.id)}>{marks.length ? null : <Icon d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4c0 5.2-7 9.6-7 9.6z" />}</button>{marks.length > 0 && <div className="marks">{marks.map((m) => <button key={m} aria-pressed={s.marks[m]![1]} aria-label={`${MARK_NAME[m]}, ${s.marks[m]![0]}`} onClick={() => mark(s, m)}>{MARK[m]} {s.marks[m]![0]}</button>)}</div>}</article> : (
-              <article className={`msg${s.sticker && !s.gone ? " stick" : ""}${s.mine ? " own" : ""}${run ? " run" : ""}${s.from ? "" : " tyrone"}`}>
+              <article className={`msg${(s.sticker || (s.gif && !s.body)) && !s.gone ? " stick" : ""}${s.mine ? " own" : ""}${run ? " run" : ""}${s.from ? "" : " tyrone"}`}>
                 {!s.mine && <button className="who" tabIndex={run ? -1 : 0} onClick={() => go(`@${s.from?.u ?? "tyrone"}`)} aria-label={s.from?.name ?? "Tyrone"}>{!run && <Face u={s.from?.u ?? "tyrone"} face={s.from?.face} mini={s.from?.mini} />}</button>}
                 <div className="bub">
                   {!run && !s.mine && <header><b translate="no" className={s.from ? plate(s.from.ink, s.from.mini) : "k-mint"}>{s.from?.name ?? "Tyrone"}</b>{s.from?.owner && <em>Brent</em>}{!s.from && <em>Steward</em>}<time translate="no">{clock(s.at)}</time></header>}
@@ -271,6 +274,7 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
                   {!s.gone && s.media?.kind === "file" && <FileCard m={s.media} />}
                   {!s.gone && s.media?.kind === "voice" && <Voice url={mediaUrl(s.media.id)} seconds={s.media.seconds} seed={s.id} />}
                   {!s.gone && s.sticker && <img className="stk" src={mediaUrl(s.sticker.media)} alt={s.sticker.name} loading="lazy" />}
+                  {!s.gone && s.gif && <GifPic g={s.gif} still={still} />}
                   {!s.gone && s.poll && <PollCard p={s.poll} mine={s.mine || owner} again={() => quick.current()} />}
                   {!s.gone && !s.thinking && s.body && <Text body={s.body} go={go} />}
                   {s.edited && !s.gone && <small className="fixed">Edited</small>}
@@ -300,16 +304,17 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
         {to && <div className="to"><span>Replying to <b translate="no">{to.from?.name ?? "Tyrone"}</b></span><button type="button" aria-label="Don't reply" onClick={() => setTo(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button></div>}
         {held && (
           <div className="holding">
-            {held.kind === "file" ? <i className="filedot"><Icon d="M6 3h8l4 4v14H6zM14 3v4h4" /></i> : <img src={held.url} alt={held.kind === "photo" ? "Photo ready to send" : held.name} className={held.kind} />}
-            <span>{held.kind === "file" ? <b translate="no">{held.name}</b> : <b>{held.kind === "photo" ? "Ready when you are" : "Sticker ready"}</b>}<small>{going ? "Sending" : "Add some words, or just press Send."}</small></span>
+            {held.kind === "file" ? <i className="filedot"><Icon d="M6 3h8l4 4v14H6zM14 3v4h4" /></i> : <img src={held.url} alt={held.kind === "photo" ? "Photo ready to send" : held.kind === "gif" ? "" : held.name} className={held.kind} />}
+            <span>{held.kind === "file" ? <b translate="no">{held.name}</b> : <b>{held.kind === "sticker" ? "Sticker ready" : "Ready when you are"}</b>}<small>{going ? "Sending" : "Add some words, or just press Send."}</small></span>
             <button type="button" aria-label="Take it off" disabled={going} onClick={() => { hold(null); setNote(""); }}><Icon d="M5 5l14 14M19 5L5 19" /></button>
           </div>
         )}
         {change && <div className="to"><span>Fixing your message</span><button type="button" aria-label="Leave it as it was" onClick={() => { setChange(null); setText(""); }}><Icon d="M5 5l14 14M19 5L5 19" /></button></div>}
         {names.length > 0 && <div className="names">{names.map((p) => <button type="button" key={p.u} translate="no" onClick={() => { setText(text.replace(/@[a-z0-9_]*$/i, `@${p.u} `)); box.current?.focus(); }}><Face u={p.u} face={p.face} mini={p.mini} />{p.name}</button>)}</div>}
+        {!held && !change && quickly.length > 0 && <div className="quickgifs">{quickly.map((id) => <button type="button" key={id} aria-label={tr(gifName(id))} onClick={() => { setText(""); hold({ kind: "gif", gif: { own: id }, url: `/gifs/${id}.webp` }); }}><img src={`/gifs/${id}${still ? "-0" : ""}.webp`} alt="" /></button>)}</div>}
         {tray === "more" && (
           <div className="bring">
-            <button type="button" onClick={() => file.current?.click()}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5h.01" />Photo or GIF</button>
+            <button type="button" onClick={() => file.current?.click()}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5h.01" />Photo</button>
             <button type="button" onClick={() => papers.current?.click()}><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 16.5h6" />File</button>
             <button type="button" onClick={() => setTray("stickers")}><Icon d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6zM20 13h-4a3 3 0 0 0-3 3v4M9 9.5h.01M14.5 9.5h.01" />Sticker</button>
             <button type="button" onClick={() => setTray("voice")}><Icon d="M12 4a2.6 2.6 0 0 1 2.6 2.6v5a2.6 2.6 0 0 1-5.2 0v-5A2.6 2.6 0 0 1 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V21" />Voice</button>
@@ -324,11 +329,13 @@ export function Fire({ owner, me, go, say, onSeen }: { owner: boolean; me: strin
           <button type="button" className="call" aria-label="Call Tyrone over" onClick={() => { setText((t) => (/tyrone/i.test(t) ? t : `Tyrone, ${t}`)); box.current?.focus(); }}><img src="/icons/tyrone.webp" alt="" /></button>
           <textarea ref={box} rows={1} value={text} maxLength={MOST_SAID} aria-label="Say something to everybody" placeholder={held ? "Add some words" : "Say something"} enterKeyHint="send" onPaste={(e: { clipboardData: DataTransfer; preventDefault(): void }) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith("image/")); if (f) { e.preventDefault(); void photo(f); } }} onChange={(e: { target: { value: string } }) => { setText(e.target.value); setNote(""); }}
             onKeyDown={(e: { key: string; shiftKey: boolean; nativeEvent: { isComposing?: boolean }; preventDefault(): void }) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
+          <button type="button" className="gifkey" aria-label="GIFs" onClick={() => setTray("gifs")} translate="no">GIF</button>
           <button className="go2" aria-label="Send" disabled={going || (!text.trim() && !held)}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
         </div>}
       </form>
       {box2 && <Shared close={() => setBox2(false)} jump={(n) => void jump(n)} />}
       {tray === "stickers" && <StickerSheet owner={owner} close={() => setTray("")} send={(s) => { hold({ kind: "sticker", id: s.id, url: mediaUrl(s.media), name: s.name }); setTray(""); setNote(""); }} />}
+      {tray === "gifs" && <GifSheet close={() => setTray("")} send={(g) => { hold({ kind: "gif", gif: g, url: "own" in g ? `/gifs/${g.own}.webp` : g.src }); setTray(""); setNote(""); }} />}
       {tray === "poll" && <PollSheet close={() => setTray("")} done={() => { setTray(""); stuck.current = true; quick.current(); }} />}
     </div>
   );

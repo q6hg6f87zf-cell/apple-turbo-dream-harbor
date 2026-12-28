@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CARD_SLOTS, inSlot, item, owns, SLOT_NAME, toGet, type CardSlot, type Stats } from "../lib/home/goods";
 import type { Card, Chart, Look, Standing } from "../lib/home/shape";
 import { change } from "./api";
-import { Pick } from "./bits";
+import { Fold, Pick } from "./bits";
 import { Flow, PhaseCard, SquadCard } from "./cards";
 import type { Engine } from "./engine";
 import { PHASES } from "./rank";
@@ -52,11 +52,12 @@ export function Studio({ look, name, birthday, stars, seed, standing, stats, dus
           <div className="row2"><button className="b sec" onClick={() => go("mini")}>Dress up my Georgie</button><button className="b sec" onClick={() => go("club")}>Pick a companion</button></div>
         </div>
       </div>
-      <h3>Five kinds of card</h3>
+      <Fold title="Five kinds of card">
       <p>The moon behind you fills as you climb. That part can't be bought or picked.</p>
       <Flow label="Squad cards" size={204}>
         {PHASES.map((p) => <PhaseCard key={p.id} phase={p.id} seed={`sample-${p.id}`} name={p.name} sub="Squad card" back={<><b>{p.name}</b><p>{p.how}</p></>} />)}
       </Flow>
+      </Fold>
     </Page>
   );
 }

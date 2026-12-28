@@ -3,7 +3,8 @@
 import { critter3d } from './critters3d.js';
 import { col, halo, me, PI, sp, T, scrap, M } from './kit.js';
 import { light, makeMini, U as MT } from './mini.js';
-import { ground, makePlot, rim } from './plot.js';
+import { between, hourNow, lightAt, NIGHT, newLight, PACE } from '../lib/home/hours';
+import { ground, makePlot, rim, shining, turn } from './plot.js';
 import { thing, THING } from './things.js';
 
 const TAU = PI * 2, V = (x, y, z) => new T.Vector3(x, y, z), mix = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), any = (a) => a[Math.floor(Math.random() * a.length)], rnd = (a, b) => a + Math.random() * (b - a);
@@ -22,11 +23,25 @@ export async function makePlayground(canvas, opts) {
   const gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.14; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap; gl.setClearColor('#050816');
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(42, 1, .1, 140), U = { t: { value: 0 }, gp: { value: V(0, 0, 0) }, px: { value: 300 } };
-  light(gl, scene, .5); scene.traverse(o => { if (o.isLight) o.intensity *= .35; });
+  light(gl, scene, .5); scene.traverse(o => { if (o.isLight) o.intensity *= .35; }); const hemi = scene.children.find(o => o.isHemisphereLight), studio = scene.children.filter(o => o.isDirectionalLight).map(o => [o, o.intensity]); scene.fog = new T.FogExp2('#000', 0);
   const key = new T.DirectionalLight('#c4d4ff', 1.75); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 26 }); key.shadow.normalBias = .035; key.shadow.radius = 3; key.shadow.intensity = .82;
   const back = new T.DirectionalLight('#9ab8ff', 1.5); back.position.set(6, 5, -8); const face = new T.PointLight('#ffe6c8', 2.1, 5, 1.6); scene.add(key, key.target, back, face);
   const lamps = [0, 1, 2].map(() => { const p = new T.PointLight('#fff', 0, 6.5, 1.5); scene.add(p); return p; });
   const plot = makePlot(scene, U);
+  // ---- what time it is ----
+  const L = newLight(), CARRY = { lantern: ['#ffb53d', 1.5], flame: ['#ff8a2a', 1.4], moon: ['#fff0c0', 1], star: ['#ffe08a', .8], bolt: ['#ffe03a', .9], heart: ['#ff6a8a', .7] };
+  let clock = NIGHT, hour = NIGHT.hour, air = 'clear', lit = 1, propLit = -1, shineOn = [];
+  /** Works out the light for this very moment and puts it on everything. No waiting on the page: it all happens in here. */
+  function daylight(dt) {
+    if (clock.mode === 'loop') hour = (hour + dt * PACE[clock.pace]) % 24;
+    else { const want = clock.mode === 'real' ? hourNow() : clock.hour, d = between(hour, want), a = Math.abs(d); hour = a < .02 || !dt ? want : (hour + Math.sign(d) * Math.min(a, dt * (1.2 + a * 1.6)) + 24) % 24; }
+    lightAt(hour, air, L); const sky = plot.daylight(L), day = L.day * (sky ? 1 : .55);
+    key.color.setRGB(...L.key); key.intensity = L.power; key.shadow.radius = L.soft; key.shadow.intensity = L.shade;
+    back.color.setRGB(...L.rim); back.intensity = L.edge; hemi.color.setRGB(...L.sky); hemi.groundColor.setRGB(...L.earth); hemi.intensity = L.fill * (sky ? 1 : .6);
+    for (const [o, v] of studio) o.intensity = v * (1 - .55 * day); scene.environmentIntensity = .42 * (1 + .5 * day); gl.toneMappingExposure = L.expose;
+    scene.fog.color.setRGB(...L.low); scene.fog.density = sky ? L.fog : 0; lit = L.lamps;
+    if (Math.abs(lit - propLit) > .012) { propLit = lit; for (const s of shineOn) turn(s, lit, .2); }
+  }
   let dead = false, raf = 0, t = 0, last = 0, still = calm, ratio = Math.min(2, devicePixelRatio || 1), slow = 0, W = 1, H = 1;
 
   // ---- who's here ----
@@ -199,7 +214,7 @@ export async function makePlayground(canvas, opts) {
   const shift = (i, x, z) => { if (props[i]) seat(props[i], x, z); };
   const pick = (i) => { sel = i; on({ pick: i, k: props[i]?.k ?? '' }); };
   const put = (q) => { const o = thing(q.k); if (!o) return null; const p = { k: q.k, o, s: q.s ?? 1, busy: 0 }; o.scale.setScalar(p.s); o.rotation.y = (q.r ?? 0) * PI / 180; seat(p, q.x, q.z); scene.add(o); props.push(p); return p; };
-  const light3 = () => { glowing = props.filter(p => GLOW[p.k]).map(p => ({ p, g: GLOW[p.k] })); };
+  const light3 = () => { glowing = props.filter(p => GLOW[p.k]).map(p => ({ p, g: GLOW[p.k] })); shineOn = props.map(p => p.shine ??= shining(p.o)); propLit = -1; };
 
   // ---- keeping everybody moving ----
   function animals(dt) {
@@ -223,7 +238,7 @@ export async function makePlayground(canvas, opts) {
   }
   function lampsOn() {
     const by = glowing.map(q => ({ ...q, d: Math.hypot(q.p.o.position.x - cen.x, q.p.o.position.z - cen.z) })).sort((a, b) => a.d - b.d); const wild = [...cast.values()].filter(c => c.o.light);
-    lamps.forEach((l, i) => { const q = by[i]; if (q) { const [c, k, how, h] = q.g, o = q.p.o.position; l.color.set(how === 'party' ? `hsl(${Math.floor(t * 70) % 360} 90% 62%)` : c); l.position.set(o.x, o.y + h * q.p.s + .25, o.z + .12); l.intensity = k * (how === 'fire' ? .82 + .2 * Math.sin(t * 11) * Math.sin(t * 7.3) : how === 'breathe' ? .75 + .3 * Math.sin(t * 1.6) : how === 'screen' ? .8 + .3 * Math.sin(t * 5) : 1); } else { const c = wild[i - by.length]; if (c) { const p = c.o.root.position; l.color.set(c.o.light); l.position.set(p.x, p.y + .4, p.z); l.intensity = 2.4 + Math.sin(t * 2 + i) * .4; } else l.intensity = 0; } });
+    lamps.forEach((l, i) => { const q = by[i]; if (q) { const [c, k, how, h] = q.g, o = q.p.o.position; l.color.set(how === 'party' ? `hsl(${Math.floor(t * 70) % 360} 90% 62%)` : c); l.position.set(o.x, o.y + h * q.p.s + .25, o.z + .12); l.intensity = k * (.1 + 1.05 * lit) * (how === 'fire' ? .82 + .2 * Math.sin(t * 11) * Math.sin(t * 7.3) : how === 'breathe' ? .75 + .3 * Math.sin(t * 1.6) : how === 'screen' ? .8 + .3 * Math.sin(t * 5) : 1); } else { const c = wild[i - by.length]; if (c) { const p = c.o.root.position; l.color.set(c.o.light); l.position.set(p.x, p.y + .4, p.z); l.intensity = (2.4 + Math.sin(t * 2 + i) * .4) * (.12 + .95 * lit); } else l.intensity = 0; } });
   }
   const pt = V(0, 0, 0); let blind = false;
   function frame(now) {
@@ -236,10 +251,10 @@ export async function makePlayground(canvas, opts) {
   }
   function draw(dt, real = dt) {
     t += dt; U.t.value = t; MT.t.value = t;
-    tick(dt); animals(dt); georgie(dt); rollBall(dt); lampsOn(); plot.step(t); for (const p of props) { const q = p.o.userData.part('water'); if (q) q.material.uniforms.t.value = t; if (p.k === 'disco') p.o.userData.body.rotation.y = t * .7; if (p.k === 'ufo' && !p.busy) p.o.userData.body.position.y += Math.sin(t * 1.5) * .0006; }
+    daylight(dt); tick(dt); animals(dt); georgie(dt); rollBall(dt); lampsOn(); plot.step(t, lit); for (const p of props) { const q = p.o.userData.part('water'); if (q) q.material.uniforms.t.value = t; if (p.k === 'disco') p.o.userData.body.rotation.y = t * .7; if (p.k === 'ufo' && !p.busy) p.o.userData.body.position.y += Math.sin(t * 1.5) * .0006; }
     for (let i = drops.length - 1; i >= 0; i--) { const d = drops[i]; d.v.y -= 7 * dt; d.position.addScaledVector(d.v, dt); if (t > d.end) { scene.remove(d); d.geometry.dispose(); d.material.dispose(); drops.splice(i, 1); } }
     if (sparks.visible) { sparks.material.uniforms.k.value += dt; if (sparks.material.uniforms.k.value > 4.6) sparks.visible = false; }
-    look(real); const f = Math.atan2(cam.position.x - g.x, cam.position.z - g.z); face.position.set(g.x + Math.sin(f) * 1.3, ground(g.x, g.z) + g.lift + 1.25, g.z + Math.cos(f) * 1.3); const c = editing ? { x: 0, z: 0 } : cen; key.position.set(c.x - 5, 10, c.z + 5.5); key.target.position.set(c.x, 0, c.z); if (editing !== key.wide) { key.wide = editing; const b = editing ? 7 : 5; Object.assign(key.shadow.camera, { left: -b, right: b, top: b, bottom: -b }); key.shadow.camera.updateProjectionMatrix(); }
+    look(real); const f = Math.atan2(cam.position.x - g.x, cam.position.z - g.z); const cy = CARRY[g.top]; face.color.set(cy ? cy[0] : '#ffe6c8'); face.intensity = (cy ? 1.5 + cy[1] * 1.7 : 2.1) * (.24 + .8 * lit); face.distance = cy ? 7 : 5; const fd = cy ? .75 : 1.3; face.position.set(g.x + Math.sin(f) * fd, ground(g.x, g.z) + g.lift + (cy ? 1.45 : 1.25), g.z + Math.cos(f) * fd); const c = editing ? { x: 0, z: 0 } : cen; key.position.set(c.x + L.from[0] * 12.5, L.from[1] * 12.5, c.z + L.from[2] * 12.5); key.target.position.set(c.x, 0, c.z); if (editing !== key.wide) { key.wide = editing; const b = editing ? 7 : 5; Object.assign(key.shadow.camera, { left: -b, right: b, top: b, bottom: -b }); key.shadow.camera.updateProjectionMatrix(); }
     const p = props[sel]; ringM.visible = editing && Boolean(p); if (p) { ringM.position.set(p.o.position.x, p.o.position.y + .03, p.o.position.z); ringM.scale.setScalar(THING[p.k].r * p.s + .16 + Math.sin(t * 4) * .02); } const a = t - (tapRing.userData.at ?? -9); tapRing.material.opacity = Math.max(0, .8 - a * 1.6); tapRing.scale.setScalar(.12 + a * .5);
     if (!blind) gl.render(scene, cam);
     if (bubble) { pt.set(g.x, ground(g.x, g.z) + g.lift + 1.08, g.z).project(cam); bubble.style.transform = `translate(${((pt.x + 1) / 2 * W).toFixed(1)}px,${((1 - pt.y) / 2 * H).toFixed(1)}px)`; }
@@ -251,8 +266,8 @@ export async function makePlayground(canvas, opts) {
     /** The whole look: place, border, sky, weather, things, who's out, how he's dressed. Only what changed is rebuilt. */
     async set({ look: l, herd: h = [], visitors = [], pals = [], away = false }) {
       if (away !== g.away) { g.away = away; stopScript(); g.goal = null; g.follow = false; }
-      const turn = ++coming, first = !g.mini; const jobs = [new Promise(ok => { plot.set({ place: l.porch.place, border: l.porch.border, air: l.porch.air, sky: l.sky }, ok); setTimeout(ok, first ? 6000 : 1); })];
-      if (same(l.mini) !== g.look) { g.look = same(l.mini); jobs.push(makeMini(l.mini).then(m => { if (dead || turn !== coming) return m.dispose(); m.root.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; }); if (g.mini) { scene.remove(g.mini.root); g.mini.dispose(); } g.mini = m; scene.add(m.root); })); }
+      const turn = ++coming, first = !g.mini; const jobs = [new Promise(ok => { plot.set({ place: l.porch.place, border: l.porch.border, air: l.porch.air, sky: l.sky }, ok); air = l.porch.air; const c0 = l.clock ?? NIGHT; if (first) hour = c0.mode === 'real' ? hourNow() : c0.hour; clock = c0; setTimeout(ok, first ? 6000 : 1); })];
+      if (same(l.mini) !== g.look) { g.look = same(l.mini); g.top = l.mini.top; jobs.push(makeMini(l.mini).then(m => { if (dead || turn !== coming) return m.dispose(); m.root.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; }); if (g.mini) { scene.remove(g.mini.root); g.mini.dispose(); } g.mini = m; scene.add(m.root); })); }
       const k = h.slice(0, 7).join(); if (k !== herd) { herd = k; for (const [id, c] of cast) if (!h.includes(id)) { scene.remove(c.o.root); scrap2(c.o.root); cast.delete(id); } h.slice(0, 7).forEach((id, i) => { if (cast.has(id)) return; const o = critter3d(id); if (!o) return; const a = i * 2.4 + .8; const c = Object.assign(mover(Math.cos(a) * 2.4, Math.sin(a) * 2.1, rnd(0, 6)), { k: id, o, off: i * 3.7, think: rnd(.5, 4), r: o.r }); cast.set(id, c); scene.add(o.root); }); }
       for (const [id, c] of cast) c.pal = pals.includes(id);
       const want = same(l.things); if (want !== same(plain()) && want !== same(list)) { list = l.things; for (const p of props.splice(0)) { scene.remove(p.o); scrap(p.o); } sel = -1; for (const q of l.things) put(q); light3(); } else for (const p of props) seat(p, p.o.position.x, p.o.position.z);
@@ -267,6 +282,8 @@ export async function makePlayground(canvas, opts) {
     edit(yes) { editing = yes; stopScript(); g.goal = null; for (const c of cast.values()) c.goal = null; sel = -1; eye.dist = yes ? Math.max(eye.dist, 9) : 6.6; eye.pitch = yes ? .62 : .3; if (!yes) { light3(); on({ plot: plain() }); } },
     add(k) { const c = cam.getWorldDirection(V(0, 0, 0)); let best = null; for (let i = 0; i < 40; i++) { const a = rnd(0, TAU), d = i < 6 ? .5 + i * .3 : rnd(.8, 4.4), x = i < 6 ? cen.x + Math.cos(a) * d : Math.cos(a) * d, z = i < 6 ? cen.z + Math.sin(a) * d : Math.sin(a) * d; if (!blocked(x, z, THING[k].r * .85) && ![g, ...cast.values(), ...guests].some(m => Math.hypot(m.x - x, m.z - z) < THING[k].r + .35) && Math.hypot(x, z) < rim(Math.atan2(z, x)) * .8) { best = { x, z }; break; } } best ??= { x: rnd(-2, 2), z: rnd(-2, 2) }; void c; const p = put({ k, ...best, r: Math.round(eye.yaw * 180 / PI), s: 1 }); if (!p) return; light3(); on({ hear: 'pop' }); pick(props.length - 1); on({ plot: plain() }); },
     tweak({ turn = 0, size = 0, gone = false }) { const p = props[sel]; if (!p) return; if (gone) { scene.remove(p.o); scrap(p.o); props.splice(sel, 1); light3(); pick(-1); } else { p.o.rotation.y += turn * PI / 180; p.s = clamp(p.s + size, .5, 1.7); p.o.scale.setScalar(p.s); seat(p, p.o.position.x, p.o.position.z); } on({ plot: plain() }); },
+    /** What time it is out there, for the slider. `time()` moves it without waiting for anything to be saved. */
+    hour: () => hour, time(c) { clock = c; if (c.mode === 'still') hour = c.hour; touched = t; },
     setStill(v) { still = v || calm; }, view(o) { Object.assign(eye, o); },
     /** He turns round and holds a smile, then the shutter goes. */
     async pose() { if (g.away) return; if (g.hidden || editing) return; const pal = g.pal; stopScript(); g.goal = null; eye.yaw = clamp(eye.yaw, -.6, .6); eye.pitch = clamp(eye.pitch, .1, .34); act(function* () { yield* turnTo(g, toCam(), .25); feel(any(['happy', 'stars', 'wink'])); g.mini.pose.lean = rnd(-.14, .14); if (pal) pal.yaw = Math.atan2(cam.position.x - pal.x, cam.position.z - pal.z); yield 1.6; g.mini.pose.lean = 0; }(), ''); await new Promise(ok => setTimeout(ok, 750)); },

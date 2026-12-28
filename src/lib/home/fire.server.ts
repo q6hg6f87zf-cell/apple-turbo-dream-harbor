@@ -1,16 +1,17 @@
 import type { Sql } from "@/lib/db";
 import { faceFor, type Account } from "./accounts.server";
 import { readFire, readPoll, summons, type Cheer, type Fire, type Mark, type Poll, type Said, type Sticker } from "./fire";
+import { gifTitle, pullGif, readGif } from "./gifs";
 import { welcome } from "./hello";
 import { readLook, readProfile, type Turn } from "./shape";
 
 /** The campfire: one room where every member talks, and Tyrone joins in when somebody says his name. */
-type Row = { id: string; rev: string; at: string; body: string; gone: boolean; thinking: boolean; mine: boolean; username: string | null; owner: boolean | null; profile: unknown; page: unknown; face: string | null; re: string | null; re_body: string | null; re_name: string | null; re_gone: boolean | null; marks: Record<string, [number, boolean]> | null; edited: boolean; pinned: boolean; event: Cheer | null; media: Said["media"] | null; sticker: Said["sticker"] | null; poll: Poll | null };
+type Row = { gif: unknown; id: string; rev: string; at: string; body: string; gone: boolean; thinking: boolean; mine: boolean; username: string | null; owner: boolean | null; profile: unknown; page: unknown; face: string | null; re: string | null; re_body: string | null; re_name: string | null; re_gone: boolean | null; marks: Record<string, [number, boolean]> | null; edited: boolean; pinned: boolean; event: Cheer | null; media: Said["media"] | null; sticker: Said["sticker"] | null; poll: Poll | null };
 const SELECT = `select s.id::text, s.rev::text, s.at::text, s.body, s.gone, (s.thinking and s.at > now() - interval '110 seconds') as thinking, coalesce(s.account_id = $1, false) as mine,
     a.username, a.is_owner as owner, a.profile, a.page, (select f.stamp from squad_face f where f.account_id = a.id) as face,
     r.id::text as re, left(r.body, 140) as re_body, r.gone as re_gone, case when r.account_id is null and r.id is not null then 'Tyrone' else ra.profile ->> 'callName' end as re_name,
     (select jsonb_object_agg(m.mark, jsonb_build_array(m.n, m.me)) from (select mark, count(*) as n, bool_or(account_id = $1) as me from squad_say_mark where say_id = s.id group by mark) m) as marks,
-    s.edited, s.pinned_at is not null as pinned, s.event,
+    s.edited, s.pinned_at is not null as pinned, s.event, s.gif,
     (select jsonb_build_object('id', x.id, 'kind', case when x.name <> '' or x.mime not like 'image/%' and x.mime not in ('audio/webm', 'audio/mp4', 'audio/ogg') then 'file' when x.mime like 'audio/%' then 'voice' else 'photo' end, 'name', x.name, 'bytes', octet_length(x.body), 'w', x.w, 'h', x.h, 'seconds', x.seconds) from squad_media x where x.id = s.media_id) as media,
     (select jsonb_build_object('id', k.id, 'media', k.media_id, 'name', k.name) from squad_sticker k where k.id = s.sticker_id and not k.gone) as sticker,
     (select jsonb_build_object('id', p.id, 'question', p.question, 'many', p.many, 'secret', p.secret, 'endsAt', to_char(p.ends_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'over', p.ends_at <= now(),
@@ -21,11 +22,11 @@ const SELECT = `select s.id::text, s.rev::text, s.at::text, s.body, s.gone, (s.t
 const said = (r: Row): Said => {
   const look = readLook(r.page);
   return {
-    id: Number(r.id), at: new Date(r.at).toISOString(), body: r.gone ? "" : r.body, gone: r.gone || (!r.username && !r.body && !r.thinking && !r.event), thinking: r.thinking, mine: r.mine,
+    id: Number(r.id), at: new Date(r.at).toISOString(), body: r.gone ? "" : r.body, gone: r.gone || (!r.username && !r.body && !r.thinking && !r.event && !r.gif), thinking: r.thinking, mine: r.mine,
     from: r.username ? { u: r.username, name: readProfile(r.profile).callName, mini: look.mini, face: faceFor(look, r.face), ink: look.ink, owner: Boolean(r.owner) } : null,
     re: r.re ? { id: Number(r.re), name: r.re_name ?? "", body: r.re_gone ? "" : (r.re_body ?? "") } : null,
     ...(r.edited && !r.gone && { edited: true }), ...(r.pinned && !r.gone && { pinned: true }), ...(r.event && { event: r.event }),
-    ...(!r.gone && r.media && { media: r.media }), ...(!r.gone && r.sticker && { sticker: r.sticker }), ...(!r.gone && r.poll && { poll: r.poll }),
+    ...(!r.gone && r.media && { media: r.media }), ...(!r.gone && r.sticker && { sticker: r.sticker }), ...(!r.gone && r.poll && { poll: r.poll }), ...(!r.gone && readGif(r.gif) && { gif: readGif(r.gif)! }),
     marks: (r.gone ? {} : (r.marks ?? {})) as Said["marks"],
   };
 };
@@ -49,17 +50,18 @@ export async function listen(sql: Sql, me: Account, { after = null, before = nul
   };
 }
 /** Adds a message. `woke` is true when Tyrone should answer it. */
-export async function speak(sql: Sql, me: Account, raw: unknown, to: unknown, more: { media?: string | null; sticker?: string | null } = {}): Promise<{ id: number; woke: boolean } | null> {
+export async function speak(sql: Sql, me: Account, raw: unknown, to: unknown, more: { media?: string | null; sticker?: string | null; gif?: unknown } = {}): Promise<{ id: number; woke: boolean } | null> {
   const body = readFire(raw);
   const media = more.media ? ((await sql.query<{ id: string }>("select id from squad_media where id = $1 and account_id = $2", [more.media, me.id]))[0]?.id ?? null) : null;
   const sticker = more.sticker ? ((await sql.query<{ id: string }>("update squad_sticker set used = used + 1 where id = $1 and not gone returning id", [more.sticker]))[0]?.id ?? null) : null;
-  if (!body && !(typeof raw === "string" && !raw.trim() && (media || sticker))) return null;
+  const gif = media || sticker ? null : readGif(more.gif);
+  if (!body && !(typeof raw === "string" && !raw.trim() && (media || sticker || gif))) return null;
   const re = typeof to === "number" && Number.isInteger(to) ? (await sql.query<{ id: string; tyrone: boolean }>("select id::text, account_id is null as tyrone from squad_say where id = $1 and not gone", [to]))[0] : undefined;
   // He keeps listening to whoever he just answered, as long as nobody else has spoken since.
   const last = (await sql.query<{ tyrone: boolean; to: string | null; fresh: boolean }>(
     "select s.account_id is null as tyrone, (select q.account_id::text from squad_say q where q.id = s.answers) as to, s.at > now() - interval '3 minutes' as fresh from squad_say s where not s.gone order by s.id desc limit 1"))[0];
   const talking = Boolean(last?.tyrone && last.fresh && last.to === me.id && !re);
-  const row = (await sql.query<{ id: string }>("insert into squad_say (account_id, body, reply_to, media_id, sticker_id) values ($1, $2, $3, $4, $5) returning id::text", [me.id, body, re ? Number(re.id) : null, media, sticker]))[0];
+  const row = (await sql.query<{ id: string }>("insert into squad_say (account_id, body, reply_to, media_id, sticker_id, gif) values ($1, $2, $3, $4, $5, $6::jsonb) returning id::text", [me.id, body, re ? Number(re.id) : null, media, sticker, gif && JSON.stringify(gif)]))[0];
   return { id: Number(row.id), woke: Boolean(body) && summons(body, { toTyrone: Boolean(re?.tyrone), talking }) };
 }
 type Heard = { name: string; tyrone: boolean; body: string };
@@ -77,17 +79,17 @@ export async function seat(sql: Sql, me: Account, id: number): Promise<{ id: num
   if (!q) return null;
   const row = (await sql.query<{ id: string }>("insert into squad_say (account_id, reply_to, answers, thinking) values (null, $1, $1, true) on conflict do nothing returning id::text", [id]))[0];
   if (!row) return null;
-  const before = (await sql.query<{ id: string; name: string | null; body: string; photo: string | null; what: string | null; sticker: string | null }>(
-    `select s.id::text, a.profile ->> 'callName' as name, s.body, coalesce(s.media_id, k.media_id)::text as photo, coalesce(m.mime, case when k.id is not null then 'image/' end) as what, k.name as sticker
+  const before = (await sql.query<{ id: string; name: string | null; body: string; photo: string | null; what: string | null; sticker: string | null; gif: unknown }>(
+    `select s.id::text, a.profile ->> 'callName' as name, s.body, coalesce(s.media_id, k.media_id)::text as photo, coalesce(m.mime, case when k.id is not null then 'image/' end) as what, k.name as sticker, s.gif
      from squad_say s left join squad_account a on a.id = s.account_id left join squad_media m on m.id = s.media_id left join squad_sticker k on k.id = s.sticker_id and not k.gone
-     where (s.id < $1 and s.id > $1 - 400 or s.id = $2::bigint) and not s.gone and (s.body <> '' or s.media_id is not null or k.id is not null) and (a.id is null or not a.banned) order by s.id desc limit 19`, [id, q.re])).reverse();
+     where (s.id < $1 and s.id > $1 - 400 or s.id = $2::bigint) and not s.gone and (s.body <> '' or s.media_id is not null or k.id is not null or s.gif is not null) and (a.id is null or not a.banned) order by s.id desc limit 19`, [id, q.re])).reverse();
   const pic = (b: (typeof before)[number]) => Boolean(b.photo && b.what?.startsWith("image/"));
   const sure = aboutPicture(q.body);
   // What they're talking about: the picture they sent or replied to, else the last few that went by if it sounds like that's what they mean.
   const near = before.filter(pic);
   const re = near.find((b) => b.id === q.re);
   const photos: Seen[] = q.photo ? [{ id: q.photo, name: me.profile.callName }] : re ? [{ id: re.photo!, name: re.name ?? "Tyrone" }] : near.slice(-3).filter((b) => sure === 2 || (sure === 1 && before.indexOf(b) >= before.length - 6)).map((b) => ({ id: b.photo!, name: b.name ?? "Tyrone" }));
-  const words = (b: (typeof before)[number]) => [b.sticker ? `(sent the sticker "${b.sticker}")` : pic(b) ? "(sent a picture)" : b.photo ? "(sent a voice message)" : "", b.body].filter(Boolean).join(" ");
+  const words = (b: (typeof before)[number]) => [readGif(b.gif) ? `(sent the GIF "${gifTitle(readGif(b.gif)!)}")` : b.sticker ? `(sent the sticker "${b.sticker}")` : pic(b) ? "(sent a picture)" : b.photo ? "(sent a voice message)" : "", b.body].filter(Boolean).join(" ");
   const aimed = before.find((b) => b.id === q.re);
   return { id: Number(row.id), asked: aimed ? `(replying to ${aimed.name ?? "you"}: "${words(aimed).slice(0, 200)}") ${q.body}` : q.body, photos, before: before.map((b) => ({ name: b.name ?? "Tyrone", tyrone: b.name === null, body: words(b) })) };
 }
@@ -104,7 +106,8 @@ export function hear(before: Heard[], asker: string, asked: string): Turn[] {
   return out[0]?.who === "tyrone" ? out.slice(1) : out;
 }
 export async function settle(sql: Sql, id: number, body: string) {
-  await sql.query("update squad_say set body = $2, thinking = false, gone = ($2 = ''), rev = nextval('squad_say_rev') where id = $1", [id, body.slice(0, 4000)]);
+  const { text, gif } = pullGif(body);
+  await sql.query("update squad_say set body = $2, gif = $3::jsonb, thinking = false, gone = ($2 = '' and $3::jsonb is null), rev = nextval('squad_say_rev') where id = $1", [id, text.slice(0, 4000), gif && JSON.stringify(gif)]);
 }
 export async function mark(sql: Sql, me: Account, id: number, m: Mark, on: boolean) {
   const did = on

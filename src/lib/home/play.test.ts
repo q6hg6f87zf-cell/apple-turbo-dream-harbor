@@ -1,3 +1,4 @@
+import { between, lightAt, newLight, NIGHT, readClock } from "./hours";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
@@ -100,7 +101,7 @@ test("Tyrone knows the apps, the critters and what this person has, but only say
   assert.ok(typeof r === "object");
   const token = await openSession(sql, r.id);
   const me = async () => (await whoIs(sql, token))!;
-  await saveProfile(sql, await me(), { callName: "Jess", adult: true, rules: true, noTiktok: true, country: "CA", region: "Alberta", map: "off" });
+  await saveProfile(sql, await me(), { birth: { month: 6, day: 15 }, callName: "Jess", adult: true, rules: true, noTiktok: true, country: "CA", region: "Alberta", map: "off" });
   await meet(sql, await me());
   const [alone, together] = [await brief(sql, await me(), "what eggs have I got?", "chat"), await brief(sql, await me(), "what eggs have I got?", "fire")];
   assert.match(alone, /WHAT THEY'RE CARRYING/);
@@ -115,4 +116,22 @@ test("Georgie's part of the soul is Brent's, word for word", () => {
   assert.ok(SOUL_MD.includes("He fell out of the moon on a snowy night, with fireworks over the ridge, and landed right in front of you."));
   assert.ok(SOUL_MD.includes("Never make up what a member's Georgie did, found or visited. If you can't see it, say so."));
   assert.ok(SOUL_MD.trimEnd().endsWith("He can just scoot over and sit with them."));
+});
+
+test("the light: no jumps anywhere in the day, dark at night, and clouds take the edge off", () => {
+  const [a, b] = [newLight(), newLight()];
+  for (const air of ["clear", "overcast", "snow", "mist", "never heard of it"])
+    for (let h = 0; h < 24; h += 0.05) {
+      lightAt(h, air, a);
+      lightAt(h + 0.05, air, b);
+      for (const k of ["power", "fill", "lamps", "stars", "gain", "haze", "expose", "sunUp", "moonUp"] as const) assert.ok(Math.abs(a[k] - b[k]) < 0.32, `${k} jumps at ${h.toFixed(2)} (${air})`);
+      for (const k of ["key", "sky", "top", "mid", "low"] as const) assert.ok(a[k].every((v, i) => v >= 0 && Math.abs(v - b[k][i]) < 0.09), `${k} jumps at ${h.toFixed(2)}`);
+      assert.ok(a.from[1] > 0.15 && a.from[2] > 0.2, "light always comes from above and in front");
+    }
+  const [noon, night, grey] = [lightAt(12, "clear", newLight()), lightAt(0, "clear", newLight()), lightAt(12, "overcast", newLight())];
+  assert.ok(noon.power > night.power * 2 && noon.stars === 0 && night.stars > 0.8 && noon.lamps < 0.1 && night.lamps === 1);
+  assert.ok(grey.power < noon.power * 0.6 && grey.soft > noon.soft && grey.lamps > noon.lamps);
+  assert.deepEqual([between(23, 1), between(1, 23), between(6, 18)], [2, -2, -12]);
+  assert.deepEqual(readClock({ mode: "loop", hour: 30.123, pace: "quick", x: 1 }), { mode: "loop", hour: 6.12, pace: "quick" });
+  assert.deepEqual([readClock(null), readClock({ hour: "9" })], [NIGHT, NIGHT]); // Anybody who's never touched it keeps the night they had.
 });

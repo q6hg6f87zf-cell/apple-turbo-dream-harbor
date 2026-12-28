@@ -77,8 +77,8 @@ export async function cry(sql: Sql, now = Date.now()) {
 }
 export async function readNow(sql: Sql, me: Account, said: number): Promise<Now> {
   const [rooms, next, knocks, help, draw, last] = await Promise.all([roomsOn(sql, me), happenings(sql, me, 30), roomKnocks(sql), helpDots(sql, me), onNow(sql, me),
-    sql.query<{ name: string | null; body: string; what: string }>("select a.profile ->> 'callName' as name, left(s.body, 120) as body, case when s.poll_id is not null then 'poll' when s.media_id is not null then 'photo' when s.sticker_id is not null then 'sticker' else '' end as what from squad_say s left join squad_account a on a.id = s.account_id where not s.gone and not s.thinking and (a.id is null or not a.banned) order by s.id desc limit 1")]);
-  return { v: (process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 12), said, last: last[0] ? { name: last[0].name ?? "Tyrone", body: last[0].body || ({ poll: "Started a poll", photo: "Sent a photo", sticker: "Sent a sticker" }[last[0].what] ?? "") } : null, rooms, next: next.slice(0, 6), knocks, draw, help };
+    sql.query<{ name: string | null; body: string; what: string }>("select a.profile ->> 'callName' as name, left(s.body, 120) as body, case when s.poll_id is not null then 'poll' when s.media_id is not null then 'photo' when s.sticker_id is not null then 'sticker' when s.gif is not null then 'gif' else '' end as what from squad_say s left join squad_account a on a.id = s.account_id where not s.gone and not s.thinking and (a.id is null or not a.banned) order by s.id desc limit 1")]);
+  return { v: (process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 12), said, last: last[0] ? { name: last[0].name ?? "Tyrone", body: last[0].body || ({ poll: "Started a poll", photo: "Sent a photo", sticker: "Sent a sticker", gif: "Sent a GIF" }[last[0].what] ?? "") } : null, rooms, next: next.slice(0, 6), knocks, draw, help };
 }
 export async function saveEvent(sql: Sql, raw: Record<string, unknown>) {
   const title = tidy(raw.title, 80);

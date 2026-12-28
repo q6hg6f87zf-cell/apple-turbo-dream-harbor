@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { Thread, Turn } from "../lib/home/shape";
+import { gifLine, pullGif } from "../lib/home/gifs";
+import type { Mini, Thread, Turn } from "../lib/home/shape";
 import type { Move } from "../scene/world.js";
 import { ask, findTalk, fire, forgetThread, getThread, getThreads, isPractice, mediaUrl, sendMedia } from "./api";
 import { ago, Icon } from "./bits";
@@ -7,8 +8,9 @@ import { Box } from "./fields";
 import { STARTERS, TRICKS } from "./content";
 import type { Engine } from "./engine";
 import { draft } from "./now";
-import { Goals, leftToday, MemorySheet, Notes, Pockets, Sketch, usePocket, type Which } from "./Pockets";
-import { shrink, WHY } from "./share";
+import { Goals, leftToday, MemorySheet, Notes, Pockets, usePocket, type Which } from "./Pockets";
+import { Sketch } from "./Sketch";
+import { GifPic, GifSheet, shrink, WHY } from "./share";
 import { MOON, pick } from "./voice";
 
 type Line = Turn & { /** A trick or a hello: said out loud, not part of the conversation. */ aside?: boolean };
@@ -19,7 +21,7 @@ type Ear = { start(): void; stop(): void; lang: string; interimResults: boolean;
 const earMaker = () => (typeof window === "undefined" ? undefined : ((window as unknown as Record<string, unknown>).SpeechRecognition ?? (window as unknown as Record<string, unknown>).webkitSpeechRecognition)) as (new () => Ear) | undefined;
 
 /** Talking to Tyrone. The whole screen is his: he's right there above the words, and he moves while he talks. */
-export function Chat({ name, act, mumble, go, first, onFirst, memory }: { /** What he remembers, ready to open in a sheet. */ memory: ReactNode; name: string; /** Something to ask him the moment this opens. */ first: string; onFirst(): void; act: Engine["say"]; mumble(seconds: number): void; go(p: string): void }) {
+export function Chat({ mini, critters, still = false, name, act, mumble, go, first, onFirst, memory }: { mini: Mini; critters: string[]; still?: boolean; /** What he remembers, ready to open in a sheet. */ memory: ReactNode; name: string; /** Something to ask him the moment this opens. */ first: string; onFirst(): void; act: Engine["say"]; mumble(seconds: number): void; go(p: string): void }) {
   const [lines, setLines] = useState<Line[]>(desk.lines);
   const [text, setText] = useState(() => draft.get("chat"));
   useEffect(() => { draft.set("chat", text); }, [text]);
@@ -34,7 +36,7 @@ export function Chat({ name, act, mumble, go, first, onFirst, memory }: { /** Wh
   const [busy, setBusy] = useState(false);
   const [awake, setAwake] = useState(true);
   const [threads, setThreads] = useState<Thread[]>([]);
-  const [shelf, setShelf] = useState<"" | "past" | "tricks">("");
+  const [shelf, setShelf] = useState<"" | "past" | "tricks" | "gifs">("");
   const [sure, setSure] = useState("");
   const [hearing, setHearing] = useState(false);
   const [copied, setCopied] = useState(-1);
@@ -138,12 +140,12 @@ export function Chat({ name, act, mumble, go, first, onFirst, memory }: { /** Wh
   const showSketch = async (b: Blob, words: string) => {
     setWhich("");
     setNote("Holding it up for him.");
-    const up = await sendMedia(b, { w: 1000, h: 1000 });
+    const up = await sendMedia(b, { w: 1400, h: 1750 });
     if (!up.ok) return setNote(WHY[up.error] ?? WHY.unavailable);
     setNote("");
     void send(words, { id: up.id, url: "" });
   };
-  const postSketch = async (b: Blob) => { const up = await sendMedia(b, { w: 1000, h: 1000 }); return up.ok && (await fire({ do: "say", text: "", to: null, media: up.id })).ok; };
+  const postSketch = async (b: Blob) => { const up = await sendMedia(b, { w: 1400, h: 1750 }); return up.ok && (await fire({ do: "say", text: "", to: null, media: up.id })).ok; };
   const fresh = () => {
     stop.current?.abort();
     desk.id = null;
@@ -215,7 +217,7 @@ export function Chat({ name, act, mumble, go, first, onFirst, memory }: { /** Wh
         )}
         {lines.map((l, i) => (
           <div key={i} className={`${l.who}${l.aside ? " aside" : ""}`}>
-            {l.photo && <img className="mypic" src={mediaUrl(l.photo)} alt="Your photo" loading="lazy" />}{l.who === "me" ? <p translate="no">{l.text}</p> : <div className="words" translate={l.aside ? undefined : "no"}><Words text={l.text} /></div>}
+            {l.photo && <img className="mypic" src={mediaUrl(l.photo)} alt="Your photo" loading="lazy" />}{l.who === "me" ? <Mine text={l.text} still={still} /> : <div className="words" translate={l.aside ? undefined : "no"}><Words text={l.text} still={still} /></div>}
             {l.who === "tyrone" && !l.aside && !(busy && i === lines.length - 1) && <button className="copy" aria-label="Copy what he said" onClick={() => void navigator.clipboard?.writeText(l.text).then(() => { setCopied(i); setTimeout(() => setCopied(-1), 1600); })}>{copied === i ? "Copied" : <Icon d="M9 9h10v10H9zM5 15V5h10" />}</button>}
           </div>
         ))}
@@ -223,11 +225,17 @@ export function Chat({ name, act, mumble, go, first, onFirst, memory }: { /** Wh
       </div>
       {(note || photo) && <div className="chatnote">{photo && <span className="held2"><img src={photo.url} alt="Photo ready to send" /><button type="button" aria-label="Take the photo off" onClick={() => setPhoto(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button></span>}{note && (note.startsWith("Tyrone wrote something") ? <button className="link" onClick={() => setWhich("memory")}>{note}</button> : Object.values(DID).includes(note) ? <button className="link" onClick={() => setWhich(note === DID.note ? "notes" : "goals")}>{note}</button> : <p role="status">{note}</p>)}</div>}
       <input ref={file} type="file" accept="image/*" hidden onChange={(e: { target: HTMLInputElement }) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
-      {shelf === "tricks" && <div className="tricks">{TRICKS.map((t) => <button key={t.name} onClick={() => trick(t)}>{t.icon}<span>{t.name}</span></button>)}</div>}
+      {shelf === "tricks" && (
+        <div className="tricks">
+          <button onClick={() => { setShelf(""); file.current?.click(); }}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5h.01" /><span>Photo</span></button>
+          <button onClick={() => setShelf("gifs")}><i translate="no">GIF</i><span>A GIF</span></button>
+          {TRICKS.map((t) => <button key={t.name} onClick={() => trick(t)}>{t.icon}<span>{t.name}</span></button>)}
+        </div>
+      )}
+      {shelf === "gifs" && <GifSheet ours close={() => setShelf("")} send={(g) => { setShelf(""); if ("own" in g) void send(`${text.trim()}\n${gifLine(g.own)}`); }} />}
       <form onSubmit={(e: { preventDefault(): void }) => { e.preventDefault(); void send(text); }}>
-        <button type="button" className="plus" aria-label="Tricks" aria-expanded={shelf === "tricks"} onClick={() => setShelf(shelf === "tricks" ? "" : "tricks")}><Icon d="M12 3l2.2 5.6L20 9.4l-4.4 3.8L17 19l-5-3.3L7 19l1.4-5.8L4 9.4l5.8-.8z" /></button>
-        <button type="button" className="plus" aria-label="Show him a photo" onClick={() => file.current?.click()}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5h.01" /></button>
-        <textarea ref={box} rows={1} value={text} maxLength={2000} aria-label="Say something to Tyrone" placeholder={hearing ? "I'm listening, partner" : "Talk to Tyrone"} enterKeyHint="send"
+        <button type="button" className="plus" aria-label="Photo, GIF or a trick" aria-expanded={shelf === "tricks"} onClick={() => setShelf(shelf === "tricks" ? "" : "tricks")}><Icon d="M12 5v14M5 12h14" /></button>
+        <textarea ref={box} rows={1} value={text} maxLength={8000} aria-label="Say something to Tyrone" placeholder={hearing ? "I'm listening, partner" : "Talk to Tyrone"} enterKeyHint="send"
           onChange={(e: { target: { value: string } }) => setText(e.target.value)}
           onKeyDown={(e: { key: string; shiftKey: boolean; nativeEvent: { isComposing?: boolean }; preventDefault(): void }) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text); } }} />
         {busy ? <button type="button" className="go2" aria-label="Stop him" onClick={() => stop.current?.abort()}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg></button>
@@ -250,23 +258,53 @@ export function Chat({ name, act, mumble, go, first, onFirst, memory }: { /** Wh
       {which === "goals" && <Goals p={pock} act={pocketAct} ask={from} close={() => setWhich("")} />}
       {which === "notes" && <Notes p={pock} act={pocketAct} ask={from} close={() => setWhich("")} />}
       {which === "memory" && <MemorySheet close={() => setWhich("")}>{memory}</MemorySheet>}
-      {which === "sketch" && <Sketch show={(b, t) => void showSketch(b, t)} post={postSketch} close={() => setWhich("")} />}
+      {which === "sketch" && <Sketch mini={mini} critters={critters} show={(b, t) => void showSketch(b, t)} post={postSketch} close={() => setWhich("")} />}
     </>
   );
 }
 const DID: Record<string, string> = { goal: "Tyrone added that to your goals.", note: "Tyrone put that in your notes.", tick: "Tyrone ticked that off your goals." };
 const hour = (h = new Date().getHours()) => (h < 5 ? "Up late" : h < 12 ? "Mornin'" : h < 17 ? "Afternoon" : "Evenin'");
 
-/** Paragraphs and simple lists. Anything else stays exactly as he wrote it. */
-function Words({ text }: { text: string }) {
+const BOLD = /\*\*([^*\n]+)\*\*/;
+/** The few words he leans on. */
+const lean = (t: string): ReactNode[] => t.split(/(\*\*[^*\n]+\*\*)/).map((x, i) => (BOLD.test(x) ? <b key={i}>{x.slice(2, -2)}</b> : x));
+type Block = { kind: "h" | "p" | "ul" | "ol"; rows: string[]; from?: number };
+/** Headings, paragraphs, lists and steps, however he's spaced them. Anything else stays exactly as he wrote it. */
+function blocks(text: string): Block[] {
+  const out: Block[] = [];
+  let gap = true;
+  for (const raw of text.trim().split("\n")) {
+    const r = raw.trimEnd();
+    if (/^\s*::\s*gif\b/i.test(r)) { out.push({ kind: "p", rows: [r] }); gap = true; continue; }
+    if (!r.trim()) { gap = true; continue; }
+    const h = /^#{1,4}\s+(.+)$/.exec(r.trim());
+    const dot = /^\s*[-*•]\s+(.+)$/.exec(r);
+    const step = /^\s*(\d+)[.)]\s+(.+)$/.exec(r);
+    const last = out[out.length - 1];
+    if (h) out.push({ kind: "h", rows: [h[1].replace(/\*\*/g, "")] });
+    else if (dot) { if (last?.kind === "ul") last.rows.push(dot[1]); else out.push({ kind: "ul", rows: [dot[1]] }); }
+    else if (step) { if (last?.kind === "ol") last.rows.push(step[2]); else out.push({ kind: "ol", rows: [step[2]], from: Number(step[1]) }); }
+    else if (!gap && last?.kind === "p") last.rows.push(r);
+    else out.push({ kind: "p", rows: [r] });
+    gap = false;
+  }
+  return out;
+}
+/** What they said, with the GIF they sent under it. */
+function Mine({ text, still }: { text: string; still: boolean }) {
+  const { text: t, gif } = pullGif(text);
+  return <>{t && <p translate="no">{t}</p>}{gif && <GifPic g={gif} still={still} />}</>;
+}
+function Words({ text, still = false }: { text: string; still?: boolean }) {
   return (
     <>
-      {text.trim().split(/\n{2,}/).map((block, i) => {
-        const rows = block.split("\n");
-        const list = rows.filter((r) => /^\s*(?:-|\d+\.)\s+/.test(r));
-        if (!list.length) return <p key={i}>{rows.map((r, k) => <span key={k}>{k > 0 && <br />}{r}</span>)}</p>;
-        const lead = rows.filter((r) => !list.includes(r));
-        return <div key={i}>{lead.length > 0 && <p>{lead.join(" ")}</p>}<ul>{list.map((r, k) => <li key={k}>{r.replace(/^\s*(?:-|\d+\.)\s+/, "")}</li>)}</ul></div>;
+      {blocks(text).map((b, i) => {
+        if (b.kind === "h") return <h4 key={i}>{b.rows[0]}</h4>;
+        if (b.kind === "ul") return <ul key={i}>{b.rows.map((r, k) => <li key={k}>{lean(r)}</li>)}</ul>;
+        if (b.kind === "ol") return <ol key={i} start={b.from}>{b.rows.map((r, k) => <li key={k}>{lean(r)}</li>)}</ol>;
+        const g = b.rows.length === 1 ? pullGif(b.rows[0]) : null;
+        if (g && !g.text) return g.gif ? <GifPic key={i} g={g.gif} still={still} /> : null;
+        return <p key={i}>{b.rows.map((r, k) => <span key={k}>{k > 0 && <br />}{lean(r)}</span>)}</p>;
       })}
     </>
   );
