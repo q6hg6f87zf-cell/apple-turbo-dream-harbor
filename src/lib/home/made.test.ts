@@ -14,10 +14,12 @@ import { answered, work } from "../make/sums";
 import { word } from "../make/word";
 import { zip } from "../make/zip";
 import { join, makeOwner, meet, openSession, saveProfile, whoIs, type Account } from "./accounts.server";
-import { AUTHOR, readCode } from "./author.server";
+import { author, FILM_MD, looker, planner, readCode, readPlan, SKILL_NAMES } from "./author.server";
+import { readFilmMd, saveFilmMd } from "./docs.server";
+import BOOK from "./film/playbook.json";
 import { splitNotes } from "./docs";
-import { FILM_NOTE, filmLine, FILMS_A_DAY, MOST_MENDS, plainFilm, pullFilm, pullReel, readReel, readSecs, readShape, reelLine } from "./films";
-import { dropFilm, filmBy, filmQuota, holdFilm, keepFilm, lastFilm, mendFilm, noteFilm, slip, write } from "./films.server";
+import { FILM_NOTE, filmLine, FILMS_A_DAY, MOST_MENDS, plainFilm, pullFilm, pullReel, readReel, readSecs, readShape, reelLine, secsIn } from "./films";
+import { boardOf, dropFilm, filmBy, filmQuota, filmsOnTheWay, finish, fixBrief, holdFilm, keepPlan, lastFilm, lookAt, makePlan, mendScene, noteFilm, showFilm, slip, writeScene, writeScore, type Whole } from "./films.server";
 import { setPaused, setTeam } from "./images.server";
 import { MANUAL } from "./manual";
 import { kindOf } from "./media.server";
@@ -189,7 +191,8 @@ test("what he writes at the end of a line turns into an order", () => {
   assert.deepEqual(readReel("9:16 | 10s | A moon, rising"), { shape: "9:16", secs: 10, brief: "A moon, rising" });
   assert.deepEqual(readReel("A moon | with words | 15 seconds"), { shape: null, secs: 15, brief: "A moon | with words" });
   assert.equal(readReel("9:16 | 10s"), null);
-  assert.deepEqual([readSecs(99), readSecs("1s"), readSecs("x"), readShape("4:3")], [30, 3, 0, null]);
+  assert.deepEqual([readSecs(99), readSecs("1s"), readSecs("x"), readShape("4:3")], [99, 3, 0, null]);
+  assert.deepEqual(["make me a 6 second video", "a 1 minute film", "un video de 15 segundos", "two minutes of rain", "a second moon", "10s of snow", "1999 stars"].map(secsIn), [6, 60, 15, 120, 0, 10, 0]);
   const o = plainFilm({ brief: "two\nlines", shape: "1:1", secs: 6, was: key() });
   assert.deepEqual(pullFilm(filmLine(o)), o);
   assert.equal(pullReel(reelLine(o.was)), o.was);
@@ -199,7 +202,7 @@ test("what he writes at the end of a line turns into an order", () => {
 test("both samples, and the example he's shown, read as code", () => {
   assert.equal(slip(CONSTELLATION), "");
   assert.equal(slip(MOONRISE), "");
-  assert.ok(AUTHOR.includes(CONSTELLATION));
+  assert.ok(author(FILM_MD, []).includes(CONSTELLATION));
   assert.match(slip("const a = ;"), /SyntaxError/);
 });
 test("reading his code never runs it", () => {
@@ -207,23 +210,128 @@ test("reading his code never runs it", () => {
   assert.equal(slip("globalThis.ran = true; process.exit(1); while (true) {} return {}"), "");
   assert.equal((globalThis as { ran?: boolean }).ran, false);
 });
+test("every recipe in the playbook reads as code", () => {
+  for (const [k, md] of Object.entries(BOOK.skills)) { const c = /```js\n([\s\S]*?)\n```/.exec(md)?.[1] ?? ""; assert.equal(slip(c.replace(/\bawait\b/g, "")), "", k); assert.match(md, /Reach for it when/); assert.ok(FILM_MD.includes(`| ${k} |`), k); }
+});
+const SCENE = (secs: number, more = {}) => ({ secs, see: "A ball on a stair", hear: "tap", camera: "push in", changes: "it falls", next: "cut", ...more });
+const PLAN = (n: number, more = {}) => JSON.stringify({ title: "Down the <b>Steps</b>", idea: "A ball that won't stop", colours: ["#112233"], who: "One red ball", skills: ["Light", "cast", "nope", "motion", "light"], scenes: Array.from({ length: n }, () => SCENE(4)), ...more });
+test("a plan is made to fit, whatever comes back", () => {
+  const p = readPlan(`Sure!\n${PLAN(3)}`, 15)!;
+  assert.deepEqual([p.title, p.skills, p.scenes.length, p.who], ["Down the bSteps/b", ["cast", "light", "motion"], 3, ["One red ball"]]);
+  for (const [n, secs] of [[1, 6], [3, 10], [5, 30], [40, 60], [9, 120]]) { const q = readPlan(PLAN(n), secs)!; assert.equal(Math.round(q.scenes.reduce((a, x) => a + x.secs * 30, 0)), secs * 30); assert.ok(q.scenes.every((x) => x.secs >= 1 && Math.abs(x.secs * 30 - Math.round(x.secs * 30)) < 1e-6)); }
+  assert.equal(readPlan("no", 6), null);
+  assert.equal(readPlan('{"scenes":[]}', 6), null);
+  assert.ok(planner(FILM_MD, 6).includes("One scene.") && SKILL_NAMES.every((k) => planner(FILM_MD, 6).includes(`- ${k}: `)));
+  assert.ok(author(FILM_MD, ["light"]).includes("### SKILL: light") && !author(FILM_MD, ["light"]).includes("### SKILL: solids"));
+});
+const BLOCK = (c = GOOD) => "```js\n" + c + "\n```";
+async function planned(a: Account, scenes: number, more = {}, was: Whole | null = null) {
+  const o = { ...plainFilm({ brief: "a ball", secs: scenes === 1 ? 6 : 30, was: was?.id ?? "" }), key: key() };
+  const h = await holdFilm(sql, a, o);
+  assert.ok(h.ok);
+  const thread = await noteFilm(sql, a, h.id, o, null);
+  await keepPlan(sql, h.id, readPlan(PLAN(scenes, more), o.secs)!, was ? showFilm(was).scenes : []);
+  return { id: h.id, thread: thread!, get: async () => (await filmBy(sql, a, { id: h.id }))! };
+}
 test("the code comes out of his answer, and a slip gets one more go before anybody sees it", async () => {
-  assert.equal(readCode("```js\n" + GOOD + "\n```")!.title, "Reel");
+  assert.equal(readCode(BLOCK())!.title, "Reel");
   assert.equal(readCode("I'd rather not."), null);
-  const a = says(["```js\n" + GOOD.replace("s.H);", "s.H;") + "\n```", "```js\n" + GOOD + "\n```"]);
-  const r = await write({ brief: "a moon", shape: "16:9", secs: 10 }, undefined, a.send);
-  assert.ok(r.ok && r.code === GOOD && r.ticks === 20);
-  assert.match(JSON.parse(a.asked[1].messages[1].content).error, /SyntaxError/);
-  assert.equal((await write({ brief: "x", shape: "16:9", secs: 10 }, undefined, says(["NO"]).send) as { why: string }).why, "refused");
+  const a = await person("kat");
+  await setTeam(sql, "kat", true);
+  const f = await planned(a, 1);
+  const bad = says([BLOCK(GOOD.replace("s.H);", "s.H;")), BLOCK()]);
+  assert.deepEqual(await writeScene(sql, await f.get(), 0, null, { send: bad.send }), { ok: true });
+  assert.equal((await f.get()).rows[0].code, GOOD);
+  assert.match(JSON.parse(bad.asked[1].messages[1].content).error, /SyntaxError/);
+  assert.equal(((await makePlan(sql, { brief: "x", shape: "16:9", secs: 10 }, { send: says(["NO"]).send })) as { why: string }).why, "refused");
+  const twice = says(["mm", PLAN(2)]);
+  assert.ok((await makePlan(sql, { brief: "x", shape: "16:9", secs: 10 }, { send: twice.send })).ok, "a muddled plan gets another go");
   // He isn't left to think as hard as he likes, and when it goes wrong the reason comes back.
+  const go = async (send: unknown, more = {}) => (await makePlan(sql, { brief: "x", shape: "16:9", secs: 10 }, { send: send as typeof fetch, ...more })) as { why: string; said: string };
   const asks: Record<string, unknown>[] = [];
-  const picky = (async (_: string, o: { body: string }) => { const b = JSON.parse(o.body); asks.push(b); return b.reasoning_effort ? new Response('{"error":"Model does not support parameter reasoningEffort"}', { status: 400 }) : new Response('data: {"choices":[{"delta":{"reasoning_content":"hmm"}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\n'); }) as unknown as typeof fetch;
-  const full = await write({ brief: "x", shape: "16:9", secs: 10 }, undefined, picky) as { said: string };
-  assert.deepEqual(asks.map((b) => b.reasoning_effort), ["low", undefined]);
-  assert.match(full.said, /used up all its room/);
-  const late = (async () => { throw Object.assign(new Error("timed out"), { name: "TimeoutError" }); }) as unknown as typeof fetch;
-  assert.match((await write({ brief: "x", shape: "16:9", secs: 10 }, undefined, late) as { said: string }).said, /ran out of time.*nothing written/);
-  assert.equal((await write({ brief: "x", shape: "16:9", secs: 10 }, undefined, (async () => new Response("", { status: 401 })) as unknown as typeof fetch) as { why: string }).why, "asleep");
+  const picky = async (_: string, o: { body: string }) => { const q = JSON.parse(o.body); asks.push(q); return q.reasoning_effort ? new Response('{"error":"Model does not support parameter reasoningEffort"}', { status: 400 }) : new Response('data: {"choices":[{"delta":{"reasoning_content":"hmm"}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\n'); };
+  assert.match((await go(picky)).said, /used up all its room/);
+  assert.deepEqual(asks.map((q) => q.reasoning_effort), ["low", undefined]);
+  assert.match((await go(async () => { throw Object.assign(new Error("timed out"), { name: "TimeoutError" }); })).said, /ran out of time.*nothing written/);
+  assert.equal((await go(async () => new Response("", { status: 401 }))).why, "asleep");
+  // Thinks for ever at first: he's stopped, and told to get on with it.
+  const efforts: string[] = [];
+  process.env.GROK_FILM_EFFORT = "medium";
+  const slow = (_: string, o: { body: string; signal: AbortSignal }) => { const e = JSON.parse(o.body).reasoning_effort; efforts.push(e); return e === "low" ? Promise.resolve(sse([{ choices: [{ delta: { content: PLAN(2) } }] }])) : new Promise((_ok, no) => o.signal.addEventListener("abort", () => no(o.signal.reason))); };
+  const q = await makePlan(sql, { brief: "x", shape: "16:9", secs: 10 }, { send: slow as unknown as typeof fetch, patience: 40 });
+  assert.ok(q.ok);
+  assert.deepEqual(efforts, ["medium", "low"]);
+  delete process.env.GROK_FILM_EFFORT;
+});
+test("a scene is written once however many phones ask, and the film turns up when the last thing's in", async () => {
+  const a = await person("kat");
+  await setTeam(sql, "kat", true);
+  const f = await planned(a, 3);
+  assert.deepEqual(boardOf(await f.get())!.scenes.map((x) => x.done), [false, false, false]);
+  const w = says([BLOCK()]);
+  const [x, y] = await Promise.all([writeScene(sql, await f.get(), 0, null, { send: w.send }), writeScene(sql, await f.get(), 0, null, { send: w.send })]);
+  assert.deepEqual([x, y].map((r) => (r.ok ? "ok" : r.why)).sort(), ["busy", "ok"]);
+  assert.equal(w.asked.length, 1);
+  await writeScene(sql, await f.get(), 1, null, { send: w.send });
+  assert.equal(JSON.parse(w.asked[1].messages[1].content).opening, GOOD, "the rest go by the first one");
+  assert.equal(await finish(sql, f.id), false);
+  assert.equal((await filmsOnTheWay(sql, a))[0].board?.scenes.filter((s) => s.done).length, 2, "it can be picked up from here");
+  const no = await writeScene(sql, await f.get(), 2, null, { send: says(["eh"]).send });
+  assert.ok(!no.ok && no.why === "lost");
+  await writeScene(sql, await f.get(), 2, null, { send: w.send });
+  assert.equal(await finish(sql, f.id), false, "not without its music");
+  await writeScore(sql, await f.get(), { send: w.send });
+  assert.deepEqual([await finish(sql, f.id), await finish(sql, f.id)], [true, false], "once");
+  assert.deepEqual((await turnsOf(sql, a.id, f.thread)).map((t) => t.who), ["me", "tyrone"]);
+  const d = showFilm(await f.get());
+  assert.deepEqual([d.scenes.length, d.score, d.scenes[0].looks], [3, GOOD, 1]);
+  assert.equal(Number((await sql.query<{ t: unknown }>("select sum(ticks) as t from squad_spend where kind = 'film'"))[0].t), Number((await sql.query<{ t: unknown }>("select ticks as t from squad_film"))[0].t), "every cent's on the bill once");
+  // Four goes at a scene and no more.
+  const g = await planned(a, 1);
+  for (let i = 0; i < 4; i += 1) await writeScene(sql, await g.get(), 0, null, { send: says(["eh"]).send });
+  const spent = await writeScene(sql, await g.get(), 0, null, { send: w.send });
+  assert.ok(!spent.ok && spent.why === "spent");
+});
+test("he checks his own stills: good ones stay, the rest are put right, and it can't go on for ever", async () => {
+  const [a, b] = [await person("kat"), await person("wren")];
+  await setTeam(sql, "kat", true);
+  const f = await planned(a, 1);
+  await writeScene(sql, await f.get(), 0, null, { send: says([BLOCK()]).send });
+  await finish(sql, f.id);
+  const seen = { wide: "data:image/jpeg;base64,AA", close: "data:image/jpeg;base64,BB", facts: "Too dark." };
+  const better = says([BLOCK(GOOD.replace("#123", "#789"))]);
+  const r = await lookAt(sql, await f.get(), 0, seen, { send: better.send });
+  assert.ok(r.better && r.film.scenes[0].code.includes("#789") && r.film.scenes[0].looks === 1);
+  const sent = better.asked[0].messages as unknown as { content: { type: string; text?: string }[] | string }[];
+  assert.deepEqual((sent[1].content as { type: string }[]).map((c) => c.type), ["text", "image_url", "image_url"]);
+  assert.ok(String(sent[0].content).startsWith(looker(FILM_MD, ["cast", "light", "motion"]).slice(0, 400)));
+  assert.equal((await lookAt(sql, await f.get(), 0, seen, { send: says(["GOOD"]).send })).better, false);
+  const over = says([BLOCK()]);
+  await lookAt(sql, await f.get(), 0, seen, { send: over.send });
+  assert.equal(over.asked.length, 0, "two looks and that's it");
+  // It fell over on a phone.
+  assert.equal(await filmBy(sql, b, { id: f.id }), null, "it's theirs alone");
+  const s = says([BLOCK(GOOD.replace("#123", "#456"))]);
+  for (let i = 0; i < MOST_MENDS; i += 1) assert.ok((await mendScene(sql, await f.get(), 0, "x is not defined", { send: s.send }))?.scenes[0].code.includes("#456"));
+  assert.equal(await mendScene(sql, await f.get(), 0, "x is not defined", { send: s.send }), null);
+  assert.equal((await lastFilm(sql, a, f.thread))?.id, f.id);
+  // A new version: the scene that's the same is kept, the other starts from the old one.
+  const was = await f.get();
+  const g = await planned(a, 1, { scenes: [{ ...SCENE(6), from: 0, same: true }] }, was);
+  assert.equal((await g.get()).rows[0].code, was.rows[0].code);
+  assert.ok(await finish(sql, g.id));
+  const h = await planned(a, 1, { scenes: [{ ...SCENE(6), from: 0 }] }, was);
+  const c = says([BLOCK()]);
+  await writeScene(sql, await h.get(), 0, was, { send: c.send });
+  assert.equal(JSON.parse(c.asked[0].messages[1].content).previous, was.rows[0].code);
+});
+test("film.md is Brent's to change, and Fix Prompt goes by it", async () => {
+  assert.equal(await readFilmMd(sql), FILM_MD);
+  await saveFilmMd(sql, "# film.md\nEverything is upside down, always, no exceptions at all.");
+  const s = says(['"A **moose** falls up the stairs."']);
+  assert.equal((await fixBrief(sql, { idea: "moose", secs: 6, shape: "9:16", change: false }, s.send))?.brief, "A moose falls up the stairs.");
+  assert.ok(s.asked[0].messages[0].content.includes("upside down"));
+  await sql.query("delete from squad_doc where kind = 'film'");
 });
 test("three a day however fast they tap, and one that fails is given back", async () => {
   const a = await person("kat");
@@ -232,31 +340,22 @@ test("three a day however fast they tap, and one that fails is given back", asyn
   const got = r.flatMap((x) => (x.ok ? [x.id] : []));
   assert.equal(got.length, FILMS_A_DAY);
   assert.equal((await filmQuota(sql, a)).left, 0);
+  assert.deepEqual(await holdFilm(sql, a, { ...ask(), secs: 60 }), { ok: false, error: "limit" });
   const th = await noteFilm(sql, a, got[0], ask(), null);
   await dropFilm(sql, got[0], "lost");
   assert.equal((await filmQuota(sql, a)).left, 1);
   assert.equal((await turnsOf(sql, a.id, th!)).length, 0, "as if it was never asked");
+  // One long one a day, and a short one after it is fine.
+  await sql.query("delete from squad_film");
+  await sql.query("delete from squad_try");
+  const long = await Promise.all([1, 2].map(() => holdFilm(sql, a, { ...ask(), secs: 60 })));
+  assert.deepEqual(long.map((x) => (x.ok ? "ok" : x.error)).sort(), ["long", "ok"]);
+  assert.ok((await filmQuota(sql, a)).longGone && (await holdFilm(sql, a, ask())).ok);
   await setTeam(sql, "kat", true);
-  assert.ok((await filmQuota(sql, a)).free);
+  assert.ok((await filmQuota(sql, a)).free && !(await filmQuota(sql, a)).longGone);
   assert.ok((await holdFilm(sql, a, ask())).ok);
   await setPaused(sql, true);
   assert.ok((await filmQuota(sql, a)).paused, "the one switch shuts both");
-});
-test("it's kept in the conversation, it's theirs alone, and it can be put right twice", async () => {
-  const [a, b] = [await person("kat"), await person("wren")];
-  const ask = { ...plainFilm({ brief: "a moon" }), key: key() };
-  const h = await holdFilm(sql, a, ask);
-  assert.ok(h.ok);
-  const th = (await noteFilm(sql, a, h.id, ask, null))!;
-  assert.ok(await keepFilm(sql, h.id, { title: "Reel", code: GOOD, ticks: 5 }));
-  assert.equal(await keepFilm(sql, h.id, { title: "Again", code: GOOD, ticks: 5 }), false, "once");
-  assert.deepEqual((await turnsOf(sql, a.id, th)).map((t) => t.who), ["me", "tyrone"]);
-  assert.equal((await lastFilm(sql, a, th))?.id, h.id);
-  assert.equal(await filmBy(sql, b, { id: h.id }), null);
-  const s = says(["```js\n" + GOOD.replace("#123", "#456") + "\n```"]);
-  assert.equal((await mendFilm(sql, b, h.id, "x is not defined", s.send)).film, null);
-  for (let i = 0; i < MOST_MENDS; i += 1) assert.ok((await mendFilm(sql, a, h.id, "x is not defined", s.send)).film?.code.includes("#456"));
-  assert.equal((await mendFilm(sql, a, h.id, "x is not defined", s.send)).film, null);
 });
 test("the MP4's index comes first, and a video is told apart from a voice message", () => {
   const b = Buffer.from(mp4({ video: { w: 16, h: 16, fps: 30, kind: "avc1", setup: new Uint8Array([1, 66, 0, 30]), shots: [0, 1, 2].map((i) => ({ data: new Uint8Array([i, 1, 2, 3]), key: !i, at: Math.round((i * 1e6) / 30) })) }, audio: { rate: 48000, kind: "mp4a", setup: new Uint8Array([17, 144]), each: 1024, bits: 128000, packets: [new Uint8Array([1, 2]), new Uint8Array([3, 4])] } }));

@@ -1,4 +1,5 @@
 import type { Sql } from "@/lib/db";
+import { FILM_MD } from "./author.server";
 import { SKILLS_MD } from "./coach";
 import { BLANK_MEMORY, isBlank, jotAll, MOST_MEMORY, readDoc, withBasics, type Jot } from "./docs";
 import type { Profile } from "./shape";
@@ -24,6 +25,16 @@ export async function saveSkills(sql: Sql, v: unknown) {
   const body = readDoc(v, 20_000);
   if (body.length < 40) return false;
   await sql.query("insert into squad_doc (kind, body) values ('skills', $1)", [body]);
+  return true;
+}
+/** film.md: how he makes a video. */
+export async function readFilmMd(sql: Sql) {
+  return (await sql.query<{ body: string }>("select body from squad_doc where kind = 'film' order by id desc limit 1"))[0]?.body ?? FILM_MD;
+}
+export async function saveFilmMd(sql: Sql, v: unknown) {
+  const body = readDoc(v, 20_000);
+  if (body.length < 40) return false;
+  await sql.query("insert into squad_doc (kind, body) values ('film', $1)", [body]);
   return true;
 }
 /** What somebody says their own LIVEs are like. Only they and Tyrone see it. */
