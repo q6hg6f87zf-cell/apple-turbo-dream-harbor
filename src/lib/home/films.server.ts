@@ -7,7 +7,7 @@ import { FILMS_A_DAY, FILMS_EVERYONE, filmLine, MOST_MENDS, reelLine, type Film,
 import { limits, onTeam, paused } from "./images.server";
 import { dayIn, resetAfter } from "./images";
 import { begin } from "./talk.server";
-import { badKey, chatModel, events, ticksOf, xaiAt, xaiKey } from "./xai.server";
+import { askGrok, badKey, chatModel, events, ticksOf } from "./xai.server";
 
 /** Where Tyrone's videos are written, counted and kept. The filming happens on the phone that's watching. */
 const STALE = "10 minutes";
@@ -67,7 +67,6 @@ export function slip(code: string): string {
 }
 export type Wrote = { ok: true; title: string; code: string; ticks: number } | { ok: false; why: FilmWhy; ticks: number; said: string };
 /** How long he may think before he starts. Left alone Grok thinks as hard as it can, and that can use up the whole five minutes a page is allowed to take. */
-const EFFORT = () => { const e = env("GROK_FILM_EFFORT") ?? ""; return ["low", "medium", "high"].includes(e) ? e : "low"; };
 /** Sits him down to write. `line` hears how many lines he's got so far. */
 export async function write(ask: { brief: string; shape: Shape; secs: number; previous?: string; broke?: string }, line: (n: number) => void = () => undefined, send: typeof fetch = fetch, again = true, by = Date.now() + 280_000): Promise<Wrote> {
   const user = JSON.stringify({ shape: ask.shape, seconds: ask.secs, ...(ask.broke ? { brief: "This film's code stopped with an error. Fix it, change nothing else about the film, and give back the whole thing.", error: ask.broke, previous: ask.previous } : ask.previous ? { change: ask.brief, previous: ask.previous } : { brief: ask.brief }) });
@@ -75,14 +74,8 @@ export async function write(ask: { brief: string; shape: Shape; secs: number; pr
   let ticks = 0;
   let end = "";
   const began = Date.now();
-  const ask1 = (effort: object) => send(`${xaiAt()}/chat/completions`, {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: xaiKey() }, signal: AbortSignal.timeout(Math.max(20_000, by - Date.now())),
-      body: JSON.stringify({ model: env("GROK_FILM_MODEL") || chatModel(), stream: true, stream_options: { include_usage: true }, max_tokens: 48_000, ...effort, messages: [{ role: "system", content: AUTHOR }, { role: "user", content: user }] }),
-    });
   try {
-    let r = await ask1({ reasoning_effort: EFFORT() });
-    // Some models don't take the setting. They can do it their own way.
-    if (r.status === 400 && /reasoning/i.test(await r.clone().text().catch(() => ""))) r = await ask1({});
+    const r = await askGrok("chat/completions", { model: env("GROK_FILM_MODEL") || chatModel(), stream: true, stream_options: { include_usage: true }, max_tokens: 48_000, messages: [{ role: "system", content: AUTHOR }, { role: "user", content: user }] }, AbortSignal.timeout(Math.max(20_000, by - Date.now())), send, env("GROK_FILM_EFFORT"));
     if (!r.ok || !r.body) { const why = await r.text().catch(() => ""); return { ok: false, why: r.status === 429 ? "crowded" : badKey(r.status, why) || [401, 402, 403, 404].includes(r.status) ? "asleep" : "lost", ticks: 0, said: `${r.status} ${why.slice(0, 200)}` }; }
     let told = 0;
     for await (const e of events(r)) {

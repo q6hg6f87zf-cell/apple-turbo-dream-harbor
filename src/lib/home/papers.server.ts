@@ -4,7 +4,7 @@ import type { Turn } from "./shape";
 import { fileKind, fileName } from "./media.server";
 import { docxText, pptxText, xlsxText } from "./office.server";
 import { MOST_FILE_MB, paperLines, PAPERS, PAPERS_A_DAY, PAPERS_AT_ONCE, plainly, pullPapers, type Paper } from "./papers";
-import { chatModel, events, ticksOf, xaiAt, xaiKey } from "./xai.server";
+import { askGrok, chatModel, events, ticksOf, xaiAt, xaiKey } from "./xai.server";
 
 /** Files for Grok to open. They pass through here on the way to xAI, and the pieces are swept up as soon as it has them. */
 const KEEP_DAYS = 30;
@@ -101,10 +101,7 @@ export async function* thinkWith(turns: Turn[], system: string, papers: Held[], 
     return { role: "user", content: [...(t.images ?? (t.image ? [t.image] : [])).map((url) => ({ type: "input_image", image_url: url })), ...l.filter((p) => open.has(p.id)).map((p) => ({ type: "input_file", file_id: by.get(p.id)!.file })), { type: "input_text", text: [said, note].filter(Boolean).join("\n") || "Have a look at this." }] };
   };
   const input = turns.flatMap((t) => [...(t.news ? [{ role: "system", content: t.news }] : []), line(t)]);
-  const r = await send(`${xaiAt()}/responses`, {
-    method: "POST", headers: { "Content-Type": "application/json", Authorization: xaiKey() }, signal: AbortSignal.timeout(280_000),
-    body: JSON.stringify({ model: chatModel(), stream: true, store: false, max_output_tokens: 16_000, input: [{ role: "system", content: system }, ...input] }),
-  });
+  const r = await askGrok("responses", { model: chatModel(), stream: true, store: false, max_output_tokens: 16_000, input: [{ role: "system", content: system }, ...input] }, AbortSignal.timeout(280_000), send);
   if (!r.ok || !r.body) { const why = await r.text().catch(() => ""); throw new Error(/file|attachment|document/i.test(why) && r.status < 500 ? "file" : `grok ${r.status}`); }
   yield* unmarked((async function* () {
     for await (const e of events(r)) {

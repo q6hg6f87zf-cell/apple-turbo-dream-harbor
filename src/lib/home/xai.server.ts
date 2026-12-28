@@ -21,6 +21,18 @@ export function whyNot(status: number, said: string): string {
   return `xAI answered ${status}: ${said.replace(/xai-\S+/gi, "the key").replace(/\s+/g, " ").slice(0, 140)}`;
 }
 export const chatModel = () => env("GROK_CHAT_MODEL") || "grok-4.7";
+const EFFORTS = ["low", "medium", "high"];
+/**
+ * How long Grok thinks before he starts talking. Left alone he picks "high", which is most of the wait, so everything here asks for "low".
+ * GROK_EFFORT in Vercel changes it for all of it, GROK_FILM_EFFORT for videos alone.
+ */
+export const effort = (own = "") => [own, env("GROK_EFFORT")?.trim() ?? ""].find((e) => EFFORTS.includes(e)) ?? "low";
+/** Asks Grok something with the thinking turned down. A model that doesn't take the setting is asked again without it, rather than failing. */
+export async function askGrok(path: "chat/completions" | "responses", body: object, signal: AbortSignal, send: typeof fetch = fetch, own = ""): Promise<Response> {
+  const go = (more: object) => send(`${xaiAt()}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: xaiKey() }, signal, body: JSON.stringify({ ...body, ...more }) });
+  const r = await go(path === "responses" ? { reasoning: { effort: effort(own) } } : { reasoning_effort: effort(own) });
+  return r.status === 400 && /reasoning/i.test(await r.clone().text().catch(() => "")) ? go({}) : r;
+}
 /** What an answer came to, in ticks. Ten billion of them is one US dollar. */
 export const ticksOf = (u: unknown) => Math.max(0, Math.round(Number((u as { cost_in_usd_ticks?: number } | null | undefined)?.cost_in_usd_ticks) || 0));
 

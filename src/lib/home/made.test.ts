@@ -25,7 +25,8 @@ import { docxText, pptxText, unzip, xlsxText } from "./office.server";
 import { paperLines, pullPapers, unopened } from "./papers";
 import { handOver, papersOf, readPart, ready, takeBack, takePart, thinkWith, unmarked, withPapers } from "./papers.server";
 import { CONSTELLATION, MOONRISE } from "./reels";
-import { begin, brief, dropThread, recent, turnsOf } from "./talk.server";
+import { begin, brief, dropThread, recent, think, turnsOf } from "./talk.server";
+import { askGrok, effort } from "./xai.server";
 
 const pg = new PGlite();
 const sql = { query: async (text: string, params: unknown[] = []) => (await pg.query(text, params)).rows } as unknown as Sql;
@@ -285,4 +286,18 @@ test("only the newest document rides along whole", async () => {
   const r = await recent(sql, a.id, at.thread);
   assert.ok(r[1].text.length < 1200 && r[1].text.includes("(the rest is further up)"));
   assert.equal(r[2].text, doc("new"));
+});
+
+test("the thinking's turned down for everything Grok's asked, in the words each address wants", async () => {
+  const asks: { url: string; body: Record<string, unknown> }[] = [];
+  const send = (async (url: string, o: { body: string }) => { asks.push({ url, body: JSON.parse(o.body) }); return new Response("data: {}\n\n"); }) as unknown as typeof fetch;
+  for await (const _ of think([{ who: "me", text: "hi" }], "be kind", send)) { /* nothing to hear */ }
+  await askGrok("responses", { model: "m" }, AbortSignal.timeout(1000), send);
+  assert.equal(asks[0].body.reasoning_effort, "low");
+  assert.deepEqual(asks[1].body.reasoning, { effort: "low" });
+  process.env.GROK_EFFORT = "high";
+  assert.deepEqual([effort(), effort("medium"), effort("silly")], ["high", "medium", "high"]);
+  delete process.env.GROK_EFFORT;
+  // Nobody goes round it: a new call to Grok that forgets would be back to a long wait.
+  for (const f of (await readdir(path(ROOT, "src/lib/home"))).filter((x) => x.endsWith(".server.ts") && x !== "xai.server.ts")) assert.ok(!/\/(chat\/completions|responses)`/.test(await readFile(path(ROOT, "src/lib/home", f), "utf8")), f);
 });

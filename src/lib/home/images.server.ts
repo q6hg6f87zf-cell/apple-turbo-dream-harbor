@@ -4,7 +4,7 @@ import { allow, putSetting, setting, type Account } from "./accounts.server";
 import { A_DAY, compose, dayIn, EVERYONE_A_DAY, MOST_ROUGH, nearest, pictureLine, readPrompt, resetAfter, RESET_ZONE, SIZES, type Kind, type Made, type Making, type Order, type Quota, type Ratio, type Size, type Style, type Why } from "./images";
 import { kindOf, loadMedia, storeSize, stow, tidyStore } from "./media.server";
 import { begin } from "./talk.server";
-import { badKey, whyNot, xaiAt, xaiKey, xaiOn } from "./xai.server";
+import { askGrok, badKey, whyNot, xaiAt, xaiKey, xaiOn } from "./xai.server";
 
 /** Pictures from xAI. A slot is held before xAI is asked, kept if a picture comes, and given back if one doesn't. */
 export const MODEL = "grok-imagine-image-2.0";
@@ -195,10 +195,7 @@ If the idea isn't a picture at all, treat its subject as one and describe that.
 Answer with the prompt and nothing else: no title, no quotation marks round it, no notes, no lists, no mention of these rules.`;
 export async function fix(rough: string, send: typeof fetch = fetch, start: Kind = "new"): Promise<{ prompt: string; ticks: number } | null> {
   try {
-    const r = await send(`${xaiAt()}/chat/completions`, {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: xaiKey() }, signal: AbortSignal.timeout(45_000),
-      body: JSON.stringify({ model: env("GROK_FIX_MODEL")?.trim() || env("GROK_CHAT_MODEL")?.trim() || "grok-4.7", max_tokens: 2500, messages: [{ role: "system", content: FIXER }, { role: "user", content: JSON.stringify({ idea: rough.slice(0, MOST_ROUGH), ...(start !== "new" && { start }) }) }] }),
-    });
+    const r = await askGrok("chat/completions", { model: env("GROK_FIX_MODEL")?.trim() || env("GROK_CHAT_MODEL")?.trim() || "grok-4.7", max_tokens: 2500, messages: [{ role: "system", content: FIXER }, { role: "user", content: JSON.stringify({ idea: rough.slice(0, MOST_ROUGH), ...(start !== "new" && { start }) }) }] }, AbortSignal.timeout(45_000), send);
     if (!r.ok) throw new Error(`grok ${r.status}`);
     const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; usage?: { cost_in_usd_ticks?: number } };
     const said = (j.choices?.[0]?.message?.content ?? "").trim().replace(/^(?:prompt|image prompt)\s*:\s*/i, "").replace(/^["“]([^"“”]+)["”]$/, "$1").replace(/\s*\n+\s*/g, " ");
@@ -217,10 +214,7 @@ Answer with one word, YES or NO. If you can't tell, answer NO.`;
 /** True if it's fine, false if it isn't, null if nobody could say. Nothing's made from somebody's picture without a true. */
 export async function decent(ask: string, send: typeof fetch = fetch): Promise<{ ok: boolean | null; ticks: number }> {
   try {
-    const r = await send(`${xaiAt()}/chat/completions`, {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: xaiKey() }, signal: AbortSignal.timeout(20_000),
-      body: JSON.stringify({ model: env("GROK_FIX_MODEL")?.trim() || env("GROK_CHAT_MODEL")?.trim() || "grok-4.7", max_tokens: 1500, messages: [{ role: "system", content: JUDGE }, { role: "user", content: JSON.stringify({ ask }) }] }),
-    });
+    const r = await askGrok("chat/completions", { model: env("GROK_FIX_MODEL")?.trim() || env("GROK_CHAT_MODEL")?.trim() || "grok-4.7", max_tokens: 1500, messages: [{ role: "system", content: JUDGE }, { role: "user", content: JSON.stringify({ ask }) }] }, AbortSignal.timeout(20_000), send);
     if (!r.ok) throw new Error(`grok ${r.status}`);
     const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; usage?: { cost_in_usd_ticks?: number } };
     const said = (j.choices?.[0]?.message?.content ?? "").trim().toUpperCase().replace(/[^A-Z]/g, "");

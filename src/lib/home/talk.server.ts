@@ -3,7 +3,7 @@ import { FILM_NOTE, filmsLeft, pullFilm } from "./films";
 import { filmQuota } from "./films.server";
 import { fileLine, fitPaper, MOST_PAPER, MOST_SAID, pullFile, pullPapers, unopened } from "./papers";
 import { takeBack } from "./papers.server";
-import { whyNot, chatModel, events, ticksOf, xaiAt, xaiKey } from "./xai.server";
+import { askGrok, chatModel, events, ticksOf, whyNot } from "./xai.server";
 import { GIF_NOTE, pullGif } from "./gifs";
 import { leftNote, PICTURE_NOTE, pullPicture } from "./images";
 import { boardBrief } from "./board";
@@ -159,18 +159,13 @@ export const say = (v: unknown) => (typeof v === "string" ? fitPaper([...v.repla
 /** Opens the line to Grok. Hands back his words as they come, or null if he can't think right now. */
 /** `cost` hears what the answer came to, in xAI's ticks, if it says. */
 export async function* think(turns: Turn[], system: string, send: typeof fetch = fetch, cost?: (ticks: number) => void): AsyncGenerator<string> {
-  const r = await send(`${xaiAt()}/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: xaiKey() },
-    body: JSON.stringify({
+  const r = await askGrok("chat/completions", {
       model: chatModel(),
       stream: true,
       stream_options: { include_usage: true },
       max_tokens: 16_000,
       messages: [{ role: "system", content: system }, ...turns.flatMap((t) => [...(t.news ? [{ role: "system", content: t.news }] : []), { role: t.who === "me" ? "user" : "assistant", content: t.image || t.images?.length ? [...(t.images ?? [t.image!]).map((url) => ({ type: "image_url", image_url: { url } })), { type: "text", text: unopened(t.text) || "Have a look at this." }] : t.who === "me" ? unopened(t.text) : t.text }])],
-    }),
-    signal: AbortSignal.timeout(280_000),
-  });
+    }, AbortSignal.timeout(280_000), send);
   if (!r.ok || !r.body) throw new Error(whyNot(r.status, await r.text().catch(() => "")));
   for await (const e of events(r)) {
     const n = ticksOf(e.usage);
