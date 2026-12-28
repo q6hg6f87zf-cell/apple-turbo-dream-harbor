@@ -112,7 +112,7 @@ export async function* thinkWith(turns: Turn[], system: string, papers: Held[], 
     return { role: "user", content: [...(t.images ?? (t.image ? [t.image] : [])).map((url) => ({ type: "input_image", image_url: url })), ...l.filter((p) => open.has(p.id)).map((p) => ({ type: "input_file", file_id: by.get(p.id)!.file })), { type: "input_text", text: [said, note].filter(Boolean).join("\n") || "Have a look at this." }] };
   };
   const input = turns.flatMap((t) => [...(t.news ? [{ role: "system", content: t.news }] : []), line(t)]);
-  const r = await askGrok("responses", { model: chatModel(), stream: true, store: false, max_output_tokens: 16_000, ...(look && { tools: look.tools, ...(look.max_turns && { max_turns: look.max_turns }) }), input: [{ role: "system", content: system }, ...input] }, AbortSignal.timeout(look ? 100_000 : 280_000), send);
+  const r = await askGrok("responses", { model: chatModel(), stream: true, store: false, max_output_tokens: 16_000, ...(look && { tools: look.tools, ...(look.max_turns && { max_turns: look.max_turns }) }), input: [{ role: "system", content: system }, ...input] }, AbortSignal.timeout(look ? 75_000 : 280_000), send);
   if (!r.ok || !r.body) { const why = await r.text().catch(() => ""); throw new Error(/file|attachment|document/i.test(why) && r.status < 500 && papers.length ? "file" : `${r.status} ${whyNot(r.status, why)}`); }
   const cited: string[] = [];
   yield* unmarked((async function* () {

@@ -18,7 +18,7 @@ const HOW = (fire: boolean) => `HOW TO RECAP A LIVE. ${fire ? "Two or three sent
 - Every number and name comes from the record below. Never work one out yourself or round it up.
 - You had the chat, the gifts and the counts, and nothing else. You couldn't see the LIVE or hear a word of it, so never say what was said, sung or done out loud. If the chat makes it plain, say it's going by the chat.
 - Quote a comment only if it's funny or kind, and only a few words of it. Leave out anything mean, private or crude, whoever typed it.
-- If they ask something the record doesn't have, say so. The full receipt is under Live, Past LIVEs.`;
+- If they ask something the record doesn't have, say so. The full receipt is under Live, Receipts.`;
 
 /** One LIVE, told in facts. `money` is off at the campfire: what somebody spends isn't for the whole room. */
 export function told(d: Receipt, before: RoomRow[], chat: { at: string; name: string; host: boolean; body: string }[], busy: { at: string; many: number }[], me: Account, money: boolean): string {

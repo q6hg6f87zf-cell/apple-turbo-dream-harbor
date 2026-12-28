@@ -224,7 +224,7 @@ export const entry = (spot: string): Entry | undefined => MANUAL.find((m) => m.i
 /** What people call each app when they aren't reading the label. */
 const CALLED: Record<string, RegExp> = {
   home: /home ?screen|folder|widget|rearrang|move (my|the|an) app|pantalla|carpeta|[eé]cran d'accueil|dossier/i,
-  play: /bulletin|\bboard\b|pin (it|this|up)|cork|chalk|sticky note|tabl[oó]n|pizarra|babillard|tableau d|craft|makes? (me )?something|playground|island|porch|yard|decorat|studio|time of day|night ?time|day ?time|sunset|sunrise|weather|clima|atardecer|m[eé]t[eé]o|coucher|patio|parque|isla|terrain de jeu|[iî]le|jardin/i,
+  play: /bulletin|\bboard\b|pin (it|this|up)|cork|chalk|sticky note|tabl[oó]n|pizarra|babillard|tableau d|craft|makes? (me )?something|playground|island|porch|yard|decorat|studio|time of day|night ?time|day ?time|sunset|sunrise|weather|\bclima\b|atardecer|m[eé]t[eé]o|coucher|patio|parque|isla|terrain de jeu|\bile\b|î(le|les)\b|jardin/i,
   live: /\blives?\b|tiktok|gifts?\b|diamonds?|coins?\b|followers?|totals?\b|regalos?|monedas?|cadeaux?|pi[eè]ces?|alert|receipt|notif|recibo|re[cç]u/i,
   club: /critter|egg|hatch|moon club|dust|tracks?|animal|collect|rar[eo]|legendary|beetle|spider|bug|huevo|bicho|criatura|polvo|œuf|oeuf|bestiole|poussi[eè]re/i,
   mini: /georgie|mini|trip|\bletters?\b|deliver|keepsake|carta|lettre|postcard|dress|hat\b|outfit|back ?pack|\bpacks?\b|patch|skill|level|speed|courage|curio|kindness|knowledge|mochila|parche|habilidad|sac\b|[eé]cusson|comp[eé]tence|viaje|postal|voyage|carte postale/i,

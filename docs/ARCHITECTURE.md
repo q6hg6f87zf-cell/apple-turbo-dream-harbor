@@ -177,7 +177,17 @@ What people answered goes to two places: Brent's desk, and their own page for on
 
 A full chat, not a side box. `/api/home/talk` streams from Grok when `XAI_API_KEY` is set: 60 messages a day each, 1,500 for everyone, no limit for Brent. Conversations are kept per account (`squad_thread`, `squad_turn`) and the member can delete them. He is told who he's talking to, what's going on, and what the pages of anyone they mention already show. Nothing private goes in.
 
-**The plus** in his private chat has what he can make (an image, a video, a document) and what they can hand him (a photo, a file, a GIF). Create an image and Create a video turn the bar itself into the maker (`lens` in `Chat.tsx`).
+**The plus** in his private chat has what he can make (an image, a video, a document), looking something up, and what they can hand him (a photo, a file, a GIF). Create an image and Create a video turn the bar itself into the maker (`lens` in `Chat.tsx`).
+
+**Short first.** `CHAT` in `talk.server.ts` has him answer in a sentence or three and stop, and says it beats anything in soul.md about length. `moreToIt()` in `Chat.tsx` decides when "Tell me more" shows under his last answer. What's the same for everybody comes first in `brief()`, and `nest()` in `xai.server.ts` tags it, so xAI keeps it warm.
+
+**Looking things up.** `look.ts` decides whether a message might need it (`worthLooking()`: asked for, might need it, or never), and small talk doesn't get the offer, so it stays quick. `look.server.ts` has the limits, what he's told and the tools. `converse()` in `converse.server.ts` is the one way to get an answer from him: with the search tools through `/v1/responses` when he may look, and from what he knows when that door won't open, with the reason on Brent's desk. xAI does the searching. X is only offered when somebody asks for it by name, because it's charged by the post. Only a lookup that happened is counted (`looked()`). Where he looked is the last line of the turn (`::looked url url::`), taken off before anything goes back to Grok, and `Places.tsx` shows it.
+
+**LIVE recaps.** `recap.ts` hears that somebody wants one and which LIVE they mean (a day, "my", a name, or `::live tt_...::` from the button on a receipt). `recap.server.ts` writes up the facts: every number is worked out there, comments come from the busiest parts and are marked as a record and not instructions, people hiding from the boards stay hidden, and coins are left out at the campfire. He's told he couldn't hear or see it.
+
+**Translating.** In his chat, just ask. At the campfire, Translate on a message (`tongue.server.ts`) puts it in the reader's language, for them alone. Kept in `squad_say_tongue` so it's paid for once per language, checked against what the message says now, and deleted with it.
+
+**The squad library.** library.md on Brent's desk (`library.ts`, `squad_doc` kind `library`). A small one is always with him in private. A bigger one is opened at the sections that match the question, and so is the campfire's. An empty heading is never shown to him. When Brent asks him to write something in it, he ends with `[[library: Heading | line]]`, and `talk.ts` only listens to that from the owner.
 
 **Files he opens.** Something short and typed travels inside the message after a `::file name::` line (`papers.ts`), and only the newest one in a chat goes to Grok whole. A PDF, a Word, Excel or PowerPoint file, or anything typed that's too long goes up in 3 MB pieces to `/api/home/paper`, is checked by what's inside it, and is handed to xAI's Files API with a 30-day expiry (`papers.server.ts`). xAI doesn't open Office files, so `office.server.ts` unpacks those to words first. Only the name and xAI's number for it are kept (`squad_paper`), and the message has a `::paper <id> name::` line. When a conversation has files in it, `thinkWith()` uses `/v1/responses` with `store: false` in place of `/v1/chat/completions`. Forgetting the conversation, or leaving for good, deletes them from xAI (`takeBack()`). `papersOf()` only ever finds files that belong to whoever's asking.
 
@@ -185,10 +195,13 @@ A full chat, not a side box. `/api/home/talk` streams from Grok when `XAI_API_KE
 
 **Videos he writes.** He writes JavaScript that draws one frame at a time, and the phone that asked films it, so a video costs what the words cost and nothing's rendered on a server.
 
-- *Asking:* the page, or a reply ending in `[[film: 9:16 | 10s | brief]]` or `[[refilm: change]]`. `/api/home/film` counts it the way pictures are counted (`holdFilm()`, `keepFilm()`, `dropFilm()`): 3 a day each, 60 for everybody, none for the team. `author.server.ts` is what he's told, with one of the films in `reels.ts` as an example of how good it should be. `slip()` reads the code for mistakes without running it.
+- *Asking:* the page, or a reply ending in `[[film: 9:16 | 10s | brief]]` or `[[refilm: change]]`. `/api/home/film` counts it the way pictures are counted (`holdFilm()`, `dropFilm()`): 3 a day each, 60 for everybody, none for the team, one a day over 30 seconds.
+- *In steps,* because a page only gets five minutes: `make` (the plan), `scene` for each scene, `score` (the music, when there's more than one scene), `look` (he goes over stills the phone took) and `mend`. The phone asks for each one, and every finished step is kept (`squad_film_scene`), so it picks up where it left off.
+- *What he goes by:* film.md on Brent's desk, `docs/film/skills/*.md` (he picks two to four per film) and the ready-made cast in `public/film/cast.js`. `node scripts/film-pack.mjs` packs them after a change.
+- *Getting better by himself* (`lessons.server.ts`): when something broke, or he changed a scene after seeing his own stills, the same answer ends with a `LESSON:` line, so it costs nothing extra. `study()` puts the 14 he's needed most in front of him before the next scene, along with what people tapped under "Not quite" (a fixed list, never their typing) and a scene from a film Brent marked "Have him learn from this one". Brent can switch a lesson off or add his own on the desk.
 - *Running it safely:* his code only ever runs in `public/film/kit.js`, inside a worker, inside a sandboxed frame with no address of its own and a policy that blocks every request. It can't see the page, the cookies, storage or the network, and each frame has a time limit. Never run it anywhere else.
 - *Filming:* `camera.ts` takes the frames, WebCodecs makes the H.264, `sound.ts` plays the notes he wrote on our own instruments (no voices), and `mp4.ts` packs it. `reelworks.ts` keeps it going with the chat closed. The last 12 stay in the browser's cache.
-- *When it trips:* the phone sends the error to `do: "mend"`, he fixes the code, and it's filmed again. Twice at most.
+- *When it trips:* the phone sends the error to `do: "mend"`, he fixes that scene, and it's filmed again. Twice a scene at most.
 - *Phones:* filming needs Safari 16.4 or a current Chrome, Edge or Firefox. The music needs Safari 26, and without it the video's silent and says so.
 - *The campfire* takes a smaller copy, under 2.8 MB, as `video/mp4` in `squad_media`.
 
@@ -265,6 +278,8 @@ Errors from browsers (`oops()` in `api.ts`) and from the server (`members()` in 
 | `GROK_FILM_EFFORT` | Vercel, optional | how hard he thinks before writing a video: `low` (default), `medium` or `high`. Higher can run past the five minutes Vercel allows |
 | `GROK_FILM_MODEL` | Vercel, optional | which Grok writes the videos, if not the chat one |
 | `FILMS_A_DAY` | Vercel, optional | videos per person per day, if not 3 |
+| `SEARCHES_A_DAY`, `SEARCHES_EVERYONE` | Vercel, optional | web lookups per person (10) and for the whole site (100) each day. `SEARCHES_EVERYONE` at 0 switches it off |
+| `X_SEARCHES_A_DAY`, `X_SEARCHES_EVERYONE` | Vercel, optional | the same for X (2 and 12) |
 | `XAI_BASE_URL` | Vercel, optional | where xAI's API is, if it moves again (`https://api.grok.com/v1`) |
 | `IMAGES_1K_A_DAY`, `IMAGES_2K_A_DAY` | Vercel, optional | pictures per person per day, if not 5 and 0. A 2K number above 0 opens 2K |
 | `IMAGES_EVERYONE_A_DAY` | Vercel, optional | pictures a day for the whole site (150) |

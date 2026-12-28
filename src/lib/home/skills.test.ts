@@ -16,7 +16,7 @@ import { learn, lessons, rate, setLesson, study, teach } from "./lessons.server"
 import { alike, lessonIn, readLesson } from "./lessons";
 import { LIBRARY_MD, libraryBrief, pull, shelve, shelves } from "./library";
 import { lookedLine, pullLooked, readLink, worthLooking } from "./look";
-import { looked, lookNote, mayLook, NO_LOOK } from "./look.server";
+import { justLooked, looked, lookNote, mayLook, NO_LOOK } from "./look.server";
 import { liveLine } from "./recap";
 import { recapBrief } from "./recap.server";
 import { begin, brief, recent, turnsOf, answer } from "./talk.server";
@@ -87,6 +87,9 @@ test("he looks on the web, says where from, and none of the markers reach anybod
   await answer(sql, at, said + lookedLine(found.from));
   assert.deepEqual(pullLooked((await turnsOf(sql, me.id, at.thread))[1].text), { said, from: found.from });
   assert.equal((await recent(sql, me.id, at.thread))[1].text, said);
+  // "Tell me more" about it lets him go back and look, rather than making the rest up.
+  assert.equal(await justLooked(sql, me.id, at.thread), true);
+  assert.deepEqual([(await mayLook(sql, me, "Tell me more about that.")).web, (await mayLook(sql, me, "Tell me more about that.", { again: true })).web], [false, true]);
 });
 test("if the search won't open he still answers, and the desk hears why", async () => {
   const me = await person("jess");

@@ -14,7 +14,7 @@ import { lastFilm } from "@/lib/home/films.server";
 import { PAPERS_AT_ONCE, pullFile, pullPapers } from "@/lib/home/papers";
 import { papersOf, withPapers } from "@/lib/home/papers.server";
 import { converse, type Found } from "@/lib/home/converse.server";
-import { looked, mayLook, NO_LOOK } from "@/lib/home/look.server";
+import { justLooked, looked, mayLook, NO_LOOK } from "@/lib/home/look.server";
 import { lookedLine, pullLooked } from "@/lib/home/look";
 import { pullLive } from "@/lib/home/recap";
 import { xaiOn } from "@/lib/home/xai.server";
@@ -54,7 +54,7 @@ export const Route = createFileRoute("/api/home/talk")({
         if (!me.owner && !(await allow(sql, `talk:${me.id}`, PER_DAY, 1440))) return json({ error: "enough for today" }, 429);
         if (!(await allow(sql, "talk:everyone", EVERYONE_PER_DAY, 1440))) return json({ error: "enough for today" }, 429);
         const before = id ? await recent(sql, me.id, id) : [];
-        const look = pullFile(typed).file || (handed.length && body.look !== true) ? NO_LOOK : await mayLook(sql, me, typed, { pressed: body.look === true });
+        const look = pullFile(typed).file || (handed.length && body.look !== true) ? NO_LOOK : await mayLook(sql, me, typed, { pressed: body.look === true, again: Boolean(id && (await justLooked(sql, me.id, id))) });
         const known = await brief(sql, me, [...before.slice(-4).map((t) => t.text), text].join("\n"), "chat", today, look);
         const news = id ? await newsFor(sql, me, id) : "";
         const turns = [...before, { who: "me" as const, text, image: pic ?? undefined, news }].map((t) => (t.who === "me" ? { ...t, text: pullLive(t.text).said } : t));
