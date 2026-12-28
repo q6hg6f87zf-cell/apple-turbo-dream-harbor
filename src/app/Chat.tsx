@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { gifLine, pullGif } from "../lib/home/gifs";
-import { pictureLine, pullPicture, readRatio, type Ratio, type Size } from "../lib/home/images";
+import { pictureLine, plainOrder, pullPicture, type Order } from "../lib/home/images";
 import type { Mini, Thread, Turn } from "../lib/home/shape";
 import type { Move } from "../scene/world.js";
+import { forTyrone, pinUp } from "./walls";
 import { ask, findTalk, fire, forgetThread, getThread, getThreads, isPractice, mediaUrl, sendMedia } from "./api";
 import { ago, Icon } from "./bits";
 import { Box } from "./fields";
@@ -124,7 +125,10 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
     done.current = Date.now();
     desk.id = r.id;
     void past();
+    if (r.fire && !r.error) lit.current(r.fire);
   };
+  /** What happens when he decides to make something: see `picture`. */
+  const lit = useRef<(o: Order) => void>(() => undefined);
   const once = useRef(false);
   useEffect(() => { if (!first || once.current) return; once.current = true; onFirst(); desk.id = null; setLines([]); void send(first); }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
   const attach = async (f?: File) => {
@@ -140,6 +144,8 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
   };
   /** From a pocket straight into the conversation. */
   const from = (t: string) => { setWhich(""); void send(t); };
+  // Something held up for him from another screen, their bulletin board say.
+  useEffect(() => { const p = forTyrone.pic; forTyrone.pic = null; if (p) { desk.id = null; setLines([]); void showSketch(p.blob, p.words); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const showSketch = async (b: Blob, words: string) => {
     setWhich("");
     setNote("Holding it up for him.");
@@ -148,22 +154,35 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
     setNote("");
     void send(words, { id: up.id, url: "" });
   };
+  /** A drawing, up on their board. */
+  const pinSketch = async (b: Blob) => { const up = await sendMedia(b, { w: 1400, h: 1750 }); return up.ok ? pinUp({ m: up.id, w: 1000, h: 1250, look: "plain" }) : ("stuck" as const); };
+  /** A drawing, off to be finished properly. */
+  const finishSketch = async (b: Blob) => {
+    const up = await sendMedia(b, { w: 1400, h: 1750 });
+    if (!up.ok) return false;
+    setWhich("");
+    setSeed(plainOrder({ prompt: "", kind: "sketch", refs: [up.id], ratio: "3:4", style: "toon" }));
+    setShelf("picture");
+    return true;
+  };
   const postSketch = async (b: Blob) => { const up = await sendMedia(b, { w: 1400, h: 1750 }); return up.ok && (await fire({ do: "say", text: "", to: null, media: up.id })).ok; };
   // ---- pictures ----
   const { all: works, on: canDraw } = useWorks();
-  const [seed, setSeed] = useState<{ prompt: string; size: Size; ratio: Ratio } | null>(null);
-  const begin = (a: { prompt: string; size: Size; ratio: Ratio }) => { const n = desk.n; return start(a, desk.id, (t) => { if (desk.n === n) desk.id = t; void past(); }); };
-  const picture = (a: { prompt: string; size: Size; ratio: Ratio }) => {
+  const [seed, setSeed] = useState<Order | null>(null);
+  const begin = (a: Order) => { const n = desk.n; return start(a, desk.id, (t) => { if (desk.n === n) desk.id = t; void past(); }); };
+  const picture = (a: Order, his = false) => {
     setShelf("");
     setSeed(null);
     const w = begin(a);
-    if (!w) return;
+    if (!w) { if (his) setNote("One's still in the kiln. Ask me again when it's out."); return; }
     stuck.current = true;
-    setLines((l) => [...l, { who: "me", text: pictureLine(a.size, a.ratio, a.prompt) }, { who: "tyrone", text: "", work: w.key }]);
-    act("", "nod");
+    // When he's the one who lit it, his own words are already there, so only the picture goes under them.
+    setLines((l) => [...l, ...(his ? [] : [{ who: "me", text: pictureLine(a) } as Line]), { who: "tyrone", text: "", work: w.key }]);
+    act("", his ? "cheer" : "nod");
   };
+  lit.current = (o) => picture(o, true);
   const redo = (was: Work) => { const w = begin(was); if (w) setLines((l) => l.map((x) => (x.work === was.key ? { ...x, work: w.key } : x))); };
-  const reword = (a: { prompt: string; size?: Size; ratio: string }) => { setSeed({ prompt: a.prompt, size: a.size ?? "1k", ratio: readRatio(a.ratio) ?? "1:1" }); setShelf("picture"); };
+  const reword = (a: Order) => { setSeed(a); setShelf("picture"); };
   // One that was still developing when the page was closed gets its place back.
   useEffect(() => { void refresh().then((l) => { const t = l[l.length - 1]?.thread; if (t && !desk.lines.some((x) => !x.aside)) void open(t); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const fresh = () => {
@@ -240,7 +259,7 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
         {lines.map((l, i) => {
           const work = l.work ? works.get(l.work) : undefined;
           const asked = l.who === "tyrone" && l.photo ? pullPicture(lines[i - 1]?.text ?? "") : null;
-          if (work || (l.who === "tyrone" && l.photo)) return <div key={l.work ?? l.photo} className="tyrone pic3"><PictureCard work={work} photo={l.photo} prompt={work?.prompt ?? asked?.prompt ?? ""} ratio={work?.ratio ?? asked?.ratio ?? "1:1"} still={still} grew={() => { const el = list.current; if (el && stuck.current) el.scrollTop = el.scrollHeight; }} again={redo} edit={work || asked ? reword : undefined} /></div>;
+          if (work || (l.who === "tyrone" && l.photo)) return <div key={l.work ?? l.photo} className="tyrone pic3"><PictureCard work={work} photo={l.photo} prompt={work?.prompt ?? asked?.prompt ?? ""} ratio={work?.ratio ?? asked?.ratio ?? "1:1"} still={still} grew={() => { const el = list.current; if (el && stuck.current) el.scrollTop = el.scrollHeight; }} again={redo} edit={reword} /></div>;
           return (
             <div key={i} className={`${l.who}${l.aside ? " aside" : ""}`}>
               {l.photo && <img className="mypic" src={mediaUrl(l.photo)} alt="Your photo" loading="lazy" />}{l.who === "me" ? pullPicture(l.text) ? <Asked text={l.text} /> : <Mine text={l.text} still={still} /> : <div className="words" translate={l.aside ? undefined : "no"}><Words text={l.text} still={still} /></div>}
@@ -287,7 +306,7 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
       {which === "goals" && <Goals p={pock} act={pocketAct} ask={from} close={() => setWhich("")} />}
       {which === "notes" && <Notes p={pock} act={pocketAct} ask={from} close={() => setWhich("")} />}
       {which === "memory" && <MemorySheet close={() => setWhich("")}>{memory}</MemorySheet>}
-      {which === "sketch" && <Sketch mini={mini} critters={critters} show={(b, t) => void showSketch(b, t)} post={postSketch} close={() => setWhich("")} />}
+      {which === "sketch" && <Sketch mini={mini} critters={critters} show={(b, t) => void showSketch(b, t)} post={postSketch} pin={pinSketch} finish={canDraw || isPractice() ? finishSketch : undefined} close={() => setWhich("")} />}
     </>
   );
 }

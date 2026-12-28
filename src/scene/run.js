@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Moon Run: your own mini on an endless bit of moon. Three lanes, rocks to dodge, logs to jump, stars to grab.
+import { fitter } from './fit.js';
 import * as T from '../vendor/three.module.min.js';
 import { light, makeMini, U } from './mini.js';
 import { makeDot } from './fx.js';
@@ -41,7 +42,7 @@ export async function makeRun(canvas, look, { calm = false, best = 0, onScore, o
     else { const free = Math.floor(Math.random() * 3) - 1; for (const l of [-1, 0, 1]) if (l !== free && (Math.random() < .45 + hard * .5 || l === free + 1)) spawn('rock', l, z + (Math.random() - .5)); if (Math.random() < .7) for (let i = 0; i < 4; i++) spawn('star', free, z + 3 - i * 1.7); } };
   const jump = () => { if (state === 'run' && y < .02) { vy = 6.4; down = false; } }, move = (d) => { if (state !== 'run') return; const to = Math.max(-1, Math.min(1, lane + d)); if (to !== lane) { swerved = t; left = lane; } lane = to; }, duck = () => { if (state === 'run' && y > .1) down = true; };
   const puff = (n, px, pz, up) => { for (let i = 0; i < n; i++) { di = (di + 1) % DN; dp.set([px + (Math.random() - .5) * .3, .1, pz], di * 3); dv[di] = [(Math.random() - .5) * 2, Math.random() * up, 2 + Math.random() * 3, .7]; } };
-  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; const d = Math.min(1.6, devicePixelRatio || 1); if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { gl.setPixelRatio(d); gl.setSize(w, h, false); } cam.aspect = w / h; cam.fov = w < h ? 64 : 50; cam.updateProjectionMatrix(); };
+  const fit = fitter(gl, canvas), size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; const d = Math.min(1.6, devicePixelRatio || 1); fit(d); cam.aspect = w / h; cam.fov = w < h ? 64 : 50; cam.updateProjectionMatrix(); };
   const frame = (now) => {
     raf = requestAnimationFrame(frame); if (document.hidden) { last = now; return; } const dt = Math.min(.04, (now - (last || now)) / 1000); last = now; t += dt; U.t.value = t; size();
     if (state === 'run') { v = Math.min(TOP, START + dist * .0125); dist += v * dt; next -= v * dt; if (next <= 0) { row(-FAR + 10); next = Math.max(10, 9 + v * .52); } } else if (state === 'over') { crash += dt; v *= Math.exp(-dt * 5); } else v = 2.2;

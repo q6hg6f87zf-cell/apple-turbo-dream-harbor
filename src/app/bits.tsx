@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Mini } from "../lib/home/shape";
+import type { Kit, Mini } from "../lib/home/shape";
 import { faceOf } from "./api";
 import { LETTERS, MOON, TITLE_H, TITLE_W } from "../scene/title-letters";
 
@@ -53,6 +53,40 @@ export function MiniPic({ mini, kind = "face", px = 176, className = "" }: { min
     return () => { old = true; if (mine) mine.wants -= 1; see.disconnect(); };
   }, [key, kind, px]);
   return <img ref={el} className={`mini ${className}${src ? "" : " soon"}`} src={src || BLANK} alt="" draggable={false} />;
+}
+/** Something out of the photo booth, taken when it's nearly on screen and kept while the page is open. */
+function useShot(key: string, take: (m: typeof import("../scene/mini.js"), wanted: () => boolean) => Promise<string>) {
+  const el = useRef<HTMLImageElement>(null);
+  const [src, setSrc] = useState("");
+  const how = useRef(take);
+  how.current = take;
+  useEffect(() => {
+    let old = false;
+    let mine: Shot | null = null;
+    setSrc("");
+    const see = new IntersectionObserver(([hit]) => {
+      if (!hit.isIntersecting) return;
+      see.disconnect();
+      let s = shots.get(key);
+      if (!s) { const made: Shot = { wants: 0, pic: Promise.resolve("") }; made.pic = import("../scene/mini.js").then((m) => how.current(m, () => made.wants > 0)); made.pic.catch(() => shots.delete(key)); shots.set(key, made); s = made; }
+      s.wants += 1;
+      mine = s;
+      s.pic.then((u) => !old && setSrc(u), () => undefined);
+    }, { rootMargin: "200px" });
+    if (el.current) see.observe(el.current);
+    return () => { old = true; if (mine) mine.wants -= 1; see.disconnect(); };
+  }, [key]);
+  return [el, src] as const;
+}
+/** One of the critters, as grown as theirs is. The drawing stands in until the real one's been taken. */
+export function PetPic({ id, level, px = 160, className = "" }: { id: string; level: number; px?: number; className?: string }) {
+  const [el, src] = useShot(`pet${px}${id}${level}`, (m, w) => m.shootPet(id, level, px, w));
+  return <img ref={el} className={`pet ${className}`} src={src || `/critters/face/${id}.webp`} alt="" loading="lazy" draggable={false} />;
+}
+/** A backpack on its own, from the front. */
+export function BagPic({ kit, px = 220 }: { kit: Kit; px?: number }) {
+  const [el, src] = useShot(`bag${px}${kit.pack}${kit.main}${kit.flap}${kit.patch}`, (m, w) => m.shootBag(kit, px, w));
+  return <img ref={el} className={`mini${src ? "" : " soon"}`} src={src || BLANK} alt="" draggable={false} />;
 }
 const BLANK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'/%3E";
 /** Somebody's picture: their mini, or their photo if that's what they chose to show. Whatever's sitting on it comes too. */
@@ -136,7 +170,7 @@ export function Wordmark() {
 export function Sheet({ title, close, busy, className = "", children }: { title: string; close(): void; busy?: boolean; className?: string; children: ReactNode }) {
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => { box.current?.showModal(); }, []);
-  return <dialog ref={box} className={`lore sheet ${className}`} aria-label={title} onCancel={(e: { preventDefault(): void }) => busy && e.preventDefault()} onClose={close}><header><h2>{title}</h2><button aria-label="Close" disabled={busy} onClick={() => box.current?.close()}><Icon d="M5 5l14 14M19 5L5 19" /></button></header>{children}</dialog>;
+  return <dialog ref={box} className={`lore sheet ${className}`} aria-label={title} onCancel={(e: { preventDefault(): void }) => busy && e.preventDefault()} onClose={(e: { target: unknown; currentTarget: unknown }) => { if (e.target === e.currentTarget) close(); /* Not something opened on top of it. */ }}><header><h2>{title}</h2><button aria-label="Close" disabled={busy} onClick={() => box.current?.close()}><Icon d="M5 5l14 14M19 5L5 19" /></button></header>{children}</dialog>;
 }
 /** Something worth having that isn't worth looking at every time. Nothing inside it loads until it's opened. */
 export function Fold({ title, side = "", open = false, children }: { title: string; /** A word or a number on the right. */ side?: string; open?: boolean; children: ReactNode }) {

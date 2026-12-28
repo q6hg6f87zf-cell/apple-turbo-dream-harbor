@@ -175,7 +175,7 @@ A full chat, not a side box. `/api/home/talk` streams from Grok when `XAI_API_KE
 
 **Under the chat** (`pocket.ts`, `Pockets.tsx`): Goals, Notes, Memory and Sketch. In private chats only, he can add to them by ending a reply with `[[goal: ...]]`, `[[note: ...]]` or `[[done: ...]]`, taken out by `splitNotes()` like the memory ones. A sketch is sent to him as a picture.
 
-**The picture maker** (`Pictures.tsx`, `works.ts`, `images.ts`, `images.server.ts`, `/api/home/image`) asks xAI's `grok-imagine-image-2.0` for one still picture. There's no video anywhere, on purpose.
+**The Nightkiln**, the site's picture maker (`Pictures.tsx`, `works.ts`, `images.ts`, `images.server.ts`, `/api/home/image`) asks xAI's `grok-imagine-image-2.0` for one still picture. There's no video anywhere, on purpose.
 
 - *Limits.* `images.ts` has them: 2 a day at 1K, 1 a day at 2K, separate, from midnight to midnight in `RESET_ZONE`. Vercel can override them (see Settings). The page only shows the numbers; `hold()` enforces them.
 - *Reserve, then commit.* `hold()` puts a numbered row in `squad_image` before xAI is asked. A unique index on person, day, size and number means the database itself won't let two requests have the same slot, however close together they land. `commit()` saves the picture, the slot and the chat message in one statement. `refund()` lets go of the slot if anything goes wrong, moderation included. A row left behind by a crash is swept up after ten minutes. A press has its own key, so the same press sent twice is one picture.
@@ -185,6 +185,10 @@ A full chat, not a side box. `/api/home/talk` streams from Grok when `XAI_API_KE
 - *The team* (`squad_team`, kept by account) and Brent aren't counted. Brent adds people on his desk, where he can also see who made what and what it cost.
 - *Fix Prompt* sends their words as JSON data under fixed instructions, has its own limit (`FIXES_AN_HOUR`, `FIXES_A_DAY`), and can only ever fill in the text box.
 - *Costs* come from xAI's `usage.cost_in_usd_ticks`: pictures on their own row, chat, campfire and Fix Prompt in `squad_spend`.
+- *Four ways in* (`kind`): `new` from words, `change` one they have, `sketch` from the pad, `like` with up to three photos to go by. The last three go to xAI's `/images/edits`. `starts()` only ever hands over pictures that belong to whoever's asking, and nobody's picture gets undressed or made sexual. Three things see to that whenever there's a picture to go by: `neverOf()`, a list of words, stops it before anything's sent; `decent()` has Grok read the rest and answer yes or no, and anything but a yes means it isn't made; and what's sent to the kiln always ends by saying everybody stays dressed. Don't take any of them out. Each picture sent in costs about a cent more.
+- *Tyrone can light it.* In private chat only, he ends a reply with `[[picture: 1:1 | 1k | what's in it]]` or `[[repaint: ...]]`. `splitNotes()` takes it out and the talk route sends the page a `{fire}`, which starts it exactly as if they'd pressed the button, so the same limits hold.
+- *Off switch:* `pictures-off` in `squad_setting`, a lever on Brent's desk. It's checked on the server before anything's sent, and it holds for everybody, Brent too.
+- *Small copies* (`squad_media.small`) are made by the phone that has the picture, and `?s=1` asks for one. *Storage:* anything over 120 KB moves to the R2 bucket when the four `R2_` keys are set (`stow()`: written, read back, and only then let go of in the database). Without a bucket everything stays in Postgres and still works.
 - *Trying it without a key:* a preview draws its own picture, keeps the same count, and fails if the prompt has "fail" or "refuse" in it. `localStorage.removeItem("moon-practice-pictures")` starts a new day there.
 
 **The sketch pad** (`Sketch.tsx`, geometry and painting in `collage.ts`) is a list of layers: pen lines, words, pictures and shapes. Everything but the pen lines can be dragged, pinched and turned, and the page is painted again from the list each time. The eraser takes ink off through a spare canvas, so it never touches a photo. It's kept in IndexedDB on their device. He's sent the finished picture, and the words on it as text.
@@ -264,10 +268,23 @@ To go back, redeploy the previous version in Vercel. Nothing in the old tables w
 - `src/lib/home/trips.ts` has the places, the lengths, the 24 postcards and the odds. `tales.ts` has a story and a job for every critter. The job is real: `pace`, `dust`, `luck` or `cards`, worth 15, 25, 40 or 60 percent by rarity (speed stops at 50).
 - A trip lives in the bag (`bag.trip`), and the server's clock says when he's back. There's nothing to feed, nothing runs out, and nobody's worse off for leaving him out there. Keep it that way.
 - **On the way** (`moments.ts`) he runs into 1, 2 or 3 things. Each has two ways to go, tied to two different skills, and `chance()` is the number on the button. If they don't answer he picks for himself. Working out pays a little more; going wrong pays a story. Nothing's ever taken away.
+- **Letters** (`letters.ts`): why he goes at all. Each place has somebody the moon wrote back to, told over the first three trips there. How far along it is comes from `bag.been`, so nothing extra is kept. The keepsakes are pictures in `public/keeps`. `lettersBrief()` tells Tyrone only what they've already seen, so he can't spoil it.
+- **The stage** (`makeStage` in `mini.js`): he turns right round now and then and always settles facing forward. `round()` asks for one turn, for showing off a pack.
 - **Packs** (`packs.js`, slot `pack` in `GOODS`, perks in `PACKS`) take two colours and a patch, and a critter rides in them. Two trips to a place earn its patch. `look.kit` is what he wears.
 - **Growing** (`growth.ts`): five skills (Speed, Curiosity, Knowledge, Courage, Kindness), ten levels each, a point for each of his levels. Critters go from 1 to 10 by riding along and playing. Skills never touch the arcade, so a score's always a score.
 - He can drop in on one member a day (`squad_visit`). That's worth 6 dust, and he's there in their playground until midnight in Edmonton.
+- What a critter looks like at each level is `grow3d.js`: `grow(b, kind, level, mats)` adds one thing for each level on top of the model, and `LOOKS` in `growth.ts` says it in words. Fur is real shells (`strands`), and the playground drops them on a phone that's struggling.
 - To add a critter: a line in `CRITTERS`, one in `TALES`, a model in `critters3d.js`, a line in `MEANT`, `public/critters/<id>.webp` (420 px at most) and `public/critters/face/<id>.webp` (160 square). `helping.test.ts` fails if any of them is missing. To add a postcard: a line in `CARDS`.
+
+## Bulletin boards
+
+- `src/lib/home/board.ts` is the whole shape of one: what it's made of (`base`, `edge`, `hold`, `lights`) and a list of pen strokes, notes, pictures and bits, in the order they went up. `readBoard()` checks everything against what they own, on the server, so nobody can put up something they haven't got.
+- `src/app/wallpaint.ts` paints it. The big one, the one standing in the playground (`world.board(canvas)`), the one on their page and the picture they save all come from `paintWall()`. Surfaces, frames, lights, papers and crafts are drawn in code, so there's nothing to download. Shadows and glows are measured in real dots, which is what `K` is for.
+- `src/app/walls.ts` keeps every board looked at this visit, and `pinUp()` puts a picture up from anywhere on the site. `src/app/Wall.tsx` is the screen and the workshop. `hands.ts` is the dragging, pinching and turning, shared with the sketch pad.
+- Saved whole to `squad_wall` with a number that goes up each time. A phone with an old copy is told so and nothing's written over. `pics` lists the pictures on it, and that's what lets visitors open those and no others (`loadMedia`). Take one down and it's private again.
+- **Crafts** (`crafts.ts`): Georgie makes one at a time. A finished one is a kind and a seed in the bag, and it's drawn from those every time. To add one: a line in `CRAFTS` and a painter in `MAKE`.
+- Visitors leave one sticker each (`squad_wall_stamp`). Owners can peel them off, and Brent can take one thing down off anybody's board.
+- The board is a thing called `board` in `look.things`. `withBoard()` gives one to anybody who hasn't got it, and it can be moved but never thrown away.
 
 ## Help
 

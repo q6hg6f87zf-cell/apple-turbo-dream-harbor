@@ -4,7 +4,7 @@ import { CRITTERS } from "../lib/home/goods";
 import { grown, kinOf, levelOf, SKILL, SKILLS, spare, TOP_KIN, TOP_SKILL } from "../lib/home/growth";
 import type { Mini } from "../lib/home/shape";
 import { perkLine } from "../lib/home/tales";
-import { Icon, MiniPic, num } from "./bits";
+import { Icon, MiniPic, num, PetPic } from "./bits";
 import { buzz } from "./sound";
 import { squeak, Tricks } from "./Trips";
 
@@ -28,8 +28,8 @@ export function Growing({ bag, mini, act, still }: { bag: Bag; mini: Mini; act(a
       ); })}</ul>
       <p className="fine">Skills help on trips and visits. They never touch a score in the arcade, so a score's always a score.</p>
       <h3>His critters</h3>
-      {mine.length ? <ul className="kin">{mine.map(({ c, k }) => <li key={c.id}><img src={`/critters/face/${c.id}.webp`} alt="" loading="lazy" /><div><b>{c.name}</b><span>{perkLine(c.id, grown(k.level))}</span>{k.level < TOP_KIN && <i className="meter"><u style={{ width: `${Math.max(2, (k.into / k.need) * 100)}%` }} /></i>}</div><strong>{k.level === TOP_KIN ? "Grown" : `Level ${k.level}`}</strong></li>)}</ul> : <p className="soft">Hatch one in Moon Club, then take it on trips and it grows up.</p>}
-      {mine.length > 0 && <p className="fine">They grow by riding along on trips and playing in the playground. The more they grow, the better they are at their job.</p>}
+      {mine.length ? <ul className="kin">{mine.map(({ c, k }) => <li key={c.id}><PetPic id={c.id} level={k.level} /><div><b>{c.name}</b><span>{perkLine(c.id, grown(k.level))}</span>{k.level < TOP_KIN && <i className="meter"><u style={{ width: `${Math.max(2, (k.into / k.need) * 100)}%` }} /></i>}</div><strong>{k.level === TOP_KIN ? "Grown" : `Level ${k.level}`}</strong></li>)}</ul> : <p className="soft">Hatch one in Moon Club, then take it on trips and it grows up.</p>}
+      {mine.length > 0 && <p className="fine">They grow by riding along on trips and playing in the playground. The more they grow, the better they are at their job, and every level changes how they look. Tap one in Moon Club to see it up close.</p>}
       <h3>Tricks</h3>
       <Tricks mini={mini} still={still} />
     </section>

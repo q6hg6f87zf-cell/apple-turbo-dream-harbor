@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DAILY, EGG_PRICE, PITY, tracksFor, dayOf, waiting, type Act, type Gave } from "../lib/home/bag";
 import { critter, CRITTERS, ODDS, RARITIES, WAYS, type Rarity, type Way } from "../lib/home/goods";
+import { kinOf, LOOKS, TOP_KIN } from "../lib/home/growth";
 import type { Look } from "../lib/home/shape";
 import { perkLine, TALES } from "../lib/home/tales";
 import type { Club as Purse } from "./api";
-import { Count, Fold, num, Pick } from "./bits";
+import type { PetStage } from "../scene/mini.js";
+import { Count, Fold, num, PetPic, Pick } from "./bits";
 import { FoilCard } from "./cards";
 import type { Engine } from "./engine";
+import { buzz } from "./sound";
 import { useSpot } from "./spot";
 import { MOON, pick } from "./voice";
 import { Page } from "./Win";
@@ -34,10 +37,11 @@ export function MoonClub({ purse, act, look, onPet, say, go, start }: { purse: P
   const [open, setOpen] = useState<string | null>(null);
   const mine = purse.bag.critters;
   const found = Object.keys(mine).length;
+  const level = (id: string) => kinOf(purse.bag.kin[id] ?? 0).level;
   const pen = (c: (typeof CRITTERS)[number]) => (
     <li key={c.id}><button className={`pen t-${c.rarity}${mine[c.id] ? "" : " dark"}`} onClick={() => setOpen(c.id)} aria-label={mine[c.id] ? `${c.name}, ${c.rarity}, you have ${mine[c.id]}` : `Not found yet: ${c.name}, ${c.rarity}`}>
-      <img src={`/critters/face/${c.id}.webp`} alt="" loading="lazy" />
-      <b>{c.name}</b><small>{cap(c.rarity)}</small>
+      {mine[c.id] ? <PetPic id={c.id} level={level(c.id)} /> : <img src={`/critters/face/${c.id}.webp`} alt="" loading="lazy" />}
+      <b>{c.name}</b><small>{mine[c.id] ? <span>{level(c.id) === TOP_KIN ? "Grown" : `Level ${level(c.id)}`}</span> : cap(c.rarity)}</small>
       {mine[c.id] > 1 && <em>{mine[c.id]}</em>}
     </button></li>
   );
@@ -54,13 +58,13 @@ export function MoonClub({ purse, act, look, onPet, say, go, start }: { purse: P
         </div>
         <div className="more-side"><Acquire purse={purse} act={act} say={say} go={go} show={(id) => { setTab("mine"); setOpen(id); }} /></div>
       </div>
-      {open && <Lore id={open} count={mine[open] ?? 0} follows={look.pet === open} onPet={onPet} onClose={() => setOpen(null)} hunt={() => { setOpen(null); setTab("more"); }} go={go} />}
+      {open && <Lore id={open} level={level(open)} count={mine[open] ?? 0} follows={look.pet === open} onPet={onPet} onClose={() => setOpen(null)} hunt={() => { setOpen(null); setTab("more"); }} go={go} />}
     </Page>
   );
 }
 
 /** One critter up close: the card, what Tyrone wrote about it, and how to get one. */
-function Lore({ id, count, follows, onPet, onClose, hunt, go }: { id: string; count: number; follows: boolean; onPet(id: string): Promise<void>; onClose(): void; hunt(): void; go(p: string): void }) {
+function Lore({ id, level, count, follows, onPet, onClose, hunt, go }: { id: string; level: number; count: number; follows: boolean; onPet(id: string): Promise<void>; onClose(): void; hunt(): void; go(p: string): void }) {
   const box = useRef<HTMLDialogElement>(null);
   const c = critter(id)!;
   const same = CRITTERS.filter((x) => x.rarity === c.rarity).length;
@@ -76,6 +80,7 @@ function Lore({ id, count, follows, onPet, onClose, hunt, go }: { id: string; co
       <h2 id="lt">{c.name}</h2>
       <p className="helper"><b>{TALES[id].job}.</b> <span>{perkLine(id)}</span></p>
       {count ? <blockquote className="yarn"><p>{TALES[id].tale}</p><cite><img src="/icons/tyrone.webp" alt="" />As Tyrone tells it</cite></blockquote> : <p>Find one and Tyrone will tell you its story.</p>}
+      {count > 0 && <GrowsUp id={id} level={level} />}
       <dl className="facts">
         <div><dt>Rarity</dt><dd>{cap(c.rarity)}, one of {same}</dd></div>
         <div><dt>Chance from an egg</dt><dd>{Math.round((c.weight / all) * 1000) / 10}%</dd></div>
@@ -91,6 +96,28 @@ function Lore({ id, count, follows, onPet, onClose, hunt, go }: { id: string; co
   );
 }
 
+/** Yours, in the round, and what it'll look like by the time it's grown. */
+function GrowsUp({ id, level }: { id: string; level: number }) {
+  const c = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<PetStage | null>(null);
+  const [at, setAt] = useState(level);
+  const [flat, setFlat] = useState(false);
+  useEffect(() => {
+    let dead = false;
+    void import("../scene/mini.js").then((m) => m.makePetStage(c.current!, id, level, { calm: matchMedia("(prefers-reduced-motion:reduce)").matches })).then((s) => { if (dead) return s.dispose(); stage.current = s; }).catch(() => { if (!dead) setFlat(true); });
+    return () => { dead = true; stage.current?.dispose(); stage.current = null; };
+  }, [id, level]);
+  const look = (n: number) => { setAt(n); stage.current?.wear(id, n); buzz(6); };
+  return (
+    <section className="growsup">
+      <h3>How it grows</h3>
+      {flat ? <PetPic id={id} level={at} px={360} /> : <canvas ref={c} role="img" aria-label="Your critter. Drag to turn it, tap and it hops." />}
+      <p role="status"><b>{at === level ? `Level ${at}, yours right now` : at < level ? `Level ${at}, already behind it` : `Level ${at}, still to come`}</b><span>{LOOKS[at - 1]}</span></p>
+      <div className="rungs" role="group" aria-label="See it at another level">{LOOKS.map((_, i) => <button key={i} aria-label={`Level ${i + 1}`} aria-pressed={at === i + 1} className={i < level ? "got" : undefined} onClick={() => look(i + 1)}><span translate="no">{i + 1}</span></button>)}</div>
+      <p className="fine">It grows by riding along on trips and playing in the playground.</p>
+    </section>
+  );
+}
 type Stage = "egg" | "shake" | "open";
 function Acquire({ purse, act, say, go, show }: { purse: Purse; act: Do; say: Engine["say"]; go(p: string): void; show(id: string): void }) {
   const { bag, facts } = purse;

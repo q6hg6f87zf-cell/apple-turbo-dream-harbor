@@ -5,8 +5,9 @@ import { DROP_MINUTES, type Drop } from "@/lib/home/drops";
 import { checks } from "@/lib/home/check.server";
 import { clearOops, readOops } from "@/lib/home/oops.server";
 import { hush } from "@/lib/home/fire.server";
-import { ledger, setTeam } from "@/lib/home/images.server";
+import { ledger, setPaused, setTeam } from "@/lib/home/images.server";
 import { members } from "@/lib/home/guard.server";
+import { tidyStore } from "@/lib/home/media.server";
 import { readSwitch, setSwitch } from "@/lib/home/push.server";
 import { readDoor } from "@/lib/home/shape";
 import { dropFace } from "@/lib/home/world.server";
@@ -30,6 +31,8 @@ export const Route = createFileRoute("/api/home/desk")({
           return json({ ok: true });
         }
         if (typeof body.hush === "number") return (await hush(sql, me, body.hush)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
+        if (typeof body.pictures === "boolean") { await setPaused(sql, !body.pictures); return json({ ok: true }); }
+        if (body.stow === true) return json({ ok: true, moved: await tidyStore(sql, 12) });
         if (typeof body.team === "boolean" && who) return (await setTeam(sql, who, body.team)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
         if (typeof body.ban === "boolean" && who) return (await setBanned(sql, who, body.ban)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
         if (typeof body.rename === "string") {

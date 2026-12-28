@@ -3,6 +3,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { readPurse } from "./purse.server";
 import { readSettings, type Settings } from "./settings";
+import { kinLevels } from "./growth";
 import { NO_BIRTH, chart } from "./stars";
 import { shownBirth, dress, outside, editProfile, missing, readLook, readProfile, SOCIALS, GAMES, type Folk, type Home, type Look, type Note, type Page, type Profile, type Standing } from "./shape";
 
@@ -215,6 +216,11 @@ export async function readHome(sql: Sql, a: Account): Promise<Home> {
 }
 
 // ---- pages ----
+/** Somebody who's in and has said hello, by their handle. */
+export async function memberCalled(sql: Sql, username: string): Promise<Account | null> {
+  const r = await sql.query<Row>(`select ${COLS} from ${FROM} where a.username = $1 and a.met_at is not null and not a.banned`, [username]);
+  return r[0] ? account(r[0]) : null;
+}
 export async function readPage(sql: Sql, viewer: Account, username: string): Promise<Page | null> {
   const rows = await sql.query<Row & { since: string }>(`select ${COLS}, a.met_at::text as since from ${FROM} where a.username = $1 and a.met_at is not null and not a.banned`, [username]);
   if (!rows[0]) return null;
@@ -237,7 +243,7 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
   for (const k of SOCIALS) if (show.has(k) && a.profile[k]) links[k] = a.profile[k];
   for (const k of GAMES) if (show.has(k) && a.profile.games[k]) links[k] = a.profile.games[k];
   return {
-    username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, face: faceFor(a.look, a.face), look: { ...a.look, herd: outside(a.look, purse.stats) }, trip: purse.bag.trip && purse.bag.trip.back > Date.now() ? purse.bag.trip.to : "",
+    username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, face: faceFor(a.look, a.face), look: { ...a.look, herd: outside(a.look, purse.stats) }, kin: kinLevels(purse.bag.kin, outside(a.look, purse.stats)), trip: purse.bag.trip && purse.bag.trip.back > Date.now() ? purse.bag.trip.to : "",
     from: { country: a.profile.country, region: show.has("region") ? a.profile.region : "", city: show.has("city") ? a.profile.city : "" },
     links, standing, starKey: a.personKey ?? sha(a.id).slice(0, 18), ...shownBirth(a.profile), fives: num(fives[0]?.n), fived: Boolean(fives[0]?.mine),
     notes: notes.map((n): Note => ({ id: n.id, from: n.username, name: readProfile(n.profile).callName, mini: readLook(n.page).mini, face: faceFor(readLook(n.page), n.face), body: n.body, at: new Date(n.at).toISOString(), mine: n.mine || viewer.owner })),

@@ -24,7 +24,8 @@ export function Rules() {
           <li>What you post: campfire messages, photos, files, stickers, voice messages, notes, votes and high fives.</li>
           <li>Your playground, your card, what you're carrying in Moon Club, and which critters Georgie has made friends with.</li>
           <li>Your conversations with Tyrone, and the notes he keeps about you. You can read, fix or wipe those notes in the Memory app.</li>
-          <li>Pictures you make with the picture maker, and what you asked for. The pictures are private till you share them. Brent can see who asked for what, at which size and what it cost, because he pays for each one.</li>
+          <li>Pictures you make in the Nightkiln, what you asked for, and any photo or sketch you gave it to go by. They're private till you share them or pin them up. Brent can see who asked for what, at which size and what it cost, because he pays for each one.</li>
+          <li>Your bulletin board: the notes, photos, drawings and everything else on it, and the stickers people leave. The whole squad can see it. A photo you take down goes back to being private.</li>
           <li>Goals and notes you put under his chat. Nobody but you and Tyrone sees them.</li>
           <li>What happens in the public chat of a TikTok LIVE that the site is watching: names, TikTok handles, comments, likes, shares, follows, and each gift with its price and time.</li>
           <li>Draws you run or are in: your name or handle, how many entries you had, and which numbers. The squad can see those, because that's how anybody can check a draw was fair.</li>
@@ -41,8 +42,8 @@ export function Rules() {
         <h2>Who helps run it</h2>
         <ul>
           <li>Vercel runs the site and Neon keeps the database.</li>
-          <li>xAI does Tyrone's thinking. What you say to him goes there, along with his notes on you, your goals and notes, your LIVE totals and what you've said about your LIVEs if you go LIVE, pictures and drawings you show him, and recent campfire talk when he's called over. It also makes the pictures: the picture maker sends it your description and nothing about you.</li>
-          <li>Resend delivers emails: codes, and Brent's answers to people who couldn't get in. Cloudflare stores the story videos.</li>
+          <li>xAI does Tyrone's thinking. What you say to him goes there, along with his notes on you, your goals and notes, your LIVE totals and what you've said about your LIVEs if you go LIVE, pictures and drawings you show him, and recent campfire talk when he's called over. It also makes the pictures: the Nightkiln sends it your description, and any photo, sketch or picture you asked it to work from, and nothing else about you.</li>
+          <li>Resend delivers emails: codes, and Brent's answers to people who couldn't get in. Cloudflare stores the story videos, and photos and pictures too when there are a lot of them.</li>
           <li>If you use Discord to come in, Discord tells the site who you are and nothing else.</li>
           <li>The squad's own GIFs come from this site. If Brent switches on the bigger library, those pictures come from KLIPY, who can see that somebody asked for one, but not your name.</li>
           <li>YouTube and TikTok videos only load when you press play, and then those sites know you watched.</li>

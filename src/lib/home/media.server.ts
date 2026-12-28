@@ -1,5 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { allow, type Account } from "./accounts.server";
+import { bucket, fetchFrom, putIn, scrap } from "./video.server";
 
 /** Photos, GIFs, stickers and voice messages. Checked by what's inside them, not by what they claim to be. */
 export type Media = { mime: string; body: Buffer; name: string };
@@ -38,21 +39,71 @@ export async function saveMedia(sql: Sql, me: Account, b: Record<string, unknown
   const still = pic && pic.length < 700_000 && kindOf(pic) === "image/jpeg" ? pic.toString("base64") : null;
   if (!mime || body.length > MOST_MEDIA || body.length < 40) return null;
   if (!me.owner && !(await allow(sql, `media:${me.id}`, 80, 1440))) return "slow down";
-  const today = Number((await sql.query<{ n: unknown }>("select coalesce(sum(octet_length(body)), 0) as n from squad_media where account_id = $1 and at > now() - interval '1 day'", [me.id]))[0].n);
+  const today = Number((await sql.query<{ n: unknown }>("select coalesce(sum(greatest(bytes, octet_length(body))), 0) as n from squad_media where account_id = $1 and at > now() - interval '1 day'", [me.id]))[0].n);
   if (!me.owner && today + body.length > MEDIA_A_DAY) return "slow down";
-  return (await sql.query<{ id: string }>("insert into squad_media (account_id, mime, body, w, h, seconds, still, name) values ($1, $2, decode($3, 'base64'), $4, $5, $6, decode($7, 'base64'), $8) returning id", [me.id, mime, body.toString("base64"), whole(b.w, 8000), whole(b.h, 8000), whole(b.seconds, 120), still, name]))[0].id;
+  const id = (await sql.query<{ id: string }>("insert into squad_media (account_id, mime, body, w, h, seconds, still, name) values ($1, $2, decode($3, 'base64'), $4, $5, $6, decode($7, 'base64'), $8) returning id", [me.id, mime, body.toString("base64"), whole(b.w, 8000), whole(b.h, 8000), whole(b.seconds, 120), still, name]))[0].id;
+  if (typeof b.small === "string") await saveSmall(sql, me.id, id, b.small);
+  if (body.length > ROOMY) await stow(sql, id).catch(() => false);
+  return id;
+}
+/** The small copy, made by the phone that has the real one. Only the owner's word counts, and only once. */
+export async function saveSmall(sql: Sql, owner: string, id: string, data: unknown): Promise<boolean> {
+  if (typeof data !== "string" || data.length > 220_000 || !/^[A-Za-z0-9+/]+=*$/.test(data)) return false;
+  const b = Buffer.from(data, "base64");
+  if (b.length < 40 || b.length > 160_000 || !["image/jpeg", "image/webp"].includes(kindOf(b) ?? "")) return false;
+  return (await sql.query("update squad_media set small = decode($3, 'base64') where id = $1 and account_id = $2 and small is null and mime like 'image/%' returning id", [id, owner, b.toString("base64")])).length > 0;
+}
+
+// ---- out of the database and into the bucket ----
+/** Anything smaller than this costs nothing worth saving, so it stays where it is. */
+const ROOMY = 120_000;
+/**
+ * Moves one file to the bucket. It's written there, read back to see it arrived whole, and only then let go of here, so
+ * whatever goes wrong half way, there's always a copy. Without a bucket nothing moves, and everything still works.
+ */
+export async function stow(sql: Sql, id: string, send: typeof fetch = fetch): Promise<boolean> {
+  const b = bucket();
+  if (!b) return false;
+  const m = (await sql.query<{ mime: string; n: unknown; b: string }>("select mime, octet_length(body) as n, encode(body, 'base64') as b from squad_media where id = $1 and kept = '' and octet_length(body) > 0", [id]))[0];
+  if (!m) return false;
+  const path = `media/${id}`;
+  if ((await putIn(b, path, Buffer.from(m.b, "base64"), m.mime, send)) !== Number(m.n)) return false;
+  return (await sql.query("update squad_media set kept = $2, bytes = octet_length(body), body = ''::bytea where id = $1 and kept = '' returning id", [id, path])).length > 0;
+}
+/** A few at a time: whatever's still in the database, and whatever's in the bucket that shouldn't be. */
+export async function tidyStore(sql: Sql, most = 6, send: typeof fetch = fetch): Promise<number> {
+  const b = bucket();
+  if (!b) return 0;
+  let moved = 0;
+  for (const x of await sql.query<{ id: string }>("select id from squad_media where kept = '' and octet_length(body) > $1 order by at limit $2", [ROOMY, most])) if (await stow(sql, x.id, send).catch(() => false)) moved += 1;
+  for (const x of await sql.query<{ path: string }>("select path from squad_scrap order by at limit 30")) { await scrap(b, x.path, send); await sql.query("delete from squad_scrap where path = $1", [x.path]); }
+  return moved;
+}
+/** What it's all taking up, for the desk. */
+export async function storeSize(sql: Sql) {
+  const r = (await sql.query<{ here: unknown; there: unknown; waiting: unknown }>("select coalesce(sum(octet_length(body)), 0)::text as here, coalesce(sum(bytes) filter (where kept <> ''), 0)::text as there, count(*) filter (where kept = '' and octet_length(body) > $1) as waiting from squad_media", [ROOMY]))[0];
+  return { on: Boolean(bucket()), here: Number(r.here), there: Number(r.there), waiting: Number(r.waiting) };
 }
 /** `mine` limits it to somebody's own uploads. Otherwise it has to have been shared at the campfire, or be a sticker. */
-export async function loadMedia(sql: Sql, id: string, mine: string): Promise<Media | null> {
-  const r = (await sql.query<{ mime: string; name: string; b: string }>(
-    `select m.mime, m.name, encode(m.body, 'base64') as b from squad_media m join squad_account a on a.id = m.account_id where m.id = $1 and (m.account_id = $2
+export async function loadMedia(sql: Sql, id: string, mine: string, small = false, send: typeof fetch = fetch): Promise<Media | null> {
+  const r = (await sql.query<{ mime: string; name: string; b: string; kept: string; s: string | null }>(
+    `select m.mime, m.name, m.kept, ${small ? "encode(m.small, 'base64')" : "null"} as s, encode(${small ? "case when m.small is null then m.body else ''::bytea end" : "m.body"}, 'base64') as b from squad_media m join squad_account a on a.id = m.account_id where m.id = $1 and (m.account_id = $2
        or exists (select 1 from squad_ticket t join squad_account o on o.id = $2 and o.is_owner where t.media_id = m.id)
-       or (not a.banned and (exists (select 1 from squad_say s where s.media_id = m.id and not s.gone) or exists (select 1 from squad_sticker k where k.media_id = m.id and not k.gone) or exists (select 1 from squad_episode e where e.poster_id = m.id and e.live and not e.gone) or exists (select 1 from squad_story t where t.poster_id = m.id and not t.gone))))`, [id, mine]))[0];
+       or (not a.banned and (exists (select 1 from squad_say s where s.media_id = m.id and not s.gone) or exists (select 1 from squad_sticker k where k.media_id = m.id and not k.gone) or exists (select 1 from squad_episode e where e.poster_id = m.id and e.live and not e.gone) or exists (select 1 from squad_story t where t.poster_id = m.id and not t.gone) or exists (select 1 from squad_wall w where w.account_id = m.account_id and w.pics @> array[m.id]))))`, [id, mine]))[0];
+  if (!r) return null;
+  if (r.s) { const body = Buffer.from(r.s, "base64"); return { mime: kindOf(body) ?? "image/jpeg", name: "", body }; }
+  if (r.kept) {
+    const b = bucket();
+    const body = b && (await fetchFrom(b, r.kept, send));
+    // It exists, it just can't be reached this second. That's not the same as not being there.
+    if (!body) throw new Error("bucket");
+    return { mime: r.name ? DOCS[extOf(r.name)]?.as ?? "application/octet-stream" : r.mime, name: r.name, body };
+  }
   return r ? { mime: r.name ? DOCS[extOf(r.name)]?.as ?? "application/octet-stream" : r.mime, name: r.name, body: Buffer.from(r.b, "base64") } : null;
 }
 /** A picture the way Grok takes them, or null if there's nothing he could look at. */
 export async function eyesOn(sql: Sql, id: string, mine: string): Promise<string | null> {
-  const m = await loadMedia(sql, id, mine);
+  const m = await loadMedia(sql, id, mine).catch(() => null);
   if (!m?.mime.startsWith("image/")) return null;
   if (m.mime === "image/jpeg" || m.mime === "image/png") return `data:${m.mime};base64,${m.body.toString("base64")}`;
   const s = (await sql.query<{ b: string | null }>("select encode(still, 'base64') as b from squad_media where id = $1", [id]))[0]?.b;

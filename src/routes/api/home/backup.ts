@@ -10,9 +10,9 @@ const TABLES: Record<string, string> = {
   squad_account: "id, email, email_ok, username, is_owner, hidden, banned, discord_id, person_key, proven, profile, page, settings, met_at, created_at, seen_at",
   squad_purse: "*", squad_doc: "*", squad_note: "*", squad_five: "*", squad_say: "*", squad_say_mark: "*", squad_poll: "*", squad_vote: "*", squad_sticker: "*", squad_event: "*", squad_event_in: "*", squad_draw: "*", squad_entry: "*",
   squad_story: "*", squad_episode: "*", squad_watch: "*", squad_score: "*", squad_puzzle: "*", squad_visit: "*", squad_ticket: "*", squad_ticket_note: "*",
-  squad_ring: "id, name, about, shelf, mime, side, bytes, sha, open, reach, shipped, ready, retired, at", squad_media: "id, account_id, mime, w, h, seconds, name, octet_length(body) as bytes, at",
+  squad_ring: "id, name, about, shelf, mime, side, bytes, sha, open, reach, shipped, ready, retired, at", squad_media: "id, account_id, mime, w, h, seconds, name, greatest(bytes, octet_length(body)) as bytes, kept, at",
   squad_person: "*", squad_live: "*", live_visit: "*", live_tie: "*", live_base: "*", live_room: "*", live_guest: "*", live_moment: "*", live_crowd: "*", live_gift: "*", squad_goal: "*", squad_goal_tick: "*", squad_jot: "*", squad_ring_set: "*", squad_ring_worn: "*",
-  squad_image: "*", squad_team: "*", squad_spend: "*",
+  squad_image: "*", squad_team: "*", squad_spend: "*", squad_wall: "*", squad_wall_stamp: "*",
 };
 const PAGE = 2000;
 export const Route = createFileRoute("/api/home/backup")({

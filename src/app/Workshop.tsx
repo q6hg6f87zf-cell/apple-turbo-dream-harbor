@@ -4,7 +4,7 @@ import { TINTS, type Kit, type Look, type Mini } from "../lib/home/shape";
 import { PACKS, PLACES } from "../lib/home/trips";
 import type { Stage } from "../scene/mini.js";
 import { change } from "./api";
-import { MiniPic, Pick } from "./bits";
+import { BagPic, MiniPic, Pick } from "./bits";
 import type { Engine } from "./engine";
 import { Lever } from "./fields";
 import { MOON, pick } from "./voice";
@@ -76,7 +76,7 @@ function Packing({ kit, set, mini, stats }: { kit: Kit; set(c: Partial<Kit>): vo
   const sewn = PLACES.filter((p) => stats.owner || stats.patches?.includes(p.id));
   return (
     <div className="packing">
-      <div className="racks">{inSlot("pack").map((g) => { const k = g.id.split(":")[1]; const got = owns(g.id, stats); return <button key={k} className={got ? undefined : "locked"} aria-pressed={kit.pack === k} onClick={() => set({ pack: k })}><MiniPic mini={{ ...mini, kit: { ...kit, pack: k, home: true } }} kind="pack" px={200} /><b>{g.name}</b><small>{got ? PACKS[k].about : g.need.dust !== undefined ? `${g.need.dust} dust` : toGet(g, stats).how}</small></button>; })}</div>
+      <div className="racks">{inSlot("pack").map((g) => { const k = g.id.split(":")[1]; const got = owns(g.id, stats); return <button key={k} className={got ? undefined : "locked"} aria-pressed={kit.pack === k} onClick={() => set({ pack: k })}><BagPic kit={{ ...kit, pack: k }} /><b>{g.name}</b><small>{got ? PACKS[k].about : g.need.dust !== undefined ? `${g.need.dust} dust` : toGet(g, stats).how}</small></button>; })}</div>
       <h3>Main colour</h3>{dots("main", "Main colour")}
       <h3>Straps and flap</h3>{dots("flap", "Straps and flap")}
       <h3>Patch</h3>
@@ -101,7 +101,8 @@ export function Workshop({ look, stats, dust, buy, onSaved, say, still, first = 
   // On the turntable he wears the pack while they're choosing one, or if it stays on around the house.
   const { kit: _k, rider: _r, ...bare } = mini;
   const worn = useMemo(() => (tab === "pack" || kit.home ? { ...bare, kit } : (bare as Mini)), [JSON.stringify(bare), tab, kit]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { stage.current?.turn(tab === "pack" ? Math.PI - 0.7 : -0.35); }, [tab]);
+  // He always faces you. Picking a pack has him turn right round once to show it off, and end up facing you again.
+  useEffect(() => { if (tab === "pack") stage.current?.round(); }, [tab, kit.pack]);
   // Every choice pictured on your own mini, in your own colours.
   const shown = useMemo(() => (slot ? inSlot(slot).map((g) => ({ g, mini: { ...bare, [slot]: g.id.split(":")[1], ...(slot !== "aura" && { aura: "none" }), ...(slot !== "back" && { back: "none" }) } as Mini })) : []), [slot, mini]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
@@ -118,7 +119,7 @@ export function Workshop({ look, stats, dust, buy, onSaved, say, still, first = 
   return (
     <div className="shop">
       <div className="booth">
-        <MiniStage mini={worn} still={still} onStage={(s) => { stage.current = s; if (tab === "pack") s?.turn(Math.PI - 0.7); }} />
+        <MiniStage mini={worn} still={still} onStage={(s) => { stage.current = s; if (tab === "pack") s?.round(); }} />
         <div className="acts"><button onClick={() => { set(shuffle(stats)); stage.current?.act("spin"); }}>Surprise me</button>{!same && <button onClick={() => { setMini(look.mini); setKit(look.kit); }}>Undo</button>}</div>
       </div>
       <div className="choose">

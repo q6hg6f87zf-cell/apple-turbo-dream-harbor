@@ -40,6 +40,10 @@ export function kinOf(xp: number): { level: number; into: number; need: number }
   while (level < TOP_KIN && left >= 20 * level) { left -= 20 * level; level += 1; }
   return { level, into: level === TOP_KIN ? 0 : left, need: level === TOP_KIN ? 0 : 20 * level };
 }
+/** Levels for a few of them at once, for a playground or a page. */
+export const kinLevels = (kin: Record<string, number>, ids: string[]): Record<string, number> => Object.fromEntries(ids.filter((k) => k !== "none").map((k) => [k, kinOf(kin[k] ?? 0).level]));
+/** What every level does to how one looks. See grow3d.js, which does the doing. */
+export const LOOKS = ["New here, and all eyes", "A bit bigger", "A thicker coat, or a brighter shell", "A collar with a moon on it", "A mane, a crest or a ridge down its back", "A constellation of its own, lit up on its side", "Light in its coat, from the feet up", "Motes that follow it about", "A crown of moon crystal", "Its own northern lights, and a moon overhead"] as const;
 /** How much more a grown critter helps than a new one: from nothing extra to half as much again. */
 export const grown = (level: number) => 1 + (Math.min(TOP_KIN, Math.max(1, level)) - 1) / 18;
 

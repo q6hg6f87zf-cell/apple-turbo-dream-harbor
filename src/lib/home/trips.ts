@@ -111,6 +111,8 @@ export function haul(t: Trip, have: Record<string, string>, c: Crew, roll: numbe
     kin: t.pal ? kinFor(t.h, c, won.length + kind) : 0,
   };
 }
+/** What a letter's worth to him, over and above, once it's in the right hands. */
+export const LETTER_DUST = 30;
 /** How many trips to a place before he's earned its patch. */
 export const PATCH_AFTER = 2;
 /** The last few trips, so the stories can be read again. */

@@ -46,6 +46,7 @@ import { Route as ApiLiveListenRouteImport } from './routes/api/live/listen'
 import { Route as ApiLiveRelayRouteImport } from './routes/api/live/relay'
 import { Route as ApiHomeFaceRouteImport } from './routes/api/home/face'
 import { Route as ApiHomeWorldRouteImport } from './routes/api/home/world'
+import { Route as ApiHomeWallRouteImport } from './routes/api/home/wall'
 import { Route as ApiSquadPulseRouteImport } from './routes/api/squad/pulse'
 import { Route as ApiSquadSyncRouteImport } from './routes/api/squad/sync'
 import { Route as ApiTyroneClaimRouteImport } from './routes/api/tyrone/claim'
@@ -236,6 +237,11 @@ const ApiHomeWorldRoute = ApiHomeWorldRouteImport.update({
   path: '/api/home/world',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHomeWallRoute = ApiHomeWallRouteImport.update({
+  id: '/api/home/wall',
+  path: '/api/home/wall',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSquadPulseRoute = ApiSquadPulseRouteImport.update({
   id: '/api/squad/pulse',
   path: '/api/squad/pulse',
@@ -295,6 +301,7 @@ export interface FileRoutesByFullPath {
   '/api/live/relay': typeof ApiLiveRelayRoute
   '/api/home/face': typeof ApiHomeFaceRoute
   '/api/home/world': typeof ApiHomeWorldRoute
+  '/api/home/wall': typeof ApiHomeWallRoute
   '/api/squad/pulse': typeof ApiSquadPulseRoute
   '/api/squad/sync': typeof ApiSquadSyncRoute
   '/api/tyrone/claim': typeof ApiTyroneClaimRoute
@@ -338,6 +345,7 @@ export interface FileRoutesByTo {
   '/api/live/relay': typeof ApiLiveRelayRoute
   '/api/home/face': typeof ApiHomeFaceRoute
   '/api/home/world': typeof ApiHomeWorldRoute
+  '/api/home/wall': typeof ApiHomeWallRoute
   '/api/squad/pulse': typeof ApiSquadPulseRoute
   '/api/squad/sync': typeof ApiSquadSyncRoute
   '/api/tyrone/claim': typeof ApiTyroneClaimRoute
@@ -382,6 +390,7 @@ export interface FileRoutesById {
   '/api/live/relay': typeof ApiLiveRelayRoute
   '/api/home/face': typeof ApiHomeFaceRoute
   '/api/home/world': typeof ApiHomeWorldRoute
+  '/api/home/wall': typeof ApiHomeWallRoute
   '/api/squad/pulse': typeof ApiSquadPulseRoute
   '/api/squad/sync': typeof ApiSquadSyncRoute
   '/api/tyrone/claim': typeof ApiTyroneClaimRoute
@@ -427,6 +436,7 @@ export interface FileRouteTypes {
     | '/api/live/relay'
     | '/api/home/face'
     | '/api/home/world'
+    | '/api/home/wall'
     | '/api/squad/pulse'
     | '/api/squad/sync'
     | '/api/tyrone/claim'
@@ -470,6 +480,7 @@ export interface FileRouteTypes {
     | '/api/live/relay'
     | '/api/home/face'
     | '/api/home/world'
+    | '/api/home/wall'
     | '/api/squad/pulse'
     | '/api/squad/sync'
     | '/api/tyrone/claim'
@@ -513,6 +524,7 @@ export interface FileRouteTypes {
     | '/api/live/relay'
     | '/api/home/face'
     | '/api/home/world'
+    | '/api/home/wall'
     | '/api/squad/pulse'
     | '/api/squad/sync'
     | '/api/tyrone/claim'
@@ -557,6 +569,7 @@ export interface RootRouteChildren {
   ApiLiveRelayRoute: typeof ApiLiveRelayRoute
   ApiHomeFaceRoute: typeof ApiHomeFaceRoute
   ApiHomeWorldRoute: typeof ApiHomeWorldRoute
+  ApiHomeWallRoute: typeof ApiHomeWallRoute
   ApiSquadPulseRoute: typeof ApiSquadPulseRoute
   ApiSquadSyncRoute: typeof ApiSquadSyncRoute
   ApiTyroneClaimRoute: typeof ApiTyroneClaimRoute
@@ -824,6 +837,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHomeWorldRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/home/wall': {
+      id: '/api/home/wall'
+      path: '/api/home/wall'
+      fullPath: '/api/home/wall'
+      preLoaderRoute: typeof ApiHomeWallRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/squad/pulse': {
       id: '/api/squad/pulse'
       path: '/api/squad/pulse'
@@ -893,6 +913,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiLiveRelayRoute: ApiLiveRelayRoute,
   ApiHomeFaceRoute: ApiHomeFaceRoute,
   ApiHomeWorldRoute: ApiHomeWorldRoute,
+  ApiHomeWallRoute: ApiHomeWallRoute,
   ApiSquadPulseRoute: ApiSquadPulseRoute,
   ApiSquadSyncRoute: ApiSquadSyncRoute,
   ApiTyroneClaimRoute: ApiTyroneClaimRoute,

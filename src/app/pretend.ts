@@ -1,3 +1,4 @@
+import { practicePictures } from "./pretend-pictures";
 import { readGif } from "../lib/home/gifs";
 import type { Check } from "../lib/home/check.server";
 import type { Score } from "../lib/home/purse.server";
@@ -31,6 +32,14 @@ import { MOON, pick } from "./voice";
  * made-up people. Nothing here runs on the real site.
  */
 export const STANDING: Standing = { points: 1240, lives: 12, rank: 6, squadRank: 5, week: { points: 86, rank: 4 } };
+/** The practice copy's own pictures, the last few of them, so a photo on a board is still there after a refresh. */
+const ALBUM = "moon-practice-album";
+const album = (): [string, string][] => { try { return JSON.parse(localStorage.getItem(ALBUM) ?? "[]") as [string, string][]; } catch { return []; } };
+function remember(id: string, b: Blob) {
+  const r = new FileReader();
+  r.onload = () => { let all = [...album().filter(([k]) => k !== id), [id, String(r.result)] as [string, string]].slice(-8); while (all.length) { try { localStorage.setItem(ALBUM, JSON.stringify(all)); return; } catch { all = all.slice(1); } } };
+  r.readAsDataURL(b);
+}
 const state: { sets: RingSet[]; names: Map<string, { name: string; bytes: number }>; drop: Drop | null; live: boolean; said: Said[]; next: number; rings: { ring: Ring; blob: Blob; url: string }[]; bits: { id: string; ring: unknown; parts: Uint8Array[] } | null; edits: Record<string, Partial<Ring>>; files: Map<string, string>; stickers: Sticker[]; draws: { draw: Draw; typed: Typed[]; live: Entry[]; secret: string; auto?: number }[]; events: Happening[]; soul: string; skills: string; watch: boolean; stories: Story[]; films: Map<string, string>; opened: number; best: Record<string, number> } = { sets: [{ name: "The first two", about: "The ones that started it. Drawn the week the site went up.", openedAt: "2026-01-02T00:00:00Z", retiredAt: "", place: 0 }, { name: "Winter 2025", about: "Drawn in one long weekend with the power out. They were only ever going to be around for the season.", openedAt: "2025-12-01T00:00:00Z", retiredAt: "2026-03-20T00:00:00Z", place: 1 }], names: new Map(), drop: null, live: false, said: [], next: 100, rings: [], bits: null, edits: {}, files: new Map(), stickers: [], draws: [], events: [], soul: SOUL_MD, skills: SKILLS_MD, watch: false, stories: [], films: new Map(), opened: 0, best: {} };
 /** A practice goal carries its own ticks. */
 export type KeptGoal = Pick<Goal, "id" | "title" | "kind" | "target" | "due" | "finished" | "by"> & { ticks: Record<string, number> };
@@ -79,6 +88,7 @@ export const pretend = {
     const r = play(readBag(k.bag), a, facts(), Date.now(), Math.random());
     // Nobody wants to wait eight hours to see how it works.
     if (r.ok && a.do === "trip" && r.bag.trip) r.bag.trip = { ...r.bag.trip, back: Date.now() + 24_000 + a.h * 4000 };
+    if (r.ok && a.do === "make" && r.bag.making) r.bag.making = { ...r.bag.making, back: Date.now() + 12_000 };
     if (r.ok) stage.write({ ...k, bag: r.bag });
     if (r.ok && a.do === "game") state.best[a.game] = Math.max(state.best[a.game] ?? 0, a.score);
     return r;
@@ -164,8 +174,8 @@ export const pretend = {
     return { ok: true, ...pretend.pocket(day) };
   },
   stickers: () => state.stickers,
-  media: (id: string) => state.files.get(id) ?? "",
-  keepMedia(b: Blob, name?: string) { const id = `${name ? "file" : b.type.startsWith("audio") ? "voice" : "pic"}${Date.now()}`; if (name) state.names.set(id, { name, bytes: b.size }); state.files.set(id, URL.createObjectURL(b)); return id; },
+  media: (id: string) => state.files.get(id) ?? album().find(([k]) => k === id)?.[1] ?? "",
+  keepMedia(b: Blob, name?: string) { const id = `${name ? "file" : b.type.startsWith("audio") ? "voice" : "pic"}${Date.now()}`; if (name) state.names.set(id, { name, bytes: b.size }); state.files.set(id, URL.createObjectURL(b)); if (!name && b.type.startsWith("image/") && b.size < 600_000) remember(id, b); return id; },
   now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [], draw: null, help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
   calendar(): Happening[] {
     const day = (n: number, h = 12) => { const d = new Date(Date.now() + n * 864e5); d.setHours(h, 0, 0, 0); return d.toISOString(); };
@@ -458,6 +468,7 @@ export const pretend = {
   async desk(b?: Record<string, unknown>): Promise<Reply> {
     if (b?.eggs) state.drop = { id: `practice:${Date.now()}`, until: Date.now() + DROP_MINUTES * 60_000 };
     if (typeof b?.live === "boolean") state.live = b.live;
+    if (typeof b?.pictures === "boolean") practicePictures.pause(!b.pictures);
     return { ok: true, told: 0, live: state.live, ear: { on: false, state: "new", triedAt: null, host: "fancybannock_" }, faces: [], flagged: [], said: [], oops: [], alerts: 0, people: [] };
   },
 };

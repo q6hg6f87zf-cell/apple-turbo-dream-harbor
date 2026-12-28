@@ -32,3 +32,16 @@ export async function there(b: Bucket, path: string, send: typeof fetch = fetch)
 export async function scrap(b: Bucket, path: string, send: typeof fetch = fetch) {
   try { await send(link(b, "DELETE", path, 60), { method: "DELETE", signal: AbortSignal.timeout(8000) }); } catch { /* It just stays there. */ }
 }
+/** Puts a file in and asks how much of it arrived. -1 if it didn't. */
+export async function putIn(b: Bucket, path: string, body: Buffer, mime: string, send: typeof fetch = fetch): Promise<number> {
+  try {
+    const r = await send(link(b, "PUT", path, 120), { method: "PUT", body: new Uint8Array(body), headers: { "Content-Type": mime }, signal: AbortSignal.timeout(60_000) });
+    if (!r.ok) return -1;
+    const h = await send(link(b, "HEAD", path, 60), { method: "HEAD", signal: AbortSignal.timeout(15_000) });
+    return h.ok ? Number(h.headers.get("content-length") ?? -1) : -1;
+  } catch { return -1; }
+}
+export async function fetchFrom(b: Bucket, path: string, send: typeof fetch = fetch): Promise<Buffer | null> {
+  for (let go = 0; go < 2; go += 1) try { const r = await send(link(b, "GET", path, 60), { signal: AbortSignal.timeout(30_000) }); if (r.ok) return Buffer.from(await r.arrayBuffer()); if (r.status === 404) return null; } catch { /* Once more, then. */ }
+  return null;
+}

@@ -109,7 +109,7 @@ test("Tyrone knows the apps, the critters and what this person has, but only say
   assert.ok(alone.indexOf("HOUSE RULES") < alone.indexOf("HOW THE SITE WORKS"));
   await saveLook(sql, await me(), { ...EMPTY_LOOK, herd: ["tiger-beetle"], things: [{ k: "chest", x: 1, z: 1, r: 0, s: 1 }] });
   const page = await readPage(sql, await me(), "jess");
-  assert.deepEqual([page?.look.herd, page?.look.things.length, page?.trip], [[], 1, ""]);
+  assert.deepEqual([page?.look.herd, page?.look.things.map((t) => t.k), page?.trip], [[], ["chest", "board"], ""]);
 });
 
 test("Georgie's part of the soul is Brent's, word for word", () => {

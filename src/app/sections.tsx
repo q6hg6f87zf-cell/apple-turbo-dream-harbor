@@ -144,7 +144,7 @@ function Launch({ oops, clear }: { oops: Oops[]; clear(): void }) {
       <details className="how"><summary>How to switch on emails</summary><ol>
         <li>Make a free account at resend.com and add thehollowrealm.com under Domains.</li><li>Copy the DNS records it shows you into wherever that domain is managed, then wait for Verified.</li><li>Make an API key and add it in Vercel as <b>RESEND_API_KEY</b>. If you'd like a different sender, add <b>MAIL_FROM</b> too, such as <b>Tyrone &lt;tyrone@thehollowrealm.com&gt;</b>.</li><li>Redeploy, then check everything again.</li>
       </ol></details>
-      <details className="how"><summary>How to switch on video uploads</summary><ol>
+      <details className="how"><summary>How to switch on storage, for pictures and videos</summary><p>Cloudflare R2 holds 10 GB for free and never charges for people looking at them. It wants a card on file. It only bills past the free part, at about US$0.015 a GB each month.</p><ol>
         <li>In Cloudflare, open R2 and make a bucket called moon-squad. Leave it private.</li><li>In the bucket's settings, add this CORS policy:<code>{rule}</code></li><li>Under Manage API tokens, make one with Object Read and Write for that bucket.</li><li>Add these in Vercel: <b>R2_ACCOUNT_ID</b>, <b>R2_BUCKET</b>, <b>R2_ACCESS_KEY_ID</b> and <b>R2_SECRET_ACCESS_KEY</b>. Redeploy.</li>
       </ol></details>
       <details className="how"><summary>How to switch on Discord login</summary><ol>
@@ -166,8 +166,12 @@ function Bill({ people, act, go }: { people: string[]; act(body: object, line: s
   if (!l) return <p className="soft" role="status">{l === null ? "Couldn't get the bill. Try again in a moment." : "Adding it up."}</p>;
   const put = async (u: string, team: boolean) => { await act({ who: u, team }, team ? "On the team, boss. No limit for them." : "Back to counting theirs, boss."); setWho(""); await load(); };
   const name = who.trim().toLowerCase().replace(/^@/, "");
+  const mb = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
   return (
     <>
+      <Lever on={!l.paused} flip={async (on) => { await act({ pictures: on }, on ? "Nightkiln's lit, boss." : "Nightkiln's out, boss. They'll see it's in for upgrades."); await load(); }}>The Nightkiln is making pictures</Lever>
+      <p className="fine">{l.paused ? "Off. Everybody sees \"Closed for upgrades\", you included, and Tyrone says the same. Nobody's charged anything." : "Switch it off any time. Everybody sees \"Closed for upgrades\" until you switch it back on."}</p>
+      <Fold title="The last 30 days">
       <dl className="facts">
         {l.pictures.map((p) => <div key={p.size}><dt>Pictures at {p.size.toUpperCase()}</dt><dd>{num(p.made)}</dd></div>)}
         <div><dt>Didn't come out</dt><dd>{num(l.failed)}</dd></div>
@@ -175,11 +179,13 @@ function Bill({ people, act, go }: { people: string[]; act(body: object, line: s
         {l.talk.map((t) => <div key={t.kind}><dt>{KIND[t.kind] ?? t.kind}, {num(t.n)}</dt><dd>{usd(t.usd)}</dd></div>)}
       </dl>
       <p className="fine">Costs are what xAI says each one came to. Their own bill has the last word.</p>
+      <p className="fine">{l.store.on ? `Kept in Cloudflare R2: ${mb(l.store.there)} of the free 10 GB.${l.store.waiting ? ` ${l.store.waiting} still moving over from the database.` : ""}` : `Kept in the database for now: ${mb(l.store.here)}. Set up R2 under "How to switch on storage" and they move there by themselves.`}</p>
       <h3>On the team</h3>
       <p className="fine">You're never counted, and neither is anybody here.</p>
       <div className="mem">{l.team.map((u) => <div key={u}><span>@{u}</span><button onClick={() => void put(u, false)}>Take off</button></div>)}</div>
       <form className="pin" onSubmit={(e) => { e.preventDefault(); if (people.includes(name)) void put(name, true); }}><Box label="Add a username" prefix="@" value={who} onChange={setWho} autoCapitalize="none" autoComplete="off" /><button className="b sec" disabled={!people.includes(name) || l.team.includes(name)}>Add</button></form>
       {l.rows.length > 0 && <><h3>Lately</h3><ul className="billed">{l.rows.map((r, i) => <li key={r.at + i}><b><button className="link" onClick={() => go(`@${r.u}`)}>@{r.u}</button></b><small>{r.size.toUpperCase()}, {r.ratio}, {ago(r.at)}{r.state === "done" ? `, ${usd(r.usd)}` : r.state === "held" ? ", on its way" : `, didn't come out (${r.why})`}</small><span>{r.prompt}</span></li>)}</ul></>}
+      </Fold>
     </>
   );
 }
@@ -218,8 +224,8 @@ function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
       <h3>Events and draws</h3>
       <p>Add events in the Calendar. In Draws, switch on Official and the winner goes to the campfire.</p>
       <div className="row2"><button className="b sec" onClick={() => go("calendar")}>Open Calendar</button><button className="b sec" onClick={() => go("draws")}>Open Draws</button></div>
-      <h3>Pictures and the xAI bill</h3>
-      <Fold title="The last 30 days"><Bill people={d.people.filter((p) => !p.banned).map((p) => p.username)} act={act} go={go} /></Fold>
+      <h3>The Nightkiln, and the xAI bill</h3>
+      <Bill people={d.people.filter((p) => !p.banned).map((p) => p.username)} act={act} go={go} />
       <h3>What Tyrone reads</h3>
       <Papers2 say={say} />
       <h3>Keep a copy of everything</h3>

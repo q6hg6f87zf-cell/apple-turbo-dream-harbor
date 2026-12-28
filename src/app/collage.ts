@@ -1,3 +1,5 @@
+import { hands, straighten } from "./hands";
+
 /**
  * The sketch pad's paper. Everything on it is a layer: a pen line, some words, a picture or a shape. Each one but the pen lines
  * can be moved, turned and made any size, and the page is painted fresh from the list, so nothing's ever lost by moving it.
@@ -43,49 +45,17 @@ export function sizeOf(t: Thing): [w: number, h: number] {
   const lines = t.text.split("\n");
   return [Math.max(60, ...lines.map((l) => measure(t.font, l))) + 44, lines.length * 118 + 26];
 }
-/** A finger's place on the page, as this thing sees it: its own middle is 0,0 and it's never turned or scaled. */
-export function inside(t: Thing, [x, y]: [number, number]): [number, number] {
-  const [dx, dy] = [x - t.x, y - t.y];
-  const [c, s] = [Math.cos(-t.r), Math.sin(-t.r)];
-  return [(dx * c - dy * s) / t.s, (dx * s + dy * c) / t.s];
-}
+export const { inside, big, corner, pinch, pull, on: touches } = hands<Thing>((t) => sizeOf(t), W, H);
 /** The top thing under a finger. Little things get a bit of room round them, so they can still be caught. */
 export function under(all: Layer[], p: [number, number], room = 26): Thing | null {
   for (let i = all.length - 1; i >= 0; i -= 1) {
     const t = all[i];
-    if (t.k === "line") continue;
-    const [w, h] = sizeOf(t);
-    const [x, y] = inside(t, p);
-    const pad = room / t.s;
-    if (Math.abs(x) <= w / 2 + pad && Math.abs(y) <= h / 2 + pad) return t;
+    if (t.k !== "line" && touches(t, p, room)) return t;
   }
   return null;
 }
-/** Where the corner handle is: bottom right, wherever that's got to. */
-export function corner(t: Thing): [number, number] {
-  const [w, h] = sizeOf(t);
-  const [x, y] = [(w / 2) * t.s, (h / 2) * t.s];
-  return [t.x + x * Math.cos(t.r) - y * Math.sin(t.r), t.y + x * Math.sin(t.r) + y * Math.cos(t.r)];
-}
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-/** Straight is easy to find: close enough counts. */
-export const straighten = (r: number) => { const q = Math.round(r / (Math.PI / 2)) * (Math.PI / 2); return Math.abs(r - q) < 0.07 ? q : r; };
-/** From how it was when the fingers landed, to where they are now. One finger moves it. Two move, turn and size it. */
-export function pinch(t: Thing, from: [number, number][], to: [number, number][]): Thing {
-  if (from.length < 2 || to.length < 2) return { ...t, x: clamp(t.x + to[0][0] - from[0][0], 0, W), y: clamp(t.y + to[0][1] - from[0][1], 0, H) };
-  const mid = (p: [number, number][]) => [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2];
-  const far = (p: [number, number][]) => Math.max(1, Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]));
-  const lean = (p: [number, number][]) => Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]);
-  const [a, b] = [mid(from), mid(to)];
-  return { ...t, x: clamp(t.x + b[0] - a[0], 0, W), y: clamp(t.y + b[1] - a[1], 0, H), s: big(t, t.s * (far(to) / far(from))), r: straighten(t.r + lean(to) - lean(from)) };
-}
-/** Never so small it's lost, never so big it's all there is by a mile. */
-export const big = (t: Thing, s: number) => { const [w, h] = sizeOf(t); const m = Math.max(w, h); return clamp(s, 40 / m, 2600 / m); };
-/** Dragging the corner: it follows the finger, so it turns and grows about its middle. */
-export function pull(t: Thing, p: [number, number]): Thing {
-  const [w, h] = sizeOf(t);
-  return { ...t, s: big(t, (Math.hypot(p[0] - t.x, p[1] - t.y) * 2) / Math.hypot(w, h)), r: straighten(Math.atan2(p[1] - t.y, p[0] - t.x) - Math.atan2(h, w)) };
-}
+export { straighten };
 export type Way = "up" | "down" | "top" | "bottom";
 /** Up or down one step past whatever's next to it, or all the way. */
 export function shift(all: Layer[], id: number, way: Way): Layer[] {

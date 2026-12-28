@@ -1,6 +1,7 @@
 // @ts-nocheck
 // The mini Tyrone every member gets, from Brent's own model (public/world/mini.bin is his mini-tyronebot.glb, packed small).
 // The body is his. Paint, hats, wings and the rest are built here, in code, around it.
+import { fitter } from './fit.js';
 import * as T from '../vendor/three.module.min.js';
 
 const PI = Math.PI, col = (h) => new T.Color(h), U = { t: { value: 0 } };
@@ -159,7 +160,7 @@ export async function makeMini(look) {
   const hat = new T.Group(); hat.position.set(0, .196, .01); HATS[look.hat]?.(hat, c, tick); body.add(hat);
   const back = new T.Group(); back.position.z = -.18; const packed = Boolean(look.kit); if (!packed) BACKS[look.back]?.(back, c, tick); body.add(back);
   // Only loaded for somebody who's wearing one.
-  if (packed) back.add(await (await import('./packs.js')).makePack({ T, PI, col, put, flat, glow, ball, lathe, tube, slab, paint }, look.kit, look.rider, tick));
+  if (packed) back.add(await (await import('./packs.js')).makePack({ T, PI, col, put, flat, glow, ball, lathe, tube, slab, paint }, look.kit, look.rider, tick, look.grown));
   const wheel = new T.Group(); wheel.position.y = .11; const tyre = look.wheel === 'moon' ? paint('moon', '#fff', '#fff') : flat('#2b2130', .65); if (look.wheel === 'moon') { tyre.emissive = col('#ffe9b0'); tyre.emissiveIntensity = .25; } wheel.add(put(P.wheel, tyre), put(P.hub, look.wheel === 'gold' ? flat('#ffbd3f', .2, 1) : metal)); WHEELS[look.wheel]?.(wheel, c); rig.add(wheel, body);
   const air = aura(look.aura, tick); rig.add(air); if (back.userData.wait) await back.userData.wait;
   let act = null, at = 0, last = 0, roll = 0;
@@ -209,17 +210,19 @@ const renderer = (canvas, extra) => { const gl = new T.WebGLRenderer({ canvas, a
 
 /** A live mini on a turntable: the workshop and the interview. Drag to turn him, tap and he hops. */
 export async function makeStage(canvas, look, { calm = false } = {}) {
-  const gl = renderer(canvas), scene = new T.Scene(), cam = new T.PerspectiveCamera(26, 1, .1, 20); light(gl, scene); let mini = await makeMini(look), dead = false, raf = 0, still = calm, yaw = -.35, spin = 0, drag = null, W = 0, t = 0, last = 0, queue = 0, moves = ['hop', 'spin', 'wave'], n = 0;
-  scene.add(mini.root); const shade = new T.Mesh(new T.CircleGeometry(.42, 40), new T.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;void main(){float d=1.-length(u);gl_FragColor=vec4(.01,.0,.05,max(0.,d)*max(0.,d)*.85);}' })); shade.rotation.x = -PI / 2; shade.position.y = .002; scene.add(shade);
-  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; const d = Math.min(2, devicePixelRatio || 1); if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { gl.setPixelRatio(d); gl.setSize(w, h, false); } cam.aspect = W = w / h; const need = Math.max(1.42, 1.3 / W); cam.position.set(0, .72, need / (2 * Math.tan(13 * PI / 180))); cam.lookAt(0, .56, 0); cam.updateProjectionMatrix(); PX.value = canvas.height / 2; };
-  const draw = (now) => { raf = requestAnimationFrame(draw); if (document.hidden) return; const dt = Math.min(.05, (now - (last || now)) / 1000); last = now; size(); if (!still) t += dt; if (!drag) { yaw += spin * dt; spin *= Math.exp(-dt * 2.4); if (!still && Math.abs(spin) < .05) yaw += (Math.sin(t * .45) * .5 - yaw % (PI * 2)) * dt * .5; } mini.root.rotation.y = yaw; U.t.value = t; mini.step(t); gl.render(scene, cam); };
+  const gl = renderer(canvas), scene = new T.Scene(), cam = new T.PerspectiveCamera(26, 1, .1, 20); light(gl, scene); let mini = await makeMini(look), dead = false, raf = 0, still = calm, yaw = -.35, spin = 0, drag = null, W = 0, t = 0, last = 0, queue = 0, moves = ['hop', 'spin', 'wave'], n = 0, turn = 0, tall = 1.42;
+  const reach = (l) => { const k = l.kit; tall = !k ? 1.42 : l.rider ? 1.72 : ['lamp', 'radio', 'booster', 'birdhouse', 'crater'].includes(k.pack) ? 1.56 : 1.46; }; reach(look); scene.add(mini.root); const shade = new T.Mesh(new T.CircleGeometry(.42, 40), new T.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;void main(){float d=1.-length(u);gl_FragColor=vec4(.01,.0,.05,max(0.,d)*max(0.,d)*.85);}' })); shade.rotation.x = -PI / 2; shade.position.y = .002; scene.add(shade);
+  const fit = fitter(gl, canvas), size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; const d = Math.min(2, devicePixelRatio || 1); fit(d); cam.aspect = W = w / h; const need = Math.max(tall, 1.3 * tall / 1.42 / W); cam.position.set(0, .72, need / (2 * Math.tan(13 * PI / 180))); cam.lookAt(0, .56 + (tall - 1.42) * .3, 0); cam.updateProjectionMatrix(); PX.value = canvas.height / 2; };
+  const draw = (now) => { raf = requestAnimationFrame(draw); if (document.hidden) return; const dt = Math.min(.05, (now - (last || now)) / 1000); last = now; size(); if (!still) t += dt; if (!drag) { yaw += spin * dt; spin *= Math.exp(-dt * 2.4); if (Math.abs(spin) < .05) yaw += near(yaw, still ? -.32 : facing(turn)) * Math.min(1, dt * 1.8); } if (!still && !drag) turn += dt; mini.root.rotation.y = yaw; U.t.value = t; mini.step(t); gl.render(scene, cam); };
   const off = new AbortController(), sig = { signal: off.signal };
   canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, t: e.timeStamp, moved: 0 }; spin = 0; try { canvas.setPointerCapture(e.pointerId); } catch { /* a test finger */ } }, sig);
   canvas.addEventListener('pointermove', e => { if (!drag) return; const d = (e.clientX - drag.x) * .012; yaw += d; spin = d / Math.max(.004, (e.timeStamp - drag.t) / 1000); drag.moved += Math.abs(e.clientX - drag.x); drag.x = e.clientX; drag.t = e.timeStamp; }, sig);
   const up = e => { if (drag && drag.moved < 6 && e.type === 'pointerup') { mini.act(moves[n++ % 3]); if (still) { still = false; setTimeout(() => { still = calm; }, 1100); } } drag = null; }; canvas.addEventListener('pointerup', up, sig); canvas.addEventListener('pointercancel', up, sig);
   raf = requestAnimationFrame(draw);
   return {
-    async wear(next) { const q = ++queue, m = await makeMini(next); if (dead || q !== queue) return m.dispose(); scene.remove(mini.root); mini.dispose(); mini = m; scene.add(m.root); },
+    async wear(next) { const q = ++queue, m = await makeMini(next); if (dead || q !== queue) return m.dispose(); scene.remove(mini.root); mini.dispose(); mini = m; scene.add(m.root); reach(next); },
+    /** Shows him from all round, once, and ends up facing you. */
+    round() { turn = 6.5; },
     act: (k) => mini.act(k), turn: (y) => { yaw = y; spin = 0; }, setStill(on) { still = on || calm; },
     dispose() { dead = true; cancelAnimationFrame(raf); off.abort(); mini.dispose(); scene.environment?.dispose(); gl.dispose(); gl.forceContextLoss(); },
   };
@@ -228,16 +231,48 @@ export async function makeStage(canvas, look, { calm = false } = {}) {
 // ---- pictures of minis, for everywhere a face goes ----
 let booth = null, line = Promise.resolve();
 /** Takes a picture of a mini: 'face' is head and shoulders, 'full' is all of him. One at a time, on one hidden canvas. */
+const open = () => booth ??= (() => { const gl = renderer(document.createElement('canvas'), { preserveDrawingBuffer: true }), scene = new T.Scene(); light(gl, scene); return { gl, scene, cam: new T.PerspectiveCamera(22, 1, .1, 20) }; })();
+const develop = (gl) => new Promise((ok, no) => gl.domElement.toBlob(b => b ? ok(URL.createObjectURL(b)) : no(new Error('blank')), 'image/png'));
+const next = (wanted, f) => { const job = line.then(async () => { if (!wanted()) throw new Error('nobody waiting'); return f(open()); }); line = job.catch(() => {}); return job; };
+/** A picture of a critter, as grown as it is. Same booth, same queue. */
+export const shootPet = (id, level, px = 160, wanted = () => true) => next(wanted, async ({ gl, scene, cam }) => {
+  const { critter3d } = await import('./critters3d.js'), o = critter3d(id, level, 14); if (!o) throw new Error('nobody');
+  gl.setSize(px, px, false); scene.add(o.root); o.root.rotation.y = -.5; for (let i = 0; i < 12; i++) o.step(2 + i / 12, 1 / 12, 0);
+  frame(cam, o, 1.04); gl.render(scene, cam); scene.remove(o.root); const url = await develop(gl); o.root.traverse(x => x.geometry?.dispose()); return url;
+});
+/** A pack by itself, stood where you can see the front of it. */
+export const shootBag = (kit, px = 200, wanted = () => true) => next(wanted, async ({ gl, scene, cam }) => {
+  const tick = [], { makePack } = await import('./packs.js'), g = await makePack({ T, PI, col, put, flat, glow, ball, lathe, tube, slab, paint }, kit, '', tick), o = new T.Group(); o.add(g); gl.setSize(px, px, false); scene.add(o); o.rotation.y = PI - .42; tick.forEach(f => f(2.4));
+  frame(cam, { root: o }, 1.12); PX.value = px / 2; gl.render(scene, cam); scene.remove(o); const url = await develop(gl); o.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); return url;
+});
+/** Where to stand to see all of one, ears and antlers too, but not the moon it's grown overhead. */
+export const frame = (cam, o, room = 1.15) => { const box = new T.Box3(), v = new T.Vector3(), b = new T.Box3(); o.root.updateWorldMatrix(true, true); o.root.traverse(x => { if (!x.isMesh || x.userData.strands || !x.material.isMeshStandardMaterial) return; x.geometry.computeBoundingBox(); box.union(b.copy(x.geometry.boundingBox).applyMatrix4(x.matrixWorld)); }); box.getCenter(v); const h = Math.max(box.max.y - box.min.y, (box.max.x - box.min.x) * .92, .3) * room, k = Math.tan(cam.fov * PI / 360); cam.position.set(0, v.y + h * .16, h / (2 * k) + (box.max.z - box.min.z) * .4); cam.lookAt(0, v.y, 0); cam.updateProjectionMatrix(); return h; };
+/** One critter on a slow turntable. Drag to turn it, tap and it hops. It always comes back round to face you. */
+export async function makePetStage(canvas, id, level, { calm = false } = {}) {
+  const { critter3d } = await import('./critters3d.js'), gl = renderer(canvas), scene = new T.Scene(), cam = new T.PerspectiveCamera(26, 1, .1, 20), fit = fitter(gl, canvas); light(gl, scene);
+  const roomy = (l) => l >= 10 ? 1.44 : 1.2; let lv = level, o = null, dead = false, raf = 0, last = 0, t = 0, yaw = -.45, spin = 0, drag = null, hop = 9; const pool = new T.Mesh(new T.CircleGeometry(1, 40), new T.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;void main(){float d=max(0.,1.-length(u));gl_FragColor=vec4(.0,.0,.05,d*d*.8);}' })); pool.rotation.x = -PI / 2; pool.position.y = .003; scene.add(pool);
+  const wear = (k, l) => { if (o) { scene.remove(o.root); o.root.traverse(x => x.geometry?.dispose()); } o = critter3d(k, l, 14); if (!o) return; o.root.rotation.y = -.45; for (let i = 0; i < 8; i++) o.step(t + i / 12, 1 / 12, 0); scene.add(o.root); pool.scale.setScalar(o.r * 1.5); pool.visible = !o.fly; frame(cam, o, roomy(l)); lv = l; hop = 0; }; wear(id, level);
+  const draw = (now) => { raf = requestAnimationFrame(draw); if (document.hidden || !o) return; const dt = Math.min(.05, (now - (last || now)) / 1000); last = now; const s = fit(Math.min(2, devicePixelRatio || 1)); if (!s) return; if (s.fresh) { cam.aspect = s.w / s.h; frame(cam, o, roomy(lv) / Math.min(1, cam.aspect)); } if (!calm) t += dt; hop += dt; if (!drag) { yaw += spin * dt; spin *= Math.exp(-dt * 2.2); if (Math.abs(spin) < .06) { const home = calm ? -.45 : facing(t); yaw += near(yaw, home) * Math.min(1, dt * 1.8); } } o.root.rotation.y = yaw; o.root.position.y = hop < .5 && !calm ? Math.sin(hop / .5 * PI) * o.h * .22 : 0; o.step(t, dt, 0); gl.render(scene, cam); };
+  const off = spinner(canvas, { down: () => { drag = true; spin = 0; }, turn: (d, v) => { yaw += d; spin = v; }, up: (tap) => { drag = null; if (tap) hop = 0; } }); raf = requestAnimationFrame(draw);
+  return { wear, dispose() { if (dead) return; dead = true; cancelAnimationFrame(raf); off(); o?.root.traverse(x => x.geometry?.dispose()); scene.environment?.dispose(); gl.dispose(); gl.forceContextLoss(); } };
+}
+const near = (a, b) => ((b - a + PI) % (PI * 2) + PI * 2) % (PI * 2) - PI;
+/** Turns to be looked at from all round, then faces you again for a good while. Forward is where he starts, and where he always ends up. */
+const facing = (t) => { const u = t % 11, k = Math.min(1, Math.max(0, (u - 6.5) / 4)); return -.32 + Math.sin(t * .6) * .16 + PI * 2 * k * k * (3 - 2 * k); };
+/** A finger on a turntable. */
+function spinner(canvas, { down, turn, up }) {
+  const off = new AbortController(), sig = { signal: off.signal }; let g = null;
+  canvas.addEventListener('pointerdown', e => { g = { x: e.clientX, t: e.timeStamp, moved: 0 }; down(); try { canvas.setPointerCapture(e.pointerId); } catch { /* a test finger */ } }, sig);
+  canvas.addEventListener('pointermove', e => { if (!g) return; const d = (e.clientX - g.x) * .012; turn(d, d / Math.max(.004, (e.timeStamp - g.t) / 1000)); g.moved += Math.abs(e.clientX - g.x); g.x = e.clientX; g.t = e.timeStamp; }, sig);
+  const end = e => { const tap = g && g.moved < 8 && e.type === 'pointerup'; if (g) up(tap); g = null; }; canvas.addEventListener('pointerup', end, sig); canvas.addEventListener('pointercancel', end, sig); return () => off.abort();
+}
 export function shoot(look, kind = 'face', px = 192, wanted = () => true) {
-  const job = line.then(async () => {
-    if (!wanted()) throw new Error('nobody waiting');
-    booth ??= (() => { const gl = renderer(document.createElement('canvas'), { preserveDrawingBuffer: true }), scene = new T.Scene(); light(gl, scene); return { gl, scene, cam: new T.PerspectiveCamera(22, 1, .1, 20) }; })();
+  return next(wanted, async () => {
     const { gl, scene, cam } = booth, m = await makeMini(look); gl.setSize(px, px, false); scene.add(m.root); PX.value = px / 2;
     const tall = ['wizard', 'crown', 'halo', 'antlers', 'party', 'toque', 'tophat', 'cowboy', 'chef', 'santa', 'pirate', 'frog', 'astro', 'miner', 'beanie'].includes(look.hat) || ['note', 'snowflake', 'satellite', 'planet'].includes(look.top); const carrying = look.kit && kind !== 'face'; const [h, y] = kind === 'pack' ? look.rider ? [1.62, .72] : ['lamp', 'radio'].includes(look.kit?.pack) ? [1.42, .68] : [1.2, .56] : carrying ? [look.rider ? 1.5 : 1.24, look.rider ? .68 : .6] : kind === 'full' ? [look.back === 'balloon' || look.back === 'flag' ? 1.62 : look.back === 'wings' || look.back === 'moth' || look.back === 'cape' || look.back === 'surf' || look.back === 'butterfly' || look.back === 'sword' || look.aura !== 'none' ? 1.3 : 1.2, look.back === 'balloon' || look.back === 'flag' ? .72 : .57] : look.hat === 'astro' ? [1.2, .6] : [tall ? 1.02 : .9, tall ? .66 : .58];
     m.root.rotation.y = kind === 'pack' ? Math.PI - .4 : carrying ? -.62 : kind === 'full' ? -.38 : -.24; cam.position.set(0, y + .12, h / (2 * Math.tan(11 * PI / 180))); cam.lookAt(0, y, 0); cam.updateProjectionMatrix();
     U.t.value = 2.4; m.step(2.4); m.body.rotation.z = 0; gl.render(scene, cam); scene.remove(m.root);
-    const url = await new Promise((ok, no) => gl.domElement.toBlob(b => b ? ok(URL.createObjectURL(b)) : no(new Error('blank')), 'image/png')); m.dispose(); return url;
+    const url = await develop(gl); m.dispose(); return url;
   });
-  line = job.catch(() => {}); return job;
 }
 export { T, U };

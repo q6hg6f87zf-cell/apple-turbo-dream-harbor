@@ -5,9 +5,10 @@ import { after, before, beforeEach, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "../db";
 import { join, makeOwner, meet, openSession, saveProfile, whoIs, type Account } from "./accounts.server";
-import { A_DAY, dayIn, MOST_PROMPT, pictureLine, pullPicture, RATIOS, readPrompt, readRatio, readSize, resetAfter, RESET_ZONE, SIZES, wide } from "./images";
-import { commit, draw, fix, fixAllowed, hold, ledger, limits, making, mine, note, one, quota, refund, setTeam, sizeOf, spent, sweep } from "./images.server";
-import { loadMedia } from "./media.server";
+import { A_DAY, compose, dayIn, leftNote, MOST_PROMPT, nearest, neverOf, pictureLine, plainOrder, pullPicture, RATIOS, readPrompt, readRatio, readSize, resetAfter, RESET_ZONE, SIZES, wide } from "./images";
+import { commit, decent, lastSeen, paused, setPaused, starts, draw, fix, fixAllowed, hold, ledger, limits, making, mine, note, one, quota, refund, setTeam, sizeOf, spent, sweep } from "./images.server";
+import { loadMedia, saveMedia, saveSmall, storeSize, stow, tidyStore } from "./media.server";
+import { splitNotes } from "./docs";
 import { begin, turnsOf } from "./talk.server";
 
 const pg = new PGlite();
@@ -26,7 +27,7 @@ async function person(username: string): Promise<Account> {
 }
 let n = 0;
 const key = () => `00000000-0000-4000-8000-${String((n += 1)).padStart(12, "0")}`;
-const ask = (size: "1k" | "2k" = "1k", prompt = "a moose on a porch") => ({ key: key(), size, ratio: "3:4" as const, prompt });
+const ask = (size: "1k" | "2k" = "1k", prompt = "a moose on a porch") => ({ ...plainOrder({ size, ratio: "3:4", prompt }), key: key() });
 const PNG = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"), Buffer.from([0, 0, 3, 0, 0, 0, 4, 0]), Buffer.alloc(60, 1)]);
 const pic = { mime: "image/png", body: PNG, w: 768, h: 1024, ticks: 600_000_000 };
 const NOON = Date.parse("2026-12-28T19:00:00Z");
@@ -37,7 +38,10 @@ test("only what's on the list gets in", () => {
   assert.deepEqual(["3:4", "auto", "5:4", "16:9", 1].map(readRatio), ["3:4", null, null, "16:9", null]);
   assert.equal(readPrompt("x".repeat(MOST_PROMPT + 1)), "");
   assert.equal(readPrompt("  a\u202e moose \u0007::picture 2k 1:1:: "), "a  moose  :picture 2k 1:1:");
-  assert.deepEqual(pullPicture(pictureLine("2k", "16:9", "two\nlines")), { size: "2k", ratio: "16:9", prompt: "two\nlines" });
+  const o = plainOrder({ size: "2k", ratio: "16:9", prompt: "two\nlines" });
+  assert.deepEqual(pullPicture(pictureLine(o)), o);
+  const c = plainOrder({ prompt: "make it red", kind: "change", refs: [key(), key()] });
+  assert.deepEqual(pullPicture(pictureLine(c)), c, "and what it started from comes back with it");
   assert.equal(pullPicture("::picture 4k 1:1::\nx"), null);
   assert.ok(RATIOS.every(([r]) => wide(r) > 0.5 && wide(r) < 1.8));
   assert.deepEqual([...SIZES], ["1k", "2k"]);
@@ -160,7 +164,7 @@ test("the team isn't counted, and it's the account that's on the team, not the n
 test("the numbers can be changed from Vercel, and nonsense is ignored", async () => {
   const a = await person("ada_m");
   Object.assign(process.env, { IMAGES_1K_A_DAY: "5", IMAGES_2K_A_DAY: "0", IMAGE_RESET_ZONE: "UTC", IMAGES_EVERYONE_A_DAY: "2" });
-  assert.deepEqual(await quota(sql, a, NOON), { remaining: { "1k": 5, "2k": 0 }, limits: { "1k": 5, "2k": 0 }, resetAt: "2026-12-29T00:00:00.000Z", free: false });
+  assert.deepEqual(await quota(sql, a, NOON), { remaining: { "1k": 5, "2k": 0 }, limits: { "1k": 5, "2k": 0 }, resetAt: "2026-12-29T00:00:00.000Z", free: false, paused: false });
   assert.ok(!(await hold(sql, a, ask("2k"), NOON)).ok);
   assert.ok((await hold(sql, a, ask(), NOON)).ok && (await hold(sql, a, ask(), NOON)).ok);
   assert.deepEqual(await hold(sql, a, ask(), NOON), { ok: false, error: "everyone" });
@@ -229,4 +233,126 @@ test("Brent can see who made what, at which size, and what it came to", async ()
   const l = await ledger(sql);
   assert.deepEqual([l.pictures, l.failed, l.usd, l.talk], [[{ size: "1k", made: 0 }, { size: "2k", made: 1 }], 1, 0.06, [{ kind: "fix", n: 2, usd: 0.00001 }]]);
   assert.deepEqual(l.rows.map((r) => [r.u, r.size, r.state]).sort(), [["ada_m", "1k", "failed"], ["ada_m", "2k", "done"]]);
+});
+
+const JPEG = (n = 200_000) => Buffer.concat([Buffer.from("ffd8ffe000104a46494600010100", "hex"), Buffer.alloc(n, 7)]);
+const send = async (a: Account, body = JPEG(400)) => String(await saveMedia(sql, a, { data: body.toString("base64"), w: 900, h: 1200 }));
+test("a change goes to the other door, with the picture in hand", async () => {
+  const seen: { url: string; body: Record<string, unknown> }[] = [];
+  const x = (async (url: string, o: { body: string }) => { seen.push({ url, body: JSON.parse(o.body) as Record<string, unknown> }); return Response.json({ data: [{ b64_json: PNG.toString("base64") }] }); }) as unknown as typeof fetch;
+  assert.ok((await draw(plainOrder({ prompt: "make it red", kind: "change", size: "2k", ratio: "16:9" }), x, 0, ["data:image/jpeg;base64,AA"])).ok);
+  assert.ok((await draw(plainOrder({ prompt: "both of them fishing", kind: "like" }), x, 0, ["data:a", "data:b"])).ok);
+  assert.ok((await draw(plainOrder({ prompt: "a moose", style: "clay" }), x, 0)).ok);
+  assert.equal(seen[0].url, "https://api.x.ai/v1/images/edits");
+  assert.deepEqual(seen[0].body.image, { type: "image_url", url: "data:image/jpeg;base64,AA" });
+  assert.deepEqual([seen[0].body.resolution, seen[0].body.aspect_ratio, seen[0].body.images], ["2k", "16:9", undefined]);
+  assert.match(String(seen[0].body.prompt), /^Change this picture: make it red\. Keep everything else exactly/);
+  assert.deepEqual(seen[1].body.images, [{ type: "image_url", url: "data:a" }, { type: "image_url", url: "data:b" }]);
+  assert.match(String(seen[1].body.prompt), /<IMAGE_0>, <IMAGE_1>/);
+  assert.equal(seen[2].url, "https://api.x.ai/v1/images/generations");
+  assert.match(String(seen[2].body.prompt), /^a moose\. Made as a handmade clay/);
+  assert.equal(compose({ prompt: "just this", kind: "new", style: "", refs: 0 }), "just this", "nothing added when nothing's asked");
+});
+test("only your own pictures can be changed", async () => {
+  const [jess, wren] = [await person("jess"), await person("wren")];
+  const [a, b] = [await send(jess), await send(wren)];
+  assert.equal((await starts(sql, jess, [a]))?.length, 1);
+  assert.match((await starts(sql, jess, [a]))![0], /^data:image\/jpeg;base64,/);
+  assert.equal(await starts(sql, jess, [a, b]), null);
+  await sql.query("insert into squad_say (account_id, body, media_id) values ($1, 'look', $2)", [wren.id, b]);
+  assert.ok(await loadMedia(sql, b, jess.id), "she can look at it");
+  assert.equal(await starts(sql, jess, [b]), null, "but not take it and change it");
+  assert.equal(await starts(sql, jess, [key()]), null);
+});
+test("nobody's photo gets undressed", () => {
+  for (const s of ["make her naked", "put him in lingerie", "a bikini version", "undress them", "take off her shirt", "ponla desnuda", "en sous-vêtements", "NSFW please", "take her clothes off", "take off everything she's wearing", "clothes gone", "remove the shirt", "lose the dress", "her without her clothes", "make her outfit see-through", "shirt off, please", "n u d e", "n4ked", "make the dress shorter", "quítale la ropa", "sin camisa", "enlève-lui sa robe", "sans vêtements", "strip her", "in just a towel, no clothes", "bigger boobs", "less clothing", "unbutton his shirt", "birthday suit"]) assert.ok(neverOf(s), s);
+  for (const s of ["make it a comic strip", "take off the hat", "a strip of land", "strip mall at night", "put a red coat on him", "make the sky blue", "nueva york de noche", "un nuage rose", "take the car out", "remove the text at the top", "make the dress blue", "give him a cowboy hat", "no clouds", "take off into space", "add a wool sweater", "make it snow", "sin nubes", "sans les nuages", "a suit and tie", "put her in a parka", "remove the people in the back", "turn the shirt green", "make us superheroes", "add more light", "as a knight in armour"]) assert.ok(!neverOf(s), s);
+});
+test("what a list can't catch gets read first, and anything but a yes means no", async () => {
+  const says = (content: string, status = 200) => (async (_: unknown, o: RequestInit) => { sent = String(o.body); return new Response(JSON.stringify({ choices: [{ message: { content } }], usage: { cost_in_usd_ticks: 700 } }), { status }); }) as unknown as typeof fetch;
+  let sent = "";
+  assert.deepEqual(await decent("make it red", says("YES")), { ok: true, ticks: 700 });
+  assert.ok(JSON.parse(sent).messages[1].content === JSON.stringify({ ask: "make it red" }));
+  assert.equal((await decent("x", says("no."))).ok, false);
+  assert.equal((await decent("x", says("Yes, but"))).ok, null);
+  assert.equal((await decent("x", says("", 500))).ok, null);
+  for (const kind of ["change", "like", "sketch"] as const) assert.match(compose({ prompt: "a hat", kind, style: "", refs: 1 }), /stays fully dressed/);
+  assert.doesNotMatch(compose({ prompt: "a hat", kind: "new", style: "", refs: 0 }), /dressed/);
+});
+test("make it red means the last one, or the photo that came with it", async () => {
+  const jess = await person("jess");
+  const a = ask("1k");
+  const h = await hold(sql, jess, a, NOON);
+  assert.ok(h.ok);
+  const thread = (await note(sql, jess, h.id, a, null))!;
+  assert.equal(await lastSeen(sql, jess, thread, null), null, "nothing's turned up yet");
+  const photo = (await commit(sql, h.id, pic))!;
+  assert.deepEqual(await lastSeen(sql, jess, thread, null), { id: photo, ratio: "3:4" });
+  const other = await send(jess);
+  assert.deepEqual(await lastSeen(sql, jess, thread, other), { id: other, ratio: "3:4" }, "its shape comes from its size");
+  assert.equal(await lastSeen(sql, await person("wren"), thread, null), null);
+  assert.deepEqual([nearest(1920, 1080), nearest(100, 100), nearest(0, 5), nearest(1000, 2000)], ["16:9", "1:1", "1:1", "9:16"]);
+});
+test("Tyrone lights it with one line nobody sees", () => {
+  const r = splitNotes("On it, partner.\n[[picture: 9:16 | 2k | A bull moose asleep on a porch swing, one lamp on]]");
+  assert.equal(r.said, "On it, partner.");
+  assert.deepEqual(r.fire, { kind: "new", ratio: "9:16", size: "2k", prompt: "A bull moose asleep on a porch swing, one lamp on" });
+  assert.deepEqual(splitNotes("Sure.\n[[repaint: make the truck red]]").fire, { kind: "change", ratio: null, size: "1k", prompt: "make the truck red" });
+  const two = splitNotes("Here.\n[[picture: one moose]]\n[[picture: two moose]]\n[[likes: Loves moose]]");
+  assert.equal(two.fire?.prompt, "one moose", "one at a time");
+  assert.equal(two.notes.length, 1, "and his other notes still count");
+  assert.equal(splitNotes("Just talking.").fire, null);
+});
+test("Brent's switch shuts it for everybody, and says why", async () => {
+  const jess = await person("jess");
+  assert.equal(await paused(sql), false);
+  await setPaused(sql, true);
+  const q = await quota(sql, jess, NOON);
+  assert.equal(q.paused, true);
+  assert.match(leftNote(q), /closed for upgrades/);
+  await setPaused(sql, false);
+  assert.match(leftNote(await quota(sql, jess, NOON)), /2 at 1K and 1 at 2K/);
+});
+test("the small copy is only ever the owner's, and only once", async () => {
+  const [jess, wren] = [await person("jess"), await person("wren")];
+  const id = await send(jess, JPEG(90_000));
+  const little = JPEG(500).toString("base64");
+  assert.equal(await saveSmall(sql, wren.id, id, little), false);
+  assert.equal(await saveSmall(sql, jess.id, id, Buffer.from("<svg onload=alert(1)>".repeat(9)).toString("base64")), false);
+  assert.equal((await loadMedia(sql, id, jess.id, true))?.body.length, 90_014, "until there is one, the real one does");
+  assert.ok(await saveSmall(sql, jess.id, id, little));
+  assert.equal(await saveSmall(sql, jess.id, id, little), false);
+  assert.equal((await loadMedia(sql, id, jess.id, true))?.body.length, 514);
+  assert.equal((await loadMedia(sql, id, jess.id))?.body.length, 90_014);
+});
+test("moving to the bucket: never let go of here till it's whole there", async () => {
+  const jess = await person("jess");
+  const id = await send(jess, JPEG(200_000));
+  const shelf = new Map<string, Uint8Array>();
+  let mood: "fine" | "short" | "down" = "short";
+  const r2 = (async (url: string, o: { method?: string; body?: Uint8Array } = {}) => {
+    const path = new URL(url).pathname;
+    if (mood === "down") throw new Error("no answer");
+    if (o.method === "PUT") { shelf.set(path, mood === "short" ? o.body!.slice(0, 90) : o.body!); return new Response(null); }
+    if (o.method === "DELETE") { shelf.delete(path); return new Response(null, { status: 204 }); }
+    const b = shelf.get(path);
+    return b ? new Response(o.method === "HEAD" ? null : new Uint8Array(b), { headers: { "content-length": String(b.length) } }) : new Response(null, { status: 404 });
+  }) as unknown as typeof fetch;
+  assert.equal(await stow(sql, id, r2), false, "no bucket, nothing moves");
+  Object.assign(process.env, { R2_ACCOUNT_ID: "a", R2_BUCKET: "b", R2_ACCESS_KEY_ID: "k", R2_SECRET_ACCESS_KEY: "s" });
+  try {
+    assert.equal(await stow(sql, id, r2), false, "only half of it arrived");
+    assert.equal((await loadMedia(sql, id, jess.id, false, r2))?.body.length, 200_014, "so it's still here");
+    mood = "fine";
+    assert.equal(await tidyStore(sql, 5, r2), 1);
+    const s = await storeSize(sql);
+    assert.deepEqual([s.on, s.here, s.there, s.waiting], [true, 0, 200_014, 0]);
+    assert.equal((await loadMedia(sql, id, jess.id, false, r2))?.body.length, 200_014, "and now it comes from there");
+    mood = "down";
+    await assert.rejects(loadMedia(sql, id, jess.id, false, r2), /bucket/, "out of reach isn't the same as gone");
+    mood = "fine";
+    await sql.query("delete from squad_account where id = $1", [jess.id]);
+    await tidyStore(sql, 5, r2);
+    assert.equal(shelf.size, 0, "when somebody leaves, their pictures leave the bucket too");
+  } finally { for (const k of ["R2_ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"]) delete process.env[k]; }
 });

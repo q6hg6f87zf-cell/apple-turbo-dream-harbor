@@ -6,7 +6,8 @@ import { jotDown } from "@/lib/home/docs.server";
 import { mayShare, safeLength, splitNotes } from "@/lib/home/docs";
 import { readToday } from "@/lib/home/pocket";
 import { tyroneDid } from "@/lib/home/pocket.server";
-import { spent } from "@/lib/home/images.server";
+import { plainOrder } from "@/lib/home/images";
+import { lastSeen, spent } from "@/lib/home/images.server";
 import { eyesOn } from "@/lib/home/media.server";
 import { answer, begin, brief, dropThread, EVERYONE_PER_DAY, find, PER_DAY, recent, say, think, threads, turnsOf, undo } from "@/lib/home/talk.server";
 
@@ -68,12 +69,17 @@ export const Route = createFileRoute("/api/home/talk")({
             }
             await spent(sql, me.id, "chat", ticks);
             // Kept even if they stopped him halfway, so the thread reads the way it happened.
-            const { said, notes, acts } = splitNotes(all);
+            const { said, notes, acts, fire } = splitNotes(all);
             if (said.length > sent) put({ t: said.slice(sent) });
             const kept = me.settings.remember ? await jotDown(sql, me.id, notes, "chat", mayShare(text)).catch(() => 0) : 0;
             const did = acts.length ? await tyroneDid(sql, me.id, acts, today).catch(() => []) : [];
             if (did.length) put({ did });
             await (said.trim() ? answer(sql, at, said.trim()) : undo(sql, at)).catch((e: unknown) => console.error("[talk]", e instanceof Error ? e.message : "not kept"));
+            if (fire && said.trim()) {
+              // He only says what he'd like to draw. The page asks for it the same way a person would, so every limit still counts.
+              const was = fire.kind === "change" ? await lastSeen(sql, me, at.thread, pic ? photo : null).catch(() => null) : null;
+              if (fire.kind === "new" || was) put({ fire: plainOrder({ prompt: fire.prompt, size: fire.size, ratio: fire.ratio ?? was?.ratio ?? "1:1", ...(was && { kind: "change", refs: [was.id] }) }) });
+            }
             if (!said.trim()) put({ id });
             else if (kept) put({ kept });
             if (!gone) c.close();

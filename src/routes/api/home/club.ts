@@ -9,7 +9,7 @@ import { SKILLS } from "@/lib/home/growth";
 import { LENGTHS } from "@/lib/home/trips";
 import { doIt, endGame, openMap, readPurse, scores, solveMap, startGame } from "@/lib/home/purse.server";
 
-const PLAIN = ["daily", "live", "drop", "points", "egg", "hatch", "home", "recall"] as const;
+const PLAIN = ["daily", "live", "drop", "points", "egg", "hatch", "home", "recall", "made"] as const;
 function readAct(b: Record<string, unknown>): Act | null {
   const plain = PLAIN.find((p) => p === b.do);
   if (plain) return { do: plain };
@@ -17,6 +17,8 @@ function readAct(b: Record<string, unknown>): Act | null {
   if (b.do === "track" && way) return { do: "track", way };
   if (b.do === "buy" && typeof b.item === "string") return { do: "buy", item: b.item };
   if (b.do === "play" && typeof b.critter === "string") return { do: "play", critter: b.critter };
+  if (b.do === "make" && typeof b.k === "string") return { do: "make", k: b.k, of: typeof b.of === "string" ? b.of : "" };
+  if (b.do === "toss" && typeof b.id === "number") return { do: "toss", id: Math.trunc(b.id) };
   const l = LENGTHS.find((x) => x.h === b.h);
   if (b.do === "trip" && l && typeof b.to === "string" && typeof b.pal === "string") return { do: "trip", to: b.to, pal: b.pal, h: l.h, pack: typeof b.pack === "string" ? b.pack : "satchel" };
   if (b.do === "way" && typeof b.i === "number") return { do: "way", i: Math.trunc(b.i), pick: b.pick === 1 ? 1 : 0 };

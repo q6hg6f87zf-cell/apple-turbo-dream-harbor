@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Moon Hop: your own Georgie rolls round a little moon. One tap and he jumps, straight out from wherever he's standing, to land on the next.
+import { fitter } from './fit.js';
 import * as T from '../vendor/three.module.min.js';
 import { light, makeMini, U } from './mini.js';
 import { makeDot } from './fx.js';
@@ -51,7 +52,7 @@ export async function makeHop(canvas, look, { calm = false, onScore, onStar, onL
     const skip = m.n - at; at = m.n; const fast = t - landed < 1.25 && !pulled; quick = fast ? quick + 1 : 0; landed = t; pulled = 0; if (skip > 0) { score += skip; hop++; onScore(score); } state = 'on'; onLand?.({ skip, quick, kind: m.kind });
   };
   const lose = () => { if (got >= TETHER) { got = 0; state = 'pull'; pulled = .001; onTether?.(0, true); return; } state = 'over'; over = 0; setTimeout(() => !dead && onEnd(score), calm ? 250 : 950); };
-  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; const d = Math.min(1.75, devicePixelRatio || 1); if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { gl.setPixelRatio(d); gl.setSize(w, h, false); } cam.aspect = w / h; cam.updateProjectionMatrix(); const tall = Math.max(13.5, 6.4 / cam.aspect); cam.userData.z = tall / (2 * Math.tan(15 * Math.PI / 180)); const half = Math.min(4.2, tall * cam.aspect / 2); if (Math.abs(half - wide) > .05) { wide = half; if (state === 'ready') begin(); } };
+  const fit = fitter(gl, canvas), size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; const d = Math.min(1.75, devicePixelRatio || 1); fit(d); cam.aspect = w / h; cam.updateProjectionMatrix(); const tall = Math.max(13.5, 6.4 / cam.aspect); cam.userData.z = tall / (2 * Math.tan(15 * Math.PI / 180)); const half = Math.min(4.2, tall * cam.aspect / 2); if (Math.abs(half - wide) > .05) { wide = half; if (state === 'ready') begin(); } };
   const frame = (now) => {
     raf = requestAnimationFrame(frame); if (document.hidden) { last = now; return; } const dt = Math.min(.034, (now - (last || now)) / 1000); last = now; t += dt; U.t.value = t; size();
     for (const m of moons) { m.go += dt; if (m.sway) m.x = Math.max(-wide + m.r + .8, Math.min(wide - m.r - .8, m.px + Math.sin(m.go * 1.05) * m.sway)); m.m.position.set(m.x, m.y, 0); m.glow.position.x = m.x; m.m.rotation.z += dt * .12;

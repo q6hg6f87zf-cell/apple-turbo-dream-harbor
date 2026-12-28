@@ -61,7 +61,7 @@ export const NOPE: Record<string, string> = {
 /** The moon. */
 export const MOON = {
   first: (n: string) => pick("first", [`Well, I'll be damned. ${n} made it.`, `There you are, ${n}. Chair's warm.`]),
-  back: (n: string) => pick("back", [`Well I'll be damned, ${n}. You came back!`, `Howdy, ${n}. Chair's still yours.`, `${n}. I notice when familiar boots cross the porch.`, `Look who rode in. Evenin', ${n}.`]),
+  back: (n: string) => pick("back", [`Well I'll be damned, ${n}. You came back!`, `Howdy, ${n}. Chair's still yours.`, `${n}. I notice when familiar boots cross the porch.`, `Look who rode in. Good to see you, ${n}.`]),
   tap: ["Mind the paint, partner.", "Careful, that tickles the gears.", "Mad? Partner, this is my resting pressure.", "I have one optic and no hormones. Still, noted.", "Watch your step. The craters bite."],
   earth: ["Give it a spin. Everybody down there will feel that.", "I'll be damned, it still turns.", "Careful, partner. People live on that."],
   forget: ["Gone. Like it never happened, partner.", "Struck from the ledger."],

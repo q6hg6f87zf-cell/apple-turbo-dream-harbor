@@ -12,6 +12,8 @@ import { SquadCard } from "./cards";
 import { Box, GAME_NAME, SOCIAL_NAME } from "./fields";
 import { tr } from "./lang";
 import { Ground, Meaning } from "./Playground";
+import { WallScreen } from "./Wall";
+import { boardPicture, door, useWall } from "./walls";
 import { Signs } from "./Stars";
 import { MOON, pick } from "./voice";
 
@@ -22,11 +24,20 @@ export const FONT_NAME: Record<Font, string> = { moon: "Moon", pacifico: "Surf",
 /** Their name in lights, over whatever they've built. */
 const Sign = ({ look, name }: { look: Look; name: string }) => <div className={`sign f-${look.font} k-${look.ink}`}><strong translate="no" style={{ "--n": Math.max(6, name.length) } as CSSProperties}>{name}</strong>{look.motto && <span translate="no">{look.motto}</span>}</div>;
 
-export function PorchPage({ who, say, go, onSky, children }: { who: string; /** Shown under Tyrone's own page. */ children?: ReactNode; say: Say; go(place: string): void; onSky(sky: string): void }) {
+/** Their bulletin board, small. Tap it and it fills the screen. */
+function Pinned({ who, me, open }: { who: string; me: boolean; open(): void }) {
+  const wall = useWall(who);
+  const c = useRef<HTMLCanvasElement>(null);
+  const w = wall && wall !== "stuck" ? wall : null;
+  useEffect(() => { if (!w) return; let old = false; void boardPicture(w, w.board, 760).then((p) => { const x = c.current?.getContext("2d"); if (old || !x) return; x.canvas.width = p.width; x.canvas.height = p.height; x.drawImage(p, 0, 0); }).catch(() => undefined); return () => { old = true; }; }, [w]);
+  return <section className="slab pinned"><h3>Bulletin board</h3><button aria-label={me ? "Open your board" : "Open their board"} onClick={open}><canvas ref={c} width={560} height={685} aria-hidden="true" /></button></section>;
+}
+export function PorchPage({ who, owner = false, say, go, onSky, children }: { who: string; /** Whether it's Brent looking. */ owner?: boolean; /** Shown under Tyrone's own page. */ children?: ReactNode; say: Say; go(place: string): void; onSky(sky: string): void }) {
   const [page, setPage] = useState<Page | null | undefined>(undefined);
   const [text, setText] = useState("");
   const [trouble, setTrouble] = useState("");
   const [flagged, setFlagged] = useState("");
+  const [wall, setWall] = useState(false);
   const [spoken, setSpoken] = useState<Parameters<typeof Meaning>[0]["s"]>(null);
   const load = useCallback(async () => setPage(await getPage(who)), [who]);
   useEffect(() => {
@@ -49,7 +60,7 @@ export function PorchPage({ who, say, go, onSky, children }: { who: string; /** 
   return (
     <section className={`page p-${look.flair.panel}`}>
       <div className="yard">
-        <Ground look={look} herd={look.herd[0] === "none" ? [] : look.herd} visitors={page.guests} pals={look.pet ? [look.pet] : []} away={Boolean(page.trip)} mine={page.me} scrolls dist={6} up={0.35} onSpoken={setSpoken} />
+        <Ground who={page.me ? "" : page.username} onTold={(e) => { if (!e.board) return; if (page.me) { door.open = true; go("play"); } else setWall(true); }} look={look} herd={look.herd[0] === "none" ? [] : look.herd} kin={page.kin} visitors={page.guests} pals={look.pet ? [look.pet] : []} away={Boolean(page.trip)} mine={page.me} scrolls dist={6} up={0.35} onSpoken={setSpoken} />
         <Sign look={look} name={page.name} />
         <Meaning s={spoken} />
       </div>
@@ -65,6 +76,8 @@ export function PorchPage({ who, say, go, onSky, children }: { who: string; /** 
           : page.username !== "tyrone" && <div className="row2"><button className="b pri" disabled={page.fived} onClick={() => void act({ do: "five", who }, pick("five", MOON.five), "wave")}>{page.fived ? "High five given" : "High five"}</button>{!page.out && <button className="b sec" onClick={() => void act({ do: "visit", who }, "Georgie's gone over to say hello. He found some dust on the way.", "cheer")}>Send my Georgie over</button>}</div>}
         {!page.me && page.out && <p className="soft">{page.out === "here" ? "Your Georgie's here until midnight." : "Your Georgie's out visiting somebody else today."}</p>}
       </section>
+      {page.username !== "tyrone" && <Pinned who={page.me ? "" : page.username} me={page.me} open={() => { if (page.me) { door.open = true; go("play"); } else setWall(true); }} />}
+      {wall && !page.me && <WallScreen who={page.username} owner={owner} say={say} go={go} close={() => setWall(false)} />}
       {page.guests.length > 0 && <section className="slab callers"><b>Stopping by today</b><ul>{page.guests.map((g) => <li key={g.u}><button onClick={() => go(`@${g.u}`)}><MiniPic mini={g.mini} kind="full" px={200} /><span>{`${g.name}'s Georgie`}</span></button></li>)}</ul></section>}
       <Details page={page} where={where} />
       {Object.keys(page.links).length > 0 && (

@@ -128,10 +128,10 @@ test("the server takes off what they haven't earned", async () => {
   const r = await rider("jess");
   const want = { ...EMPTY_LOOK, mini: { ...EMPTY_MINI, paint: "#112233", finish: "gold", hat: "fox" }, card: { frame: "prism", scene: "moon", foil: "waves", title: "none" }, pet: "alley-fox", herd: ["alley-fox"], things: [{ k: "disco", x: 1, z: 1, s: 1, r: 0 }, { k: "chest", x: 1, z: 1, s: 1, r: 0 }] };
   let look = await saveLook(sql, await r.me(), want);
-  assert.deepEqual([look.mini.paint, look.mini.finish, look.mini.hat, look.card.frame, look.card.foil, look.pet, look.herd.length, look.things.length], ["#112233", "candy", "none", "silver", "soft", "", 0, 1]);
+  assert.deepEqual([look.mini.paint, look.mini.finish, look.mini.hat, look.card.frame, look.card.foil, look.pet, look.herd.length, look.things.map((t) => t.k).join()], ["#112233", "candy", "none", "silver", "soft", "", 0, "chest,board"]);
   await sql.query("insert into squad_purse (account_id, bag) values ($1, $2::jsonb)", [r.id, JSON.stringify({ critters: { "alley-fox": 1 }, got: ["foil:waves"] })]);
   look = await saveLook(sql, await r.me(), want);
-  assert.deepEqual([look.mini.finish, look.mini.hat, look.card.foil, look.pet, look.herd.length, look.things.length], ["candy", "fox", "waves", "alley-fox", 1, 1]);
+  assert.deepEqual([look.mini.finish, look.mini.hat, look.card.foil, look.pet, look.herd.length, look.things.length], ["candy", "fox", "waves", "alley-fox", 1, 2]);
   assert.equal(readMini({ paint: "red;}", hat: "<b>" }).paint, EMPTY_MINI.paint);
   assert.equal(dress(readLook(want), { ...NOBODY, owner: true }).mini.finish, "gold");
   assert.equal((await readPage(sql, await r.me(), "jess"))?.look.mini.hat, "fox");

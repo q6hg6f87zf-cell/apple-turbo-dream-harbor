@@ -30,7 +30,7 @@ const IN: Record<string, Topic[]> = {
   arcade: [t("score", "My score didn't count", "I finished a game and my score wasn't saved. The game was "), t("sound", "No sound, or too much", "The sound in the game "), t("map", "The Star Map can't be solved", "I'm stuck on today's Star Map because ")],
   mini: [t("clothes", "Something looks wrong on Georgie", "On my Georgie, this doesn't look right: "), t("trip", "Georgie's trip", "Georgie went on a trip and ", "trips")],
   you: [t("picture", "My picture or ring", "I tried to change my picture and ", "picture")],
-  play: [t("porch", "Decorating my playground", "I was decorating my playground and ", "porch"), t("stuck", "Georgie got stuck", "Georgie got stuck when he was "), t("slow", "It's slow on my phone", "The playground runs slowly for me. My phone is ")],
+  play: [t("porch", "Decorating my playground", "I was decorating my playground and ", "porch"), t("board", "My bulletin board", "On my bulletin board, "), t("stuck", "Georgie got stuck", "Georgie got stuck when he was "), t("slow", "It's slow on my phone", "The playground runs slowly for me. My phone is ")],
   stories: [t("wont-play", "An episode won't play", "This episode won't play for me: "), t("place", "It lost my place", "It didn't remember where I was in ")],
   calendar: [t("time", "The time looks wrong", "The time shown for this event looks wrong: ")],
   world: [t("pin", "My light's in the wrong place", "On the map, my light is in the wrong place. It should be near ", "map"), t("slow", "It's slow on my phone", "The world runs slowly for me. My phone is ")],

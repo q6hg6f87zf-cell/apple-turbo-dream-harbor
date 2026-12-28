@@ -1,4 +1,5 @@
 import type { Profile } from "./shape";
+import { readFire, type Fire } from "./images";
 import { countryName } from "./places";
 import { chart } from "./stars";
 
@@ -126,19 +127,22 @@ export function withBasics(md: string, p: Profile, joined = ""): string {
 
 const KINDS: Record<string, Part> = { remember: "us", us: "us", private: "us", likes: "likes", like: "likes", dislikes: "likes", lore: "lore", campfire: "fire" };
 /** His notes to himself come at the end of what he says, and never reach the screen. */
-export function splitNotes(all: string): { said: string; notes: Jot[]; /** Goals and notes he's writing down for them. */ acts: { kind: string; text: string }[] } {
+export function splitNotes(all: string): { said: string; notes: Jot[]; /** Goals and notes he's writing down for them. */ acts: { kind: string; text: string }[]; /** Something he wants to draw. */ fire: Fire | null } {
+  let fire: Fire | null = null;
   const notes: Jot[] = [];
   const acts: { kind: string; text: string }[] = [];
-  const said = all.replace(/\[\[\s*(remember|us|private|likes?|dislikes|lore|campfire|change|forget|goal|note|done)\s*:\s*([^\]]{2,600})\]\]/gi, (_, k: string, n: string) => {
+  const said = all.replace(/\[\[\s*(remember|us|private|likes?|dislikes|lore|campfire|change|forget|goal|note|done|picture|repaint)\s*:\s*([^\]]{2,2200})\]\]/gi, (_, k: string, n: string) => {
     const kind = k.toLowerCase();
     const text = n.trim();
+    if (kind === "picture" || kind === "repaint") { fire ??= readFire(kind === "picture" ? "new" : "change", text); return ""; }
+    if (text.length > 600) return "";
     if (kind in KINDS) notes.push({ do: "add", part: KINDS[kind], text });
     else if (kind === "forget") notes.push({ do: "forget", text });
     else if (kind === "change") { const [from, to] = text.split(/\s*(?:->|=>|→)\s*/); if (from && to) notes.push({ do: "change", from, to }); }
     else acts.push({ kind, text });
     return "";
   }).replace(/\[\[[^\]]*$/, "").trimEnd();
-  return { said, notes: notes.slice(0, 5), acts: acts.slice(0, 3) };
+  return { said, notes: notes.slice(0, 5), acts: acts.slice(0, 3), fire };
 }
 /** How much of what's arrived so far is safe to show: everything up to where a note might be starting. */
 export function safeLength(all: string) {

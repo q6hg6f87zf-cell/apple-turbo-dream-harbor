@@ -23,7 +23,7 @@ const link = (src: string) => (src.startsWith("mine:") ? URL.createObjectURL(pad
 const blobOf = (c: HTMLCanvasElement, solid: boolean) => new Promise<Blob | null>((ok) => c.toBlob(ok, solid ? "image/jpeg" : "image/png", 0.92));
 
 /** Draw it, write it, cut it out and stick it down. He has eyes, so he'll say what he thinks it is. */
-export function Sketch({ close, show, post, mini, critters }: { close(): void; show(b: Blob, words: string): void; post(b: Blob): Promise<boolean>; mini: Mini; critters: string[] }) {
+export function Sketch({ close, show, post, pin, finish, mini, critters }: { /** Has it made into a finished picture. False if it couldn't be sent. */ finish?(b: Blob): Promise<boolean>; close(): void; show(b: Blob, words: string): void; post(b: Blob): Promise<boolean>; /** Up on their bulletin board. */ pin(b: Blob): Promise<"ok" | "full" | "stuck">; mini: Mini; critters: string[] }) {
   const c = useRef<HTMLCanvasElement>(null);
   const [page, setPage] = useState(pad.page);
   const [past, setPast] = useState<Page[]>([]);
@@ -188,7 +188,7 @@ export function Sketch({ close, show, post, mini, critters }: { close(): void; s
   useEffect(() => { const t = now.current.all.filter((l) => l.k === "words" && l.id !== on && !l.text.trim()); if (t.length) set({ ...now.current, all: now.current.all.filter((l) => !t.includes(l)) }, null); }, [on, set]);
   const back = (one: Page[], two: Page[], a: typeof setPast, b: typeof setAhead) => { const p = one[one.length - 1]; if (!p) return; b([...two, page]); a(one.slice(0, -1)); setOn(0); now.current = pad.page = p; setPage(p); };
 
-  const give = async (to: "tyrone" | "fire" | "save") => {
+  const give = async (to: "tyrone" | "fire" | "save" | "kiln" | "board") => {
     leave();
     const d = document.createElement("canvas"); d.width = W * DOT; d.height = H * DOT;
     const x = d.getContext("2d")!; x.scale(DOT, DOT);
@@ -196,6 +196,8 @@ export function Sketch({ close, show, post, mini, critters }: { close(): void; s
     const b = await blobOf(d, true);
     if (!b) return;
     if (to === "tyrone") { const t = told(now.current); return show(b, t ? `${tr("I made you something. What do you see?")} (${tr("The words on it say:")} ${t})` : tr("I made you something. What do you see?")); }
+    if (to === "kiln") { setNote("Carrying it to the kiln."); return setNote((await finish?.(b)) ? "" : "That didn't send. Try again."); }
+    if (to === "board") { setNote("Hanging it up."); return setNote({ ok: "It's on your bulletin board.", full: "Your board's full. Take something down first.", stuck: "That didn't go up. Try again." }[await pin(b)]); }
     if (to === "save") return void giveFile(b, "sketch.jpg");
     setNote("Hanging it by the fire.");
     setNote((await post(b)) ? "It's up at the campfire." : "That didn't send. Try again.");
@@ -251,12 +253,16 @@ export function Sketch({ close, show, post, mini, critters }: { close(): void; s
               {key("Undo", "M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6", () => back(past, ahead, setPast, setAhead), undefined, !past.length)}
               {key("Put it back", "M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6", () => back(ahead, past, setAhead, setPast), undefined, !ahead.length)}
               {key("Clear the page", "M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7", () => { set({ ...page, all: [] }); setTool("pen"); }, undefined, empty)}
-              <i />
-              <button type="button" className="b sec" disabled={empty} onClick={() => void give("save")}>Save it</button><button type="button" className="b sec" disabled={empty} onClick={() => void give("fire")}>Campfire</button>
+              <p className="sksaid" role="status">{note}</p>
             </div>
           )}
-          {!chosen && <button className="b pri wide-b" disabled={empty} onClick={() => void give("tyrone")}>Show Tyrone</button>}
-          {note && <p className="fine" role="status">{note}</p>}
+          {!chosen && (
+            <div className="skgive">
+              <button type="button" className="b sec" disabled={empty} onClick={() => void give("save")}>Save it</button><button type="button" className="b sec" disabled={empty} onClick={() => void give("fire")}>Campfire</button><button type="button" className="b sec" disabled={empty} onClick={() => void give("board")}>Pin it up</button>
+            </div>
+          )}
+          {!chosen && <div className="row2 kilnrow">{finish && <button className="b pri" disabled={empty} onClick={() => void give("kiln")}>Bring it to life</button>}<button className={finish ? "b sec" : "b pri"} disabled={empty} onClick={() => void give("tyrone")}>Show Tyrone</button></div>}
+          {chosen && note && <p className="fine" role="status">{note}</p>}
         </div>
       </div>
       <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e: { target: HTMLInputElement }) => { void photos(e.target.files); e.target.value = ""; }} />

@@ -134,7 +134,7 @@ test("a page shows only what its owner chose, and never the email", async () => 
 test("decorating is saved, bounded and cleaned", async () => {
   const a = await rider("jess");
   const look = await saveLook(sql, await a.me(), { sky: "ember", ink: "gold", pet: "alley-fox", motto: " Ride\u202e easy ", about: "x".repeat(999), things: [...Array(40)].map(() => ({ k: "lantern", x: 900, z: -5.128, s: 99, r: 400 })).concat([{ k: "../../etc", x: 1, z: 1, s: 1, r: 1 }]) });
-  assert.equal(look.things.length, MAX_THINGS);
+  assert.equal(look.things.length, MAX_THINGS + 1); // And the bulletin board, which doesn't count.
   assert.deepEqual(look.things[0], { k: "lantern", x: 6, z: -5.13, r: 360, s: 1.7 });
   assert.equal(look.about.length, 280);
   assert.equal(look.motto, "Ride easy");

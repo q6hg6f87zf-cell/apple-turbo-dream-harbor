@@ -35,7 +35,7 @@ export function understand(text: string, names: { id: string; kind: "meet" | "us
   return { do: "tell", id: hit ?? "what" };
 }
 /** What the free things are called. The rest have their names in the shop. */
-export const FREE_NAME: Record<string, string> = { lantern: "Lantern", chest: "Old chest", barrel: "Rain barrel", chair: "Porch chair", stump: "Stump", rocks: "Boulders", flowers: "Wildflowers", sapling: "Little pine" };
+export const FREE_NAME: Record<string, string> = { lantern: "Lantern", chest: "Old chest", barrel: "Rain barrel", chair: "Porch chair", stump: "Stump", rocks: "Boulders", flowers: "Wildflowers", sapling: "Little pine", board: "Bulletin board" };
 export const nameOf = (k: string) => FREE_NAME[k] ?? item(`prop:${k}`)?.name ?? "";
 /** How close he's got to one of them, from the days they've played. */
 export const closeness = (days: number) => (days >= BEST ? 3 : days >= FRIENDS ? 2 : days > 0 ? 1 : 0);
@@ -71,6 +71,7 @@ export const MEANT: Record<string, string> = {
   "t:chest": "He's hiding in it. You didn't see a thing.",
   "t:barrel": "There's nobody in the barrel. The barrel's giggling.",
   "t:chair": "He's keeping it warm for you.",
+  "t:board": "He says that one's his favourite. He's pointing at all of them.",
   "t:stump": "He's king of the stump. All bow.",
   "t:rocks": "Highest point for miles. He'd like it named after him.",
   "t:flowers": "He picked you out the best one. It's still in the ground.",

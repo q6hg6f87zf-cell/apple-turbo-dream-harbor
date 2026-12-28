@@ -1,6 +1,9 @@
-import type { Made, Making, Quota, Ratio, Size, Why } from "../lib/home/images";
+import type { Kind, Made, Making, Order, Quota, Why } from "../lib/home/images";
 import type { Ledger } from "../lib/home/images.server";
 import { practicePictures } from "./pretend-pictures";
+import { onWall, wallOf } from "./pretend-wall";
+import type { Board as Corkboard } from "../lib/home/board";
+import type { Wall } from "../lib/home/board.server";
 import type { Gif } from "../lib/home/gifs";
 import type { Ticket } from "../lib/home/tickets";
 import { countryName } from "../lib/home/places";
@@ -66,6 +69,13 @@ export async function getFolks(find: string): Promise<Folk[] | null> {
   const r = await call(`page?find=${encodeURIComponent(find)}`);
   return r.ok ? [...(r.folks as Folk[]), ...ty] : null;
 }
+// ---- bulletin boards ----
+const myself = () => { const k = stage.read()!; return { u: k.username, name: k.profile.callName, mini: k.look.mini, bag: pretend.club().bag, stats: pretend.stats() }; };
+const others = () => MADE_UP.map((m) => ({ u: m.dot.u, name: m.dot.name, mini: m.dot.mini }));
+/** Anybody's board, or yours. Null if there's nobody by that name, undefined if it couldn't be fetched. */
+export async function getWall(who = ""): Promise<Wall | null | undefined> { if (practice) { const w = stage.read() ? wallOf(who, myself(), others()) : null; return w?.me ? { ...w, board: { ...w.board, all: w.board.all.filter((u) => u.k !== "pic" || pretend.media(u.m)) } } : w; } const r = await call(`wall${who ? `?who=${encodeURIComponent(who)}` : ""}`); return r.ok ? (r.wall as Wall) : r.error === "nobody" ? null : undefined; }
+type WallAct = { do: "save"; board: Corkboard; rev: number } | { do: "stick"; who: string; stamp: string } | { do: "unstick"; who: string } | { do: "down"; who: string; id: number };
+export const onBoard = async (body: WallAct): Promise<Reply & { rev?: number }> => (practice ? (onWall(body as Record<string, unknown>, myself(), others()) as Reply & { rev?: number }) : (call("wall", body) as Promise<Reply & { rev?: number }>));
 export const onPage = (body: object) => (practice ? stage.onPage(body as Record<string, unknown>) : call("page", body));
 /** Where to find somebody's picture. In practice there's only yours, and it's kept right here. */
 export const faceOf = (username: string, face?: string) => (!face ? "" : face.startsWith("data:") ? face : `/api/home/face?who=${encodeURIComponent(username)}&v=${face}`);
@@ -132,16 +142,16 @@ export type FireAct = { do: "say"; text: string; to: number | null; media?: stri
   | { do: "poll"; question: string; options: string[]; minutes: number; many: boolean; secret: boolean } | { do: "vote"; id: string; pick: number } | { do: "endpoll" | "unsticker"; id: string } | { do: "sticker"; id: string; name: string };
 export const fire = (body: FireAct): Promise<Reply> => (practice ? pretend.onFire(body) : call("fire", body));
 
-// ---- the picture maker ----
+// ---- the Nightkiln ----
 export type PictureRoom = { on: boolean; quota: Quota; making: Making[]; mine?: Made[] };
 export const getPictures = async (mine = false): Promise<PictureRoom | null> => { if (practice) return practicePictures.room(); const r = await call(`image${mine ? "?mine=1" : ""}`); return r.ok ? (r as unknown as PictureRoom) : null; };
 export const pictureNow = async (key: string): Promise<{ one: { state: "held" | "done" | "failed"; why: Why | ""; photo: string | null; thread: string | null } | null; quota: Quota } | null> => { if (practice) return null; const r = await call(`image?key=${key}`); return r.ok ? (r as unknown as Awaited<ReturnType<typeof pictureNow>>) : null; };
-export const fixPrompt = (prompt: string): Promise<Reply> => (practice ? practicePictures.fix(prompt) : call("image", { do: "fix", prompt }));
+export const fixPrompt = (prompt: string, start: Kind = "new"): Promise<Reply> => (practice ? practicePictures.fix(prompt, start) : call("image", { do: "fix", prompt, start }));
 export const pictureLedger = async (): Promise<Ledger | null> => { if (practice) return practicePictures.ledger(); const r = await call("desk?pictures=1"); return r.ok ? (r.ledger as Ledger) : null; };
 export type Developed = { photo?: string; why?: Why; error?: string; quota?: Quota };
 /** Asks for one and waits. "dropped" means the line went, not that the picture did: ask `pictureNow`. */
-export async function makePicture(a: { key: string; prompt: string; size: Size; ratio: Ratio; thread: string | null }, onThread: (id: string) => void): Promise<Developed> {
-  if (practice) return practicePictures.make(a, (b) => pretend.keepMedia(b));
+export async function makePicture(a: Order & { key: string; thread: string | null }, onThread: (id: string) => void): Promise<Developed> {
+  if (practice) return practicePictures.make(a, (b) => pretend.keepMedia(b), pretend.media);
   let sent = false;
   try {
     const r = await fetch("/api/home/image", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ do: "make", ...a }) });
@@ -171,7 +181,27 @@ export async function makePicture(a: { key: string; prompt: string; size: Size; 
 }
 
 // ---- photos, stickers and voice ----
-export const mediaUrl = (id: string) => (practice ? pretend.media(id) : `/api/home/media?id=${id}`);
+/** Where a photo is. `small` is a light copy for lists and chats, or the real one if there isn't a light one yet. */
+export const mediaUrl = (id: string, small = false) => (practice ? pretend.media(id) : `/api/home/media?id=${id}${small ? "&s=1" : ""}`);
+/** A light copy, made here on the phone that already has the real one open. */
+async function lightCopy(img: CanvasImageSource, w: number, h: number): Promise<string | undefined> {
+  const k = Math.min(1, 720 / Math.max(w, h));
+  const c = document.createElement("canvas");
+  [c.width, c.height] = [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
+  const x = c.getContext("2d");
+  if (!x) return undefined;
+  x.imageSmoothingQuality = "high";
+  x.drawImage(img, 0, 0, c.width, c.height);
+  for (const q of [0.8, 0.62]) { const s = c.toDataURL("image/jpeg", q).split(",")[1]; if (s && s.length < 210_000) return s; }
+  return undefined;
+}
+const lightened = new Set<string>();
+/** After a picture's been seen in full once, its light copy goes up. Costs nothing, and only the first one counts. */
+export async function lighten(id: string, img: HTMLImageElement) {
+  if (practice || lightened.has(id) || !img.naturalWidth) return;
+  lightened.add(id);
+  try { const data = await lightCopy(img, img.naturalWidth, img.naturalHeight); if (data) await call("media", { do: "small", id, data }); } catch { /* The real one does the job. */ }
+}
 /** One frame of a GIF or a WebP as a JPEG, because that's all Tyrone's eyes can read. */
 async function stillOf(b: Blob): Promise<string | undefined> {
   try {
@@ -192,7 +222,9 @@ export async function sendMedia(b: Blob, size: { w?: number; h?: number; seconds
   if (practice) return { ok: true, id: pretend.keepMedia(b, size.name) };
   const still = b.type.startsWith("image/") && b.type !== "image/jpeg" && b.type !== "image/png" ? await stillOf(b) : undefined;
   const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => no(r.error); r.readAsDataURL(b); });
-  return call("media", { data, still, ...size }) as Promise<{ ok: true; id: string } | { ok: false; error: string }>;
+  let small: string | undefined;
+  if ((b.type === "image/jpeg" || b.type === "image/png") && b.size > 160_000) try { const i = await createImageBitmap(b); small = await lightCopy(i, i.width, i.height); } catch { /* No light copy, then. */ }
+  return call("media", { data, still, small, ...size }) as Promise<{ ok: true; id: string } | { ok: false; error: string }>;
 }
 
 // ---- what's on ----
@@ -379,10 +411,11 @@ export async function findTalk(words: string): Promise<{ id: string; title: stri
 }
 export const forgetThread = (id: string | "all") => (practice ? Promise.resolve({ ok: true } as Reply) : call("talk", { forget: id }));
 /** Says something to him. `onWords` runs as his answer comes in. */
-export async function ask(text: string, id: string | null, onWords: (t: string) => void, signal: AbortSignal, photo?: string): Promise<{ id: string | null; error?: string; /** Things he wrote in your memory. */ noted?: number; /** Goals and notes he wrote down or ticked. */ did?: string[] }> {
-  if (practice) return { id: null, error: "practice" };
+export async function ask(text: string, id: string | null, onWords: (t: string) => void, signal: AbortSignal, photo?: string): Promise<{ id: string | null; error?: string; /** Things he wrote in your memory. */ noted?: number; /** Goals and notes he wrote down or ticked. */ did?: string[]; /** A picture he's decided to make. */ fire?: Order }> {
+  if (practice) { const w = practicePictures.wish(text, photo); if (w) { onWords(w.said); return { id: null, fire: w.fire }; } return { id: null, error: "practice" }; }
   let noted = 0;
   let did: string[] | undefined;
+  let make: Order | undefined;
   let kept: string | null = id;
   let error: string | undefined;
   try {
@@ -398,7 +431,8 @@ export async function ask(text: string, id: string | null, onWords: (t: string) 
       const lines = rest.split("\n");
       rest = lines.pop() ?? "";
       for (const l of lines) {
-        const m = JSON.parse(l) as { t?: string; id?: string | null; error?: string; kept?: number; did?: string[] };
+        const m = JSON.parse(l) as { t?: string; id?: string | null; error?: string; kept?: number; did?: string[]; fire?: Order };
+        if (m.fire) make = m.fire;
         if (m.t) onWords(m.t);
         if (m.id !== undefined) kept = m.id;
         if (m.kept) noted = m.kept;
@@ -409,7 +443,7 @@ export async function ask(text: string, id: string | null, onWords: (t: string) 
   } catch {
     if (!signal.aborted) error = "unavailable";
   }
-  return { id: kept, error, noted, did };
+  return { id: kept, error, noted, did, fire: make };
 }
 export const alerts = (body?: object): Promise<Reply> => (practice ? Promise.resolve({ ok: false, error: "practice" }) : call("alerts", body));
 export const desk = (body?: object): Promise<Reply> => (practice ? pretend.desk(body as Record<string, unknown> | undefined) : call("desk", body));

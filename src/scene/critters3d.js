@@ -1,39 +1,64 @@
 // @ts-nocheck
 // Every Moon Critter, in the round. Each is a few soft shapes with its colours painted on, so a whole animal is six or seven draw calls.
 import { bake, cap, co, col, halo, PI, slab, sp, T, to, tube } from './kit.js';
+import { drift, grow } from './grow3d.js';
 
 const U = { t: { value: 0 } };
 const glowy = (c, s, k) => { const h = halo(c, s * .72, k * .8); h.material.depthTest = false; h.renderOrder = 4; return h; };
 let coat = null, shell = null, ink = null, shine = null, veil = null;
-/** Soft fur: a little grain, and light catching the edges. */
+/**
+ * Fur. The skin has a little grain and light catching its edges. Over it go a few see-through copies, each one further out and
+ * cut into strands, which is what makes it look soft. How long the strands are, and how much they glow, is written on every
+ * point of the shape (in the spare "uv" numbers), so a snout's short, a mane's long, and only what's magic shines.
+ */
+const NOISE = `float hh(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+float nn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}
+`;
+const HEAD = 'varying vec3 vO;varying float vG;\n';
+const RIM = 'float rim=pow(1.-saturate(dot(normalize(vNormal),normalize(vViewPosition))),2.6);outgoingLight+=(diffuseColor.rgb*.9+.06)*rim*.75+vColor*vG*(1.1+1.2*rim);\n#include <opaque_fragment>';
 const fur = () => coat ??= (() => {
   const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: .92 }); m.userData.own = 'fur';
-  m.onBeforeCompile = (s) => { s.vertexShader = 'varying vec3 vO;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;');
-    s.fragmentShader = 'varying vec3 vO;\nfloat hh(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}\nfloat nn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat gr=nn(vO*vec3(46.,20.,46.))*.6+nn(vO*vec3(95.,44.,95.))*.4;diffuseColor.rgb*=.8+.4*gr;').replace('#include <opaque_fragment>', 'float rim=pow(1.-saturate(dot(normalize(vNormal),normalize(vViewPosition))),2.6);outgoingLight+=(diffuseColor.rgb*.9+.06)*rim*.75;\n#include <opaque_fragment>'); };
-  return m;
+  m.onBeforeCompile = (s) => { s.vertexShader = HEAD + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;vG=uv.y;');
+    s.fragmentShader = HEAD + NOISE + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat gr=nn(vO*vec3(46.,20.,46.))*.6+nn(vO*vec3(95.,44.,95.))*.4;diffuseColor.rgb*=.78+.4*gr;').replace('#include <opaque_fragment>', RIM); };
+  m.customProgramCacheKey = () => 'fur2'; return m;
 })();
+const layers = new Map();
+/** The strands, in `n` layers. */
+const strands = (n) => layers.get(n) ?? (() => {
+  const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: .7 }); m.userData.own = 'strands' + n;
+  m.onBeforeCompile = (s) => { s.uniforms.wind = drift.t; const H = HEAD + 'varying float vH;\n';
+    s.vertexShader = 'uniform float wind;\n' + H + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\nvO=position;vG=uv.y;vH=(float(gl_InstanceID)+1.)/${n}.;{float L=uv.x,b=vH*vH;transformed+=normal*L*vH+vec3(sin(wind*1.7+position.z*9.)*.10,-.36,-.46)*L*b;}`);
+    s.fragmentShader = H + NOISE + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nvec3 q=vO*vec3(175.,150.,175.),c=floor(q);float r1=hh(c),tall=.38+.62*r1,d=length(fract(q)-.5-(vec3(hh(c+1.7),hh(c+3.1),hh(c+5.3))-.5)*.55);if(vH>tall||d>mix(.74,.16,vH/tall))discard;diffuseColor.rgb*=mix(.62,1.16,vH)*(.86+.28*r1)*(.82+.36*nn(vO*vec3(22.,14.,22.)));').replace('#include <opaque_fragment>', RIM); };
+  m.customProgramCacheKey = () => 'strands' + n; layers.set(n, m); return m;
+})();
+/** Puts the strands on everything furry in there. */
+const comb = (o, n) => { const all = []; o.traverse(x => { if (x.isMesh && x.material === coat) all.push(x); }); for (const x of all) { const q = new T.InstancedMesh(x.geometry, strands(n), n), id = new T.Matrix4(); for (let i = 0; i < n; i++) q.setMatrixAt(i, id); q.receiveShadow = true; q.castShadow = false; q.renderOrder = 1; q.frustumCulled = false; q.userData.strands = true; x.parent.add(q); } };
 /** Hard and glossy, for beetles and beaks. */
-const gloss = () => shell ??= (() => { const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: .2, metalness: .35, envMapIntensity: 1.7 }); m.userData.own = 'gloss'; return m; })();
+const gloss = () => shell ??= (() => { const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: .2, metalness: .35, envMapIntensity: 1.7 }); m.userData.own = 'gloss'; m.onBeforeCompile = (s) => { s.vertexShader = 'varying float vG;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvG=uv.y;'); s.fragmentShader = 'varying float vG;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'float rim=pow(1.-saturate(dot(normalize(vNormal),normalize(vViewPosition))),2.2);outgoingLight+=(.5+.5*cos(6.2832*(rim*.9+vec3(0.,.33,.67)+vColor.g*.3)))*rim*.32+vColor*vG*(1.1+rim);\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'gloss2'; return m; })();
 const dark = () => ink ??= (() => { const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: .05, envMapIntensity: 1.6 }); m.userData.own = 'ink'; return m; })();
 const lit = () => shine ??= (() => { const m = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); m.userData.own = 'lit'; return m; })();
 const wingM = () => veil ??= (() => { const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: .25, transparent: true, opacity: .62, side: T.DoubleSide, depthWrite: false, envMapIntensity: 1.5 }); m.userData.own = 'veil'; return m; })();
 
 /** Paints a shape: `under` shows on whatever faces down, `at` can change the colour spot by spot. */
-function tint(g, c, under, at) {
-  const p = g.attributes.position, n = g.attributes.normal, C = new Float32Array(p.count * 3), a = col(c), b = col(under ?? c), k = new T.Color(), v = new T.Vector3();
-  for (let i = 0; i < p.count; i++) { const y = n.getY(i); k.copy(b).lerp(a, Math.min(1, Math.max(0, (y + .55) / .6))); if (at) { v.fromBufferAttribute(p, i); const o = at(v, n.getX(i), y, n.getZ(i)); if (o) k.lerp(col(o[0]), o[1] ?? 1); } k.toArray(C, i * 3); }
-  g.setAttribute('color', new T.BufferAttribute(C, 3)); return g;
+function tint(g, c, under, at, len = 0) {
+  const p = g.attributes.position, n = g.attributes.normal, C = new Float32Array(p.count * 3), X = new Float32Array(p.count * 2), a = col(c), b = col(under ?? c), k = new T.Color(), v = new T.Vector3();
+  for (let i = 0; i < p.count; i++) { const y = n.getY(i); k.copy(b).lerp(a, Math.min(1, Math.max(0, (y + .55) / .6))); if (at) { v.fromBufferAttribute(p, i); const o = at(v, n.getX(i), y, n.getZ(i)); if (o) k.lerp(col(o[0]), o[1] ?? 1); } k.toArray(C, i * 3); X[i * 2] = len; }
+  g.setAttribute('color', new T.BufferAttribute(C, 3)); g.setAttribute('uv', new T.BufferAttribute(X, 2)); return g;
 }
+/** Which one's being built, and how grown it is. */
+const now = { k: '', lv: 1, len: .015, n: 6 };
 /** A creature being put together: named parts that move on their own, each with its own joint. */
 class Beast {
   constructor() { this.root = new T.Group(); this.p = {}; this.g = {}; }
   joint(n, x, y, z, on) { const a = new T.Group(), b = new T.Group(); a.position.set(x, y, z); a.add(b); this.p[n] = a; this.g[n] = b; (on ? this.p[on] : this.root).add(a); return this; }
-  add(n, g, c, x = 0, y = 0, z = 0, r = [0, 0, 0], s = 1, o = {}) { const m = new T.Mesh(tint(g, c, o.under, o.at), (o.m ?? fur)()); m.position.set(x, y, z); m.rotation.set(...r); if (Array.isArray(s)) m.scale.set(...s); else m.scale.setScalar(s); m.castShadow = !m.material.transparent && o.m !== lit; m.receiveShadow = m.castShadow; this.g[n].add(m); return this; }
+  add(n, g, c, x = 0, y = 0, z = 0, r = [0, 0, 0], s = 1, o = {}) { if (o.rot !== undefined) { g.rotateX(r[0]); g.rotateZ(o.rot - PI / 2); r = [0, 0, 0]; } const m = new T.Mesh(tint(g, c, o.under, o.at, (o.len ?? 1) * now.len), (o.m ?? fur)()); m.position.set(x, y, z); m.rotation.set(...r); if (Array.isArray(s)) m.scale.set(...s); else m.scale.setScalar(s); m.castShadow = !m.material.transparent && o.m !== lit; m.receiveShadow = m.castShadow; this.g[n].add(m); return this; }
   /** Big wet eyes with a light in them. */
   eyes(n, x, y, z, r, iris = '#2a1a10', turn = .32, white = false) { for (const s of [-1, 1]) { const q = new T.Group(); q.position.set(s * x, y, z); q.rotation.y = s * turn; const put = (g, c, a, b, d, sc, m) => { const o = new T.Mesh(tint(g, c), m()); o.position.set(a, b, d); o.scale.set(...sc); q.add(o); }; if (white) put(sp(r * 1.18, 16), white === true ? '#fffaf0' : white, 0, 0, -r * .25, [1, 1.08, .7], fur); put(sp(r, 18), iris, 0, 0, 0, [1, 1.12, .62], dark); put(sp(r * .62, 14), '#07060c', 0, 0, r * .28, [1, 1.12, .62], dark); put(sp(r * .3, 8), '#ffffff', -r * .3, r * .42, r * .62, [1, 1, .5], lit); put(sp(r * .15, 8), '#ffffff', r * .3, -r * .3, r * .66, [1, 1, .5], lit); this.g[n].add(q); } return this; }
   done(spec) {
+    const more = grow(this, now.k, now.lv, { fur, gloss, lit });
     for (const [n, g] of Object.entries(this.g)) { const kids = g.children.length ? bake(g) : null; g.clear(); if (kids) while (kids.children.length) g.add(kids.children[0]); void n; }
-    return { root: this.root, p: this.p, h: .7, r: .32, fly: 0, ...spec };
+    const o = { root: this.root, p: this.p, h: .7, r: .32, fly: 0, ...spec };
+    o.more = more?.(o); if (now.n) comb(this.root, now.n); return o;
   }
 }
 /** A tail or a neck: one smooth shape that's fatter in the middle. */
@@ -49,43 +74,45 @@ const walk = (o, t, go) => { const k = t * 11; ['a', 'b', 'c', 'd'].forEach((n, 
 
 /** Anything on four legs. */
 function quad(s) {
-  const b = new Beast(), L = s.L ?? .3, H = s.H ?? .19, wd = s.wd ?? .17, lg = s.leg ?? .2, y = lg + H * .75, hr = s.head ?? .2, un = s.under ?? s.c, hy = y + (s.neck ?? .16), hz = L * .8 + (s.fwd ?? .04);
+  const H = s.H ?? .19; now.len = Math.min(.034, Math.max(.013, H * (s.fur ?? .13))) * (.72 + now.lv * .055); const b = new Beast(), L = s.L ?? .3, wd = s.wd ?? .17, lg = s.leg ?? .2, y = lg + H * .75, hr = s.head ?? .2, un = s.under ?? s.c, hy = y + (s.neck ?? .16), hz = L * .8 + (s.fwd ?? .04);
   b.joint('body', 0, 0, 0).joint('head', 0, hy, hz, 'body').joint('tail', 0, y + H * .35, -L * .92, 'body');
   b.add('body', ell(1), s.c, 0, y, 0, [0, 0, 0], [wd, H, L], { under: un, at: s.coat }).add('body', ell(1), s.c, 0, y + H * .12, L * .5, [-.5, 0, 0], [wd * .94, H * 1.02, H * .95], { under: s.chest ?? un, at: s.coat });
   if (s.chest) b.add('body', ell(1), s.chest, 0, y - H * .05, L * .86, [-.25, 0, 0], [wd * .72, H * .86, H * .42]);
   if (s.hump) b.add('body', ell(1), s.c, 0, y + H * .6, L * .36, [0, 0, 0], [wd * .7, H * .62, L * .42], { at: s.coat });
-  for (const [n, x, z] of [['a', -1, .62], ['b', 1, .62], ['c', -1, -.62], ['d', 1, -.62]]) { b.joint(n, x * wd * .62, lg + .02, z * L, 'body'); const lr = s.legR ?? .055, ft = s.feet ?? s.c; b.add(n, cap(lr, lg * .72, 10), s.legs ?? s.c, 0, -lg * .42, 0, [0, 0, 0], 1, { at: (v) => (s.sock && v.y < lg * .02 ? [ft, 1] : null) }).add(n, ell(1), ft, 0, -lg + lr * .55, lr * .55, [0, 0, 0], [lr * 1.18, lr * .74, lr * 1.55], { m: s.hoof ? gloss : fur }); }
-  b.add('head', ell(1), s.c, 0, 0, 0, [0, 0, 0], [hr * (s.hw ?? 1), hr * (s.hh ?? .94), hr * (s.hl ?? .94)], { under: s.jaw ?? un, at: s.face });
+  for (const [n, x, z] of [['a', -1, .62], ['b', 1, .62], ['c', -1, -.62], ['d', 1, -.62]]) { b.joint(n, x * wd * .62, lg + .02, z * L, 'body'); const lr = s.legR ?? .055, ft = s.feet ?? s.c; b.add(n, cap(lr, lg * .72, 10), s.legs ?? s.c, 0, -lg * .42, 0, [0, 0, 0], 1, { len: .5, at: (v) => (s.sock && v.y < lg * .02 ? [ft, 1] : null) }).add(n, ell(1), ft, 0, -lg + lr * .55, lr * .55, [0, 0, 0], [lr * 1.18, lr * .74, lr * 1.55], { m: s.hoof ? gloss : fur, len: .35 }); }
+  b.add('head', ell(1), s.c, 0, 0, 0, [0, 0, 0], [hr * (s.hw ?? 1), hr * (s.hh ?? .94), hr * (s.hl ?? .94)], { under: s.jaw ?? un, at: s.face, len: .5 });
   if (s.cheeks) for (const x of [-1, 1]) b.add('head', ell(1), s.cheeks, x * hr * .56, -hr * .32, hr * .36, [0, 0, 0], [hr * .5, hr * .42, hr * .46]);
-  const [sl, sr, sc] = s.snout ?? [.1, .09, un]; b.add('head', ell(1), sc, 0, -hr * .26, hr * .78 + sl * .3, [.1, 0, 0], [sr * 1.12, sr * .86, sl], { under: s.jaw ?? sc }); b.add('head', ell(1), s.nose ?? '#1c1218', 0, -hr * .26 + sr * .5, hr * .78 + sl * 1.2, [0, 0, 0], [sr * .36, sr * .26, sr * .24], { m: dark });
+  const [sl, sr, sc] = s.snout ?? [.1, .09, un]; b.add('head', ell(1), sc, 0, -hr * .26, hr * .78 + sl * .3, [.1, 0, 0], [sr * 1.12, sr * .86, sl], { under: s.jaw ?? sc, len: .22 }); b.add('head', ell(1), s.nose ?? '#1c1218', 0, -hr * .26 + sr * .5, hr * .78 + sl * 1.2, [0, 0, 0], [sr * .36, sr * .26, sr * .24], { m: dark });
   b.eyes('head', hr * (s.ex ?? .48), hr * (s.ey ?? .16), hr * (s.ez ?? .74), hr * (s.er ?? .23), s.iris);
   for (const x of [-1, 1]) {
     const e = s.ears ?? 'tri', h = s.earH ?? .16, w = s.earW ?? .075; b.joint(x < 0 ? 'el' : 'er', x * hr * .56, hr * .66, -hr * .05, 'head'); const n = x < 0 ? 'el' : 'er';
-    if (e === 'tri' || e === 'tuft') { b.add(n, ear(w, h), s.earC ?? s.c, 0, h * .42, 0, [-.1, x * .25, -x * .24]).add(n, ear(w * .62, h * .72), s.inner ?? '#f0a8a0', x * .003, h * .36, .02, [-.1, x * .25, -x * .24]); if (e === 'tuft') b.add(n, co(.014, .1, 6), '#1c1218', x * .03, h * 1.0, 0, [-.1, 0, -x * .24]); }
-    if (e === 'long') b.add(n, ell(1), s.earC ?? s.c, 0, h * .5, 0, [-.18, 0, -x * .16], [w * .62, h * .62, .032], { at: (v) => (v.y > .72 && s.tip ? [s.tip, 1] : null) }).add(n, ell(1), s.inner ?? '#f0b4ac', x * .002, h * .46, .022, [-.18, 0, -x * .16], [w * .36, h * .46, .02]);
-    if (e === 'round') b.add(n, ell(1), s.earC ?? s.c, x * .02, h * .24, 0, [0, 0, 0], [w, w, .034]).add(n, ell(1), s.inner ?? '#e8a89c', x * .02, h * .22, .024, [0, 0, 0], [w * .6, w * .6, .02]);
+    if (e === 'tri' || e === 'tuft') { b.add(n, ear(w, h), s.earC ?? s.c, 0, h * .42, 0, [-.1, x * .25, -x * .24], 1, { len: .4 }).add(n, ear(w * .62, h * .72), s.inner ?? '#f0a8a0', x * .003, h * .36, .02, [-.1, x * .25, -x * .24], 1, { len: .25 }); if (e === 'tuft') b.add(n, co(.014, .1, 6), '#1c1218', x * .03, h * 1.0, 0, [-.1, 0, -x * .24]); }
+    if (e === 'long') b.add(n, ell(1), s.earC ?? s.c, 0, h * .5, 0, [-.18, 0, -x * .16], [w * .62, h * .62, .032], { len: .4, at: (v) => (v.y > .72 && s.tip ? [s.tip, 1] : null) }).add(n, ell(1), s.inner ?? '#f0b4ac', x * .002, h * .46, .022, [-.18, 0, -x * .16], [w * .36, h * .46, .02], { len: .2 });
+    if (e === 'round') b.add(n, ell(1), s.earC ?? s.c, x * .02, h * .24, 0, [0, 0, 0], [w, w, .034], { len: .35 }).add(n, ell(1), s.inner ?? '#e8a89c', x * .02, h * .22, .024, [0, 0, 0], [w * .6, w * .6, .02], { len: .15 });
     if (e === 'side') b.add(n, ell(1), s.earC ?? s.c, x * .09, -.02, 0, [0, 0, -x * .35], [.1, .035, .05], { under: '#d8a890' });
   }
   const tl = s.tail ?? 'fluff', tc = s.tailC ?? s.c;
-  if (tl === 'fluff') { const S = s.tailS ?? 1, tip = s.tailTip ?? tc, body = s.tailMix; b.add('tail', plume([[0, 0, .03], [0, .03 * S, -.1 * S], [0, .13 * S, -.22 * S], [0, .27 * S, -.27 * S], [0, .4 * S, -.23 * S], [0, .46 * S, -.17 * S]], [.03, .07 * S, .105 * S, .11 * S, .07 * S, .004]), tc, 0, 0, 0, [0, 0, 0], 1, { at: (v) => (v.y > (.31 + Math.sin(v.x * 60 + v.z * 40) * .018) * S ? [tip, 1] : body ? body(v) : null) }); }
+  if (tl === 'fluff') { const S = s.tailS ?? 1, tip = s.tailTip ?? tc, body = s.tailMix; b.add('tail', plume([[0, 0, .03], [0, .03 * S, -.1 * S], [0, .13 * S, -.22 * S], [0, .27 * S, -.27 * S], [0, .4 * S, -.23 * S], [0, .46 * S, -.17 * S]], [.03, .07 * S, .105 * S, .11 * S, .07 * S, .004]), tc, 0, 0, 0, [0, 0, 0], 1, { len: 1.5, at: (v) => (v.y > (.31 + Math.sin(v.x * 60 + v.z * 40) * .018) * S ? [tip, 1] : body ? body(v) : null) }); }
   if (tl === 'bob') b.add('tail', ell(.07), tc, 0, 0, -.02);
-  if (tl === 'thin') b.add('tail', tube([[0, 0, 0], [0, .02, -.12], [.03, .12, -.22], [.02, .26, -.24], [-.02, .34, -.19]], s.tailR ?? .03, 20, 8), tc, 0, 0, 0, [0, 0, 0], 1, { at: s.rings ? (v) => (Math.floor((v.y - v.z) * 16) % 2 ? [s.rings, 1] : null) : null });
+  if (tl === 'thin') b.add('tail', tube([[0, 0, 0], [0, .02, -.12], [.03, .12, -.22], [.02, .26, -.24], [-.02, .34, -.19]], s.tailR ?? .03, 20, 8), tc, 0, 0, 0, [0, 0, 0], 1, { len: (s.tailR ?? .03) < .02 ? .1 : .6, at: s.rings ? (v) => (Math.floor((v.y - v.z) * 16) % 2 ? [s.rings, 1] : null) : null });
   if (tl === 'paddle') b.add('tail', tube([[0, 0, 0], [0, -.05, -.14], [0, -.1, -.28], [0, -.1, -.42]], .055, 16, 10), tc, 0, 0, 0, [0, 0, 0], [1.1, .8, 1], { under: un });
   s.more?.(b, { y, hr, hy, hz, L, H, wd });
+  b.A = { fam: 'quad', c: [0, y, 0], R: [wd, H, L], s: Math.max(.62, L * 2.6 + hr), top: ['head', 0, hr * .86, hr * .1], neck: [0, y + H * .42 + (s.neck ?? .16) * .18, L * .74], neckR: Math.max(wd * .78, hr * .72), ring: [y + (hy - y) * .46, L * .5 + (hz - L * .5) * .46, -Math.atan2(hy - y, Math.max(.02, hz - L * .5)), Math.max(hr * .74, wd * .8)], ruff: s.cheeks ?? s.chest ?? un, c2: s.c, coat: s.c, lg, lr: s.legR ?? .055, hr, len: now.len };
   const o = b.done({ h: hy + hr, r: L + .1, y0: 0, wag: s.wag, ...s.spec }); o.step = (t, dt, go) => { walk(o, t, go); if (o.p.el) { const f = Math.max(0, Math.sin(t * .9) - .93) * 5; o.p.el.rotation.z = f; o.p.er.rotation.z = -f * .6; } s.step?.(o, t, dt, go); }; return o;
 }
 /** Anything with feathers. */
 function bird(s) {
-  const b = new Beast(), S = s.S ?? 1, lg = s.leg ?? .12; b.joint('body', 0, lg, 0).joint('head', 0, .27 * S, .07 * S, 'body').joint('wl', -.13 * S, .17 * S, 0, 'body').joint('wr', .13 * S, .17 * S, 0, 'body').joint('tail', 0, .06 * S, -.14 * S, 'body');
+  now.len = .013 * (s.S ?? 1) * (.75 + now.lv * .05); const b = new Beast(), S = s.S ?? 1, lg = s.leg ?? .12; b.joint('body', 0, lg, 0).joint('head', 0, .27 * S, .07 * S, 'body').joint('wl', -.13 * S, .17 * S, 0, 'body').joint('wr', .13 * S, .17 * S, 0, 'body').joint('tail', 0, .06 * S, -.14 * S, 'body');
   b.add('body', ell(1), s.c, 0, .13 * S, 0, [s.tilt ?? -.32, 0, 0], [.14 * S, .19 * S, .15 * S], { under: s.belly, at: (v, x, y, z) => (z > .25 && v.y < .7 ? [s.belly, Math.min(1, (z - .25) * 3)] : s.bars && Math.sin(v.y * 26) > .4 ? [s.bars, .6] : null) });
-  b.add('head', ell(1), s.headC ?? s.c, 0, 0, 0, [0, 0, 0], [.125 * S, .115 * S, .115 * S], { under: s.chin ?? s.belly, at: s.face });
-  if (s.discs) for (const x of [-1, 1]) b.add('head', ell(1), s.discs, x * .052 * S, .005, .07 * S, [0, x * .4, 0], [.066 * S, .074 * S, .035 * S], { at: (v) => (Math.hypot(v.x, v.y) > .82 ? [s.discE ?? s.c, .8] : null) });
+  b.add('head', ell(1), s.headC ?? s.c, 0, 0, 0, [0, 0, 0], [.125 * S, .115 * S, .115 * S], { len: .7, under: s.chin ?? s.belly, at: s.face });
+  if (s.discs) for (const x of [-1, 1]) b.add('head', ell(1), s.discs, x * .052 * S, .005, .07 * S, [0, x * .4, 0], [.066 * S, .074 * S, .035 * S], { len: .2, at: (v) => (Math.hypot(v.x, v.y) > .82 ? [s.discE ?? s.c, .8] : null) });
   b.eyes('head', (s.discs ? .054 : .062) * S, .015 * S, (s.discs ? .1 : .082) * S, (s.er ?? .03) * S, s.iris, s.discs ? .25 : .55);
   const [bl, br, bc] = s.beak; b.add('head', co(br, bl, 12), bc, 0, -.025 * S, .11 * S + bl * .4, [PI / 2 + (s.hook ? .5 : .12), 0, 0], [1, 1, .8], { m: gloss });
-  for (const [n, x] of [['wl', -1], ['wr', 1]]) b.add(n, ell(1), s.wing ?? s.c, x * .012, -.07 * S, -.03 * S, [.35, 0, x * .1], [.032 * S, .15 * S, .1 * S], { at: (v) => (v.y < -.25 ? [s.tips ?? s.wing ?? s.c, .85] : s.bars && Math.sin(v.y * 14) > .5 ? [s.bars, .5] : null) });
-  for (const x of [-1, 0, 1]) b.add('tail', ell(1), s.tips ?? s.wing ?? s.c, x * .035 * S, -.03, -.08 * S, [1.0, x * .2, 0], [.03 * S, .12 * S, .012]);
-  for (const [n, x] of [['a', -1], ['b', 1]]) { b.joint(n, x * .055 * S, lg + .01, .01); b.add(n, cap(.011 * S, lg * .8, 6), s.legC ?? '#4a3a34', 0, -lg * .5, 0); for (const q of [-.5, 0, .5]) b.add(n, cap(.009 * S, .045 * S, 6), s.legC ?? '#4a3a34', Math.sin(q) * .03, -lg, .025, [PI / 2, 0, -q]); }
+  for (const [n, x] of [['wl', -1], ['wr', 1]]) b.add(n, ell(1), s.wing ?? s.c, x * .012, -.07 * S, -.03 * S, [.35, 0, x * .1], [.032 * S, .15 * S, .1 * S], { len: .55, at: (v) => (v.y < -.25 ? [s.tips ?? s.wing ?? s.c, .85] : s.bars && Math.sin(v.y * 14) > .5 ? [s.bars, .5] : null) });
+  for (const x of [-1, 0, 1]) b.add('tail', ell(1), s.tips ?? s.wing ?? s.c, x * .035 * S, -.03, -.08 * S, [1.0, x * .2, 0], [.03 * S, .12 * S, .012], { len: .3 });
+  for (const [n, x] of [['a', -1], ['b', 1]]) { b.joint(n, x * .055 * S, lg + .01, .01); b.add(n, cap(.011 * S, lg * .8, 6), s.legC ?? '#4a3a34', 0, -lg * .5, 0, [0, 0, 0], 1, { len: .1 }); for (const q of [-.5, 0, .5]) b.add(n, cap(.009 * S, .045 * S, 6), s.legC ?? '#4a3a34', Math.sin(q) * .03, -lg, .025, [PI / 2, 0, -q], 1, { len: 0 }); }
   s.more?.(b, S);
+  b.A = { fam: 'bird', c: [0, .13 * S, 0], R: [.14 * S, .19 * S, .15 * S], s: .62 * S, top: ['head', 0, .11 * S, 0], neck: [0, .205 * S, .035 * S], neckR: .118 * S, ring: [.198 * S, .022 * S, -PI / 2 + .16, (s.owl ? .132 : .112) * S], ruff: s.belly, c2: s.headC ?? s.c, coat: s.wing ?? s.c, len: now.len };
   const o = b.done({ h: lg + .4 * S, r: .2, ...s.spec }); o.step = (t, dt, go) => { const hop = go > .1 ? Math.abs(Math.sin(t * 8)) : 0; o.p.body.position.y = lg + hop * .07 + Math.sin(t * 2.4) * .004; o.root.children[0].rotation.x = 0; const f = go > .1 || o.flap ? Math.sin(t * 26) * .9 + .9 : Math.max(0, Math.sin(t * .6) - .94) * 14; o.p.wl.rotation.z = -f; o.p.wr.rotation.z = f; const turn = Math.round(Math.sin(t * .8 + (s.seed ?? 0)) * 2) / 2; o.hy = (o.hy ?? 0) + ((o.look ?? turn * (s.owl ? 1.5 : .7)) - (o.hy ?? 0)) * Math.min(1, dt * 9); o.p.head.rotation.y = o.hy; o.p.head.rotation.z = Math.sin(t * .5) * .12; o.p.head.rotation.x = (o.nod ?? 0) + Math.sin(t * 1.3) * .04; }; return o;
 }
 /** Little ones with six legs or eight. */
@@ -136,6 +163,16 @@ const make = {
   'little-moon': () => { const b = new Beast(); b.joint('body', 0, 0, 0); const s = new T.Shape(); s.absarc(0, 0, .27, PI * .3, PI * 1.7, false); s.absarc(.13, 0, .215, PI * 1.62, PI * .38, true); b.add('body', slab(s, .09, .04), '#ffe9a0', .06, 0, 0, [0, 0, -.35], 1, { m: lit, under: '#ffc85a' }); for (const [x, y] of [[-.1, .05], [.0, .01]]) b.add('body', new T.TorusGeometry(.024, .007, 8, 14, PI).rotateZ(PI), '#7a4a1a', x, y, .098, [0, 0, 0], 1, { m: dark }); b.add('body', ell(1), '#ff9a8a', -.13, -.02, .088, [0, 0, 0], [.024, .014, .01]).add('body', ell(1), '#ff9a8a', .015, -.05, .092, [0, 0, 0], [.024, .014, .01]); const h = glowy('#ffe08a', 2.4, .75); b.root.add(h); const o = b.done({ h: .55, r: .3, fly: 1.15, light: '#ffe29a' }); o.step = (t) => { o.p.body.position.y = Math.sin(t * .9) * .09; o.p.body.rotation.z = Math.sin(t * .6) * .16; h.scale.setScalar(2.3 + Math.sin(t * 1.1) * .18); }; return o; },
 };
 export const KINDS = Object.keys(make).filter(k => k !== 'jm');
-/** One of them, alive: `root` to put somewhere, `step(t, dt, going)` to move it. */
-export function critter3d(k) { const o = make[k]?.(); if (o) { o.k = k; o.y0 ??= 0; } return o ?? null; }
+/** How big it stands at each level. A new one's small, and a grown one looks you in the eye. */
+const SIZE = [0, .84, .89, .93, .97, 1, 1.03, 1.06, 1.09, 1.12, 1.16];
+/** One of them, alive: `root` to put somewhere, `step(t, dt, going)` to move it. `level` is how grown it is, 1 to 10. */
+export function critter3d(k, level = 1, layers = 6) {
+  now.k = k; now.n = layers; now.lv = Math.min(10, Math.max(1, Math.round(level) || 1)); now.len = .014; const o = make[k]?.(); if (!o) return null;
+  const z = SIZE[now.lv], step = o.step, inner = o.root, root = new T.Group(); inner.scale.setScalar(z); root.add(inner); Object.assign(o, { k, level: now.lv, root, h: o.h * z, r: o.r * z }); o.y0 ??= 0;
+  // A young one's all eyes.
+  if (now.lv < 3 && o.p.head) o.p.head.scale.setScalar(1.1 - (now.lv - 1) * .05);
+  o.step = (t, dt, go) => { step(t, dt, go); o.more?.(t); }; return o;
+}
+/** Takes the strands off, for a phone that's struggling. Everything else about them stays. */
+export const plain = (root, yes) => root.traverse(x => { if (x.userData.strands) x.visible = !yes; });
 export { U as CRITTER_TIME };

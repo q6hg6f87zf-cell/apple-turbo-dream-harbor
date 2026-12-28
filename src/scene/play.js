@@ -1,6 +1,7 @@
 // @ts-nocheck
 // The playground. One Georgie with a mind of his own, whoever's come to stay, everything they've put up, and the island it all stands on.
-import { critter3d } from './critters3d.js';
+import { critter3d, plain as shorn } from './critters3d.js';
+import { fitter } from './fit.js';
 import { col, halo, me, PI, sp, T, scrap, M } from './kit.js';
 import { light, makeMini, U as MT } from './mini.js';
 import { between, hourNow, lightAt, NIGHT, newLight, PACE } from '../lib/home/hours';
@@ -19,12 +20,12 @@ const same = (o) => JSON.stringify(o);
  * `bubble` is a page element that follows his head.
  */
 export async function makePlayground(canvas, opts) {
-  const { on = () => {}, bubble = null, calm = false, mine = true, sway = true } = opts;
-  const gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const { on = () => {}, bubble = null, calm = false, mine = true, sway = true, light: easy = false } = opts;
+  const gl = new T.WebGLRenderer({ canvas, antialias: !easy, powerPreference: 'high-performance' }), fit = fitter(gl, canvas);
   gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.14; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap; gl.setClearColor('#050816');
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(42, 1, .1, 140), U = { t: { value: 0 }, gp: { value: V(0, 0, 0) }, px: { value: 300 } };
   light(gl, scene, .5); scene.traverse(o => { if (o.isLight) o.intensity *= .35; }); const hemi = scene.children.find(o => o.isHemisphereLight), studio = scene.children.filter(o => o.isDirectionalLight).map(o => [o, o.intensity]); scene.fog = new T.FogExp2('#000', 0);
-  const key = new T.DirectionalLight('#c4d4ff', 1.75); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 26 }); key.shadow.normalBias = .035; key.shadow.radius = 3; key.shadow.intensity = .82;
+  const key = new T.DirectionalLight('#c4d4ff', 1.75); key.castShadow = true; key.shadow.mapSize.set(easy ? 512 : 1024, easy ? 512 : 1024); Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 26 }); key.shadow.normalBias = .035; key.shadow.radius = 3; key.shadow.intensity = .82;
   const back = new T.DirectionalLight('#9ab8ff', 1.5); back.position.set(6, 5, -8); const face = new T.PointLight('#ffe6c8', 2.1, 5, 1.6); scene.add(key, key.target, back, face);
   const lamps = [0, 1, 2].map(() => { const p = new T.PointLight('#fff', 0, 6.5, 1.5); scene.add(p); return p; });
   const plot = makePlot(scene, U);
@@ -42,7 +43,9 @@ export async function makePlayground(canvas, opts) {
     scene.fog.color.setRGB(...L.low); scene.fog.density = sky ? L.fog : 0; lit = L.lamps;
     if (Math.abs(lit - propLit) > .012) { propLit = lit; for (const s of shineOn) turn(s, lit, .2); }
   }
-  let dead = false, raf = 0, t = 0, last = 0, still = calm, ratio = Math.min(2, devicePixelRatio || 1), slow = 0, W = 1, H = 1;
+  let dead = false, raf = 0, t = 0, last = 0, still = calm, ratio = Math.min(easy ? 1.25 : 2, devicePixelRatio || 1), slow = 0, W = 1, H = 1, every = easy ? 2 : 1, count = 0, broke = 0, bald = easy;
+  /** Things that have arrived but haven't been shown yet. One a frame, so nobody waits on all of them at once. */
+  const door = [], arrive = (o) => { o.visible = false; door.push(o); };
 
   // ---- who's here ----
   /** Anything that gets about by itself. */
@@ -108,6 +111,7 @@ export async function makePlayground(canvas, opts) {
     else if (k === 'hockey') { yield* come(sR + 1.3, front(sR + 1.3)); ball.out = true; ball.held = false; ball.position.set(mix(g.x, at.x, .22), ground(g.x, g.z) + .14, mix(g.z, at.z, .22)); ball.v.set(0, 0, 0); say('try', line); g.mini.act('nod'); yield .6; const d = V(at.x - g.x, 0, at.z - g.z).normalize(); ball.v.set(d.x * 3.6, 1.5, d.z * 3.6); on({ hear: 'thud' }); yield .8; feel('stars', 2); say('proud'); g.mini.act('spin'); yield 1.3; ball.out = false; ball.position.y = -9; }
     else if (['radio', 'guitar', 'disco', 'arcade'].includes(k)) { yield* come(sR + .5, front(sR + .55)); on({ hear: k === 'guitar' ? 'twang' : 'ding' }); feel('happy'); say('hum', line); for (const c of cast.values()) if (Math.hypot(c.x - at.x, c.z - at.z) < 3.4) c.party = 6; g.mini.act('dance'); yield 3; if (k === 'guitar') on({ hear: 'twang' }); yield* turnTo(g, toCam()); g.mini.act('dance'); yield 3; }
     else if (k === 'firepit' || k === 'coffee') { yield* come(sR + .5); feel('happy'); say('hum', line); on({ hear: 'crackle' }); yield* over(4.6, () => { g.mini.pose.lean = Math.sin(t * 2.1) * .13; }); g.mini.pose.lean = 0; }
+    else if (k === 'board') { yield* come(.1, front(sR * .9 + .55)); say('look', line); feel('wide'); yield* over(2.4, q => { g.mini.pose.nod = -.24 * Math.min(1, q * 4); g.mini.pose.lean = Math.sin(q * PI * 2) * .16; }); g.mini.pose.nod = 0; g.mini.pose.lean = 0; yield* turnTo(g, toCam()); feel('stars', 2); say('proud'); g.mini.act('hop'); yield 1.4; }
     else if (k === 'telescope') { yield* come(sR + .32, { x: at.x - Math.sin(fwd) * (sR + .34), z: at.z - Math.cos(fwd) * (sR + .34) }); say('look', line); yield* over(2.6, q => { g.mini.pose.nod = -.32 * Math.min(1, q * 5); }); fire(); feel('stars', 3); say('wow'); g.mini.pose.nod = 0; g.mini.act('hop'); yield 1.6; }
     else if (k === 'moonlamp') { yield* come(sR + .38); feel('wide'); say('shy', line); yield* over(2.2, q => { g.mini.pose.nod = -.2 * q; }); yield* over(3, q => { g.mini.pose.lean = .24 * Math.sin(q * PI); }); g.mini.pose.nod = 0; feel('hearts', 2); say('love'); yield 1.6; }
     else if (k === 'cactus') { yield* come(sR + .3); feel('hearts'); say('love', line); yield 1; const a = { x: g.x, z: g.z }; yield* over(.4, q => { g.x = mix(a.x, at.x, q * .3); g.z = mix(a.z, at.z, q * .3); }); feel('wide'); say('oops'); on({ hear: 'boing' }); yield* over(.5, q => { g.x = mix(mix(a.x, at.x, .3), a.x * 1.5 - at.x * .5, q); g.z = mix(mix(a.z, at.z, .3), a.z * 1.5 - at.z * .5, q); g.lift = Math.sin(q * PI) * .5; }); g.lift = 0; yield .8; feel('happy'); say('yes'); yield 1; }
@@ -197,14 +201,14 @@ export async function makePlayground(canvas, opts) {
   }
 
   // ---- fingers ----
-  const hold = new Map(), ray = new T.Raycaster(), off = new AbortController(), sig = { signal: off.signal }; let pinch = 0, moved = 0, drag = null, downAt = 0;
+  const hold = new Map(), ray = new T.Raycaster(), off = new AbortController(), sig = { signal: off.signal }; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (!dead) on({ lost: true }); }, sig); let pinch = 0, moved = 0, drag = null, downAt = 0;
   const aim = (e) => { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); return ray.ray; };
   const floor = (r) => { const o = r.origin, d = r.direction; if (d.y > -.02) return null; let k = -o.y / d.y; for (let i = 0; i < 4; i++) k = (ground(o.x + d.x * k, o.z + d.z * k) - o.y) / d.y; return { x: o.x + d.x * k, z: o.z + d.z * k }; };
   const hit = (r, x, y, z, rad) => { const c = V(x, y, z).sub(r.origin), k = c.dot(r.direction); if (k < 0) return null; const m = c.lengthSq() - k * k; return m < rad * rad ? k : null; };
   const pickAt = (r, only) => { let best = null, bd = 1e9; const tryIt = (d, v) => { if (d !== null && d < bd) { bd = d; best = v; } }; if (only !== 'things') { const m = g.mini?.root.position; if (m) tryIt((hit(r, m.x, m.y + .5, m.z, .52) ?? null) === null ? null : hit(r, m.x, m.y + .5, m.z, .52) - .3, { me: true }); for (const c of cast.values()) { const p = c.o.root.position; tryIt(hit(r, p.x, p.y + Math.min(.45, c.o.h * .5), p.z, Math.max(.36, c.o.h * .5)), { c }); } } props.forEach((p, i) => { const q = p.o.position, h = THING[p.k].h * p.s, rr = Math.max(.34, Math.min(h * .55, THING[p.k].r * p.s * 1.05)); for (const y of [h * .3, h * .7]) tryIt(hit(r, q.x, q.y + y, q.z, rr), { p, i }); }); return best; };
-  canvas.addEventListener('pointerdown', e => { touched = t; g.quiet = 0; hold.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; downAt = performance.now(); eye.vy = eye.vp = 0; if (hold.size === 2) { const [a, b] = [...hold.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); drag = null; } else if (editing) { const r = aim(e), h = pickAt(r, 'things'); if (h && h.i === sel) { const f = floor(r), p = spotOf(h.p); drag = { i: h.i, dx: f ? p.x - f.x : 0, dz: f ? p.z - f.z : 0 }; } } try { canvas.setPointerCapture(e.pointerId); } catch { /* a test finger */ } }, sig);
-  canvas.addEventListener('pointermove', e => { const w = hold.get(e.pointerId); if (!w) return; const dx = e.clientX - w[0], dy = e.clientY - w[1]; hold.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy); if (hold.size === 2) { const [a, b] = [...hold.values()], n = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) eye.dist = clamp(eye.dist * pinch / Math.max(20, n), 3.2, 14); pinch = n; return; } if (drag) { const f = floor(aim(e)); if (f) shift(drag.i, f.x + drag.dx, f.z + drag.dz); return; } if (moved < 5) return; const k = 3.4 / Math.max(360, canvas.clientWidth), lap = Math.max(.008, (e.timeStamp - (w[2] ?? e.timeStamp - 16)) / 1000); eye.yaw -= dx * k; if (!opts.scrolls) eye.pitch += dy * k * .8; eye.vy = clamp(-dx * k / lap, -4, 4) * .5; if (!opts.scrolls) eye.vp = clamp(dy * k * .8 / lap, -3, 3) * .4; hold.get(e.pointerId)[2] = e.timeStamp; }, sig);
-  const up = e => { const tap = hold.size === 1 && moved < 9 && performance.now() - downAt < 500 && e.type === 'pointerup'; hold.delete(e.pointerId); pinch = 0; if (drag) { drag = null; on({ plot: plain() }); return; } if (!tap) return; const r = aim(e), h = pickAt(r, editing ? 'things' : ''); if (editing) { pick(h?.i ?? -1); return; } if (g.away) return; if (h?.me) { if (g.hidden) { g.hidden = false; return; } return void act(CMD.boop(), 'boop'); } if (g.hidden) { if (h?.p && far2(g, spotOf(h.p)) < THING[h.p.k].r * h.p.s + .7) g.hidden = false; else say('giggle'); return; } if (h?.c) return api.meet(h.c.k); if (h?.p) return void act(use(h.p), h.p.k); const f = floor(r); if (f && Math.hypot(f.x, f.z) < rim(Math.atan2(f.z, f.x)) * .9) { tapRing.position.set(f.x, ground(f.x, f.z) + .02, f.z); tapRing.userData.at = t; act(CMD.walk(f), ''); } };
+  canvas.addEventListener('pointerdown', e => { touched = t; g.quiet = 0; hold.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; downAt = e.timeStamp; eye.vy = eye.vp = 0; if (hold.size === 2) { const [a, b] = [...hold.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); drag = null; } else if (editing) { const r = aim(e), h = pickAt(r, 'things'); if (h && h.i === sel) { const f = floor(r), p = spotOf(h.p); drag = { i: h.i, dx: f ? p.x - f.x : 0, dz: f ? p.z - f.z : 0 }; } } try { canvas.setPointerCapture(e.pointerId); } catch { /* a test finger */ } }, sig);
+  canvas.addEventListener('pointermove', e => { const w = hold.get(e.pointerId); if (!w) return; const dx = e.clientX - w[0], dy = e.clientY - w[1]; hold.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy); if (hold.size === 2) { const [a, b] = [...hold.values()], n = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) eye.dist = clamp(eye.dist * pinch / Math.max(20, n), 3.2, 14); pinch = n; return; } if (drag) { const f = floor(aim(e)); if (f) shift(drag.i, f.x + drag.dx, f.z + drag.dz); return; } if (moved < 8) return; const k = 3.4 / Math.max(360, canvas.clientWidth), lap = Math.max(.008, (e.timeStamp - (w[2] ?? e.timeStamp - 16)) / 1000); eye.yaw -= dx * k; if (!opts.scrolls) eye.pitch += dy * k * .8; eye.vy = clamp(-dx * k / lap, -4, 4) * .5; if (!opts.scrolls) eye.vp = clamp(dy * k * .8 / lap, -3, 3) * .4; hold.get(e.pointerId)[2] = e.timeStamp; }, sig);
+  const up = e => { const tap = hold.size === 1 && moved < 14 && e.timeStamp - downAt < 700 && e.type === 'pointerup'; hold.delete(e.pointerId); pinch = 0; if (drag) { drag = null; on({ plot: plain() }); return; } if (!tap) return; const r = aim(e), h = pickAt(r, editing ? 'things' : ''); if (editing) { pick(h?.i ?? -1); return; } if (g.away) return; if (h?.me) { if (g.hidden) { g.hidden = false; return; } return void act(CMD.boop(), 'boop'); } if (g.hidden) { if (h?.p && far2(g, spotOf(h.p)) < THING[h.p.k].r * h.p.s + .7) g.hidden = false; else say('giggle'); return; } if (h?.c) return api.meet(h.c.k); if (h?.p) { if (h.p.k === 'board') on({ board: true }); return void act(use(h.p), h.p.k); } const f = floor(r); if (f && Math.hypot(f.x, f.z) < rim(Math.atan2(f.z, f.x)) * .9) { tapRing.position.set(f.x, ground(f.x, f.z) + .02, f.z); tapRing.userData.at = t; act(CMD.walk(f), ''); } };
   canvas.addEventListener('pointerup', up, sig); canvas.addEventListener('pointercancel', e => { hold.delete(e.pointerId); drag = null; pinch = 0; }, sig);
   canvas.addEventListener('wheel', e => { if (opts.scrolls && !e.ctrlKey) return; e.preventDefault(); eye.dist = clamp(eye.dist * Math.exp(e.deltaY * .0012), 3.2, 14); touched = t; }, { ...sig, passive: false });
 
@@ -213,7 +217,9 @@ export async function makePlayground(canvas, opts) {
   const seat = (p, x, z) => { const m = rim(Math.atan2(z, x)) * .86 - THING[p.k].r * p.s * .35, d = Math.hypot(x, z); if (d > m) { x *= m / d; z *= m / d; } p.o.position.set(x, ground(x, z), z); };
   const shift = (i, x, z) => { if (props[i]) seat(props[i], x, z); };
   const pick = (i) => { sel = i; on({ pick: i, k: props[i]?.k ?? '' }); };
-  const put = (q) => { const o = thing(q.k); if (!o) return null; const p = { k: q.k, o, s: q.s ?? 1, busy: 0 }; o.scale.setScalar(p.s); o.rotation.y = (q.r ?? 0) * PI / 180; seat(p, q.x, q.z); scene.add(o); props.push(p); return p; };
+  const put = (q) => { const o = thing(q.k); if (!o) return null; const p = { k: q.k, o, s: q.s ?? 1, busy: 0 }; o.scale.setScalar(p.s); o.rotation.y = (q.r ?? 0) * PI / 180; seat(p, q.x, q.z); scene.add(o); props.push(p); if (q.k === 'board') hang(p); return p; };
+  /** What's on the board. It's a picture of the real one, and it glows a little so it can still be read after dark. */
+  let page = null; const hang = (p) => { const m = p.o.userData.part('face')?.material; if (!m || !page) return; m.map = m.emissiveMap = page; m.color.set('#ffffff'); m.emissive.set('#ffffff'); m.emissiveIntensity = .34; m.needsUpdate = true; p.shine = null; };
   const light3 = () => { glowing = props.filter(p => GLOW[p.k]).map(p => ({ p, g: GLOW[p.k] })); shineOn = props.map(p => p.shine ??= shining(p.o)); propLit = -1; };
 
   // ---- keeping everybody moving ----
@@ -242,12 +248,16 @@ export async function makePlayground(canvas, opts) {
   }
   const pt = V(0, 0, 0); let blind = false;
   function frame(now) {
-    raf = requestAnimationFrame(frame); if (document.hidden || !g.mini) return; const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
-    const real = (now - (last || now)) / 1000; const dt = Math.min(.05, real); last = now;
-    // If a phone can't keep up, give it fewer dots to paint before anything else goes.
-    if (real > 0 && real < .5) { slow = slow * .96 + (real > .03 ? .04 : 0); if (slow > .6 && ratio > 1) { ratio = Math.max(1, ratio - .25); slow = 0; } }
-    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) { gl.setPixelRatio(ratio); gl.setSize(w, h, false); U.px.value = canvas.height / 2; } W = w; H = h; cam.aspect = w / h; cam.updateProjectionMatrix();
-    draw(still && t - touched > 6 && !g.script ? 0 : dt, dt);
+    raf = requestAnimationFrame(frame); if (document.hidden || !g.mini || gl.getContext().isContextLost()) { last = 0; return; }
+    const real = last ? (now - last) / 1000 : 0, dt = Math.min(.05, real); last = now;
+    // If a phone can't keep up it gets fewer dots to paint, then plainer fur, then shadows that move every other frame. A phone saving its
+    // battery runs at thirty a second on purpose, so that isn't counted as struggling.
+    if (real > 0 && real < .5) { slow = slow * .96 + (real > .042 ? .04 : 0); if (slow > .6) { slow = 0; if (ratio > 1.5) ratio = 1.5; else if (!bald) { bald = true; for (const c of cast.values()) shorn(c.o.root, true); } else if (ratio > 1.05) ratio = Math.max(1, ratio - .25); else if (every < 3) every++; } }
+    const s = fit(ratio); if (!s) return; if (s.fresh) { U.px.value = canvas.height / 2; W = s.w; H = s.h; cam.aspect = W / H; cam.updateProjectionMatrix(); }
+    const next = door.shift(); if (next) next.visible = true;
+    gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = Boolean(next) || s.fresh || ++count % every === 0;
+    // One bad moment in one little scene never stops the rest of the place.
+    try { draw(still && t - touched > 6 && !g.script ? 0 : dt, dt); } catch (e) { if (!broke++) { console.error('[playground]', e); on({ broke: e }); } stopScript(); g.goal = null; }
   }
   function draw(dt, real = dt) {
     t += dt; U.t.value = t; MT.t.value = t;
@@ -264,15 +274,19 @@ export async function makePlayground(canvas, opts) {
   let coming = 0;
   const api = {
     /** The whole look: place, border, sky, weather, things, who's out, how he's dressed. Only what changed is rebuilt. */
-    async set({ look: l, herd: h = [], visitors = [], pals = [], away = false }) {
+    async set({ look: l, herd: h = [], visitors = [], pals = [], away = false, kin = {} }) {
       if (away !== g.away) { g.away = away; stopScript(); g.goal = null; g.follow = false; }
-      const turn = ++coming, first = !g.mini; const jobs = [new Promise(ok => { plot.set({ place: l.porch.place, border: l.porch.border, air: l.porch.air, sky: l.sky }, ok); air = l.porch.air; const c0 = l.clock ?? NIGHT; if (first) hour = c0.mode === 'real' ? hourNow() : c0.hour; clock = c0; setTimeout(ok, first ? 6000 : 1); })];
-      if (same(l.mini) !== g.look) { g.look = same(l.mini); g.top = l.mini.top; jobs.push(makeMini(l.mini).then(m => { if (dead || turn !== coming) return m.dispose(); m.root.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; }); if (g.mini) { scene.remove(g.mini.root); g.mini.dispose(); } g.mini = m; scene.add(m.root); })); }
-      const k = h.slice(0, 7).join(); if (k !== herd) { herd = k; for (const [id, c] of cast) if (!h.includes(id)) { scene.remove(c.o.root); scrap2(c.o.root); cast.delete(id); } h.slice(0, 7).forEach((id, i) => { if (cast.has(id)) return; const o = critter3d(id); if (!o) return; const a = i * 2.4 + .8; const c = Object.assign(mover(Math.cos(a) * 2.4, Math.sin(a) * 2.1, rnd(0, 6)), { k: id, o, off: i * 3.7, think: rnd(.5, 4), r: o.r }); cast.set(id, c); scene.add(o.root); }); }
+      const turn = ++coming, first = !g.mini; const jobs = [new Promise(ok => { plot.set({ place: l.porch.place, border: l.porch.border, air: l.porch.air, sky: l.sky }, ok); air = l.porch.air; const c0 = l.clock ?? NIGHT; if (first) hour = c0.mode === 'real' ? hourNow() : c0.hour; clock = c0; setTimeout(ok, first ? 3500 : 1); })];
+      if (same(l.mini) !== g.look) { g.look = same(l.mini); g.top = l.mini.top; jobs.push(makeMini(l.mini).then(m => { if (dead || turn !== coming) return m.dispose(); m.root.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; }); if (g.mini) { scene.remove(g.mini.root); g.mini.dispose(); } g.mini = m; m.root.visible = !away; scene.add(m.root); })); }
+      const k = h.slice(0, 7).map(id => `${id}${kin[id] ?? 1}`).join(); if (k !== herd) { herd = k; const was = new Map(); for (const [id, c] of cast) if (!h.includes(id) || c.o.level !== (kin[id] ?? 1)) { scene.remove(c.o.root); scrap2(c.o.root); cast.delete(id); if (h.includes(id)) was.set(id, c); } h.slice(0, 7).forEach((id, i) => { if (cast.has(id)) return; const o = critter3d(id, kin[id] ?? 1, easy ? 0 : 5); if (!o) return; if (bald) shorn(o.root, true); const a = i * 2.4 + .8; const c = Object.assign(mover(Math.cos(a) * 2.4, Math.sin(a) * 2.1, rnd(0, 6)), { k: id, o, off: i * 3.7, think: rnd(.5, 4), r: o.r }); const old = was.get(id); if (old) { c.x = old.x; c.z = old.z; c.yaw = old.yaw; c.party = 3; } cast.set(id, c); scene.add(o.root); if (first) arrive(o.root); }); }
       for (const [id, c] of cast) c.pal = pals.includes(id);
-      const want = same(l.things); if (want !== same(plain()) && want !== same(list)) { list = l.things; for (const p of props.splice(0)) { scene.remove(p.o); scrap(p.o); } sel = -1; for (const q of l.things) put(q); light3(); } else for (const p of props) seat(p, p.o.position.x, p.o.position.z);
+      const want = same(l.things); if (want !== same(plain()) && want !== same(list)) { list = l.things; for (const p of props.splice(0)) { scene.remove(p.o); scrap(p.o); } sel = -1; for (const q of l.things) { const p = put(q); if (p && first) arrive(p.o); } light3(); } else for (const p of props) seat(p, p.o.position.x, p.o.position.z);
       const vs = same(visitors.map(v => v.u)); if (vs !== api.vs) { api.vs = vs; for (const q of guests.splice(0)) { scene.remove(q.mini.root); q.mini.dispose(); } visitors.slice(0, 3).forEach((v, i) => jobs.push(makeMini(v.mini).then(m => { if (dead) return m.dispose(); const a = 2.2 + i * 1.9; m.root.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; }); guests.push(Object.assign(mover(Math.cos(a) * 2.2, Math.sin(a) * 2), { mini: m, u: v.u, off: i * 5.1, think: rnd(1, 5) })); scene.add(m.root); }))); }
-      await Promise.all(jobs); if (dead) return; if (first) { gl.compile(scene, cam); if (!raf) raf = requestAnimationFrame(frame); setTimeout(() => !dead && !g.away && !g.script && act(function* () { yield* turnTo(g, toCam(), .4); feel('happy', 2); g.mini.act('wave'); say('hello', mine ? 'x:hello' : 'x:visitor'); yield 1.4; }(), ''), 500); }
+      await Promise.all(jobs); if (dead) return; if (first) {
+        // The phone gets its drawing instructions ready in the background, so the page still answers while it does.
+        fit(ratio); await Promise.race([gl.compileAsync(scene, cam).catch(() => {}), new Promise(ok => setTimeout(ok, 2500))]); if (dead) return;
+        if (!raf) raf = requestAnimationFrame(frame); setTimeout(() => !dead && !g.away && !g.script && act(function* () { yield* turnTo(g, toCam(), .4); feel('happy', 2); g.mini.act('wave'); say('hello', mine ? 'x:hello' : 'x:visitor'); yield 1.4; }(), ''), 500);
+      }
     },
     /** One of the things he knows how to do. */
     tell(c, a) { if (g.away) return; g.quiet = 0; touched = t; if (g.hidden && c !== 'hide') g.hidden = false; if (!CMD[c]) c = 'what'; if (c !== 'stay' && c !== 'follow' && c !== 'boop') g.follow = false; act(CMD[c](a), c); },
@@ -281,17 +295,19 @@ export async function makePlayground(canvas, opts) {
     /** Building: tap a thing to pick it, drag it about, and everybody else waits. */
     edit(yes) { editing = yes; stopScript(); g.goal = null; for (const c of cast.values()) c.goal = null; sel = -1; eye.dist = yes ? Math.max(eye.dist, 9) : 6.6; eye.pitch = yes ? .62 : .3; if (!yes) { light3(); on({ plot: plain() }); } },
     add(k) { const c = cam.getWorldDirection(V(0, 0, 0)); let best = null; for (let i = 0; i < 40; i++) { const a = rnd(0, TAU), d = i < 6 ? .5 + i * .3 : rnd(.8, 4.4), x = i < 6 ? cen.x + Math.cos(a) * d : Math.cos(a) * d, z = i < 6 ? cen.z + Math.sin(a) * d : Math.sin(a) * d; if (!blocked(x, z, THING[k].r * .85) && ![g, ...cast.values(), ...guests].some(m => Math.hypot(m.x - x, m.z - z) < THING[k].r + .35) && Math.hypot(x, z) < rim(Math.atan2(z, x)) * .8) { best = { x, z }; break; } } best ??= { x: rnd(-2, 2), z: rnd(-2, 2) }; void c; const p = put({ k, ...best, r: Math.round(eye.yaw * 180 / PI), s: 1 }); if (!p) return; light3(); on({ hear: 'pop' }); pick(props.length - 1); on({ plot: plain() }); },
-    tweak({ turn = 0, size = 0, gone = false }) { const p = props[sel]; if (!p) return; if (gone) { scene.remove(p.o); scrap(p.o); props.splice(sel, 1); light3(); pick(-1); } else { p.o.rotation.y += turn * PI / 180; p.s = clamp(p.s + size, .5, 1.7); p.o.scale.setScalar(p.s); seat(p, p.o.position.x, p.o.position.z); } on({ plot: plain() }); },
+    /** A fresh picture of what's on the board. */
+    board(c) { page?.dispose(); page = new T.CanvasTexture(c); page.colorSpace = T.SRGBColorSpace; page.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy()); page.userData = { keep: true }; for (const p of props) if (p.k === 'board') hang(p); light3(); },
+    tweak({ turn = 0, size = 0, gone = false }) { const p = props[sel]; if (!p) return; if (gone && p.k !== 'board') { scene.remove(p.o); scrap(p.o); props.splice(sel, 1); light3(); pick(-1); } else { p.o.rotation.y += turn * PI / 180; p.s = clamp(p.s + size, .5, 1.7); p.o.scale.setScalar(p.s); seat(p, p.o.position.x, p.o.position.z); } on({ plot: plain() }); },
     /** What time it is out there, for the slider. `time()` moves it without waiting for anything to be saved. */
     hour: () => hour, time(c) { clock = c; if (c.mode === 'still') hour = c.hour; touched = t; },
     setStill(v) { still = v || calm; }, view(o) { Object.assign(eye, o); },
     /** He turns round and holds a smile, then the shutter goes. */
     async pose() { if (g.away) return; if (g.hidden || editing) return; const pal = g.pal; stopScript(); g.goal = null; eye.yaw = clamp(eye.yaw, -.6, .6); eye.pitch = clamp(eye.pitch, .1, .34); act(function* () { yield* turnTo(g, toCam(), .25); feel(any(['happy', 'stars', 'wink'])); g.mini.pose.lean = rnd(-.14, .14); if (pal) pal.yaw = Math.atan2(cam.position.x - pal.x, cam.position.z - pal.z); yield 1.6; g.mini.pose.lean = 0; }(), ''); await new Promise(ok => setTimeout(ok, 750)); },
     /** A photograph of right now, tall enough for a phone. */
-    async shot(w = 1080, h = 1440) { const [ow, oh, r, asp] = [canvas.clientWidth, canvas.clientHeight, ratio, cam.aspect]; gl.setPixelRatio(1); gl.setSize(w, h, false); U.px.value = h / 2; cam.aspect = w / h; cam.fov = 30; cam.updateProjectionMatrix(); if (!g.away) cam.lookAt(g.x, ground(g.x, g.z) + .62, g.z); gl.render(scene, cam); const b = await new Promise(ok => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(canvas, 0, 0); c.toBlob(ok, 'image/jpeg', .92); }); gl.setPixelRatio(r); gl.setSize(ow, oh, false); U.px.value = canvas.height / 2; cam.aspect = asp; cam.fov = 42; cam.updateProjectionMatrix(); return b; },
+    async shot(w = 1080, h = 1440) { const [ow, oh, r, asp] = [canvas.clientWidth, canvas.clientHeight, ratio, cam.aspect]; gl.setPixelRatio(1); gl.setSize(w, h, false); U.px.value = h / 2; cam.aspect = w / h; cam.fov = 30; cam.updateProjectionMatrix(); gl.shadowMap.needsUpdate = true; if (!g.away) cam.lookAt(g.x, ground(g.x, g.z) + .62, g.z); gl.render(scene, cam); const b = await new Promise(ok => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(canvas, 0, 0); c.toBlob(ok, 'image/jpeg', .92); }); gl.setPixelRatio(1); gl.setSize(Math.round(ow * r), Math.round(oh * r), false); fit.again(); U.px.value = canvas.height / 2; cam.aspect = asp; cam.fov = 42; cam.updateProjectionMatrix(); return b; },
     /** For tests: runs the clock without waiting for it. */
-    run(secs) { blind = true; for (let i = 0; i < secs * 30 - 1; i++) draw(1 / 30); blind = false; if (secs > .2) draw(1 / 30); }, peek: () => ({ x: g.x, z: g.z, lift: g.lift, doing: g.doing, hidden: Boolean(g.hidden), cast: [...cast.keys()], things: props.length, calls: gl.info.render.calls, tris: gl.info.render.triangles, ratio }),
-    fire, dispose() { dead = true; cancelAnimationFrame(raf); off.abort(); plot.dispose(); g.mini?.dispose(); for (const q of guests) q.mini.dispose(); for (const c of cast.values()) scrap2(c.o.root); for (const p of props) scrap(p.o); scene.environment?.dispose(); gl.dispose(); gl.forceContextLoss(); },
+    run(secs) { blind = true; for (let i = 0; i < secs * 30 - 1; i++) draw(1 / 30); blind = false; if (secs > .2) draw(1 / 30); }, peek: () => ({ x: g.x, z: g.z, lift: g.lift, doing: g.doing, hidden: Boolean(g.hidden), cast: [...cast.keys()], things: props.length, waiting: door.length, every, programs: gl.info.programs.length, calls: gl.info.render.calls, tris: gl.info.render.triangles, ratio }),
+    fire, dispose() { if (dead) return; dead = true; cancelAnimationFrame(raf); off.abort(); plot.dispose(); g.mini?.dispose(); for (const q of guests) q.mini.dispose(); for (const c of cast.values()) scrap2(c.o.root); for (const p of props) scrap(p.o); page?.dispose(); scene.environment?.dispose(); gl.dispose(); gl.forceContextLoss(); },
   };
   /** Animals share their fur, so only their shapes go. */
   const scrap2 = (o) => o.traverse(x => x.geometry?.dispose());
