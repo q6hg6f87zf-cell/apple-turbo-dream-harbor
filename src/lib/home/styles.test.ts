@@ -46,3 +46,7 @@ test("nothing that catches taps in the playground sits over it", () => {
   assert.equal(alone.has(name), false, `.${name} has a rule of its own`);
   assert.equal(css.includes(`.${name}:after`) || css.includes(`.${name}::after`), false);
 });
+
+test("saved to a Home Screen, the page is as tall as the screen, so an iPhone leaves no strip along the bottom", () => {
+  assert.match(css, /@media \(display-mode:standalone\)[^{]*\{html,body\{min-height:min\(100lvh,calc\(100% \+ env\(safe-area-inset-top,0px\)\)\)\}\}/);
+});

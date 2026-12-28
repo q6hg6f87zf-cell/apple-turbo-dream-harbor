@@ -36,6 +36,9 @@
 @supports(-webkit-touch-callout:none){html{font:-apple-system-body}:root{--u:min(1rem/17,2px)}}
 *,*::before,*::after{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overflow:hidden;background:#070b1c;color:var(--ivory);overscroll-behavior:none}body{font:calc(17*var(--u))/1.45 var(--ui)}
+/* Saved to an iPhone's Home Screen, the page starts out one status bar too short, and leaves a dark strip along the bottom (WebKit bug 301108).
+   A page as tall as the screen gets the whole screen. The min() keeps it from growing past that where nothing's missing. */
+@media (display-mode:standalone),(display-mode:fullscreen){html,body{min-height:min(100lvh,calc(100% + env(safe-area-inset-top,0px)))}}
 h1,h2,h3,p,dl,dd,ol,ul{margin:0;padding:0}ol,ul{list-style:none}h2,h3{font-family:var(--big);font-weight:400;line-height:1.5;text-wrap:balance}
 button{font:700 calc(17*var(--u))/1.2 var(--ui);color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
 b,strong{font-weight:700}img{display:block}
