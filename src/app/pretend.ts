@@ -334,7 +334,7 @@ export const pretend = {
     const first = BLANK_MEMORY.replace("dislikes\n", "dislikes\n- Coffee first, talking second\n").replace("Just between us\n", "Just between us\n- This is the practice copy, so nobody's really writing this down\n");
     return { memory: k ? withBasics(d[0]?.body ?? first, k.profile) : first, pages: d };
   },
-  soul: () => ({ soul: state.soul, first: SOUL_MD, skills: state.skills, firstSkills: SKILLS_MD }),
+  soul: () => ({ soul: state.soul, first: SOUL_MD, skills: state.skills, firstSkills: SKILLS_MD, film: "# film.md\nHow Tyrone makes a film. The whole of it is on the real site.", firstFilm: "# film.md\nHow Tyrone makes a film. The whole of it is on the real site." }),
   about: () => stage.read()?.about ?? "",
   async onDoc(b: Record<string, unknown>): Promise<Reply> {
     const k = stage.read();

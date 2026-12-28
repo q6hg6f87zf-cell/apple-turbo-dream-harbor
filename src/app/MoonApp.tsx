@@ -289,7 +289,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p.startsWith("@")) return <Page><PorchPage who={p.slice(1)} owner={home.owner} say={say} go={go} onSky={setSky}><AboutTyrone /></PorchPage></Page>;
     switch (p as App) {
       case "world": return <WorldMap still={still} live={isLive} say={say} go={go} refresh={refresh} />;
-      case "tyrone": return <Chat mini={home.look.mini} critters={stats.critters} still={still} memory={<Memory home={home} refresh={refresh} say={say} />} name={name} act={trick} mumble={mumble} go={go} first={asked} onFirst={() => setAsked("")} />;
+      case "tyrone": return <Chat owner={home.owner} mini={home.look.mini} critters={stats.critters} still={still} memory={<Memory home={home} refresh={refresh} say={say} />} name={name} act={trick} mumble={mumble} go={go} first={asked} onFirst={() => setAsked("")} />;
       case "fire": return <Fire still={still} owner={home.owner} me={home.username} go={go} say={say} onSeen={sawFire} />;
       case "you": return styling && openPurse ? <StylePage look={look} name={name} username={home.username} face={look.show === "photo" ? home.face : undefined} stats={stats} dust={openPurse.bag.dust} buy={buy} onSaved={refresh} say={say} go={go} /> : <You home={home} refresh={refresh} say={say} go={go} live={isLive} />;
       case "calendar": return <Calendar owner={home.owner} say={say} go={go} />;

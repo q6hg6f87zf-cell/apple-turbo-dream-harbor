@@ -25,7 +25,7 @@
   let px = 1;
   const fonts = { title: "Boldonse", body: "National Park", hand: "Caveat", script: "Pacifico", type: "Special Elite", fun: "Bungee", serif: "Playfair Display", retro: "Righteous" };
 
-  async function open({ code, W, H, T, FPS, scale, seed, faces }) {
+  async function open({ code, W, H, T, FPS, scale, seed, faces, cast, mine, from, whole }) {
     px = scale;
     if (typeof FontFace !== "undefined" && self.fonts) for (const [n, b] of Object.entries(faces ?? {})) try { const f = new FontFace(fonts[n] ?? n, b); await f.load(); self.fonts.add(f); } catch { /* The phone's own will do. */ }
     let h = (seed >>> 0) || 1;
@@ -103,9 +103,21 @@ o_=vec4(col,alpha);}`;
       return (time = 0, more = {}) => { g.uniform1f(at.t, time); g.uniform2f(at.res, w, hh); for (const n of names) g.uniform1f(at[n], Number(more[n] ?? more[n.slice(2)] ?? 0)); g.drawArrays(g.TRIANGLES, 0, 3); return { canvas: cv, w, h: hh }; };
     };
     const range = (a, b) => a + rand() * (b - a);
-    S = { W, H, T, FPS, TAU, rand, range, pick: (a) => a[Math.floor(rand() * a.length)], times: (n, f) => Array.from({ length: n }, (_, i) => f(i)), noise, fbm, clamp, mix, map, smooth, ease, rgba, blend, hsl, layer, stamp, glow, bloom, vignette, grain, text, shader };
+    S = { W, H, T, FPS, TAU, rand, range, pick: (a) => a[Math.floor(rand() * a.length)], times: (n, f) => Array.from({ length: n }, (_, i) => f(i)), noise, fbm, clamp, mix, map, smooth, ease, rgba, blend, hsl, layer, stamp, glow, bloom, vignette, grain, text, shader, FROM: from ?? 0, WHOLE: whole ?? T, mine: mine ?? {} };
+    // Tyrone, Georgie and the critters. They were made for a page, so they get a stand-in for the little of one they use.
+    if (cast) {
+      const canvasOnly = { createElement: (n) => { if (n !== "canvas") throw new Error("only canvases here"); const c = new OffscreenCanvas(1, 1); c.style = {}; return c; } };
+      canvasOnly.createElementNS = (_, n) => canvasOnly.createElement(n);
+      const given = (u) => Promise.resolve(String(u).endsWith("mini.bin") ? new Response(cast.mini) : new Response("", { status: 404 }));
+      const hold = {};
+      const front = new Proxy(self, { get: (o, n) => (n === "castKit" ? hold.k : typeof o[n] === "function" && !String(o[n]).startsWith("class") ? o[n].bind(o) : o[n]), set: (o, n, v) => { if (n === "castKit") hold.k = v; else o[n] = v; return true; } });
+      new Function("self", "document", "fetch", cast.code)(front, canvasOnly, given);
+      S.stage3d = (await hold.k(px, cast.metal)).stage;
+    }
     main = layer();
-    film = new Function("s", `"use strict";\n${code}\n`)(S);
+    // Setting up may wait for something, the cast above all.
+    const Later = Object.getPrototypeOf(async function () {}).constructor;
+    film = await new Later("s", `"use strict";\n${code}\n`)(S);
     if (!film || typeof film.draw !== "function") throw new Error("the code has to end with: return { draw(c, t) { ... } }");
     let notes = [];
     if (typeof film.sound === "function") { try { notes = film.sound() ?? []; } catch (e) { notes = []; post({ hum: String(e && e.message) }); } }
@@ -123,8 +135,10 @@ o_=vec4(col,alpha);}`;
   self.onmessage = async ({ data }) => {
     try {
       if (data.open) return await open(data.open);
+      // Drawn and thrown away: getting to a later picture means painting all the ones before it.
+      if (typeof data.pass === "number") { main.save(); main.globalAlpha = 1; main.globalCompositeOperation = "source-over"; main.shadowBlur = 0; main.setTransform(px, 0, 0, px, 0, 0); film.draw(main, data.pass / S.FPS, data.pass); main.restore(); return post({ i: data.pass }); }
       if (typeof data.shoot === "number") { const b = await shoot(data.shoot); post({ i: data.shoot, b }, [b]); }
-    } catch (e) { post({ broke: `${e && e.name ? `${e.name}: ` : ""}${e && e.message ? e.message : e}`.slice(0, 500), line: line(e), at: data.shoot ?? -1 }); }
+    } catch (e) { post({ broke: `${e && e.name ? `${e.name}: ` : ""}${e && e.message ? e.message : e}`.slice(0, 500), line: line(e), at: data.shoot ?? data.pass ?? -1 }); }
   };
   post({ up: true });
 })();

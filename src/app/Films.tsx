@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { pullFilm, type FilmOrder, type Shape } from "../lib/home/films";
+import { LENGTHS, pullFilm, type FilmOrder, type Shape } from "../lib/home/films";
 import { wide } from "../lib/home/images";
 import { safeName } from "../lib/make/page";
 import { fire, sendMedia } from "./api";
@@ -18,14 +18,30 @@ const SORRY: Record<NonNullable<ReelWork["why"]>, string> = {
   lost: "I lost my place writing that one.",
   broke: "I couldn't get that one to run.",
   limit: "That's all of today's videos.",
+  long: "That's today's long one used up. You can still have one up to 30 seconds.",
   tries: "That's a lot of goes for one day, partner. Try again tomorrow.",
   everyone: "The whole squad's used up today's film. It's back tomorrow.",
 };
 const STAGES: [number, string][] = [[0, "Picturing it..."], [6, "Planning the shots..."], [30, "Working out the light and the movement..."], [75, "Still thinking. Good ones can take a few minutes."]];
+/** The plan, and which scenes are in the can. */
+function Slate2({ work }: { work: ReelWork }) {
+  const b = work.board!;
+  const done = b.scenes.filter((x) => x.done).length;
+  const music = done === b.scenes.length && b.music === "wanted";
+  return (
+    <div className="slate">
+      <b translate="no">{b.title}</b>
+      <p translate="no">{b.idea}</p>
+      <ol aria-hidden="true">{b.scenes.map((x, i) => <li key={i} className={x.done ? "in" : i === done || (done > 0 && i < done + 3) ? "on" : undefined} style={{ flexGrow: x.secs }} />)}</ol>
+      <small role="status">{music ? "Writing the music" : b.scenes.length === 1 ? "Writing it" : <><span>Writing the scenes</span> <span translate="no">{done}/{b.scenes.length}</span></>}{!music && work.lines > 0 && <>. <span translate="no">{work.lines}</span> <span>lines so far</span></>}</small>
+    </div>
+  );
+}
 /** What he's up to while he writes: a page of code filling in, and how many lines he's got. */
 function Writing({ work, still }: { work: ReelWork; still: boolean }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  if (work.board) return <div className={`reelwrite${still ? " calm" : ""}`}><Slate2 work={work} /></div>;
   const words = [...STAGES].reverse().find(([s]) => (now - work.at) / 1000 >= s)![1];
   const rows = Math.min(11, 2 + Math.floor(work.lines / 9));
   return (
@@ -56,13 +72,13 @@ export function FilmCard({ work, id: given, still, grew, again, edit }: { work?:
   const failed = work?.state === "failed";
   const state = failed ? "failed" : !id ? "writing" : take?.state ?? "";
   useEffect(() => { grew?.(); }, [state, note]); // eslint-disable-line react-hooks/exhaustive-deps
-  const may = work && anyLeft(quota) && !busy && !["limit", "tries", "everyone", "paused", "gone", "refused"].includes(work.why ?? "");
+  const may = work && anyLeft(quota) && !busy && !["limit", "long", "tries", "everyone", "paused", "gone", "refused"].includes(work.why ?? "");
   const name = `${safeName(film?.title || "Moon Squad")}.mp4`;
   const share = async () => {
     setSent("busy");
-    setNote("Getting it small enough to send.");
+    setNote(film && film.secs > 60 ? "Getting the first 30 seconds small enough to send." : "Getting it small enough to send.");
     const c = await copyOf(id, "small", MOST_SENT);
-    const up = c && (await sendMedia(c.blob, { w: c.w, h: c.h, seconds: film?.secs }));
+    const up = c && (await sendMedia(c.blob, { w: c.w, h: c.h, seconds: Math.min(film?.secs ?? 0, film && film.secs > 60 ? 30 : 999) || undefined }));
     const r = up?.ok ? await fire({ do: "say", text: "", to: null, media: up.id }) : null;
     setSent(r?.ok ? "up" : "");
     setNote(r?.ok ? "It's up at the campfire." : "That didn't send. Try again.");
@@ -75,14 +91,14 @@ export function FilmCard({ work, id: given, still, grew, again, edit }: { work?:
     <div className={`pcard reelcard${still ? " calm" : ""}`}>
       <div className={`frame2${failed || ["old", "stopped", "broke", "gone"].includes(state) && !ready ? " bad3" : ""}`} style={{ "--r": wide(shape) } as Record<string, number>}>
         {ready ? <video key={take!.url} src={take!.url} poster={take!.poster || undefined} controls loop playsInline preload="metadata" aria-label={film?.title || "Your video"} />
-          : state === "failed" ? <div className="sorry" role="alert"><Icon d="M4 6h11v12H4zM15 10l5-3v10l-5-3zM3 3l18 18" /><p>{SORRY[work!.why ?? "lost"]}</p>{!["limit", "tries", "paused"].includes(work!.why ?? "") && <small>It didn't count.</small>}{work?.said && <small translate="no">{work.said.slice(0, 200)}</small>}{may && again && <div><button className="b pri" onClick={() => again(work!)}>Try again</button></div>}</div>
+          : state === "failed" ? <div className="sorry" role="alert"><Icon d="M4 6h11v12H4zM15 10l5-3v10l-5-3zM3 3l18 18" /><p>{SORRY[work!.why ?? "lost"]}</p>{!["limit", "long", "tries", "paused"].includes(work!.why ?? "") && <small>It didn't count.</small>}{work?.said && <small translate="no">{work.said.slice(0, 200)}</small>}{may && again && <div><button className="b pri" onClick={() => again(work!)}>Try again</button></div>}</div>
           : state === "writing" ? <Writing work={work!} still={still} />
           : state === "old" ? sorry("This phone's a bit old to film it. It's saved here, so open this chat on a newer phone or a computer.")
           : state === "stopped" ? sorry("The camera stopped. Keep this open while it films.", { say: "Film it again", go: () => void roll(id) })
           : state === "broke" ? sorry("I had three goes at this one and it still won't run. Tell me what you're after another way.")
           : state === "gone" ? sorry("That video isn't here any more.")
           : state === "" ? (look ? <button className="reelplay" onClick={() => void roll(id)}><i><Icon d="M8 5l11 7-11 7z" /></i><b translate="no">{film?.title || "\u2026"}</b><small>Tap to film it on this phone</small></button> : <div className="reelwrite calm" />)
-          : <>{take?.view && <Live view={take.view} />}<div className="reelgo"><p role="status">{state === "mending" ? "It tripped on something. I'm fixing it." : state === "queued" ? "Setting up the camera..." : <><span>Filming</span> <span translate="no">{pct}%</span></>}</p><i style={{ transform: `scaleX(${state === "filming" ? take?.k ?? 0 : 0})` }} /></div></>}
+          : <>{take?.view && <Live view={take.view} />}<div className="reelgo"><p role="status">{state === "checking" ? <><span>He's looking over his own stills.</span> {film && film.scenes.length > 1 && <><span>Scene</span> <span translate="no">{take?.scene ?? 1}/{film.scenes.length}</span></>}</> : state === "mending" ? "It tripped on something. I'm fixing it." : state === "queued" ? "Setting up the camera..." : <><span>Filming</span> <span translate="no">{pct}%</span></>}</p><i style={{ transform: `scaleX(${state === "filming" || state === "checking" ? take?.k ?? 0 : 0})` }} /></div></>}
       </div>
       {ready && take && (
         <>
@@ -107,11 +123,11 @@ export function AskedFilm({ text }: { text: string }) {
 }
 const SHAPE_NAMES: [Shape, string][] = [["9:16", "Phone"], ["16:9", "Wide"], ["1:1", "Square"]];
 /** The bar's little settings for a video: its shape and how long it runs. */
-export function FilmLens({ o, set }: { o: Pick<FilmOrder, "shape" | "secs">; set(o: Pick<FilmOrder, "shape" | "secs">): void }) {
+export function FilmLens({ o, set, owner }: { o: Pick<FilmOrder, "shape" | "secs">; set(o: Pick<FilmOrder, "shape" | "secs">): void; owner: boolean }) {
   return (
     <div className="reelset">
       <div role="radiogroup" aria-label={tr("Shape")}>{SHAPE_NAMES.map(([s, n]) => <button type="button" key={s} role="radio" aria-checked={o.shape === s} onClick={() => set({ ...o, shape: s })}><i style={{ aspectRatio: s.replace(":", "/"), ...(wide(s) >= 1 ? { width: 18 } : { height: 18 }) }} />{n}</button>)}</div>
-      <div role="radiogroup" aria-label={tr("Length")}>{[6, 10, 15, 30].map((n) => <button type="button" key={n} role="radio" aria-checked={o.secs === n} translate="no" onClick={() => set({ ...o, secs: n })}>{n} s</button>)}</div>
+      <div role="radiogroup" aria-label={tr("Length")}>{[...LENGTHS, ...(owner ? [120] : [])].map((n) => <button type="button" key={n} role="radio" aria-checked={o.secs === n} translate="no" onClick={() => set({ ...o, secs: n })}>{n >= 60 ? `${n / 60} min` : `${n} s`}</button>)}</div>
     </div>
   );
 }

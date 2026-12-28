@@ -266,7 +266,7 @@ function OwnerCode({ refresh }: { refresh(): Promise<void> }) {
   );
 }
 /** The two pages Brent writes for him: who he is (soul.md), and how he helps people with their LIVEs (skills.md). */
-const PAPERS = { soul: ["soul.md", "Who he is. He reads it before every word, at the campfire and in private.", "I feel different, boss. Good different."], skills: ["skills.md", "How he goes about helping somebody with their LIVEs. He reads it whenever a member asks about their own.", "Got it, boss. I'll coach like that from here on."] } as const;
+const PAPERS = { soul: ["soul.md", "Who he is. He reads it before every word, at the campfire and in private.", "I feel different, boss. Good different."], skills: ["skills.md", "How he goes about helping somebody with their LIVEs. He reads it whenever a member asks about their own.", "Got it, boss. I'll coach like that from here on."], film: ["film.md", "How he makes a video: the plan, what good looks like, and the checklist for his own stills. He reads it for every one.", "Lights, camera. I'll shoot like that from here on."] } as const;
 function Papers2({ say }: { say: Say }) {
   const [all, setAll] = useState<Souls | null>(null);
   const [on, setOn] = useState<keyof typeof PAPERS | "">("");
@@ -274,12 +274,12 @@ function Papers2({ say }: { say: Say }) {
   const [bad, setBad] = useState(false);
   const read = async (k: keyof typeof PAPERS) => { const r = all ?? (await getSoul()); if (r) { setAll(r); setText(r[k]); setOn(k); setBad(false); } };
   if (!on || !all) return <>{(Object.keys(PAPERS) as (keyof typeof PAPERS)[]).map((k) => <div key={k}><p><b translate="no">{PAPERS[k][0]}</b> {PAPERS[k][1]}</p><div className="stack"><button className="b sec" onClick={() => void read(k)}>{`Read ${PAPERS[k][0]}`}</button></div></div>)}</>;
-  const first = on === "soul" ? all.first : all.firstSkills;
+  const first = { soul: all.first, skills: all.firstSkills, film: all.firstFilm }[on];
   return (
     <>
       <label className="paper"><b translate="no">{PAPERS[on][0]}</b><span>Change it, tap Save it, and he changes everywhere from his next answer, even part-way through a conversation.</span><textarea translate="no" rows={16} value={text} onChange={(e: { target: { value: string } }) => setText(e.target.value)} /></label>
       {bad && <p className="trouble" role="alert">That didn't save. Try again in a moment.</p>}
-      <div className="row2"><button className="b pri" disabled={text === all[on] || !text.trim()} onClick={async () => { const r = await doc(on === "soul" ? { soul: text } : { skills: text }); setBad(!r.ok); if (r.ok) { setAll({ ...all, [on]: text }); say(PAPERS[on][2], "nod"); } }}>{text === all[on] ? "Saved" : "Save it"}</button><button className="b sec" disabled={text === first} onClick={() => setText(first)}>Bring back the first one</button></div>
+      <div className="row2"><button className="b pri" disabled={text === all[on] || !text.trim()} onClick={async () => { const r = await doc({ [on]: text } as Parameters<typeof doc>[0]); setBad(!r.ok); if (r.ok) { setAll({ ...all, [on]: text }); say(PAPERS[on][2], "nod"); } }}>{text === all[on] ? "Saved" : "Save it"}</button><button className="b sec" disabled={text === first} onClick={() => setText(first)}>Bring back the first one</button></div>
       <button className="link" onClick={() => setOn("")}>Close it</button>
     </>
   );

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { gifLine, pullGif } from "../lib/home/gifs";
 import { fileLine, isOpened, MOST_FILE_MB, MOST_PAPER, OPENED, PAPERS, PAPERS_A_DAY, PAPERS_AT_ONCE, paperLines, plainly, pullFile, pullPapers, type Paper } from "../lib/home/papers";
-import { filmLine, plainFilm, pullFilm, pullReel, type FilmOrder } from "../lib/home/films";
+import { filmLine, LONG_SECS, MOST_SECS, MOST_SECS_OWNER, plainFilm, secsIn, pullFilm, pullReel, type FilmOrder } from "../lib/home/films";
 import { pieces, unmarkedDocs } from "../lib/make/page";
 import { pictureLine, plainOrder, pullPicture, type Order } from "../lib/home/images";
 import type { Mini, Thread, Turn } from "../lib/home/shape";
 import { forTyrone, pinUp } from "./walls";
-import { ask, findTalk, fire, forgetThread, getThread, getThreads, isPractice, mediaUrl, sendMedia, sendPaper } from "./api";
+import { fixFilm, ask, findTalk, fire, forgetThread, getThread, getThreads, isPractice, mediaUrl, sendMedia, sendPaper } from "./api";
 import { ago, Icon } from "./bits";
 import { Box } from "./fields";
 import { STARTERS } from "./content";
@@ -14,7 +14,7 @@ import type { Engine } from "./engine";
 import { tr } from "./lang";
 import { draft } from "./now";
 import { AskedFilm, FilmCard, FilmLens, reelsLeft } from "./Films";
-import { anyLeft, reelsIn, refreshReels, startReel, useReels, type ReelWork } from "./film/reelworks";
+import { anyLeft, dressReels, reelsIn, refreshReels, startReel, useReels, type ReelWork } from "./film/reelworks";
 import { DocCard } from "./Papers";
 import { Goals, leftToday, MemorySheet, Notes, Pockets, usePocket, type Which } from "./Pockets";
 import { Asked, leftLine, Maker, nextSize, PictureCard } from "./Pictures";
@@ -31,7 +31,9 @@ type Ear = { start(): void; stop(): void; lang: string; interimResults: boolean;
 const earMaker = () => (typeof window === "undefined" ? undefined : ((window as unknown as Record<string, unknown>).SpeechRecognition ?? (window as unknown as Record<string, unknown>).webkitSpeechRecognition)) as (new () => Ear) | undefined;
 
 /** Talking to Tyrone. The whole screen is his: he's right there above the words, and he moves while he talks. */
-export function Chat({ mini, critters, still = false, name, act, mumble, go, first, onFirst, memory }: { mini: Mini; critters: string[]; still?: boolean; /** What he remembers, ready to open in a sheet. */ memory: ReactNode; name: string; /** Something to ask him the moment this opens. */ first: string; onFirst(): void; act: Engine["say"]; mumble(seconds: number): void; go(p: string): void }) {
+/** Who can turn up in a video, if they'd like. Anything else, they just describe. */
+const STARS = ["Tyrone", "My Georgie"];
+export function Chat({ mini, critters, still = false, name, act, mumble, go, first, onFirst, memory, owner }: { owner: boolean; mini: Mini; critters: string[]; still?: boolean; /** What he remembers, ready to open in a sheet. */ memory: ReactNode; name: string; /** Something to ask him the moment this opens. */ first: string; onFirst(): void; act: Engine["say"]; mumble(seconds: number): void; go(p: string): void }) {
   const [lines, setLines] = useState<Line[]>(desk.lines);
   const [text, setText] = useState(() => draft.get("chat"));
   useEffect(() => { draft.set("chat", text); }, [text]);
@@ -243,6 +245,22 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
   };
   // ---- videos ----
   const reels = useReels();
+  useEffect(() => dressReels(mini), [mini]);
+  /** Fix Prompt: what they typed before it was fixed, in case they liked it better. */
+  const [rough, setRough] = useState("");
+  const [fixing, setFixing] = useState(false);
+  const fixIt = async () => {
+    if (fixing || !text.trim()) return;
+    setFixing(true);
+    setNote("Finding better words.");
+    const r = await fixFilm({ idea: text.trim(), secs: secsIn(text) || cut.secs, shape: cut.shape, change: Boolean(cut.was) });
+    setFixing(false);
+    if (!r.ok) return setNote(r.error === "slow down" ? "That's a lot of fixing, partner. Give it an hour." : "Couldn't find the words just now. Yours still work.");
+    setRough(text);
+    setText(String(r.brief));
+    setNote("There. Change anything you like.");
+  };
+  const [stars, setStars] = useState<string[]>([]);
   const film = (o: FilmOrder, his = false) => {
     const n = desk.n;
     const w = startReel(o, desk.id, (t) => { if (desk.n === n) desk.id = t; void past(); });
@@ -268,7 +286,12 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
   const shootIt = () => {
     const brief = text.trim();
     if (!brief || reels.busy) return;
-    film(plainFilm({ brief: brief.slice(0, 3000), shape: cut.shape, secs: cut.secs, was: cut.was ?? "" }));
+    // What they typed beats the button: "a 6 second video" is six seconds.
+    const secs = Math.min(cut.was ? cut.secs : secsIn(brief) || cut.secs, owner ? MOST_SECS_OWNER : MOST_SECS);
+    if (secs > LONG_SECS && reels.quota?.longGone) return setNote("That's today's long one used up. You can still have one up to 30 seconds.");
+    film(plainFilm({ brief: `${brief.slice(0, 2900)}${stars.length ? `\n(${tr("Starring")}: ${stars.map((s) => tr(s)).join(", ")})` : ""}`, shape: cut.shape, secs, was: cut.was ?? "" }));
+    setRough("");
+    setStars([]);
     setText("");
     setLens("");
   };
@@ -385,7 +408,7 @@ export function Chat({ mini, critters, still = false, name, act, mumble, go, fir
       )}
       {shelf === "picture" && <Maker again={seed} make={picture} close={() => { setSeed(null); setShelf((s) => (s === "picture" ? "" : s)); }} />}
       {shelf === "gifs" && <GifSheet ours close={() => setShelf("")} send={(g) => { setShelf(""); if ("own" in g) void send(`${text.trim()}\n${gifLine(g.own)}`); }} />}
-      {lens === "film" && <div className="lens forfilm" role="status"><i /><p><b>{cut.was ? "Change the video" : "Create a video"}</b>{reels.quota && <small>{reelsLeft(reels.quota)}</small>}</p><button type="button" className="x" aria-label="Never mind the video" onClick={() => setLens("")}><Icon d="M5 5l14 14M19 5L5 19" /></button><FilmLens o={cut} set={(o) => setCut({ ...cut, ...o })} /></div>}
+      {lens === "film" && <div className="lens forfilm" role="status"><i /><p><b>{cut.was ? "Change the video" : "Create a video"}</b>{reels.quota && <small>{reelsLeft(reels.quota)}</small>}</p><button type="button" className="x" aria-label="Never mind the video" onClick={() => setLens("")}><Icon d="M5 5l14 14M19 5L5 19" /></button><FilmLens owner={owner} o={cut} set={(o) => setCut({ ...cut, ...o })} /><div className="reelhelp"><button type="button" disabled={fixing || !text.trim()} onClick={() => void fixIt()}><Icon d="M5 19L15 9M14 4l1 2.5L17.5 7.5 15 8.5 14 11 13 8.5 10.5 7.5 13 6.5zM19 12l.6 1.4L21 14l-1.4.6L19 16l-.6-1.4L17 14l1.4-.6z" />{fixing ? "Fixing" : "Fix Prompt"}</button>{rough && !fixing && <button type="button" onClick={() => { setText(rough); setRough(""); setNote(""); }}>Put mine back</button>}{!cut.was && STARS.map((s) => <button type="button" key={s} aria-pressed={stars.includes(s)} onClick={() => setStars((l) => (l.includes(s) ? l.filter((x) => x !== s) : [...l, s]))}>{s}</button>)}</div></div>}
       {lens === "image" && <div className="lens" role="status"><i /><p><b>Create an image</b>{quota && nextSize(quota) && <small>{leftLine(quota, nextSize(quota)!)}</small>}</p><button type="button" onClick={options}>Options</button><button type="button" className="x" aria-label="Never mind the image" onClick={() => setLens("")}><Icon d="M5 5l14 14M19 5L5 19" /></button></div>}
       <form className={lens ? "lit" : undefined} onSubmit={(e: { preventDefault(): void }) => { e.preventDefault(); press(); }}>
         <button type="button" className="plus" hidden={lens === "film"} aria-label={lens ? "Add a photo for it to go by" : "Make or add something"} aria-expanded={shelf === "plus"} onClick={() => (lens ? file.current?.click() : setShelf(shelf === "plus" ? "" : "plus"))}><Icon d="M12 5v14M5 12h14" /></button>
