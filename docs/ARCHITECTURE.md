@@ -347,3 +347,14 @@ Every message to Grok carries Tyrone's own earlier lines, and he'd rather trust 
 ## Stories
 
 Every series sits on a shelf (`shelves.ts`: Tyrone, Georgie, the squad). Brent picks it when he makes or changes a series.
+
+## Wallpapers, icons, roles and the campfire's year
+
+- `backdrop.ts` is the whole rulebook, shared by the page and the server: every wallpaper there is, `readBackdrop()` (nothing unknown gets through), `mayHang()` (is it theirs), the seasons, icon styles and colours you can read on.
+- A person's own choices are in `settings` (`wallHome`, `wallChat`, `wallFire`, `icons`, `tint`). The colour they talk in is `look.bubble`, because everybody sees that one. `saveSettings()` takes down anything that isn't theirs, and deletes a photo that was only ever a wallpaper (`squad_media.paper`) once nothing's using it.
+- `Backdrop.tsx` hangs one. `backpaint.ts` paints everything that isn't a picture, on a canvas, at about 30 frames a second or less, and stops when it's covered, paused or the tab's hidden. When the home screen isn't on Tyrone's moon, none of the 3D is loaded (`engine.need()` starts it).
+- `skymap.ts` is real astronomy: star positions from `starmap.json` (d3-celestial, credited in `public/licenses.txt`), turned for the spot in `home.spot` and the time. `looks.test.ts` checks it against a worked example from Meeus.
+- The campfire's background is one row, `fire-back` in `squad_setting`: `{auto: true}` follows `seasonOn()`, anything else is what Brent hung. Dates are his: `zone.ts` has the clock. Easter is worked out for any year.
+- Roles are `squad_role` and `squad_role_who`. They're a name and a colour. Nothing checks them for permission, and nothing should.
+- To add a season: a picture in `public/camp` (1080x1920, `-w` 1760x1100, `-s` 270x480), a line in `SEASONS`, a date in `seasonOn()`, and something to drift over it in `AIR`.
+

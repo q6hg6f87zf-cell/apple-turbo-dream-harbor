@@ -8,7 +8,8 @@ import { tr } from "./lang";
 import { draft } from "./now";
 import { Places } from "./Places";
 import { CheerCard, Clip, FileCard, FILES, GifPic, GifSheet, keep, MOST_FILE, Pic, PollCard, PollSheet, Recorder, Shared, shrink, StickerSheet, Voice, WHY } from "./share";
-import type { Backdrop } from "../lib/home/backdrop";
+import { season, type Backdrop } from "../lib/home/backdrop";
+import { homeDay } from "../lib/home/zone";
 import { Backdrop as Back } from "./Backdrop";
 import { dye, RoleTag } from "./Looks";
 import type { Spot } from "./skymap";
@@ -253,14 +254,22 @@ export function Fire({ owner, me, go, say, onSeen, still = false, back, spot, la
   const quickly = useMemo(() => fits(text), [text]);
   const shown = (said ?? []).filter((s) => !s.gone || s.re || s.mine);
   const wall = back ?? camp;
+  /** Nothing but the view, for as long as they like. */
+  const [view, setView] = useState(false);
+  const [first, setFirst] = useState(false);
+  // The first time each day that there's something new up, everybody gets a look at it before the talking starts.
+  const worth = wall && (season(wall.k) || wall.k.startsWith("place:")) ? wall.k : "";
+  useEffect(() => { if (!worth) return; try { const tag = `${worth} ${homeDay()}`; if (localStorage.getItem("camp-seen") === tag) return; localStorage.setItem("camp-seen", tag); setFirst(true); } catch { /* They'll see it behind the words. */ } }, [worth]);
   return (
     <>
     {wall && <Hung key={wall.k} b={wall} spot={spot} lang={lang} still={still} />}
-    <div className={`fire${wall ? " walled" : ""}`}>
+    <div className={`fire${wall ? " walled" : ""}${view ? " gazing" : first ? " firstlook" : ""}`}>
+      {view && <button className="lookaway" aria-label="Back to the campfire" onClick={() => setView(false)} />}
       <div className="firebar">
         {find === null ? (
           <>
             {pinned ? <button className="pinned2" onClick={() => void jump(pinned.id)}><Icon d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" /><span><b translate="no">{pinned.from?.name ?? "Tyrone"}</b> <span translate="no">{pinned.body || pinned.poll?.question || "\u2026"}</span></span></button> : <span />}
+            {wall && <button className="round" aria-label="Just the view" aria-pressed={view} onClick={() => { setFirst(false); setView(true); }}><Icon d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9.200a2.800 2.800 0 1 0 0 5.600 2.800 2.800 0 0 0 0-5.600z" /></button>}
             <button className="round" aria-label="Pictures and files" onClick={() => setBox2(true)}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5h.01" /></button>
             <button className="round" aria-label="Search the campfire" onClick={() => setFind("")}><Icon d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.2 16.2L21 21" /></button>
           </>

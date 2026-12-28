@@ -114,7 +114,7 @@ const night = (x: X, w: number, h: number, c: string, d: string) => { x.fillStyl
 
 // ---- the moving ones ----
 type Run = (x: X, w: number, h: number, t: number, dt: number) => void;
-type Order = { c?: string; c2?: string; /** The sky map needs to know whose roof it's over. */ spot?: Spot | null; lang?: string; /** How far down the screen there's room for a constellation, 0 to 1. */ aim?: number; /** Where the fire is, on the canvas. */ fire?: () => [number, number, number] | null };
+type Order = { c?: string; c2?: string; /** The sky map needs to know whose roof it's over. */ spot?: Spot | null; lang?: string; /** How far down the screen there's room for a constellation, 0 to 1, and how far across. */ aim?: number; mid?: number; /** Where the fire is, on the canvas. */ fire?: () => [number, number, number] | null };
 /** A picture that never changes, kept beside the canvas so it isn't painted twice. */
 function still(paint: (x: X, w: number, h: number) => void) { let c: HTMLCanvasElement | null = null; return (x: X, w: number, h: number) => { const k = x.canvas; if (!c || c.width !== k.width || c.height !== k.height) { c = document.createElement("canvas"); c.width = k.width; c.height = k.height; const q = c.getContext("2d")!; q.scale(k.width / w, k.height / h); paint(q, w, h); } x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(c, 0, 0); x.restore(); }; }
 const many = <T,>(n: number, f: (i: number, r: () => number) => T) => { const r = rng(7 * n + 3); return Array.from({ length: n }, (_, i) => f(i, r)); };
@@ -175,7 +175,7 @@ const MOVES: Record<string, (o: Order) => Run> = {
     };
   },
   /** The real thing: the stars over their own roof, a figure at a time. */
-  stars({ spot, lang, aim = 0.42 }) {
+  stars({ spot, lang, aim = 0.42, mid: across = 0.5 }) {
     const at = spot ?? { lat: 55, lon: -114 }, li = lang === "es" ? 1 : lang === "fr" ? 2 : 0;
     let map: Heaven | null = null; void heaven().then((m) => { map = m; }).catch(() => undefined);
     const south = at.lat < 0, f = hill(52); let look = south ? 0 : Math.PI, lit: { c: Heaven["c"][number]; t: number } | null = null, rest = 1.2; const seen: string[] = [];
@@ -190,7 +190,7 @@ const MOVES: Record<string, (o: Order) => Run> = {
       const now = nightAt(Date.now(), at) + t * 1000, lst = turned(now, at.lon), foot = h * 0.88, up0 = 0.86, k = foot / (2 * Math.tan(0.98 / 2) + 2 * Math.tan((up0) / 2)), cs = Math.sin(up0), cc = Math.cos(up0), mid = foot - 2 * Math.tan(up0 / 2) * k;
       /** Onto the glass. Null when it's behind you or under the ground. */
       const show = (ra: number, dec: number): [number, number, number] | null => { const [alt, az] = lookFor(ra, dec, lst, at.lat); if (alt < -0.03) return null; return glass(alt, az); };
-      const glass = (alt: number, az: number): [number, number, number] | null => { const da = az - look, ca = Math.cos(alt), q = cs * Math.sin(alt) + cc * ca * Math.cos(da); if (q < -0.1) return null; const s = (2 / (1 + q)) * k; return [w / 2 + s * ca * Math.sin(da), mid - s * (cc * Math.sin(alt) - cs * ca * Math.cos(da)), alt]; };
+      const glass = (alt: number, az: number): [number, number, number] | null => { const da = az - look, ca = Math.cos(alt), q = cs * Math.sin(alt) + cc * ca * Math.cos(da); if (q < -0.1) return null; const s = (2 / (1 + q)) * k; return [w * across + s * ca * Math.sin(da), mid - s * (cc * Math.sin(alt) - cs * ca * Math.cos(da)), alt]; };
       const S = map.s;
       for (let i = 0; i < S.length; i += 4) {
         const p = show(S[i], S[i + 1]); if (!p || p[0] < -8 || p[0] > w + 8 || p[1] < -8) continue;
@@ -200,7 +200,7 @@ const MOVES: Record<string, (o: Order) => Run> = {
       const moon = moonOver(now, at), mp = moon.alt > 0 ? glass(moon.alt, moon.az) : null;
       if (mp && mp[0] > -60 && mp[0] < w + 60) paintMoon(x, mp[0], mp[1], Math.min(w, h) * 0.038, moon.phase, south);
       // One figure at a time: found, joined up, named, and let go.
-      const idle = dt < 0.001; if (!lit) { rest -= idle ? 1 : dt; if (rest < 0) { const ok = map.c.filter((c) => c.r < 3 && !seen.includes(c.id)).flatMap((c) => { const pts = c.l.flatMap((l) => l.reduce<[number, number][]>((a, v, i) => { if (i % 2) a[a.length - 1][1] = v; else a.push([v, 0]); return a; }, [])).map(([a, b]) => show(a, b)); const inn = pts.filter((p) => p && p[0] > w * 0.03 && p[0] < w * 0.97 && p[1] > h * 0.07 && p[1] < h * 0.8).length; if (inn < pts.length * 0.8) return []; const on = pts.filter(Boolean) as [number, number, number][], cy = on.reduce((a, p) => a + p[1], 0) / on.length / h; return [{ c, r: c.r + (inn === pts.length ? 0 : 2) + Math.abs(cy - aim) * 5 }]; }).sort((a, b) => a.r - b.r); if (ok[0]) { lit = { c: ok[0].c, t: idle ? 4 : 0 }; seen.push(ok[0].c.id); if (seen.length > 14) seen.shift(); } else { rest = 2; seen.splice(0, 4); } } }
+      const idle = dt < 0.001; if (!lit) { rest -= idle ? 1 : dt; if (rest < 0) { const ok = map.c.filter((c) => c.r < 3 && !seen.includes(c.id)).flatMap((c) => { const pts = c.l.flatMap((l) => l.reduce<[number, number][]>((a, v, i) => { if (i % 2) a[a.length - 1][1] = v; else a.push([v, 0]); return a; }, [])).map(([a, b]) => show(a, b)); const inn = pts.filter((p) => p && p[0] > w * (across > 0.55 ? across * 2 - 0.97 : 0.03) && p[0] < w * 0.97 && p[1] > h * 0.07 && p[1] < h * 0.8).length; if (inn < pts.length * 0.8) return []; const on = pts.filter(Boolean) as [number, number, number][], cy = on.reduce((a, p) => a + p[1], 0) / on.length / h; return [{ c, r: c.r + (inn === pts.length ? 0 : 2) + Math.abs(cy - aim) * 5 }]; }).sort((a, b) => a.r - b.r); if (ok[0]) { lit = { c: ok[0].c, t: idle ? 4 : 0 }; seen.push(ok[0].c.id); if (seen.length > 14) seen.shift(); } else { rest = 2; seen.splice(0, 4); } } }
       if (lit) {
         lit.t += dt; const T0 = 2.6, HOLD = 7, OUT = 1.6, u = lit.t, a = u < T0 ? 1 : clamp(1 - (u - T0 - HOLD) / OUT), grow = clamp(u / T0); let xs = 0, ys = 0, n = 0, low = 0;
         x.lineCap = "round"; x.lineJoin = "round";
@@ -208,7 +208,7 @@ const MOVES: Record<string, (o: Order) => Run> = {
           for (const [lw, al] of [[5, 0.14], [1.35, 0.85]]) { x.strokeStyle = `rgba(255,214,132,${al * a})`; x.lineWidth = lw; x.beginPath(); let on = false; for (let i = 0; i < p.length; i += 1) { const q = p[i]; if (!q || i > seg + 1) { on = false; continue; } const b = p[i - 1]; const part2 = i > seg ? seg - (i - 1) : 1; if (!on || !b) { x.moveTo(q[0], q[1]); on = true; if (part2 < 1 && b) x.moveTo(b[0], b[1]); else continue; } if (part2 > 0) x.lineTo(b![0] + (q[0] - b![0]) * part2, b![1] + (q[1] - b![1]) * part2); } x.stroke(); }
           for (const [i, q] of p.entries()) if (q) { xs += q[0]; ys += q[1]; n += 1; low = Math.max(low, q[1]); if (i <= seg) put(x, "#ffd98a", q[0], q[1], 9, a * 0.85); }
         }
-        if (n) { const s = Math.max(12, Math.min(16, w * 0.036)); x.font = `600 ${s}px "National Park", system-ui, sans-serif`; x.textAlign = "center"; x.fillStyle = `rgba(255,232,186,${a * clamp((u - 1.4) / 1) * 0.95})`; x.shadowColor = "rgba(2,4,15,.9)"; x.shadowBlur = 6; x.fillText(lit.c.n[li], Math.min(w - 60, Math.max(60, xs / n)), Math.min(h * 0.85, low + s * 1.9)); x.shadowBlur = 0; }
+        if (n) { const s = Math.max(12, Math.min(16, w * 0.036)); x.font = `600 ${s}px "National Park", system-ui, sans-serif`; x.textAlign = "center"; x.fillStyle = `rgba(255,232,186,${a * clamp((u - 1.4) / 1) * 0.95})`; x.shadowColor = "rgba(2,4,15,.9)"; x.shadowBlur = 6; x.fillText(lit.c.n[li], Math.min(w - 60, Math.max(across > 0.55 ? w * (across * 2 - 1) + 60 : 60, xs / n)), Math.min(h * 0.85, low + s * 1.9)); x.shadowBlur = 0; }
         if (u > T0 + HOLD + OUT) { lit = null; rest = 1.6; }
       }
       ground(x, w, h); for (const p of town) put(x, "#ffc66a", p.x * w, p.y * h, 4.5, p.a * (0.85 + 0.15 * Math.sin(t * 1.7 + p.x * 30)));

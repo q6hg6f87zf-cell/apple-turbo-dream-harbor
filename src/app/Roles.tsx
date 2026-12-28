@@ -43,7 +43,7 @@ export function DeskRoles() {
 function Edit({ f, setF, done, word }: { f: { name: string; color: string }; setF(f: { name: string; color: string }): void; done(): void; word: string }) {
   return <form onSubmit={(e) => { e.preventDefault(); done(); }}>
     <Box label="What it says" value={f.name} onChange={(name) => setF({ ...f, name })} maxLength={20} autoComplete="off" />
-    <div className="colours" role="group" aria-label="Role colour">{BUBBLE_PICKS.slice(0, 10).map((c) => <button key={c} type="button" style={{ background: c }} aria-label={c} aria-pressed={c === f.color} onClick={() => setF({ ...f, color: c })} />)}<label className={BUBBLE_PICKS.includes(f.color) ? "any" : "any on"} style={BUBBLE_PICKS.includes(f.color) ? undefined : { background: f.color }}><input type="color" aria-label="Any colour" value={f.color} onChange={(e: { target: { value: string } }) => setF({ ...f, color: e.target.value })} /></label></div>
+    <div className="colours" role="group" aria-label="Role colour">{BUBBLE_PICKS.slice(0, 10).map((c) => <button key={c} type="button" style={{ background: c }} aria-label={c} aria-pressed={c === f.color} onClick={() => setF({ ...f, color: c })} />)}<label className={BUBBLE_PICKS.includes(f.color) ? "ownhue" : "ownhue on"} style={BUBBLE_PICKS.includes(f.color) ? undefined : { background: f.color }}><input type="color" aria-label="Any colour" value={f.color} onChange={(e: { target: { value: string } }) => setF({ ...f, color: e.target.value })} /></label></div>
     {f.name.trim() && <p className="fine">It'll look like this: <RoleTag n={f.name.trim()} c={f.color} /></p>}
     <button className="b pri" disabled={!f.name.trim()}>{word}</button>
   </form>;

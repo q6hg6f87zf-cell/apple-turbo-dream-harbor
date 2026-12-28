@@ -110,6 +110,8 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   /** Which screens still have Tyrone's own moon behind them. */
   const moonAt = useRef({ home: !paper, chat: !chatPaper });
   moonAt.current = { home: !paper, chat: !chatPaper };
+  const [wideHome, setWideHome] = useState(false);
+  useEffect(() => { const on = () => setWideHome(innerWidth >= 840 || (innerWidth > innerHeight * 1.25 && innerWidth >= 640)); on(); addEventListener("resize", on); return () => removeEventListener("resize", on); }, []);
   const behind = place === "tyrone" ? chatPaper : paper;
   const moonUp = !behind;
   useEffect(() => { const r = document.documentElement; r.classList.toggle("papered", Boolean(paper)); r.classList.toggle("pale", isPale(paper)); r.classList.toggle("clean", Boolean(paper && TWO_TONE.includes(paper.k))); return () => r.classList.remove("papered", "pale", "clean"); }, [paper]);
@@ -353,7 +355,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     <StoreDoor.Provider value={doorway}>
     <div className={opened ? "os opened" : "os"}>
       <canvas id="sky" ref={canvas} hidden={!moonUp} role="img" aria-label="Tyrone, a one-wheeled robot with a television for a head, riding across a small moon. Drag to look around, tap him to say hello." />
-      {behind && <Backdrop key={place === "tyrone" ? "chat" : "home"} b={behind} still={still || Boolean(looks) || (settled && place !== "home" && place !== "tyrone")} aim={place === "home" ? 0.37 : 0.3} spot={home.spot} lang={home.settings.lang} />}
+      {behind && <Backdrop key={place === "tyrone" ? "chat" : "home"} b={behind} still={still || Boolean(looks) || (settled && place !== "home" && place !== "tyrone")} aim={wideHome && place === "home" ? 0.45 : place === "home" ? 0.37 : 0.3} mid={wideHome && place === "home" ? 0.7 : 0.5} spot={home.spot} lang={home.settings.lang} />}
       <div className="top" inert={opened}>
         <span className="note" role="status">{note}</span>
         <span className="right">

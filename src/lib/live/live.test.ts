@@ -1,3 +1,4 @@
+import { homeZone } from "../home/zone";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -370,6 +371,6 @@ test("dates: whole days, both ends, never more than 180 at once", () => {
   assert.equal(daysIn("2026-07-01", "2026-12-27"), 180);
   assert.ok(q("2026-07-01", "2026-12-27"));
   for (const [a, b] of [["2026-06-30", "2026-12-27"], ["2026-12-02", "2026-12-01"], ["2026-02-30", "2026-03-01"], ["x", "y"]]) assert.equal(q(a, b), null);
-  assert.equal(q("2026-12-01", "2026-12-01", "Not/AZone")?.tz, "America/Edmonton");
+  assert.equal(q("2026-12-01", "2026-12-01", "Not/AZone")?.tz, homeZone());
   assert.deepEqual([change(150, 100), change(50, 100), change(5, 0)], [50, -50, null]);
 });

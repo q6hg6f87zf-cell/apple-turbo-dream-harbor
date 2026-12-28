@@ -29,6 +29,8 @@ export function Rules() {
           <li>Translations of campfire messages, so the next person to ask gets them right away. They go when the message goes.</li>
           <li>The names of files you hand Tyrone. The files themselves aren't kept here. They go to xAI so he can open them, and they're deleted there after 30 days, or right away when you forget the conversation or leave for good. Documents he writes are part of your conversation with him.</li>
           <li>Your bulletin board: the notes, photos, drawings and everything else on it, and the stickers people leave. The whole squad can see it. A photo you take down goes back to being private.</li>
+          <li>Your wallpapers and icon style. A photo you use as a wallpaper is only ever shown to you, and it's deleted when you take it down. The stars over your town are worked out from the town, region or country you gave, and nobody else is told which.</li>
+          <li>Any roles Brent gives you, and the colour of your campfire messages. Everybody can see those.</li>
           <li>Goals and notes you put under his chat. Nobody but you and Tyrone sees them.</li>
           <li>What happens in the public chat of a TikTok LIVE that the site is watching: names, TikTok handles, comments, likes, shares, follows, and each gift with its price and time.</li>
           <li>Draws you run or are in: your name or handle, how many entries you had, and which numbers. The squad can see those, because that's how anybody can check a draw was fair.</li>

@@ -49,10 +49,10 @@ const KEY = "fire-back";
 export type FireBack = { /** What everybody sees, unless they've hung their own. Null is just the fire. */ back: Backdrop | null; /** True while it follows the calendar. */ auto: boolean };
 let kept: { at: number; day: string; is: FireBack } | null = null;
 export const forgetBack = () => { kept = null; };
-/** Asked for with every look at the campfire, so it's kept for half a minute. */
+/** Asked for with every look at the campfire, so it's kept for a few seconds. */
 export async function fireBack(sql: Sql, now = Date.now()): Promise<FireBack> {
   const day = homeDay(now);
-  if (kept && kept.day === day && now - kept.at < 30_000 && now >= kept.at) return kept.is;
+  if (kept && kept.day === day && now - kept.at < 8_000 && now >= kept.at) return kept.is;
   const v = await setting<{ auto?: boolean; back?: unknown }>(sql, KEY);
   const auto = !v || v.auto !== false;
   const s = auto ? seasonOn(day) : "";

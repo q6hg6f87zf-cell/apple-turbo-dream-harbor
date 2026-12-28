@@ -6,7 +6,7 @@ import type { Settings } from "../lib/home/settings";
 import type { Look } from "../lib/home/shape";
 import { placeName } from "../lib/home/trips";
 import { homeDay } from "../lib/home/zone";
-import { change, desk, fire, sendMedia } from "./api";
+import { change, desk, fire, getFire, sendMedia } from "./api";
 import { Backdrop, BackPic } from "./Backdrop";
 import { Pick, Sheet, Wordmark } from "./bits";
 import { isMoving } from "./backpaint";
@@ -31,7 +31,7 @@ function Colours({ label, value, picks, onPick }: { label: string; value: string
   return (
     <div className="colours" role="group" aria-label={label}>
       {picks.map((c) => <button key={c} type="button" style={{ background: c }} aria-pressed={c === value} aria-label={c} onClick={() => onPick(c)} />)}
-      <label className={value && !picks.includes(value) ? "any on" : "any"} style={value && !picks.includes(value) ? { background: value } : undefined}><input type="color" aria-label={`${tr(label)}. ${tr("Any colour")}`} value={value || picks[0]} onChange={(e: { target: { value: string } }) => onPick(e.target.value)} /></label>
+      <label className={value && !picks.includes(value) ? "ownhue on" : "ownhue"} style={value && !picks.includes(value) ? { background: value } : undefined}><input type="color" aria-label={`${tr(label)}. ${tr("Any colour")}`} value={value || picks[0]} onChange={(e: { target: { value: string } }) => onPick(e.target.value)} /></label>
     </div>
   );
 }
@@ -49,7 +49,7 @@ export function Looks({ at, close, settings, look, owner, name, stats, spot, sti
   const forAll = where === "fire" && all;
   const [walls, setWalls] = useState({ home: settings.wallHome, chat: settings.wallChat, fire: settings.wallFire });
   const [everybody, setEverybody] = useState(camp ?? { back: null, auto: true });
-  useEffect(() => { if (camp) setEverybody(camp); }, [camp]);
+  useEffect(() => { if (camp) return setEverybody(camp); if (where !== "fire") return; let old = false; void getFire().then((f) => { if (f && !old) setEverybody({ back: f.back, auto: f.auto }); }); return () => { old = true; }; }, [camp, where]);
   const [icons, setIcons] = useState(settings.icons);
   const [tint, setTint] = useState(settings.tint);
   const [bubble, setBubble] = useState(look.bubble);
@@ -91,9 +91,9 @@ export function Looks({ at, close, settings, look, owner, name, stats, spot, sti
   };
   const paint = (c: string, c2: string, soon = false) => { setTone([c, c2]); hang({ k: now && TWO_TONE.includes(now.k) ? now.k : "fade", c, c2 }, soon); };
   const tabs: [Tab, string][] = [...(forAll ? [["seasons", "The year"] as [Tab, string]] : []), ["simple", "Simple"], ["moving", "Moving"], ["places", "Places"], ["store", "From the Store"], ["photo", "My photo"]];
-  const tile = (b: Back | null, title: string, sub = "", locked?: () => void) => {
+  const tile = (b: Back | null, title: string, sub = "", locked?: () => void, sold = false) => {
     const on = !locked && (b ? same(b, now) && (!forAll || !everybody.auto) : !now && !(forAll && everybody.auto));
-    return <button key={b?.k ?? "none"} type="button" aria-pressed={on} className={locked ? "locked" : undefined} onClick={() => (locked ? locked() : hang(b && TWO_TONE.includes(b.k) ? { ...b, c: tone[0], c2: tone[1] } : b))}><span>{b ? <BackPic b={b} /> : <i className="justfire" />}{locked && <u aria-hidden="true" />}</span><b>{title}</b>{sub && <small>{sub}</small>}</button>;
+    return <button key={b?.k ?? "none"} type="button" aria-pressed={on} className={locked ? sold ? "forsale" : "locked" : undefined} onClick={() => (locked ? locked() : hang(b && TWO_TONE.includes(b.k) ? { ...b, c: tone[0], c2: tone[1] } : b))}><span>{b ? <BackPic b={b} /> : <i className="justfire" />}{locked && !sold && <u aria-hidden="true" />}</span><b>{title}</b>{sub && <small>{sub}</small>}</button>;
   };
   const toned = (k: string): Back => ({ k, c: tone[0], c2: tone[1] });
   const shown = where === "fire" ? walls.fire && !forAll ? walls.fire : everybody.back : now ?? MOON;
@@ -123,7 +123,7 @@ export function Looks({ at, close, settings, look, owner, name, stats, spot, sti
         {LEGS.map((l) => <div key={l.n}><h3>{`Chapter ${l.n}`}</h3><div className="backs quad">{l.places.map((p) => { const b: Back = { k: `place:${p}` }; return tile(b, placeName(p), "", mayHang(b, stats) ? undefined : () => setNote("That letter hasn't been delivered yet. Georgie's trips are in My Georgie.")); })}</div></div>)}
       </>}
       {tab === "store" && <>
-        <div className="backs">{BOUGHT.map((k) => { const b: Back = { k }; const g = item(`backdrop:${k}`)!; const own = mayHang(b, stats); return tile(b, g.name, own ? "Yours" : `${g.need.dust} Moon Dust`, own ? undefined : () => toStore((id) => { void refresh().then(() => hang({ k: id.slice(9) })); })); })}</div>
+        <div className="backs">{BOUGHT.map((k) => { const b: Back = { k }; const g = item(`backdrop:${k}`)!; const own = mayHang(b, stats); return tile(b, g.name, own ? "Yours" : `${g.need.dust} Moon Dust`, own ? undefined : () => toStore((id) => { void refresh().then(() => hang({ k: id.slice(9) })); }), true); })}</div>
         <p className="fine">{spot ? <><span>The stars are the real ones, over</span> <span translate="no">{spot.name}</span>, <span>where they are tonight. A constellation lights up every few seconds, and the moon's there when it's really up.</span></> : "The stars are the real ones over where you live."}</p>
       </>}
       {tab === "photo" && <>

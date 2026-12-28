@@ -32,6 +32,7 @@ import { addDays, diamonds, readSpan, today as totalsToday } from "./totals";
 import { onNow } from "./draws.server";
 import { readTie } from "./world.server";
 import { homeZone } from "./zone";
+import { backLine } from "./roles.server";
 
 /** A real conversation with Tyrone. Spends Brent's xAI key, so it's members only and counted (see the route). */
 export const PER_DAY = 60;
@@ -143,7 +144,8 @@ async function liveBrief(sql: Sql, me: Account, said: string): Promise<string> {
 /** What he may know for this answer: who's asking, what's going on, and anyone they mentioned, as that person's page shows it. */
 export async function facts(sql: Sql, me: Account, said: string): Promise<string> {
   const p = me.profile;
-  const [pulse, folks, standing, onDraw] = await Promise.all([readPulse(sql), readFolks(sql), readPage(sql, me, me.username), onNow(sql, me)]);
+  const [pulse, folks, standing, onDraw, camp] = await Promise.all([readPulse(sql), readFolks(sql), readPage(sql, me, me.username), onNow(sql, me), backLine(sql)]);
+  const worn = (r?: { n: string }[]) => (r?.length ? ` Brent's given them ${r.length === 1 ? "the role" : "the roles"} ${r.map((x) => x.n).join(", ")}.` : "");
   const low = ` ${said.toLowerCase()} `;
   const named = folks.filter((f) => f.username !== me.username && (low.includes(`@${f.username}`) || new RegExp(`(^|[^\\p{L}\\p{N}])${f.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^\\p{L}\\p{N}]|$)`, "u").test(low))).slice(0, 3);
   const about = await Promise.all(named.map(async (f) => {
@@ -151,16 +153,17 @@ export async function facts(sql: Sql, me: Account, said: string): Promise<string
     if (!page) return "";
     const where = [page.from.city, page.from.region, page.from.country && countryName(page.from.country)].filter(Boolean).join(", ");
     const y = tie?.you;
-    return `- ${page.name} (@${page.username})${page.owner ? ", who is Brent, the owner" : ""}${where ? `, from ${where}` : ""}.${page.look.about ? ` Their page says: "${tidy(page.look.about, 280)}".` : ""}${page.look.song ? ` On their radio: "${tidy(page.look.song, 80)}".` : ""}${page.standing ? ` ${Math.round(page.standing.points)} Moon Points, number ${page.standing.squadRank} in the squad.` : ""}${y ? ` Between them and ${p.callName}: ${y.lives} LIVEs at the same time, ${y.mentions} mentions, ${y.notes} notes, ${y.fives} high fives.` : ` Nothing counted yet between them and ${p.callName}.`}`;
+    return `- ${page.name} (@${page.username})${page.owner ? ", who is Brent, the owner" : ""}${where ? `, from ${where}` : ""}.${worn(page.roles)}${page.look.about ? ` Their page says: "${tidy(page.look.about, 280)}".` : ""}${page.look.song ? ` On their radio: "${tidy(page.look.song, 80)}".` : ""}${page.standing ? ` ${Math.round(page.standing.points)} Moon Points, number ${page.standing.squadRank} in the squad.` : ""}${y ? ` Between them and ${p.callName}: ${y.lives} LIVEs at the same time, ${y.mentions} mentions, ${y.notes} notes, ${y.fives} high fives.` : ` Nothing counted yet between them and ${p.callName}.`}`;
   }));
   const s = standing?.standing;
   return [
     "WHAT YOU CAN SEE",
     `It's ${new Date().toLocaleString("en-CA", { timeZone: homeZone(), weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })} where Brent is, in Alberta.`,
-    `You're talking with ${p.callName} (@${me.username})${me.owner ? ", who is Brent himself, your maker" : ""}${p.country ? `, from ${p.region ? `${p.region}, ` : ""}${countryName(p.country)}` : ""}.${me.look.about ? ` Their page says: "${me.look.about}".` : ""}${s ? ` They have ${Math.round(s.points)} Moon Points, number ${s.squadRank} in the squad, and came to ${s.lives} LIVEs.` : ""}`,
+    `You're talking with ${p.callName} (@${me.username})${me.owner ? ", who is Brent himself, your maker" : ""}${p.country ? `, from ${p.region ? `${p.region}, ` : ""}${countryName(p.country)}` : ""}.${worn(standing?.roles)}${me.look.about ? ` Their page says: "${me.look.about}".` : ""}${s ? ` They have ${Math.round(s.points)} Moon Points, number ${s.squadRank} in the squad, and came to ${s.lives} LIVEs.` : ""}`,
     pulse.live ? `Brent is LIVE on TikTok right now${pulse.live.counted ? `, with ${pulse.live.viewers} watching` : ""}.` : "Brent isn't LIVE right now, as far as you can tell.",
     pulse.week ? `This week: ${pulse.week.lives} LIVEs, ${pulse.week.people} people, ${pulse.week.comments} comments.` : "",
     `${folks.length} members are on the site.`,
+    camp,
     onDraw ? `A draw is ${onDraw.starts ? "running" : "about to start"} right now: "${onDraw.title}", run by ${onDraw.host}. Anybody can watch it in Draws.` : "",
     "If something's broken, or somebody's being bothered, send them to Help: it goes straight to Brent.",
     about.filter(Boolean).length ? `People they mentioned:\n${about.filter(Boolean).join("\n")}` : "",
