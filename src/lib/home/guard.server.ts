@@ -1,5 +1,6 @@
 import { oops } from "./oops.server";
 import { getSql, type Sql } from "@/lib/db";
+import { testDatabase } from "../../../scripts/database-url.mjs";
 import { json } from "@/lib/bridge/auth.server";
 import { tokenOf, whoIs, type Account } from "./accounts.server";
 
@@ -16,8 +17,8 @@ export function sameSite(request: Request) {
   }
 }
 export const addressOf = (request: Request) => request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-/** A preview build never touches the live database's shape, so it can't hold accounts. The page then plays out in the browser only. */
-export const isPreview = () => process.env.VERCEL_ENV === "preview" && process.env.MIGRATE_PREVIEW !== "1";
+/** A preview never touches the live database, so without a test one of its own it can't hold accounts. The page then plays out in the browser only. */
+export const isPreview = () => process.env.VERCEL_ENV === "preview" && !testDatabase(process.env);
 
 type Ctx = { request: Request; sql: Sql; me: Account; body: Record<string, unknown> };
 /** Every signed-in route goes through here: right site, real session, readable body, and one place that logs trouble. */

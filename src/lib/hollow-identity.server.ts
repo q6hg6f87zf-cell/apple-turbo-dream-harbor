@@ -3,6 +3,7 @@ import {
   discordConfigured,
   readRiderSession,
 } from "@/lib/auth/discord-native.server";
+import { databaseUrl } from "../../scripts/database-url.mjs";
 
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
@@ -63,7 +64,7 @@ export function hollowVerifiedUser(request?: Request): HollowIdentity {
     }
   }
 
-  if (String(process.env.DATABASE_URL ?? "").trim()) {
+  if (databaseUrl(process.env)) {
     return { response: json({ error: "unauthorized" }, 401) };
   }
 

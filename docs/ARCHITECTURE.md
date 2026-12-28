@@ -272,9 +272,9 @@ Errors from browsers (`oops()` in `api.ts`) and from the server (`members()` in 
 | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Vercel, optional | uploading episodes |
 | `KLIPY_API_KEY` | Vercel, optional | a whole library of GIFs under the squad's own. Free at partner.klipy.com |
 | `VITE_DISCORD_INVITE` | Vercel | the Join button, e.g. `https://discord.gg/abc123` |
-| `MIGRATE_PREVIEW` | Vercel preview, optional | set to `1` only if previews have their own database |
+| `PREVIEW_DATABASE_URL` | Vercel, Preview only | a separate, empty database for trying the real thing on a preview: accounts, Tyrone, pictures, videos |
 
-Preview builds skip database changes, so a test branch can't touch the live one. A preview runs a practice copy instead: accounts and pages live only in that browser.
+A preview never uses `DATABASE_URL` for members or changes its tables. Without `PREVIEW_DATABASE_URL` it runs a practice copy: accounts and pages live only in that browser. With it, the preview is the whole site on its own test data. The first build marks the empty database with a table called `_only_for_testing`; if the database already has tables and no mark, the build stops before changing anything, in case it's the live one pasted by mistake (`scripts/database-url.mjs`).
 
 ## Going live
 

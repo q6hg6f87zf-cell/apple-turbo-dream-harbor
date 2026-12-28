@@ -17,19 +17,21 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import pg from "pg";
 import { pendingMigrations } from "./migration-plan.mjs";
+import { claimTestDatabase, databaseUrl as pickDatabase, testDatabase } from "./database-url.mjs";
 
-const databaseUrl = process.env.DATABASE_URL;
+// A preview must never change the live database. It only gets this far with a
+// test database of its own (PREVIEW_DATABASE_URL); see database-url.mjs.
+const forTesting = testDatabase(process.env);
+if (process.env.VERCEL_ENV === "preview" && !forTesting) {
+  console.log("[migrate] preview build with no test database: skipping, so the live one is left alone.");
+  process.exit(0);
+}
+
+const databaseUrl = pickDatabase(process.env);
 if (!databaseUrl) {
   console.log(
     "[migrate] DATABASE_URL not set — skipping (the PGLite fallback migrates itself).",
   );
-  process.exit(0);
-}
-
-// A preview build must never change the live database. Set MIGRATE_PREVIEW=1
-// only when the preview environment has a database of its own.
-if (process.env.VERCEL_ENV === "preview" && process.env.MIGRATE_PREVIEW !== "1") {
-  console.log("[migrate] preview build: skipping, so the live database is left alone.");
   process.exit(0);
 }
 
@@ -52,6 +54,7 @@ async function main() {
   const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 });
   const client = await pool.connect();
   try {
+    if (forTesting) await claimTestDatabase(client);
     await client.query(
       "CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())",
     );
