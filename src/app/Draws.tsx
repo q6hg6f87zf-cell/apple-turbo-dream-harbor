@@ -311,7 +311,7 @@ function Stage({ draw, deal, res, live, skew, onDone, onCall }: { draw: Draw; de
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (over && live && bang.current) return confetti(bang.current); }, [over, live]);
   return (
-    <div className={`show${over ? " over" : ""}`}>
+    <div className={`show${over ? " ended" : ""}`}>
       {!over && (draw.style === "hat" ? <div className={`hatshow${slip >= 0 ? " out" : ""}`}>{slip >= 0 && <b key={slip} className="slip" translate="no">{res.steps[slip]}</b>}<img className="hatc" src="/icons/hat.webp" alt="" /></div> : <canvas ref={c} className={draw.style === "wheel" ? "wheelc" : "ballc"} role="img" aria-label={STYLES[draw.style][0]} />)}
       {!over && <p className="calls" role="status">{soon > 0 ? <><span>Starts in</span><b translate="no">{soon}</b></> : line[1] ? <><span>{line[0]}</span><b translate="no">{line[1]}</b></> : <b translate={/^[A-Z][a-z]+ .*\./.test(line[0]) ? undefined : "no"}>{line[0]}</b>}</p>}
       {!over && <button className="b sec" onClick={() => show.current?.skip()}>Skip to the winner</button>}

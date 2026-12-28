@@ -15,7 +15,8 @@ import { onPocket, pocketBrief, readPocket, tyroneDid } from "./pocket.server";
 import { addPart, finishRing, newRing, rings, ringSets, saveSet, wore } from "./rings.server";
 import { canWear } from "./rings";
 import { dress, EMPTY_LOOK, readLook } from "./shape";
-import { brief } from "./talk.server";
+import { fileLine, MOST_PAPER, pullFile } from "./papers";
+import { answer, begin, brief, recent, say, turnsOf } from "./talk.server";
 
 const pg = new PGlite();
 const sql = { query: async (text: string, params: unknown[] = []) => (await pg.query(text, params)).rows } as unknown as Sql;
@@ -175,4 +176,18 @@ test("page styles: kept only if they're earned, and carried wherever a name goes
   const jess = await rider("jess");
   const kept = await saveLook(sql, await jess.me(), { ...EMPTY_LOOK, flair: { panel: "deep", fx: "none", plate: "none", perch: "none" } });
   assert.equal(kept.flair.panel, "night");
+});
+test("his longest answer and the biggest file are both kept, and an old file goes light", async () => {
+  const me = await rider("longtalker");
+  const first = say(`Have a read.\n${fileLine("plan.txt", "p".repeat(MOST_PAPER + 5000))}`);
+  const at = (await begin(sql, me.id, null, first))!;
+  await answer(sql, at, "a".repeat(29_000));
+  let t = await turnsOf(sql, me.id, at.thread);
+  assert.equal(pullFile(t[0].text).file!.body.length, MOST_PAPER);
+  assert.equal(t[1].text.length, 29_000);
+  assert.equal(pullFile((await recent(sql, me.id, at.thread))[0].text).file!.body.length, MOST_PAPER);
+  const two = (await begin(sql, me.id, at.thread, say(fileLine("new.txt", "n".repeat(3000)))))!;
+  t = await recent(sql, me.id, two.thread);
+  assert.ok(pullFile(t[0].text).file!.body.length < 1300);
+  assert.equal(pullFile(t[2].text).file!.body.length, 3000);
 });

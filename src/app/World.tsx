@@ -186,7 +186,7 @@ export function WorldMap({ still, live, say, go, refresh }: { still: boolean; li
         {groups.map((g) => {
           const d = dots[g.who[0]];
           return d && (
-            <button key={g.key} className={`${g.who.length > 1 ? "many" : ""}${d.u === sel ? " sel" : ""}${d.me && g.who.length === 1 ? " mine" : ""}`} style={{ "--ink": INK[d.ink] } as CSSProperties} onClick={() => open(g)}
+            <button key={g.key} className={`${g.who.length > 1 ? "many" : ""}${d.u === sel ? " sel" : ""}${d.me && g.who.length === 1 ? " myself" : ""}`} style={{ "--ink": INK[d.ink] } as CSSProperties} onClick={() => open(g)}
               aria-label={g.who.length > 1 ? `${g.who.length} people near ${d.where}` : `${d.me ? "You" : d.name}, ${d.where}`}>
               <Face u={d.u} face={d.face} mini={d.mini} />
               {g.who.length > 1 && <em>{g.who.length}</em>}

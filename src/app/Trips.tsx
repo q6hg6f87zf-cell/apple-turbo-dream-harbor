@@ -10,13 +10,15 @@ import { away, CARDS, chance, FIRST, LENGTHS, oddsOf, openTo, PACKS, PATCH_AFTER
 import type { Move, Stage } from "../scene/mini.js";
 import { isPractice } from "./api";
 import { BagPic, Icon, MiniPic, num, PetPic, Sheet } from "./bits";
+import { sound, speak, type Mood, type Noise } from "./chirps";
 import type { Engine } from "./engine";
-import { buzz, note } from "./sound";
-import { MiniStage } from "./Workshop";
+import { buzz } from "./sound";
+import { MiniStage, Voice } from "./Workshop";
 
 type Do = (a: Act) => Promise<Gave | null>;
-/** Three quick squeaks. It's all he's got, and he makes it work. */
-export const squeak = (up = true) => [0, 90, 210].forEach((ms, i) => setTimeout(() => note((up ? 1250 : 1750) + (up ? 1 : -1) * i * 240 + Math.random() * 120, 0.12, 0.05, "sine"), ms));
+/** What each place sounds like for a second, when he's standing in front of it. */
+const AIR: Record<string, Noise> = { peaks: "wind", pines: "birds", lake: "splash", village: "bells", desert: "wind", city: "ding", station: "whoosh", falls: "splash", beach: "splash", farm: "birds", moon: "bells", harbour: "bells" };
+const hearPlace = (id: string) => sound(AIR[id] ?? "wind");
 /** Him, packed, with whoever's riding. */
 export const packed = (mini: Mini, kit: Kit, pack: string, rider = "", grown = 1): Mini => ({ ...mini, kit: { ...kit, pack, home: true }, ...(rider && { rider, grown }) });
 
@@ -43,7 +45,7 @@ const Keepsake = ({ l }: { l: Letter }) => <p className="keepsake"><img src={`/k
 function Scene({ place, look, again }: { place: string; look: Mini; /** Changes when there's something new to show off. */ again: string }) {
   const stage = useRef<Stage | null>(null);
   useEffect(() => { stage.current?.round(); }, [again]);
-  return <div className="ready"><img src={`/places/${place}.webp`} alt="" /><MiniStage mini={look} onStage={(s) => { stage.current = s; }} /></div>;
+  return <div className="tripstage"><img src={`/places/${place}.webp`} alt="" /><MiniStage mini={look} onStage={(s) => { stage.current = s; }} /><Voice /></div>;
 }
 /** The same look for as long as nothing's changed, so a ticking clock never makes him get dressed again. */
 const usePacked = (mini: Mini, kit: Kit, pack: string, pal: string, level: number) => { const key = JSON.stringify([mini, kit]); return useMemo(() => packed(mini, kit, pack, pal, level), [key, pack, pal, level]); };
@@ -66,7 +68,7 @@ export function Trips({ bag, stats, mini, kit, act, say, paint }: P) {
   const crew = crewOf(bag, pal, pack);
   const look = usePacked(mini, kit, pack, pal, crew.kin);
   const run = async (a: Act) => { setBusy(true); const g = await act(a); setNow(Date.now()); setBusy(false); return g; };
-  if (trip) return <Away {...{ trip, bag, mini, kit, now, busy }} run={run} home={(g) => { squeak(); buzz([12, 40, 12]); setGot(g); }} say={say} />;
+  if (trip) return <Away {...{ trip, bag, mini, kit, now, busy }} run={run} home={(g) => { speak(g.part === 3 ? "love" : g.card || g.eggs ? "wow" : "happy"); setTimeout(() => sound("bells"), 520); buzz([12, 40, 12]); setGot(g); }} say={say} />;
   const mine = CRITTERS.filter((c) => bag.critters[c.id]).sort((a, b) => (bag.kin[b.id] ?? 0) - (bag.kin[a.id] ?? 0));
   const o = oddsOf(h, crew);
   const long = Math.round(away(h, crew) / 60_000);
@@ -79,23 +81,23 @@ export function Trips({ bag, stats, mini, kit, act, say, paint }: P) {
       <h3>Where to?</h3>
       <div className="spots2">
         {PLACES.filter((p) => openTo(p.id, bag.trips, owner)).map((p) => (
-          <button key={p.id} aria-pressed={to === p.id} onClick={() => setTo(p.id)}><img src={`/places/${p.id}.webp`} alt="" loading="lazy" /><b>{p.name}</b><Seals n={bag.been[p.id] ?? 0} /></button>
+          <button key={p.id} aria-pressed={to === p.id} onClick={() => { setTo(p.id); hearPlace(p.id); setTimeout(() => speak("look"), 260); }}><img src={`/places/${p.id}.webp`} alt="" loading="lazy" /><b>{p.name}</b><Seals n={bag.been[p.id] ?? 0} /></button>
         ))}
       </div>
       <p className="fine">{been < PATCH_AFTER && !owner ? (been ? "One more trip here and he earns its patch." : "Two trips here earn its patch for his pack.") : next ? `Every trip he comes back from opens another place. ${PLACES.length - FIRST - bag.trips} to go.` : "He's got this one's patch."}</p>
       <h3>Who's riding along?</h3>
       {mine.length ? (
         <div className="pals">
-          <button aria-pressed={!pal} onClick={() => setPal("")}><MiniPic mini={mini} px={160} /><b>Just him</b></button>
-          {mine.map((c) => <button key={c.id} aria-pressed={pal === c.id} onClick={() => setPal(c.id)}><PetPic id={c.id} level={kinOf(bag.kin[c.id] ?? 0).level} /><i className="lvl" translate="no">{kinOf(bag.kin[c.id] ?? 0).level}</i><b>{c.name}</b></button>)}
+          <button aria-pressed={!pal} onClick={() => { setPal(""); speak("yes"); }}><MiniPic mini={mini} px={160} /><b>Just him</b></button>
+          {mine.map((c) => <button key={c.id} aria-pressed={pal === c.id} onClick={() => { setPal(c.id); speak("happy"); }}><PetPic id={c.id} level={kinOf(bag.kin[c.id] ?? 0).level} /><i className="lvl" translate="no">{kinOf(bag.kin[c.id] ?? 0).level}</i><b>{c.name}</b></button>)}
         </div>
       ) : <p className="soft">Nobody yet. Hatch a critter in Moon Club and it can ride in his pack.</p>}
       {pal && <p className="helper"><b>{TALES[pal].job}.</b> <span>{perkLine(pal, grown(crew.kin))}</span></p>}
       <h3>Which pack?</h3>
-      <div className="pals packs">{inSlot("pack").filter((g) => owns(g.id, stats)).map((g) => { const k = g.id.split(":")[1]; return <button key={k} aria-pressed={pack === k} onClick={() => setPack(k)}><BagPic kit={{ ...kit, pack: k }} /><b>{g.name}</b></button>; })}</div>
+      <div className="pals packs">{inSlot("pack").filter((g) => owns(g.id, stats)).map((g) => { const k = g.id.split(":")[1]; return <button key={k} aria-pressed={pack === k} onClick={() => { setPack(k); sound("thud"); setTimeout(() => speak("yes"), 180); }}><BagPic kit={{ ...kit, pack: k }} /><b>{g.name}</b></button>; })}</div>
       <p className="helper"><span>{PACKS[pack].about}.</span> <button className="link" onClick={paint}>Paint it, or get another</button></p>
       <h3>How long?</h3>
-      <div className="chips">{LENGTHS.map((l) => <button key={l.h} aria-pressed={h === l.h} onClick={() => setH(l.h)}>{l.name}</button>)}</div>
+      <div className="chips">{LENGTHS.map((l) => <button key={l.h} aria-pressed={h === l.h} onClick={() => { setH(l.h); sound("pop"); }}>{l.name}</button>)}</div>
       <dl className="facts">
         <div><dt>Gone for</dt><dd>{long >= 60 ? `${Math.floor(long / 60)} h ${long % 60} min` : `${long} min`}</dd></div>
         <div><dt>Moon Dust</dt><dd>{o.dust}</dd></div>
@@ -103,7 +105,7 @@ export function Trips({ bag, stats, mini, kit, act, say, paint }: P) {
         <div><dt>Chance of an egg</dt><dd>{Math.round(o.egg * 1000) / 10}%</dd></div>
       </dl>
       <p className="fine">{STOPS[h] === 1 ? "He'll run into something on the way. You can tell him what to do, or let him work it out." : `He'll run into ${STOPS[h]} things on the way. You can tell him what to do, or let him work it out.`}</p>
-      <button className="b pri wide-b" disabled={busy} onClick={async () => { if (await run({ do: "trip", to, pal, h, pack })) { squeak(false); say("Off he goes, partner. He packed a sandwich and he can't eat.", "wave"); } }}>Send him off</button>
+      <button className="b pri wide-b" disabled={busy} onClick={async () => { if (await run({ do: "trip", to, pal, h, pack })) { speak("proud"); setTimeout(() => sound("whoosh"), 480); say("Off he goes, partner. He packed a sandwich and he can't eat.", "wave"); } }}>Send him off</button>
       {got && <Back got={got} bag={bag} mini={mini} kit={kit} close={() => setGot(null)} />}
     </section>
   );
@@ -128,7 +130,7 @@ function Away({ trip, bag, mini, kit, now, busy, run, home, say }: { trip: Trip;
       {m && (
         <div className="moment" key={m.id}>
           <p>{m.text}</p>
-          {m.ways.map((w, i) => <button key={i} disabled={busy} onClick={async () => { const g = await run({ do: "way", i: wait, pick: i as 0 | 1 }); if (g?.stop) { squeak(g.stop.ok); buzz(g.stop.ok ? [10, 30, 10] : 14); } }}><b>{w.say}</b><span><Way k={w.skill} /><small>{PRIZE[w.skill]}</small></span><strong translate="no">{Math.round(chance(w.skill, crew) * 100)}%</strong></button>)}
+          {m.ways.map((w, i) => <button key={i} disabled={busy} onClick={async () => { const g = await run({ do: "way", i: wait, pick: i as 0 | 1 }); if (g?.stop) { speak(g.stop.ok ? "wow" : "oops"); buzz(g.stop.ok ? [10, 30, 10] : 14); } }}><b>{w.say}</b><span><Way k={w.skill} /><small>{PRIZE[w.skill]}</small></span><strong translate="no">{Math.round(chance(w.skill, crew) * 100)}%</strong></button>)}
           <p className="fine">No rush. If you don't answer, he'll use his own head.</p>
         </div>
       )}
@@ -136,7 +138,7 @@ function Away({ trip, bag, mini, kit, now, busy, run, home, say }: { trip: Trip;
       {!back && !m && next >= 0 && <p className="fine">{`Something's coming up in about ${Math.max(1, Math.ceil((stopAt(trip, next) - now) / 60_000))} min.`}</p>}
       <div className="stack">
         {back ? <button className="b pri" disabled={busy} onClick={async () => { const g = await run({ do: "home" }); if (g) home(g); }}>Let him in</button>
-          : <button className="b sec" disabled={busy} onClick={async () => { if (await run({ do: "recall" })) say("He turned right around, partner. No hard feelings.", "nod"); }}>Call him home early</button>}
+          : <button className="b sec" disabled={busy} onClick={async () => { if (await run({ do: "recall" })) { speak("yes"); say("He turned right around, partner. No hard feelings.", "nod"); } }}>Call him home early</button>}
       </div>
       {!back && <p className="fine">Coming home early means he hasn't found anything yet. He doesn't mind.</p>}
     </section>
@@ -210,12 +212,13 @@ export function Album({ bag, mini, kit, toTrips }: { bag: Bag; mini: Mini; kit: 
 }
 
 const MOVES: [Move, string][] = [["wave", "Wave"], ["spin", "Spin"], ["hop", "Hop"], ["flip", "Backflip"], ["dance", "Dance"], ["zoom", "Zoomies"], ["nod", "Yes, boss"], ["nap", "Nap"]];
+const SAYS: Record<Move, Mood> = { wave: "hello", spin: "giggle", hop: "happy", flip: "wow", dance: "hum", zoom: "giggle", nod: "yes", nap: "sleepy", roll: "giggle" };
 export function Tricks({ mini, still }: { mini: Mini; still: boolean }) {
   const stage = useRef<Stage | null>(null);
   return (
     <section className="stunts">
-      <div className="ring2"><MiniStage mini={mini} still={still} onStage={(s) => { stage.current = s; }} /></div>
-      <div className="chips">{MOVES.map(([m, name]) => <button key={m} onClick={() => { if (m === "nap") void stage.current?.wear({ ...mini, eyes: "sleepy" }).then(() => { stage.current?.act("nap"); setTimeout(() => void stage.current?.wear(mini), 4300); }); else stage.current?.act(m); if (m === "nap") [0, 700, 1500].forEach((ms) => setTimeout(() => note(240, 0.5, 0.05, "sine"), ms)); else squeak(m !== "nod"); buzz(10); }}>{name}</button>)}</div>
+      <div className="ring2"><MiniStage mini={mini} still={still} onStage={(s) => { stage.current = s; }} /><Voice /></div>
+      <div className="chips">{MOVES.map(([m, name]) => <button key={m} onClick={() => { if (m === "nap") void stage.current?.wear({ ...mini, eyes: "sleepy" }).then(() => { stage.current?.act("nap"); setTimeout(() => void stage.current?.wear(mini), 4300); }); else stage.current?.act(m); speak(SAYS[m]); if (m === "hop" || m === "flip") sound("boing"); if (m === "zoom") sound("whoosh"); buzz(10); }}>{name}</button>)}</div>
     </section>
   );
 }

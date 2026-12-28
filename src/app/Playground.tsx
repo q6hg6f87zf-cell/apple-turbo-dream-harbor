@@ -9,7 +9,7 @@ import { placeName } from "../lib/home/trips";
 import type { Playground as World, Told } from "../scene/play.js";
 import { change, oops } from "./api";
 import { Icon, num, PetPic } from "./bits";
-import { hush, hushed, sound, speak, wake, type Mood } from "./chirps";
+import { arm, sound, speak, wake, type Mood } from "./chirps";
 import type { Engine } from "./engine";
 import { giveFile } from "./framing";
 import { tr } from "./lang";
@@ -18,7 +18,7 @@ import { until } from "./Trips";
 import { WallScreen } from "./Wall";
 import { boardPicture, door, useWall } from "./walls";
 import { MOON, pick } from "./voice";
-import { Price } from "./Workshop";
+import { Price, Voice } from "./Workshop";
 
 const SKY_NAME: Record<Sky, string> = { aurora: "Aurora", ember: "Ember", violet: "Violet", neon: "Neon", frost: "Frost", dawn: "Dawn", deep: "Deep water", storm: "Storm" };
 /**
@@ -36,8 +36,8 @@ type Spoken = { line: string; mood: Mood; at: number };
 const PUFF: Partial<Record<Mood, string>> = { what: "?", wow: "!", oops: "!", love: "♥", hum: "♪", proud: "★", sleepy: "z", look: "?" };
 
 /** The island and everybody on it. Used full screen in the app, and smaller at the top of somebody's page. */
-export function Ground({ who, look, herd, kin, visitors, pals, away = false, mine = true, scrolls = false, still = false, dist, up, onWorld, onTold, onSpoken, children }: {
-  /** Whose bulletin board stands in it. */ who: string; look: Look; herd: string[]; kin?: Record<string, number>; visitors?: { u: string; mini: Mini }[]; pals?: string[]; away?: boolean; mine?: boolean; /** On a page that scrolls, up and down belongs to the page. */ scrolls?: boolean; still?: boolean; dist?: number; up?: number;
+export function Ground({ who, look, herd, kin, visitors, pals, away = false, mine = true, scrolls = false, still = false, covered = false, dist, up, onWorld, onTold, onSpoken, children }: {
+  /** Whose bulletin board stands in it. */ who: string; look: Look; herd: string[]; kin?: Record<string, number>; visitors?: { u: string; mini: Mini }[]; pals?: string[]; away?: boolean; mine?: boolean; /** On a page that scrolls, up and down belongs to the page. */ scrolls?: boolean; still?: boolean; /** Something else has the whole screen. */ covered?: boolean; dist?: number; up?: number;
   onWorld?(w: World | null): void; onTold?(e: Told): void; onSpoken?(s: Spoken): void; children?: ReactNode;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -73,6 +73,7 @@ export function Ground({ who, look, herd, kin, visitors, pals, away = false, min
       tell.current.onTold?.(e);
     };
     rough.start();
+    arm();
     void import("../scene/play.js").then((m) => m.makePlayground(canvas.current!, { on: told, bubble: bubble.current, calm: matchMedia("(prefers-reduced-motion:reduce)").matches, mine, scrolls, dist, up, light: round > 0 || rough.is() })).then(async (w) => {
       if (dead) return w.dispose();
       world.current = w;
@@ -88,12 +89,13 @@ export function Ground({ who, look, herd, kin, visitors, pals, away = false, min
   const all = JSON.stringify([look.sky, look.porch, look.clock, look.things, look.mini, herd, kin, visitors?.map((v) => v.u), pals, away]);
   useEffect(() => { if (state === "ready") void world.current?.set(now.current); }, [all, state]);
   useEffect(() => { world.current?.setStill(still); }, [still, state]);
+  useEffect(() => { world.current?.rest(covered); }, [covered, state]);
   // Whatever's on the real board is on this one. It's painted again whenever that changes.
   const wall = useWall(who, state === "ready");
   const page = wall && wall !== "stuck" ? wall : null;
   useEffect(() => { if (state !== "ready" || !page) return; let old = false; void boardPicture(page, page.board, 672).then((c) => !old && world.current?.board(c)).catch((e: unknown) => oops("wall", e)); return () => { old = true; }; }, [page, state]);
   return (
-    <div className={`ground${state === "ready" ? " ready" : ""}`} data-sky={look.sky} onPointerDown={wake}>
+    <div className={`ground${state === "ready" ? " awake" : ""}`} data-sky={look.sky} onPointerDown={wake}>
       <img className="far" src={`/far/${look.porch.place}.webp`} alt="" />
       {state !== "flat" && <canvas key={round} ref={canvas} className={scrolls ? "scrolls" : undefined} role="img" aria-label={mine ? "Your playground. Drag to look around, pinch to come closer, tap anything and Georgie goes to it." : "Their playground. Drag to look around, tap things to see what happens."} />}
       <div ref={bubble} className="puff" aria-hidden="true"><i ref={puff} /></div>
@@ -126,7 +128,6 @@ export function Playground({ look: first, bag, stats, dust, act, buy, say, onSav
   /** Something they're trying out but don't own. It shows here and nowhere else until it's theirs. */
   const [want, setWant] = useState("");
   const [buying, setBuying] = useState(false);
-  const [quiet, setQuiet] = useState(hushed());
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
   const [hiding, setHiding] = useState(false);
@@ -231,12 +232,12 @@ export function Playground({ look: first, bag, stats, dust, act, buy, say, onSav
   const c = close && critter(close.id);
   return (
     <div className={`play${build ? " building" : ""}`}>
-      <Ground who="" look={shown} herd={herd} kin={kin} pals={pals} away={Boolean(trip)} still={still} onWorld={ready} onTold={told} onSpoken={setSpoken}>
+      <Ground who="" look={shown} herd={herd} kin={kin} pals={pals} away={Boolean(trip)} still={still} covered={wall} onWorld={ready} onTold={told} onSpoken={setSpoken}>
         <div className="pkeys">
           {!build && <button aria-label="Decorate" onClick={() => start(true)}><Icon d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" /></button>}
           {!build && <button aria-label="Bulletin board" onClick={() => setWall(true)}><Icon d="M4 5h16v12H4zM8 17l-1.500 4M16 17l1.500 4M8 9h4v4H8zM15 9h1.500M15 12h1.500" /></button>}
           {!build && <button aria-label="Take a photo" onClick={() => void snap()}><Icon d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 10.2a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z" /></button>}
-          <button aria-label={quiet ? "Turn his voice on" : "Turn his voice off"} aria-pressed={quiet} onClick={() => { wake(); hush(!quiet); setQuiet(!quiet); }}><Icon d={quiet ? "M4 10v4h3.5L12 18V6L7.500 10zM16 9.500l5 5M21 9.500l-5 5" : "M4 10v4h3.5L12 18V6L7.500 10zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"} /></button>
+          <Voice />
         </div>
         {c && close && <div className="closer" role="status"><PetPic id={close.id} level={kin[close.id] ?? 1} px={128} /><div><b>{close.up ? CLOSE[closeness(close.days)] : c.name}</b><span>{close.up && closeness(close.days) > 1 ? `Georgie and the ${tr(c.name)}` : close.days === 1 ? "First day together" : `${close.days} days together`}</span></div>{close.dust > 0 && <em>{`+${close.dust} dust`}</em>}</div>}
         {build && (picked.i >= 0 ? (
@@ -269,7 +270,7 @@ export function Playground({ look: first, bag, stats, dust, act, buy, say, onSav
           {want && <div className="wanted">{slotOf === "prop" && <img src={`/things/${wanted}.webp`} alt="" />}<Price g={item(want)!} stats={stats} dust={dust} busy={buying} buy={(id) => void pay(id)} /><button className="link" onClick={() => setWant("")}>{slotOf === "prop" ? "Never mind" : "Put it back how it was"}</button></div>}
         </div>
       ) : trip ? (
-        <div className="pad gone"><p><b>{`Georgie's out: ${tr(placeName(trip.to))}`}</b><span>{until(trip.back - Date.now())}</span></p><button className="b sec" onClick={() => go("mini")}>See his trip</button><button className="b pri" onClick={async () => { if (await act({ do: "recall" })) say("He turned right around, partner. No hard feelings."); }}>Call him home</button></div>
+        <div className="pad isout"><p><b>{`Georgie's out: ${tr(placeName(trip.to))}`}</b><span>{until(trip.back - Date.now())}</span></p><button className="b sec" onClick={() => go("mini")}>See his trip</button><button className="b pri" onClick={async () => { if (await act({ do: "recall" })) say("He turned right around, partner. No hard feelings."); }}>Call him home</button></div>
       ) : (
         <div className="pad">
           <Meaning s={spoken} />

@@ -52,7 +52,7 @@ export function MiniPic({ mini, kind = "face", px = 176, className = "" }: { min
     if (el.current) see.observe(el.current);
     return () => { old = true; if (mine) mine.wants -= 1; see.disconnect(); };
   }, [key, kind, px]);
-  return <img ref={el} className={`mini ${className}${src ? "" : " soon"}`} src={src || BLANK} alt="" draggable={false} />;
+  return <img ref={el} data-him="" className={`mini ${className}${src ? "" : " soon"}`} src={src || BLANK} alt="" draggable={false} />;
 }
 /** Something out of the photo booth, taken when it's nearly on screen and kept while the page is open. */
 function useShot(key: string, take: (m: typeof import("../scene/mini.js"), wanted: () => boolean) => Promise<string>) {

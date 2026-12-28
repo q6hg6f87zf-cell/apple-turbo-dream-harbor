@@ -51,6 +51,7 @@ Everybody has their own Georgie, the mini bot ("mini" in the code). `public/worl
 Every member has one: a small 3D island where their Georgie and critters live. It's an app (`Playground.tsx`), and it's the top of their page, with whoever's Georgie is visiting that day in it.
 
 - `src/scene/play.js` is the engine: Georgie's brain, the camera, a small scene for every critter (`meet`), a use for every thing (`use`), everything he can be told (`CMD`), and building. Scenes are generators that yield seconds to wait or a question to wait on, so each one reads like a script. One moon light casts shadows; lamps are three shared lights that go to whatever's nearest. A phone that can't keep up gets fewer pixels before it loses anything else.
+- **One stylesheet, one meaning per name.** `styles.css` is shared by every screen. The playground once marked itself with a name the trips screen used for its own stage, and picked up an invisible sheet that swallowed every tap. `styles.test.ts` now fails if a name that comes and goes on one screen means something else on another. To test taps, touch the screen at a point, never an element.
 - `plot.js` is the ground, 3D borders, sky and weather. `things.js` is everything that stands on it. `critters3d.js` is the critters. `kit.js` is the shared shapes; `bake()` joins a model into a few draws.
 - `public/far` is what's in the distance, painted from the same 3D places as Georgie's postcards.
 - **Time of day** (`src/lib/home/hours.ts`) is typed keyframes: sun, sky, ground light, haze, how much the far country takes the colour, and how brightly lamps and borders glow. `lightAt(hour, weather)` mixes them, and `daylight()` in `play.js` puts the answer on the scene once a frame, with no React involved. `look.clock` is held still, looping (slow or quick), or the visitor's own clock. Weather softens it.
@@ -172,6 +173,12 @@ What people answered goes to two places: Brent's desk, and their own page for on
 ## Talking to Tyrone
 
 A full chat, not a side box. `/api/home/talk` streams from Grok when `XAI_API_KEY` is set: 60 messages a day each, 1,500 for everyone, no limit for Brent. Conversations are kept per account (`squad_thread`, `squad_turn`) and the member can delete them. He is told who he's talking to, what's going on, and what the pages of anyone they mention already show. Nothing private goes in.
+
+**The plus** in his private chat has Create an image, Add a photo, Add a file and Send a GIF. Create an image turns the bar itself into the picture maker (`lens` in `Chat.tsx`), and Options opens the full page. A file is only ever text (`papers.ts`): it travels inside the message after a `::file name::` line, and only the newest one in a chat goes to Grok whole.
+
+**Bringing a memory over** (`bring.ts`, `Bring.tsx`): they copy a prompt into another AI and paste its answer back. `readBrought()` sorts it onto the page, drops anything that looks like a password, card or ID number, and marks every line private. Nothing's saved until they've ticked it.
+
+**Georgie's sounds** (`chirps.ts`) are made on the spot, with no files. `poke()` answers a tap on any 3D Georgie, and `listenForHim()` covers every picture of him (`data-him`). One switch, `hush()`, turns him off everywhere. An iPhone only lets a page make sound from the end of a tap, so `arm()` listens for that.
 
 **Under the chat** (`pocket.ts`, `Pockets.tsx`): Goals, Notes, Memory and Sketch. In private chats only, he can add to them by ending a reply with `[[goal: ...]]`, `[[note: ...]]` or `[[done: ...]]`, taken out by `splitNotes()` like the memory ones. A sketch is sent to him as a picture.
 

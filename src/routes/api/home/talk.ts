@@ -9,6 +9,7 @@ import { tyroneDid } from "@/lib/home/pocket.server";
 import { plainOrder } from "@/lib/home/images";
 import { lastSeen, spent } from "@/lib/home/images.server";
 import { eyesOn } from "@/lib/home/media.server";
+import { pullFile } from "@/lib/home/papers";
 import { answer, begin, brief, dropThread, EVERYONE_PER_DAY, find, PER_DAY, recent, say, think, threads, turnsOf, undo } from "@/lib/home/talk.server";
 
 const idIn = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? v : null);
@@ -71,7 +72,7 @@ export const Route = createFileRoute("/api/home/talk")({
             // Kept even if they stopped him halfway, so the thread reads the way it happened.
             const { said, notes, acts, fire } = splitNotes(all);
             if (said.length > sent) put({ t: said.slice(sent) });
-            const kept = me.settings.remember ? await jotDown(sql, me.id, notes, "chat", mayShare(text)).catch(() => 0) : 0;
+            const kept = me.settings.remember ? await jotDown(sql, me.id, notes, "chat", mayShare(pullFile(text).said)).catch(() => 0) : 0;
             const did = acts.length ? await tyroneDid(sql, me.id, acts, today).catch(() => []) : [];
             if (did.length) put({ did });
             await (said.trim() ? answer(sql, at, said.trim()) : undo(sql, at)).catch((e: unknown) => console.error("[talk]", e instanceof Error ? e.message : "not kept"));
@@ -89,7 +90,7 @@ export const Route = createFileRoute("/api/home/talk")({
           },
         });
         return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no", "X-Content-Type-Options": "nosniff" } });
-      }),
+      }, { most: 70_000 }),
     },
   },
 });

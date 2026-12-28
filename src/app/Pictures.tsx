@@ -21,9 +21,11 @@ export function Until({ at, done }: { at: string; done(): void }) {
   const [h, m, s] = [Math.floor(left / 3_600_000), Math.floor(left / 60_000) % 60, Math.floor(left / 1000) % 60];
   return <span className="until" translate="no">{h ? `${h} h ${m} min` : `${m}:${String(s).padStart(2, "0")}`}</span>;
 }
-const leftLine = (q: Quota, s: Size) => (q.free ? "No limit for you" : q.remaining[s] === 1 ? "1 left today" : q.remaining[s] ? `${q.remaining[s]} left today` : "None left today");
+export const leftLine = (q: Quota, s: Size) => (q.free ? "No limit for you" : q.remaining[s] === 1 ? "1 left today" : q.remaining[s] ? `${q.remaining[s]} left today` : "None left today");
 /** Is there still one to be had at this size? Only ever a hint: the server decides. */
 const some = (q: Quota | null, s: Size) => !q || q.free || q.remaining[s] > 0;
+/** The size to make it at when nobody's picked one: the everyday one, or the big one if that's all that's left. Null when the day's are gone. */
+export const nextSize = (q: Quota | null): Size | null => (some(q, "1k") ? "1k" : some(q, "2k") ? "2k" : null);
 
 const ASKS: Record<Kind, { title: string; ask: string; hint: string }> = {
   new: { title: "Make a picture", ask: "What's in it?", hint: "A bull moose asleep on a porch swing, snow coming down, one lamp on" },

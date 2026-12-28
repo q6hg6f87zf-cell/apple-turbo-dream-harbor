@@ -2,7 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { Home } from "../lib/home/shape";
 import { MOST_MEMORY, PARTS, readMemo, writeMemo, type Memory as Memos, type Part } from "../lib/home/docs";
 import { change, doc, getMemory, type Page1 } from "./api";
-import { ago } from "./bits";
+import { ago, Icon } from "./bits";
+import { Bring } from "./Bring";
 import type { Engine } from "./engine";
 import { Lever } from "./fields";
 import { tr } from "./lang";
@@ -55,6 +56,7 @@ export function Memory({ home, refresh, say }: { home: Extract<Home, { state: "i
   const [pages, setPages] = useState<Page1[]>([]);
   const [state, setState] = useState<"" | "busy" | "stuck" | "lost">("");
   const [sure, setSure] = useState("");
+  const [bringing, setBringing] = useState(false);
   const load = useCallback(async () => {
     const r = await getMemory();
     if (!r) return setState("lost");
@@ -74,6 +76,9 @@ export function Memory({ home, refresh, say }: { home: Extract<Home, { state: "i
     say("Written down, partner.", "nod");
     await load();
   };
+  // Nothing but what they signed up with: this is when it helps most.
+  const thin = (["likes", "lore", "fire", "us"] as const).every((p) => !readMemo(next)[p].length);
+  const invite = <button className={`fetchme${thin ? " big3" : ""}`} onClick={() => setBringing(true)}><Icon d="M12 4v11M7.500 10.500L12 15l4.500-4.500M4 19h16" /><span><b>Bring your memory from another AI</b><small>ChatGPT, Gemini, Claude, whoever knows you</small></span></button>;
   const sheet = (side: keyof Sheets, title: string, about: string) => {
     const has = (side === "quiet" ? [...PARTS].reverse() : [...PARTS]).map((p) => p.id).filter((p) => on[side][p] !== undefined);
     const rest = ON[side].filter((p) => on[side][p] === undefined);
@@ -89,6 +94,7 @@ export function Memory({ home, refresh, say }: { home: Extract<Home, { state: "i
   return (
     <Page className="memory">
       <p>This is what Tyrone knows about you. He reads it every time you talk, and you can change any of it.</p>
+      {thin && invite}
       <div className="pad2">
         <svg className="stub" viewBox="0 0 150 22" aria-hidden="true"><path d="M2 11l20-8v16z" fill="#f2d3a2" /><path d="M2 11l7-2.800v5.600z" fill="#3a3a42" /><path d="M22 3h92v5.400H22z" fill="#ffcf5a" /><path d="M22 8.400h92v5.300H22z" fill="#f2a82e" /><path d="M22 13.700h92V19H22z" fill="#c97d18" /><path d="M114 3h12v16h-12z" fill="#b9c0cc" /><path d="M117 3v16M120.500 3v16" stroke="#7d8594" strokeWidth="1.200" /><path d="M126 3h12a8 8 0 0 1 0 16h-12z" fill="#f08a92" /></svg>
         {sheet("open", "Fine to mention at the campfire", "He might bring these up in front of everybody.")}
@@ -97,6 +103,7 @@ export function Memory({ home, refresh, say }: { home: Extract<Home, { state: "i
       <div className="stack"><button className="b pri" disabled={same || state === "busy" || next.length > MOST_MEMORY} onClick={() => void save()}>{state === "busy" ? "Writing it down" : same ? "All written down" : "Save my memory"}</button></div>
       {next.length > MOST_MEMORY && <p className="trouble">That's more than one page holds. Trim it a little.</p>}
       {state === "stuck" && <p className="trouble" role="alert">That didn't save. Nothing's lost, try again in a moment.</p>}
+      {!thin && invite}
       <Lever on={home.settings.remember} flip={async (on) => { await change({ settings: { remember: on } }); await refresh(); say(on ? "I'll keep notes, partner." : "Pencil's down, partner.", "nod"); }}>Tyrone can add to it as we talk</Lever>
       <p className="fine">Keep passwords, card numbers and addresses out of here.</p>
       {home.memories.length > 0 && (
@@ -115,6 +122,7 @@ export function Memory({ home, refresh, say }: { home: Extract<Home, { state: "i
         <button className="b sec" onClick={() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([next], { type: "text/markdown" })); a.download = "memory.md"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }}>Save a copy as memory.md</button>
         <button className="b sec bad" onClick={async () => { if (sure !== "all") return setSure("all"); setSure(""); const r = await doc({ forget: true }); if (r.ok) { say(pick("forget", MOON.forget), "nod"); await load(); } }}>{sure === "all" ? "Forget everything, for good?" : "Forget everything"}</button>
       </div>
+      {bringing && <Bring page={next} close={() => setBringing(false)} keep={async (memory) => { const r = await doc({ memory }); if (!r.ok) return false; await load(); say("Well now. Feels like I've known you for years, partner.", "cheer"); return true; }} />}
     </Page>
   );
 }

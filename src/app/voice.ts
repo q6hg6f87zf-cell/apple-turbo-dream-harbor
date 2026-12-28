@@ -1,3 +1,5 @@
+import type { Move } from "../scene/world.js";
+
 /**
  * Everything Tyrone says when he isn't thinking for himself. Dry, warm, cowboy.
  * Several lines per moment, and `pick` never gives the same one twice running.
@@ -82,3 +84,18 @@ export const MOON = {
   practice: ["This here's the practice porch, partner, so my thinking cap's not plugged in. On the real site I'll talk your ear off.", "Practice run. I can nod, spin and look handsome, but the real talking waits for the real site."],
   enough: ["That's plenty of talk for one day, partner. My valves need to cool.", "Same time tomorrow, partner."],
 } as const;
+/** His tricks, and what he says about each one. Tap him and he works through them. */
+export const TRICKS: [Move | "go", string[]][] = [
+  ["flip", ["Low gravity. Can't resist.", "Hold my oil, partner.", "My warranty does not cover this."]],
+  ["lasso", ["Something out there needs catching.", "I'll be damned, it still fits my hand.", "Never roped a star yet. Tonight feels different."]],
+  ["jets", ["Stand back, partner. Pressure's up.", "Technically I'm not cleared for this.", "Up we go. Don't tell Brent."]],
+  ["dance", ["One wheel, two left hands. Watch this.", "I'll be damned, they're playing my song.", "This is not a malfunction."]],
+  ["juggle", ["Three's the limit, partner. I checked.", "Nobody breathe.", "Hands of a surgeon. A rusty one."]],
+  ["burnout", ["That'll buff out.", "Smells like bad decisions, partner.", "Brent just raked that moon."]],
+  ["spin", ["Round we go.", "I meant to do that.", "Whoa. Two of you now, partner."]],
+  ["wave", ["Howdy.", "Howdy, partner.", "Evenin'."]],
+  ["cheer", ["Now that's more like it!", "I'll be damned, we did it. What did we do?", "Yeehaw. There, I said it."]],
+  ["bow", ["At your service, partner.", "I'm here all week. I'm bolted here.", "You're too kind. Keep going."]],
+  ["hop", ["Mind the paint.", "Spring's still good.", "Six inches. I felt every one."]],
+  ["go", ["Hold on to your hat.", "I'll be damned, it does have another gear.", "Eat dust, partner."]],
+];

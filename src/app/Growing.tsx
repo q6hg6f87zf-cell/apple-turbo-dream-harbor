@@ -5,8 +5,9 @@ import { grown, kinOf, levelOf, SKILL, SKILLS, spare, TOP_KIN, TOP_SKILL } from 
 import type { Mini } from "../lib/home/shape";
 import { perkLine } from "../lib/home/tales";
 import { Icon, MiniPic, num, PetPic } from "./bits";
+import { sound, speak } from "./chirps";
 import { buzz } from "./sound";
-import { squeak, Tricks } from "./Trips";
+import { Tricks } from "./Trips";
 
 /** What he's good at, who's growing up beside him, and what he can do on the spot. */
 export function Growing({ bag, mini, act, still }: { bag: Bag; mini: Mini; act(a: Act): Promise<Gave | null>; still: boolean }) {
@@ -23,7 +24,7 @@ export function Growing({ bag, mini, act, still }: { bag: Bag; mini: Mini; act(a
           <Icon d={SKILL[k].icon} />
           <div><b>{SKILL[k].name}</b><span>{SKILL[k].about}</span><i aria-hidden="true">{Array.from({ length: TOP_SKILL }, (_, i) => <u key={i} className={i < n ? "on" : undefined} />)}</i></div>
           <strong translate="no" aria-label={`${n} of ${TOP_SKILL}`}>{n}</strong>
-          {free > 0 && n < TOP_SKILL && <button aria-label={`Better ${SKILL[k].name.toLowerCase()}`} disabled={busy} onClick={async () => { setBusy(true); if (await act({ do: "learn", skill: k })) { squeak(); buzz([8, 30, 12]); } setBusy(false); }}><Icon d="M12 5v14M5 12h14" /></button>}
+          {free > 0 && n < TOP_SKILL && <button aria-label={`Better ${SKILL[k].name.toLowerCase()}`} disabled={busy} onClick={async () => { setBusy(true); if (await act({ do: "learn", skill: k })) { sound("ding"); speak("proud"); buzz([8, 30, 12]); } setBusy(false); }}><Icon d="M12 5v14M5 12h14" /></button>}
         </li>
       ); })}</ul>
       <p className="fine">Skills help on trips and visits. They never touch a score in the arcade, so a score's always a score.</p>

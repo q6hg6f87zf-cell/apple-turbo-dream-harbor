@@ -23,6 +23,7 @@ import { Live } from "./Live";
 import { Memory } from "./Memory";
 import { useNow } from "./now";
 import { chirp, PARTIES, Party } from "./Party";
+import { listenForHim } from "./chirps";
 import { Playground } from "./Playground";
 import { Folks, PorchPage } from "./Porch";
 import { Rings } from "./Rings";
@@ -260,6 +261,8 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     return () => clearTimeout(t);
   }, [stale, place, edit, picking]);
 
+  // Tap Georgie anywhere on the site and he answers.
+  useEffect(() => listenForHim(), []);
   // ---- the scene behind it all ----
   useEffect(() => { try { setStill(localStorage.getItem("still") === "1"); } catch { /* Private browsing: it just starts moving. */ } }, []);
   useEffect(() => { engine.current?.setStill(still); }, [still]);
@@ -317,7 +320,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   useEffect(() => { let old = false; void snap({ ...look.mini, aura: "none" }, "face", 208).then((u) => !old && setMine(u), () => undefined); return () => { old = true; }; }, [look.mini]);
   const art = (a: App) => (a === "mini" ? mine : a === "folks" ? "/icons/squad.webp" : a === "club" ? "/critters/face/alley-fox.webp" : `/icons/${a}.webp`);
   const launch = (a: App) => { if (a === "club") setClubTab("mine"); if (a === "help") setStuckIn(""); if (a === "draws") setToDraw(""); go(a); };
-  const face = (a: App) => (a === "you" ? <Face u={home.username} face={look.show === "photo" ? home.face : undefined} mini={look.mini} /> : <img src={art(a)} alt="" width="104" height="104" draggable={false} />);
+  const face = (a: App) => (a === "you" ? <Face u={home.username} face={look.show === "photo" ? home.face : undefined} mini={look.mini} /> : <img src={art(a)} data-him={a === "mini" ? "" : undefined} alt="" width="104" height="104" draggable={false} />);
   return (
     <div className={opened ? "os opened" : "os"}>
       <canvas id="sky" ref={canvas} role="img" aria-label="Tyrone, a one-wheeled robot with a television for a head, riding across a small moon. Drag to look around, tap him to say hello." />

@@ -126,7 +126,7 @@ export function readFire(kind: "new" | "change", said: string): Fire | null {
   return prompt.length > 2 ? { kind, ratio, size, prompt } : null;
 }
 /** For his ears. */
-export const PICTURE_NOTE = `PICTURES. You can make pictures here, in the ${KILN}, the squad's own creative engine. It's under the plus in this chat too (Picture), for anybody who'd rather choose everything themselves.
+export const PICTURE_NOTE = `PICTURES. You can make pictures here, in the ${KILN}, the squad's own creative engine. It's under the plus in this chat too (Create an image), for anybody who'd rather do it themselves.
 - When they ask you in so many words for a picture, a drawing, a painting, a logo, a wallpaper or anything else to look at, make it. Say one short line, then finish with one line on its own, exactly like [[picture: 3:4 | 1k | A bull moose asleep on a porch swing at night, heavy snow coming down, one brass lamp glowing, seen from the steps, warm light against deep blue, film grain]]
 - The shape is one of 1:1, 3:4, 2:3, 9:16, 4:3, 3:2, 16:9. Pick what suits it: 9:16 for a phone wallpaper, 16:9 for a banner. The size is 1k unless they ask for 2k, or the sharpest.
 - Write the prompt yourself, 30 to 100 words, in full: who and what, where, the light, the framing, the style. Keep everything they asked for, and don't add people, brands or writing they didn't ask for.

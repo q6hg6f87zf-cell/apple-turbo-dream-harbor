@@ -42,7 +42,7 @@ export function Rules() {
         <h2>Who helps run it</h2>
         <ul>
           <li>Vercel runs the site and Neon keeps the database.</li>
-          <li>xAI does Tyrone's thinking. What you say to him goes there, along with his notes on you, your goals and notes, your LIVE totals and what you've said about your LIVEs if you go LIVE, pictures and drawings you show him, and recent campfire talk when he's called over. It also makes the pictures: the Nightkiln sends it your description, and any photo, sketch or picture you asked it to work from, and nothing else about you.</li>
+          <li>xAI does Tyrone's thinking. What you say to him goes there, along with his notes on you, your goals and notes, your LIVE totals and what you've said about your LIVEs if you go LIVE, pictures, drawings and files you show him, and recent campfire talk when he's called over. It also makes the pictures: the Nightkiln sends it your description, and any photo, sketch or picture you asked it to work from, and nothing else about you.</li>
           <li>Resend delivers emails: codes, and Brent's answers to people who couldn't get in. Cloudflare stores the story videos, and photos and pictures too when there are a lot of them.</li>
           <li>If you use Discord to come in, Discord tells the site who you are and nothing else.</li>
           <li>The squad's own GIFs come from this site. If Brent switches on the bigger library, those pictures come from KLIPY, who can see that somebody asked for one, but not your name.</li>

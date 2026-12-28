@@ -251,7 +251,7 @@ export function Voice({ url, seconds, seed }: { url: string; seconds: number; se
   return (
     <span className="voice">
       <button type="button" className="round" aria-label={on ? "Pause" : "Play voice message"} onClick={() => { const a = el.current!; if (on) return a.pause(); if (playing && playing !== a) playing.pause(); playing = a; void a.play().catch(() => setBad(true)); }}><Icon d={on ? "M8.5 5.5v13M15.5 5.5v13" : "M8 5.5l11 6.5-11 6.5z"} /></button>
-      <span className="wave" aria-hidden="true">{bars.map((b, i) => <i key={i} className={i / bars.length < at / s ? "past" : undefined} style={{ height: `${b * 100}%` }} />)}</span>
+      <span className="wave" aria-hidden="true">{bars.map((b, i) => <i key={i} className={i / bars.length < at / s ? "heard" : undefined} style={{ height: `${b * 100}%` }} />)}</span>
       <time translate={bad ? undefined : "no"}>{bad ? "Won't play here" : `${Math.floor((on || at ? at : s) / 60)}:${String(Math.floor(on || at ? at : s) % 60).padStart(2, "0")}`}</time>
       <audio ref={el} src={url} preload="none" onPlay={() => setOn(true)} onPause={() => setOn(false)} onEnded={() => { setOn(false); setAt(0); }} onTimeUpdate={(e: { currentTarget: HTMLAudioElement }) => setAt(e.currentTarget.currentTime)} onError={() => setBad(true)} />
     </span>

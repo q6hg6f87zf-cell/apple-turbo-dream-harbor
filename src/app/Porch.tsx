@@ -30,7 +30,7 @@ function Pinned({ who, me, open }: { who: string; me: boolean; open(): void }) {
   const c = useRef<HTMLCanvasElement>(null);
   const w = wall && wall !== "stuck" ? wall : null;
   useEffect(() => { if (!w) return; let old = false; void boardPicture(w, w.board, 760).then((p) => { const x = c.current?.getContext("2d"); if (old || !x) return; x.canvas.width = p.width; x.canvas.height = p.height; x.drawImage(p, 0, 0); }).catch(() => undefined); return () => { old = true; }; }, [w]);
-  return <section className="slab pinned"><h3>Bulletin board</h3><button aria-label={me ? "Open your board" : "Open their board"} onClick={open}><canvas ref={c} width={560} height={685} aria-hidden="true" /></button></section>;
+  return <section className="slab wallpin"><h3>Bulletin board</h3><button aria-label={me ? "Open your board" : "Open their board"} onClick={open}><canvas ref={c} width={560} height={685} aria-hidden="true" /></button></section>;
 }
 export function PorchPage({ who, owner = false, say, go, onSky, children }: { who: string; /** Whether it's Brent looking. */ owner?: boolean; /** Shown under Tyrone's own page. */ children?: ReactNode; say: Say; go(place: string): void; onSky(sky: string): void }) {
   const [page, setPage] = useState<Page | null | undefined>(undefined);

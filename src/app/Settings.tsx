@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import type { Home } from "../lib/home/shape";
 import { countryName } from "../lib/home/places";
 import { LANGS, type Lang, type Settings as Choices, type Widget, WIDGETS } from "../lib/home/settings";
 import { change, door, isPractice, PRACTICE_CODE } from "./api";
 import { Pick } from "./bits";
+import { hush, hushed, onHush, speak, wake } from "./chirps";
 import { DISCORD_INVITE } from "./content";
 import type { Engine } from "./engine";
 import { Box, Code, Lever } from "./fields";
@@ -39,6 +40,7 @@ export function Settings({ home, widgets, setWidgets, resetHome, still, pause, r
       <p className="fine">Hold any app on the home screen to move it, or drop one on another to make a folder.</p>
       <div className="stack"><button className="b sec" onClick={() => { if (sure !== "home") return setSure("home"); setSure(""); resetHome(); say("Back to how it came, partner.", "nod"); }}>{sure === "home" ? "Put every app back?" : "Reset my home screen"}</button></div>
       <Lever on={!still} flip={pause}>Moving background</Lever>
+      <GeorgieSounds />
       <h3>Tyrone</h3>
       <Lever on={home.settings.cheer} flip={(cheer) => void set({ cheer }, cheer ? "I'll make a fuss, partner." : "Quiet as a mouse, partner.")}>Celebrate my milestones at the campfire</Lever>
       <Lever on={home.settings.remember} flip={(remember) => void set({ remember }, remember ? "I'll keep notes, partner." : "Pencil's down, partner.")}>Tyrone can add to my memory</Lever>
@@ -112,4 +114,8 @@ function Version() {
   const [v, setV] = useState("");
   useEffect(() => { void import("./api").then((a) => a.getNow()).then((n) => setV(n?.v.slice(0, 7) ?? "")); }, []);
   return v ? <p className="fine mid">Version <span translate="no">{v}</span></p> : null;
+}
+function GeorgieSounds() {
+  const quiet = useSyncExternalStore(onHush, hushed, () => false);
+  return <Lever on={!quiet} flip={(on) => { wake(); hush(!on); if (on) speak("hello"); }}>Georgie makes sounds</Lever>;
 }

@@ -1,18 +1,37 @@
+import type { Move } from "../scene/mini.js";
+
 /** Georgie's voice. No words, ever: chirps, whirls and squeaks, a little different every time, made on the spot. */
 export type Mood = "hello" | "yes" | "no" | "what" | "wow" | "happy" | "proud" | "shy" | "sad" | "sleepy" | "love" | "hum" | "try" | "giggle" | "oops" | "look";
 let audio: AudioContext | null = null;
 let out: GainNode | null = null;
 let quiet = false;
 export const hushed = () => quiet;
-export function hush(on: boolean) { quiet = on; try { localStorage.setItem("georgie-quiet", on ? "1" : ""); } catch { /* Just for now, then. */ } if (out) out.gain.value = on ? 0 : 1; }
+const ears = new Set<() => void>();
+/** For anything that shows whether he's been hushed. */
+export const onHush = (f: () => void) => { ears.add(f); return () => { ears.delete(f); }; };
+export function hush(on: boolean) { quiet = on; ears.forEach((f) => f()); try { localStorage.setItem("georgie-quiet", on ? "1" : ""); } catch { /* Just for now, then. */ } if (out) out.gain.value = on ? 0 : 1; }
 try { quiet = typeof localStorage !== "undefined" && localStorage.getItem("georgie-quiet") === "1"; } catch { /* Private browsing. */ }
-/** Phones only let a page make sound after a tap, so this runs on the first one. */
+/** Phones only let a page make sound from inside a tap, and an iPhone goes quiet again after a call or a locked screen. This runs on every tap. */
 export function wake() {
   try {
     audio ??= new AudioContext();
     if (!out) { out = audio.createGain(); out.gain.value = quiet ? 0 : 1; const soft = audio.createBiquadFilter(); soft.type = "lowpass"; soft.frequency.value = 5200; out.connect(soft).connect(audio.destination); }
-    if (audio.state === "suspended") void audio.resume();
+    if (audio.state !== "running") void audio.resume().catch(() => undefined);
   } catch { /* No sound on this device. */ }
+}
+/** An iPhone only counts the end of a tap, so that's what this listens for wherever he's standing about. */
+let armed = false;
+export function arm() {
+  if (armed || typeof document === "undefined") return;
+  armed = true;
+  for (const k of ["touchend", "click", "keydown"] as const) document.addEventListener(k, wake, { capture: true, passive: true });
+}
+/** Straight away if sound's on, or the moment it comes on, unless that's so late it'd make no sense. */
+function soon(f: () => void) {
+  if (quiet || !audio || document.hidden) return;
+  if (audio.state === "running") return f();
+  const at = Date.now();
+  void audio.resume().then(() => { if (Date.now() - at < 900) f(); }, () => undefined);
 }
 /** One chirp: slides from one pitch to another, with a wobble on top. */
 function chirp(at: number, from: number, to: number, long: number, loud = 0.075, wob = 0, kind: OscillatorType = "sine") {
@@ -58,20 +77,61 @@ const SAY: Record<Mood, (k: number) => void> = {
   look: (k) => { chirp(0, 1000 * k, 1180 * k, 0.06, 0.05); chirp(0.16, 1000 * k, 1240 * k, 0.06, 0.05); },
 };
 /** `who` keeps each Georgie at his own pitch, so a visitor doesn't sound like yours. */
-export function speak(m: Mood, who = 0) { if (quiet || !audio || document.hidden) return; SAY[m](1 + (who % 7) * 0.045 - 0.08 + Math.random() * 0.05); }
+export function speak(m: Mood, who = 0) { soon(() => SAY[m](1 + (who % 7) * 0.045 - 0.08 + Math.random() * 0.05)); }
+/** What he might do when somebody taps him: how he sounds, how he moves, and what pops up over his head. */
+export type Poke = { mood: Mood; move: Move; puff: string };
+const POKES: Poke[] = [
+  { mood: "giggle", move: "hop", puff: "♪" }, { mood: "what", move: "nod", puff: "?" }, { mood: "happy", move: "spin", puff: "♪" }, { mood: "love", move: "wave", puff: "♥" },
+  { mood: "wow", move: "hop", puff: "!" }, { mood: "look", move: "nod", puff: "?" }, { mood: "hum", move: "dance", puff: "♪" }, { mood: "proud", move: "spin", puff: "★" },
+  { mood: "shy", move: "nod", puff: "♥" }, { mood: "yes", move: "hop", puff: "!" }, { mood: "hello", move: "wave", puff: "♪" }, { mood: "try", move: "flip", puff: "!" },
+];
+let deck: Poke[] = [];
+let taps: number[] = [];
+/** Somebody tapped him. Never the same thing twice running, and he gets ticklish if they keep at it. */
+export function poke(): Poke {
+  wake();
+  const now = Date.now();
+  taps = [...taps.filter((t) => now - t < 2600), now];
+  if (taps.length >= 8) { taps = []; speak("oops"); sound("boing"); return { mood: "oops", move: "zoom", puff: "★" }; }
+  if (taps.length >= 4) { speak("giggle"); return { mood: "giggle", move: taps.length % 2 ? "hop" : "roll", puff: "♪" }; }
+  if (!deck.length) deck = [...POKES].sort(() => Math.random() - 0.5);
+  const p = deck.pop()!;
+  speak(p.mood);
+  return p;
+}
+/**
+ * Anywhere there's a picture of him, tapping it gets a sound and a squish. A picture that's a button still does what the
+ * button does; he just pipes up on the way.
+ */
+export function listenForHim(): () => void {
+  const tap = (e: MouseEvent) => {
+    const him = (e.target as Element | null)?.closest?.("[data-him]") ?? (e.target as Element | null)?.closest?.("button,a")?.querySelector("[data-him]");
+    if (!him) return;
+    wake();
+    if (him.closest("button,a,label,summary")) return speak((["hello", "yes", "look"] as const)[Math.floor(Math.random() * 3)]);
+    poke();
+    if (!matchMedia("(prefers-reduced-motion:reduce)").matches) him.animate([{ scale: "1" }, { scale: "1.12 .84", offset: 0.25 }, { scale: ".94 1.1", offset: 0.55 }, { scale: "1" }], { duration: 420, easing: "ease-out" });
+  };
+  document.addEventListener("click", tap);
+  return () => document.removeEventListener("click", tap);
+}
 /** Everything that isn't him: a bounce, a splash, a twang. */
-export function sound(kind: "boing" | "splash" | "pop" | "twang" | "whoosh" | "ding" | "thud" | "crackle") {
-  if (quiet || !audio || !out) return;
+export type Noise = "boing" | "splash" | "pop" | "twang" | "whoosh" | "ding" | "thud" | "crackle" | "wind" | "bells" | "birds";
+export const sound = (kind: Noise) => soon(() => noise(kind));
+function noise(kind: Noise) {
+  if (!audio || !out) return;
+  if (kind === "bells") [1568, 1976, 2349].forEach((f, i) => chirp(i * 0.16, f, f * 0.998, 0.7, 0.028));
+  if (kind === "birds") { chirp(0, 2600, 3400, 0.08, 0.028, 60); chirp(0.12, 3100, 2500, 0.1, 0.028, 60); chirp(0.42, 2800, 3500, 0.07, 0.022, 60); }
   if (kind === "boing") chirp(0, 180, 520, 0.22, 0.09, 40, "triangle");
   if (kind === "pop") chirp(0, 420, 1300, 0.05, 0.08);
   if (kind === "ding") { chirp(0, 1760, 1760, 0.5, 0.05); chirp(0, 2637, 2637, 0.4, 0.025); }
   if (kind === "thud") chirp(0, 150, 62, 0.16, 0.13, 0, "triangle");
   if (kind === "twang") [330, 415, 494, 659].forEach((f, i) => chirp(i * 0.05, f, f * 0.995, 0.7, 0.045, 5, "triangle"));
-  if (kind === "splash" || kind === "whoosh" || kind === "crackle") {
-    const long = kind === "crackle" ? 0.12 : 0.45;
+  if (kind === "splash" || kind === "whoosh" || kind === "crackle" || kind === "wind") {
+    const long = kind === "crackle" ? 0.12 : kind === "wind" ? 1.6 : 0.45;
     const b = audio.createBuffer(1, Math.round(audio.sampleRate * long), audio.sampleRate);
     const d = b.getChannelData(0);
-    for (let i = 0; i < d.length; i += 1) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+    for (let i = 0; i < d.length; i += 1) d[i] = (Math.random() * 2 - 1) * (kind === "wind" ? Math.sin((i / d.length) * Math.PI) ** 2 : (1 - i / d.length) ** 2);
     const s = audio.createBufferSource();
     const f = audio.createBiquadFilter();
     const g = audio.createGain();

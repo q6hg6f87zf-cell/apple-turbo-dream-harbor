@@ -66,6 +66,7 @@ export const practicePictures = {
   },
   /** Plays Tyrone when he's asked for a picture, since there's nobody thinking on a preview. */
   wish(said: string, photo?: string): { said: string; fire: Order } | null {
+    if (/\bmake of (this|it|that)\b/i.test(said)) return null;
     const last = photo ? { photo, ratio: "1:1" as Ratio } : mine[0];
     if (last && (photo ? /\b(make|turn|change|add|put)\b/i : /^(now |ok(ay)? )?(make|turn|change|add|put)\b.*\b(it|him|her|them|that|a|the)\b/i).test(said) && !/\b(picture|drawing|painting|image) of\b/i.test(said)) return { said: "Back in the kiln it goes, partner.", fire: plainOrder({ prompt: said, kind: "change", refs: [last.photo], ratio: last.ratio }) };
     return /\b(make|draw|paint|create|generate|show)\b.*\b(picture|drawing|painting|image|photo|wallpaper|logo|poster)\b/i.test(said) || /^(draw|paint)\b/i.test(said) ? { said: "Lighting the kiln, partner. Stand back a touch.", fire: plainOrder({ prompt: said, ratio: /wallpaper|phone/i.test(said) ? "9:16" : "3:4" }) } : null;

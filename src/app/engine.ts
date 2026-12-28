@@ -1,5 +1,5 @@
 import type { Move, World } from "../scene/world.js";
-import { MOON, pick } from "./voice";
+import { MOON, pick, TRICKS } from "./voice";
 
 type Parts = { sky: HTMLCanvasElement; hero: HTMLElement; say: HTMLElement };
 type Opts = { onNote(text: string): void; onMoon(): void; hello: string };
@@ -139,9 +139,9 @@ export class Engine {
   // ---- the sky ----
   private listenSky(sig: { signal: AbortSignal }) {
     const { sky } = this.p;
-    let pt: null | { x: number; y: number; t: number; vx: number; vy: number; moved: number } = null;
+    let pt: null | { x: number; y: number; x0: number; y0: number; t: number; vx: number; vy: number; moved: number } = null;
     sky.addEventListener("pointerdown", (e) => {
-      pt = { x: e.clientX, y: e.clientY, t: e.timeStamp, vx: 0, vy: 0, moved: 0 };
+      pt = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: e.timeStamp, vx: 0, vy: 0, moved: 0 };
       sky.setPointerCapture(e.pointerId);
       this.world?.hold(true);
     }, sig);
@@ -151,8 +151,8 @@ export class Engine {
       const dx = (e.clientX - pt.x) * k;
       const dy = (e.clientY - pt.y) * k * 0.5;
       const dt = Math.max(4, e.timeStamp - pt.t) / 1000;
-      pt.moved += Math.abs(e.clientX - pt.x) + Math.abs(e.clientY - pt.y);
-      if (pt.moved > 6) {
+      pt.moved = Math.max(pt.moved, Math.hypot(e.clientX - pt.x0, e.clientY - pt.y0));
+      if (pt.moved > 8) {
         this.world?.orbit(dx, dy);
         pt.vx = pt.vx * 0.6 + (dx / dt) * 0.4;
         pt.vy = pt.vy * 0.6 + (dy / dt) * 0.4;
@@ -167,16 +167,20 @@ export class Engine {
       pt = null;
       const still = e.timeStamp - p.t > 90;
       this.world?.hold(false, still ? 0 : p.vx, still ? 0 : p.vy);
-      if (p.moved <= 6 && e.type === "pointerup" && !this.world?.hit(e.clientX, e.clientY)) {
+      if (p.moved <= 12 && e.type === "pointerup" && !this.world?.hit(e.clientX, e.clientY)) {
         const what = this.world?.tapTitle(e.clientX, e.clientY);
         if (what === "moon") this.o.onMoon();
         if (what) return;
       }
-      if (p.moved <= 6 && e.type === "pointerup" && !this.world?.hit(e.clientX, e.clientY) && this.world?.tapEarth(e.clientX, e.clientY)) return this.say(pick("earth", MOON.earth), "bow");
-      if (p.moved <= 6 && e.type === "pointerup" && this.world?.hit(e.clientX, e.clientY)) {
-        const moves: Move[] = ["hop", "wave", "spin", "bow", "flip"];
-        this.say(pick("tap", MOON.tap), moves[this.taps % moves.length]);
+      if (p.moved <= 12 && e.type === "pointerup" && !this.world?.hit(e.clientX, e.clientY) && this.world?.tapEarth(e.clientX, e.clientY)) return this.say(pick("earth", MOON.earth), "bow");
+      if (p.moved <= 12 && e.type === "pointerup" && this.world?.hit(e.clientX, e.clientY)) {
+        // Every other tap gets one of his tricks, and he works through them all.
+        const n = this.taps;
         this.taps += 1;
+        const moves: Move[] = ["hop", "wave", "spin", "bow", "flip"];
+        const [trick, lines] = TRICKS[(n >> 1) % TRICKS.length];
+        if (n % 2) this.say(pick(`trick-${trick}`, lines), trick as Move);
+        else this.say(pick("tap", MOON.tap), moves[(n >> 1) % moves.length]);
       }
     };
     sky.addEventListener("pointerup", up, sig);

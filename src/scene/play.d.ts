@@ -14,6 +14,7 @@ export type Playground = {
   board(c: HTMLCanvasElement): void;
   tweak(o: { turn?: number; size?: number; gone?: boolean }): void;
   setStill(on: boolean): void;
+  rest(on: boolean): void;
   /** The hour out there right now, 0 to 24. */
   hour(): number;
   time(c: Clock): void;

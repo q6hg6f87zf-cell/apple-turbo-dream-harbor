@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { inSlot, item, MINI_SLOTS, owns, SLOT_NAME, toGet, type Item, type MiniSlot, type Stats } from "../lib/home/goods";
 import { TINTS, type Kit, type Look, type Mini } from "../lib/home/shape";
 import { PACKS, PLACES } from "../lib/home/trips";
 import type { Stage } from "../scene/mini.js";
 import { change } from "./api";
-import { BagPic, MiniPic, Pick } from "./bits";
+import { BagPic, Icon, MiniPic, Pick } from "./bits";
+import { arm, hush, hushed, onHush, poke, sound, speak, wake } from "./chirps";
 import type { Engine } from "./engine";
 import { Lever } from "./fields";
 import { MOON, pick } from "./voice";
@@ -20,12 +21,14 @@ export function MiniStage({ mini, still = false, onStage }: { mini: Mini; still?
   const c = useRef<HTMLCanvasElement>(null);
   const stage = useRef<Stage | null>(null);
   const [flat, setFlat] = useState(false);
+  const puff = useRef<HTMLElement>(null);
   const first = useRef(mini);
   const tell = useRef(onStage);
   tell.current = onStage;
   useEffect(() => {
     let dead = false;
-    void import("../scene/mini.js").then((m) => m.makeStage(c.current!, first.current, { calm: matchMedia("(prefers-reduced-motion:reduce)").matches })).then((s) => {
+    arm();
+    void import("../scene/mini.js").then((m) => m.makeStage(c.current!, first.current, { calm: matchMedia("(prefers-reduced-motion:reduce)").matches, tapped: () => { const p = poke(); const b = puff.current; if (b) { b.textContent = p.puff; b.className = "puffed"; void b.offsetWidth; b.className = `puffed go m-${p.mood}`; } return p.move; } })).then((s) => {
       if (dead) return s.dispose();
       stage.current = s;
       void s.wear(first.current);
@@ -35,7 +38,12 @@ export function MiniStage({ mini, still = false, onStage }: { mini: Mini; still?
   }, []);
   useEffect(() => { first.current = mini; void stage.current?.wear(mini); }, [mini]);
   useEffect(() => { stage.current?.setStill(still); }, [still]);
-  return flat ? <div className="turntable"><img src="/icons/you.webp" alt="" /></div> : <canvas ref={c} className="turntable" role="img" aria-label="Your Georgie. Drag to turn him, tap and he moves." />;
+  return flat ? <div className="turntable"><img src="/icons/you.webp" alt="" /></div> : <><canvas ref={c} className="turntable" role="img" aria-label="Your Georgie. Drag to turn him, tap him and he'll tell you about it." /><i ref={puff} className="puffed" aria-hidden="true" /></>;
+}
+/** His voice, on or off. The same switch wherever it shows up. */
+export function Voice() {
+  const quiet = useSyncExternalStore(onHush, hushed, () => false);
+  return <button type="button" className="voicekey" aria-label={quiet ? "Turn his voice on" : "Turn his voice off"} aria-pressed={quiet} onClick={() => { wake(); hush(!quiet); if (quiet) speak("hello"); }}><Icon d={quiet ? "M4 10v4h3.5L12 18V6L7.500 10zM16 9.500l5 5M21 9.500l-5 5" : "M4 10v4h3.5L12 18V6L7.500 10zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"} /></button>;
 }
 /** Any colour they like, always free. */
 export function Tints({ mini, set, only = TINTS }: { mini: Mini; set(c: Partial<Mini>): void; only?: readonly (typeof TINTS)[number][] }) {
@@ -112,6 +120,7 @@ export function Workshop({ look, stats, dust, buy, onSaved, say, still, first = 
     setBusy(false);
     if (!r.ok) return setStuck(true);
     stage.current?.act("hop");
+    speak("proud");
     say(pick("mini", MOON.mini), "cheer");
     await onSaved();
   };
@@ -120,7 +129,7 @@ export function Workshop({ look, stats, dust, buy, onSaved, say, still, first = 
     <div className="shop">
       <div className="booth">
         <MiniStage mini={worn} still={still} onStage={(s) => { stage.current = s; if (tab === "pack") s?.round(); }} />
-        <div className="acts"><button onClick={() => { set(shuffle(stats)); stage.current?.act("spin"); }}>Surprise me</button>{!same && <button onClick={() => { setMini(look.mini); setKit(look.kit); }}>Undo</button>}</div>
+        <Voice /><div className="acts"><button onClick={() => { set(shuffle(stats)); stage.current?.act("spin"); speak("giggle"); }}>Surprise me</button>{!same && <button onClick={() => { setMini(look.mini); setKit(look.kit); }}>Undo</button>}</div>
       </div>
       <div className="choose">
         <Pick label="What to change" value={tab} options={TABS.map((t) => [t, t === "colours" ? "Colours" : t === "pack" ? SLOT_NAME.pack : SLOT_NAME[t as MiniSlot]])} onPick={setTab} />
@@ -130,7 +139,7 @@ export function Workshop({ look, stats, dust, buy, onSaved, say, still, first = 
               const got = owns(g.id, stats);
               const way = toGet(g, stats);
               return (
-                <button key={g.id} className={got ? undefined : "locked"} aria-pressed={mini[slot] === g.id.split(":")[1]} onClick={() => set({ [slot]: g.id.split(":")[1] })}>
+                <button key={g.id} className={got ? undefined : "locked"} aria-pressed={mini[slot] === g.id.split(":")[1]} onClick={() => { set({ [slot]: g.id.split(":")[1] }); sound("pop"); }}>
                   <MiniPic mini={m} kind={slot === "back" || slot === "aura" || slot === "wheel" ? "full" : "face"} px={200} />
                   <b>{g.name}</b>{!got && <small>{g.need.dust !== undefined ? `${g.need.dust} dust` : way.how}</small>}
                   {!got && way.done > 0 && way.done < 1 && <i><u style={{ width: `${way.done * 100}%` }} /></i>}
@@ -141,7 +150,7 @@ export function Workshop({ look, stats, dust, buy, onSaved, say, still, first = 
         ) : tab === "pack" ? <Packing kit={kit} set={(c) => setKit((k) => ({ ...k, ...c }))} mini={bare as Mini} stats={stats} /> : <Tints mini={mini} set={set} />}
       </div>
       <div className="till">
-        {last ? <Price g={item(last)!} stats={stats} dust={dust} busy={busy} buy={async (id) => { setBusy(true); if (await buy(id)) stage.current?.act("spin"); setBusy(false); }} />
+        {last ? <Price g={item(last)!} stats={stats} dust={dust} busy={busy} buy={async (id) => { setBusy(true); if (await buy(id)) { stage.current?.act("spin"); sound("bells"); speak("wow"); } setBusy(false); }} />
           : <button className="b pri" disabled={same || busy} onClick={() => void save()}>{busy ? "Tightening bolts" : same ? "Looking sharp" : "Save my Georgie"}</button>}
         {stuck && <p className="trouble" role="alert">That didn't save. Try again in a moment.</p>}
       </div>
