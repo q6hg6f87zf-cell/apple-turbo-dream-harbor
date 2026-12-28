@@ -7,7 +7,7 @@ import { FILMS_A_DAY, FILMS_EVERYONE, filmLine, MOST_MENDS, reelLine, type Film,
 import { limits, onTeam, paused } from "./images.server";
 import { dayIn, resetAfter } from "./images";
 import { begin } from "./talk.server";
-import { chatModel, events, ticksOf, xaiAt, xaiKey } from "./xai.server";
+import { badKey, chatModel, events, ticksOf, xaiAt, xaiKey } from "./xai.server";
 
 /** Where Tyrone's videos are written, counted and kept. The filming happens on the phone that's watching. */
 const STALE = "10 minutes";
@@ -76,7 +76,7 @@ export async function write(ask: { brief: string; shape: Shape; secs: number; pr
       method: "POST", headers: { "Content-Type": "application/json", Authorization: xaiKey() }, signal: AbortSignal.timeout(Math.max(20_000, by - Date.now())),
       body: JSON.stringify({ model: env("GROK_FILM_MODEL") || chatModel(), stream: true, stream_options: { include_usage: true }, max_tokens: 32_000, messages: [{ role: "system", content: AUTHOR }, { role: "user", content: user }] }),
     });
-    if (!r.ok || !r.body) { const why = await r.text().catch(() => ""); return { ok: false, why: r.status === 429 ? "crowded" : [401, 402, 403, 404].includes(r.status) ? "asleep" : "lost", ticks: 0, said: `${r.status} ${why.slice(0, 200)}` }; }
+    if (!r.ok || !r.body) { const why = await r.text().catch(() => ""); return { ok: false, why: r.status === 429 ? "crowded" : badKey(r.status, why) || [401, 402, 403, 404].includes(r.status) ? "asleep" : "lost", ticks: 0, said: `${r.status} ${why.slice(0, 200)}` }; }
     let told = 0;
     for await (const e of events(r)) {
       const u = ticksOf(e.usage); if (u) ticks = u;

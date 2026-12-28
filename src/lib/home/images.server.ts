@@ -4,7 +4,7 @@ import { allow, putSetting, setting, type Account } from "./accounts.server";
 import { A_DAY, compose, dayIn, EVERYONE_A_DAY, MOST_ROUGH, nearest, pictureLine, readPrompt, resetAfter, RESET_ZONE, SIZES, type Kind, type Made, type Making, type Order, type Quota, type Ratio, type Size, type Style, type Why } from "./images";
 import { kindOf, loadMedia, storeSize, stow, tidyStore } from "./media.server";
 import { begin } from "./talk.server";
-import { xaiAt, xaiKey, xaiOn } from "./xai.server";
+import { badKey, whyNot, xaiAt, xaiKey, xaiOn } from "./xai.server";
 
 /** Pictures from xAI. A slot is held before xAI is asked, kept if a picture comes, and given back if one doesn't. */
 export const MODEL = "grok-imagine-image-2.0";
@@ -163,6 +163,7 @@ export async function draw(a: Pick<Order, "size" | "ratio" | "prompt"> & Partial
     if (!r.ok) {
       const said = await r.text().catch(() => "");
       if ((r.status === 429 || r.status === 502 || r.status === 503) && go === 0) { await wait(pause); continue; }
+      if (badKey(r.status, said)) return bad("asleep", whyNot(r.status, said));
       if (r.status === 401 || r.status === 402 || r.status === 403 || r.status === 404) return bad(/moderat|safety|content.?polic|usage guidelines/i.test(said) ? "moderated" : "asleep", `${r.status} ${said}`);
       if (r.status === 429) return bad("crowded", said);
       if (r.status === 400 || r.status === 422) return bad(/moderat|safety|polic|guideline|violat|not allowed|rejected/i.test(said) ? "moderated" : "prompt", said);

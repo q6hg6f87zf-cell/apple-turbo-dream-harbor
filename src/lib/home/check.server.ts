@@ -13,7 +13,7 @@ import { bucket, link } from "./video.server";
 /** Everything the site leans on, tried for real. Brent presses the button before launch, and any time something feels off. */
 export type Check = { id: string; name: string; /** Good, broken, or switched off (which is allowed). */ state: "good" | "bad" | "off"; note: string };
 const soon = <T,>(p: Promise<T>, ms = 12_000) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error("It took too long to answer.")), ms))]);
-const why = (e: unknown) => (e instanceof Error ? e.message : "It failed.").replace(/(key|token|bearer)\s*\S+/gi, "$1").slice(0, 160);
+const why = (e: unknown) => (e instanceof Error ? e.message : "It failed.").replace(/xai-\S+|(token|bearer)\s*\S+/gi, "$1").slice(0, 260);
 async function mail(send: typeof fetch): Promise<Check> {
   const c = { id: "mail", name: "Email codes" };
   if (!mailOn()) return { ...c, state: "off", note: "Add RESEND_API_KEY in Vercel to check addresses and reset passwords by email." };

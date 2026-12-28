@@ -3,7 +3,7 @@ import { FILM_NOTE, filmsLeft, pullFilm } from "./films";
 import { filmQuota } from "./films.server";
 import { fileLine, fitPaper, MOST_PAPER, MOST_SAID, pullFile, pullPapers, unopened } from "./papers";
 import { takeBack } from "./papers.server";
-import { chatModel, events, ticksOf, xaiAt, xaiKey } from "./xai.server";
+import { whyNot, chatModel, events, ticksOf, xaiAt, xaiKey } from "./xai.server";
 import { GIF_NOTE, pullGif } from "./gifs";
 import { leftNote, PICTURE_NOTE, pullPicture } from "./images";
 import { boardBrief } from "./board";
@@ -145,7 +145,7 @@ export async function* think(turns: Turn[], system: string, send: typeof fetch =
     }),
     signal: AbortSignal.timeout(280_000),
   });
-  if (!r.ok || !r.body) throw new Error(`grok ${r.status}`);
+  if (!r.ok || !r.body) throw new Error(whyNot(r.status, await r.text().catch(() => "")));
   for await (const e of events(r)) {
     const n = ticksOf(e.usage);
     if (cost && n) cost(n);
