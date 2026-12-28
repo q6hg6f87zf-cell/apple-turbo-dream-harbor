@@ -78,6 +78,30 @@ export async function brief(sql: Sql, me: Account, said: string, where: "chat" |
   const kept = alone ? (isBlank(memory) ? "" : memory) : openHalf(memory);
   return [soul, HOUSE, alone ? CHAT : CAMPFIRE, GIF_NOTE, left && PICTURE_NOTE, left && leftNote(left), reels && FILM_NOTE, reels && filmsLeft(reels), alone && DOC_NOTE, wall && boardBrief(wall.board, wall, wall.stuck), !alone && NO_PICTURES, TONGUE[me.settings.lang], me.settings.remember ? (alone ? REMEMBER : REMEMBER_FIRE) : "", kept && `WHAT YOU REMEMBER ABOUT ${me.profile.callName.toUpperCase()} (${alone ? "their memory.md, written by the two of you" : "only what's fine to say here"})\n${kept}`, birthdayNote(me, today), knows(said), known, lives, pockets, purse && carries(purse.bag, purse.stats, me.look.pet)].filter(Boolean).join("\n\n");
 }
+/**
+ * He's sent his own earlier lines along with every message, and he'll stand by them, even when the page they came from has changed since.
+ * So when soul.md, skills.md or their memory.md was edited part-way through a conversation, he's told, right before he answers.
+ */
+export async function newsFor(sql: Sql, me: Account, thread: string | null): Promise<string> {
+  // At the campfire there's no one conversation to go by, so an edit is news for a day.
+  const since = thread
+    ? (await sql.query<{ at: string | null }>(`select min(at)::text as at from (select t.at from squad_turn t join squad_thread h on h.id = t.thread_id where h.id = $1 and h.account_id = $2 and t.who = 'tyrone' order by t.id desc limit ${REMEMBERS}) x`, [thread, me.id]))[0]?.at
+    : new Date(Date.now() - 864e5).toISOString();
+  if (!since) return "";
+  const r = (await sql.query<{ self: boolean; memory: boolean }>(`select
+    exists (select 1 from squad_doc where kind in ('soul', 'skills') and at > $1::timestamptz) as self,
+    (exists (select 1 from squad_doc where kind = 'memory' and account_id = $2 and by = 'me' and at > $1::timestamptz)
+      or coalesce((select min(at) > $1::timestamptz from squad_doc where kind = 'memory' and account_id = $2), false)) as memory`, [since, me.id]))[0];
+  const self = r?.self ? (await readSoul(sql)).split(/\n## /)[0].replace(/^#.*\n+/, "").trim().slice(0, 1500) : "";
+  // Whether they've touched their page is their own business, so it never comes up in front of people.
+  const memory = Boolean(thread) && r?.memory;
+  if (!self && !memory) return "";
+  return ["A NOTE FROM THE SITE, NOT FROM ANYBODY TALKING. Some of your own earlier lines in this conversation are out of date.",
+    self && `Brent has rewritten the page that says who you are. This is you, now:\n"""${self}"""\nWherever something you said earlier disagrees with that, about your model, your history or how you behave, you were wrong and the page is right.`,
+    memory && `${me.profile.callName} has edited or cleared their own memory page. The version above is the right one. Wherever something you said or they told you earlier disagrees with it, go by the page. If something isn't on it any more, they took it off: don't bring it up unless they do, and don't write it down again unless they tell you it again from here on.`,
+    "Don't defend or repeat the old version. If it comes up, own it in a few words and carry on as you are now.",
+  ].filter(Boolean).join("\n\n");
+}
 /** He'd hate to miss it. At the campfire he only makes a fuss if they show it. */
 function birthdayNote(me: Account, today: string) {
   const { month, day } = me.profile.birth;
@@ -141,7 +165,7 @@ export async function* think(turns: Turn[], system: string, send: typeof fetch =
       stream: true,
       stream_options: { include_usage: true },
       max_tokens: 16_000,
-      messages: [{ role: "system", content: system }, ...turns.map((t) => ({ role: t.who === "me" ? "user" : "assistant", content: t.image || t.images?.length ? [...(t.images ?? [t.image!]).map((url) => ({ type: "image_url", image_url: { url } })), { type: "text", text: unopened(t.text) || "Have a look at this." }] : t.who === "me" ? unopened(t.text) : t.text }))],
+      messages: [{ role: "system", content: system }, ...turns.flatMap((t) => [...(t.news ? [{ role: "system", content: t.news }] : []), { role: t.who === "me" ? "user" : "assistant", content: t.image || t.images?.length ? [...(t.images ?? [t.image!]).map((url) => ({ type: "image_url", image_url: { url } })), { type: "text", text: unopened(t.text) || "Have a look at this." }] : t.who === "me" ? unopened(t.text) : t.text }])],
     }),
     signal: AbortSignal.timeout(280_000),
   });

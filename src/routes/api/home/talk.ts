@@ -14,7 +14,7 @@ import { lastFilm } from "@/lib/home/films.server";
 import { PAPERS_AT_ONCE, pullFile, pullPapers } from "@/lib/home/papers";
 import { papersOf, thinkWith, withPapers } from "@/lib/home/papers.server";
 import { xaiOn } from "@/lib/home/xai.server";
-import { answer, begin, brief, dropThread, EVERYONE_PER_DAY, find, PER_DAY, recent, say, think, threads, turnsOf, undo } from "@/lib/home/talk.server";
+import { answer, begin, brief, newsFor, dropThread, EVERYONE_PER_DAY, find, PER_DAY, recent, say, think, threads, turnsOf, undo } from "@/lib/home/talk.server";
 
 const idIn = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? v : null);
 
@@ -51,7 +51,8 @@ export const Route = createFileRoute("/api/home/talk")({
         if (!(await allow(sql, "talk:everyone", EVERYONE_PER_DAY, 1440))) return json({ error: "enough for today" }, 429);
         const before = id ? await recent(sql, me.id, id) : [];
         const known = await brief(sql, me, [...before.slice(-4).map((t) => t.text), text].join("\n"), "chat", today);
-        const turns = [...before, { who: "me" as const, text, image: pic ?? undefined }];
+        const news = id ? await newsFor(sql, me, id) : "";
+        const turns = [...before, { who: "me" as const, text, image: pic ?? undefined, news }];
         const open = await papersOf(sql, me.id, turns.flatMap((t) => (t.who === "me" ? pullPapers(t.text).papers.map((p) => p.id) : [])));
         const at = await begin(sql, me.id, id, text, pic ? photo : null);
         if (!at) return json({ error: "nobody" }, 404);

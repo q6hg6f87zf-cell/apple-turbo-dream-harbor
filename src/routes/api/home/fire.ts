@@ -9,7 +9,7 @@ import { klipy, klipyOn } from "@/lib/home/gifs.server";
 import { spent } from "@/lib/home/images.server";
 import { eyesOn } from "@/lib/home/media.server";
 import { members } from "@/lib/home/guard.server";
-import { brief, EVERYONE_PER_DAY, think } from "@/lib/home/talk.server";
+import { brief, newsFor, EVERYONE_PER_DAY, think } from "@/lib/home/talk.server";
 
 const id = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null);
 const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? v : null);
@@ -68,6 +68,7 @@ export const Route = createFileRoute("/api/home/fire")({
             else {
               const system = await brief(sql, me, [...s.before.slice(-4).map((b) => b.body), s.asked].join("\n"), "fire");
               const turns = hear(s.before, me.profile.callName, s.asked);
+              turns[turns.length - 1].news = await newsFor(sql, me, null);
 const seen = (await Promise.all(s.photos.map(async (p) => ({ ...p, url: await eyesOn(sql, p.id, me.id) })))).filter((p) => p.url);
               if (seen.length) Object.assign(turns[turns.length - 1], { images: seen.map((p) => p.url!), text: `${turns[turns.length - 1].text}\n(You can see ${seen.length === 1 ? `the picture ${seen[0].name} sent` : `these pictures, oldest first, from ${seen.map((p) => p.name).join(", ")}`}. Talk about it if that's what they're asking.)` });
               let ticks = 0;

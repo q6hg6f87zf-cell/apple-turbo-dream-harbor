@@ -155,7 +155,7 @@ export type Tie = {
   /** True until each of you has proved a TikTok, so LIVEs can't be compared yet. */
   unlinked: "you" | "them" | null;
 };
-export type Turn = { who: "me" | "tyrone"; text: string; /** A photo they sent, by id. */ photo?: string | null; /** The same photo, on its way to him. */ image?: string; /** Several, from the campfire. */ images?: string[] };
+export type Turn = { who: "me" | "tyrone"; text: string; /** Something the site tells him just before this, that nobody typed. */ news?: string; /** A photo they sent, by id. */ photo?: string | null; /** The same photo, on its way to him. */ image?: string; /** Several, from the campfire. */ images?: string[] };
 export type Thread = { id: string; title: string; at: string };
 export type Folk = { username: string; face?: string; name: string; country: string; mini: Mini; sky: Sky; ink: Ink; owner: boolean };
 

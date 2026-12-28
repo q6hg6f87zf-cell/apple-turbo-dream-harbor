@@ -277,9 +277,9 @@ function Papers2({ say }: { say: Say }) {
   const first = on === "soul" ? all.first : all.firstSkills;
   return (
     <>
-      <label className="paper"><b translate="no">{PAPERS[on][0]}</b><span>Change it and he changes everywhere, from his next sentence.</span><textarea translate="no" rows={16} value={text} onChange={(e: { target: { value: string } }) => setText(e.target.value)} /></label>
+      <label className="paper"><b translate="no">{PAPERS[on][0]}</b><span>Change it, tap Save it, and he changes everywhere from his next answer, even part-way through a conversation.</span><textarea translate="no" rows={16} value={text} onChange={(e: { target: { value: string } }) => setText(e.target.value)} /></label>
       {bad && <p className="trouble" role="alert">That didn't save. Try again in a moment.</p>}
-      <div className="row2"><button className="b pri" disabled={text === all[on] || !text.trim()} onClick={async () => { const r = await doc(on === "soul" ? { soul: text } : { skills: text }); setBad(!r.ok); if (r.ok) { setAll({ ...all, [on]: text }); say(PAPERS[on][2], "nod"); } }}>Save it</button><button className="b sec" disabled={text === first} onClick={() => setText(first)}>Bring back the first one</button></div>
+      <div className="row2"><button className="b pri" disabled={text === all[on] || !text.trim()} onClick={async () => { const r = await doc(on === "soul" ? { soul: text } : { skills: text }); setBad(!r.ok); if (r.ok) { setAll({ ...all, [on]: text }); say(PAPERS[on][2], "nod"); } }}>{text === all[on] ? "Saved" : "Save it"}</button><button className="b sec" disabled={text === first} onClick={() => setText(first)}>Bring back the first one</button></div>
       <button className="link" onClick={() => setOn("")}>Close it</button>
     </>
   );

@@ -286,6 +286,10 @@ A preview never uses `DATABASE_URL` for members or changes its tables. Without `
 
 To go back, redeploy the previous version in Vercel. Nothing in the old tables was changed.
 
+## When a page changes mid-conversation
+
+Every message to Grok carries Tyrone's own earlier lines, and he'd rather trust those than an edited page. So `newsFor()` in `talk.server.ts` checks whether soul.md, skills.md or the member's memory.md was edited (or cleared) after the oldest of those lines, and if so a system note goes in right before their message saying the page wins. His own jottings don't count. At the campfire only soul.md and skills.md count, for a day, and memory is never mentioned.
+
 ## Georgie's trips, postcards and visits
 
 - `src/lib/home/trips.ts` has the places, the lengths, the 24 postcards and the odds. `tales.ts` has a story and a job for every critter. The job is real: `pace`, `dust`, `luck` or `cards`, worth 15, 25, 40 or 60 percent by rarity (speed stops at 50).

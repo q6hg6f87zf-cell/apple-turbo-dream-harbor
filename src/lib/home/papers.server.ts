@@ -94,12 +94,13 @@ export async function* thinkWith(turns: Turn[], system: string, papers: Held[], 
   const open = new Set<string>();
   // The newest few, each where it was handed over.
   for (const t of [...turns].reverse()) if (t.who === "me") for (const p of pullPapers(t.text).papers) if (by.has(p.id) && open.size < PAPERS_AT_ONCE) open.add(p.id);
-  const input = turns.map((t) => {
+  const line = (t: Turn) => {
     if (t.who !== "me") return { role: "assistant", content: t.text };
     const { said, papers: l } = pullPapers(t.text);
     const note = l.map((p) => (open.has(p.id) ? `(They handed you this file: ${p.name})` : `(They handed you ${p.name} back then. It isn't open in front of you now: if you need it, ask them to send it again.)`)).join("\n");
     return { role: "user", content: [...(t.images ?? (t.image ? [t.image] : [])).map((url) => ({ type: "input_image", image_url: url })), ...l.filter((p) => open.has(p.id)).map((p) => ({ type: "input_file", file_id: by.get(p.id)!.file })), { type: "input_text", text: [said, note].filter(Boolean).join("\n") || "Have a look at this." }] };
-  });
+  };
+  const input = turns.flatMap((t) => [...(t.news ? [{ role: "system", content: t.news }] : []), line(t)]);
   const r = await send(`${xaiAt()}/responses`, {
     method: "POST", headers: { "Content-Type": "application/json", Authorization: xaiKey() }, signal: AbortSignal.timeout(280_000),
     body: JSON.stringify({ model: chatModel(), stream: true, store: false, max_output_tokens: 16_000, input: [{ role: "system", content: system }, ...input] }),

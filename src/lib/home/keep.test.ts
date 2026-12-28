@@ -21,7 +21,7 @@ import { receipt, rooms } from "./receipts.server";
 import { idOf, join as weld, place, sweep } from "../../app/moveapps";
 import { fitLayout, type Layout } from "./settings";
 import { chart, readBirth, SIGNS } from "./stars";
-import { brief } from "./talk.server";
+import { answer, begin, brief, newsFor, think } from "./talk.server";
 import { cry, happenings, saveEvent } from "./town.server";
 
 const pg = new PGlite();
@@ -297,6 +297,30 @@ test("memory.md: filled in from the door, private where they said so, and kept i
   assert.ok((await readSoul(sql)).startsWith("# Tyrone"));
   await saveSoul(sql, "# Tyrone\nA changed soul, long enough to count as one.");
   assert.ok((await brief(sql, await jess.me(), "hi", "fire")).includes("changed soul"));
+  // An edit part-way through a conversation beats what he said before it.
+  const j = await jess.me();
+  const old = (await begin(sql, jess.id, null, "What model are you?"))!;
+  await answer(sql, old, "T-0888, partner.");
+  assert.equal(await newsFor(sql, j, old.thread), "");
+  await saveSoul(sql, "# Tyrone\n\nYou are Tyrone, T-0900.\n\n## How you talk\nLike a cowboy.");
+  const news = await newsFor(sql, j, old.thread);
+  assert.ok(news.includes("You are Tyrone, T-0900.") && !news.includes("Like a cowboy") && !news.includes("memory page"));
+  assert.ok((await newsFor(sql, j, null)).includes("T-0900"));
+  await jotDown(sql, jess.id, [add("us", "Has a boat")], "chat");
+  await saveMemory(sql, jess.id, "# Jess\n\n## Just between us\n- Likes trains");
+  assert.ok((await newsFor(sql, j, old.thread)).includes("memory page") && !(await newsFor(sql, j, null)).includes("memory page"));
+  const later = (await begin(sql, jess.id, null, "Hello"))!;
+  await answer(sql, later, "Evenin'.");
+  assert.equal(await newsFor(sql, j, later.thread), ""); // A conversation that started after it has nothing to unlearn.
+  await jotDown(sql, jess.id, [add("us", "Has a horse")], "chat");
+  assert.equal(await newsFor(sql, j, later.thread), ""); // His own notes aren't news to him.
+  await forgetAll(sql, jess.id);
+  await keepBasics(sql, jess.id, j.profile);
+  assert.ok((await newsFor(sql, j, later.thread)).includes("memory page"));
+  const sent: { messages: { role: string }[] }[] = [];
+  const fake = (async (_: unknown, o: { body: string }) => { sent.push(JSON.parse(o.body)); return new Response("data: [DONE]\n\n"); }) as unknown as typeof fetch;
+  for await (const _ of think([{ who: "me", text: "hi" }, { who: "tyrone", text: "T-0888" }, { who: "me", text: "Which model?", news }], "sys", fake)) void _;
+  assert.deepEqual(sent[0].messages.map((m) => m.role), ["system", "user", "assistant", "system", "user"]);
   await saveSettings(sql, await jess.me(), { lang: "fr" });
   assert.match(await brief(sql, await jess.me(), "hi", "chat"), /Answer in French/);
 });
