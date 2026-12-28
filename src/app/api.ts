@@ -8,7 +8,7 @@ import { practicePictures } from "./pretend-pictures";
 import { onWall, wallOf } from "./pretend-wall";
 import type { Board as Corkboard } from "../lib/home/board";
 import type { Wall } from "../lib/home/board.server";
-import type { Gif } from "../lib/home/gifs";
+import type { Gif, Pickable } from "../lib/home/gifs";
 import type { Ticket } from "../lib/home/tickets";
 import { countryName } from "../lib/home/places";
 import { DRESSED, MADE_UP, madeUpTie } from "./made-up";
@@ -137,7 +137,7 @@ export async function getStickers(): Promise<Sticker[]> {
   return r.ok ? (r.stickers as Sticker[]) : [];
 }
 /** KLIPY's side of the GIF drawer, when Brent's switched it on. */
-export async function moreGifs(q: string, page = 1): Promise<{ on: boolean; gifs: Gif[] }> {
+export async function moreGifs(q: string, page = 1): Promise<{ on: boolean; gifs: Pickable[] }> {
   if (practice) return { on: false, gifs: [] };
   const r = await call(`fire?gifs=1&page=${page}&q=${encodeURIComponent(q)}`);
   return r.ok ? { on: Boolean(r.on), gifs: r.gifs as Gif[] } : { on: false, gifs: [] };

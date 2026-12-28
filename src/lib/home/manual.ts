@@ -194,6 +194,7 @@ export const MANUAL: Entry[] = [
   e("fire", "Campfire", "Where the whole squad talks.",
     "Say Tyrone's name and he'll answer. Reply to him and he'll keep going.",
     "The plus has photos, GIFs, files, stickers, voice messages and polls. Videos Tyrone made for you get here from his chat, with the Campfire button under them. Files can be PDFs, Word, Excel, PowerPoint, text or MP3s, up to 2.9 MB.",
+    "Pick GIF from the plus to look through them. The search stays at the top, All of ours opens the whole squad set, and More at the bottom brings more. Only a few play at a time, so your phone keeps up.",
     "Open a picture and tap Save to keep it. The picture button at the top has everything anybody's shared.",
     "Tap a message to react, reply or report it. Old ones stay, and you can search them.",
     "Tap a message, then Translate, to read it in the language you've set. Only you see it. Or ask Tyrone to translate something out loud, for everybody.",

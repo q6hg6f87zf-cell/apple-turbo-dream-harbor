@@ -3,6 +3,9 @@
  * and can't be switched off by anybody. If Brent adds a KLIPY key, a search of theirs opens up underneath.
  */
 export type Gif = { own: string } | { src: string; w: number; h: number; title: string };
+/** One to pick from. The picker plays the light copy, and shows the still until it does. Neither is kept with a message. */
+export type Pickable = Gif & { light?: string; still?: string };
+export const isKlipy = (v: unknown): v is string => typeof v === "string" && v.length <= 500 && FROM.test(v);
 /** id, name, and what people type when they want it, in the site's three languages. */
 export const GIFS: [id: string, name: string, words: string][] = [
   ["hi", "Howdy", "hi hello hey howdy hola bonjour salut welcome"],

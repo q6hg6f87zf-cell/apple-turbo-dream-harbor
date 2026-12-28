@@ -38,7 +38,12 @@ test("KLIPY's answer, whatever shape it's nested in", async () => {
     { id: 1, title: "Cat", type: "gif", file: { hd: { gif: size(498, 4e6, "gif"), webp: size(498, 9e5, "webp") }, sm: { gif: size(220, 3e5, "gif"), webp: size(220, 9e4, "webp"), jpg: size(220, 9e3, "jpg") } } },
     { type: "ad", content: "<div>" }, { id: 2, title: "Only a still", file: { sm: { jpg: size(200, 10, "jpg") } } }, { id: 3, title: "Elsewhere", file: { sm: { gif: { ...size(200, 10, "gif"), url: "https://evil.com/a.gif" } } } },
   ], has_next: true } };
-  assert.deepEqual(readKlipy(answer), [{ src: "https://static.klipy.com/ii/a/220.webp", w: 220, h: 220, title: "Cat" }]);
+  assert.deepEqual(readKlipy(answer), [{ src: "https://static.klipy.com/ii/a/220.webp", w: 220, h: 220, title: "Cat", light: "https://static.klipy.com/ii/a/220.webp", still: "https://static.klipy.com/ii/a/220.jpg" }]);
+  // What the picker plays is never a big one, and none of that travels with the message.
+  const heavy = { data: { data: [{ title: "Big", file: { hd: { gif: size(498, 4e6, "gif") }, md: { webp: size(330, 9e5, "webp"), jpg: { ...size(330, 2e4, "jpg"), url: "https://evil.com/a.jpg" } }, xs: { gif: size(90, 7e4, "gif"), webp: size(92, 3e4, "webp"), jpg: size(90, 4e3, "jpg") } } }] } };
+  const [big] = readKlipy(heavy);
+  assert.deepEqual(big, { src: "https://static.klipy.com/ii/a/330.webp", w: 330, h: 330, title: "Big", light: "https://static.klipy.com/ii/a/92.webp", still: "https://static.klipy.com/ii/a/90.jpg" });
+  assert.deepEqual(readGif(big), { src: "https://static.klipy.com/ii/a/330.webp", w: 330, h: 330, title: "Big" });
   for (const junk of [null, {}, { data: [] }, { data: { data: "x" } }]) assert.deepEqual(readKlipy(junk), []);
   assert.deepEqual(await klipy("me", "cat", 1, "en", () => assert.fail("no key, no asking") as never), []);
   process.env.KLIPY_API_KEY = "k/1";

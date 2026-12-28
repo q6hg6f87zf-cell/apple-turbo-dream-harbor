@@ -15,6 +15,8 @@ export function Backdrop({ b, still = false, spot = null, lang, aim, mid }: { b:
   const pic = useRef<HTMLImageElement>(null);
   const held = useRef(still);
   held.current = still;
+  // Something's open on top of it, like the GIFs: it holds still, so the phone has its hands free for that.
+  const rest = () => { if (held.current) return true; const over = [...document.querySelectorAll("dialog[open]")].pop(); return Boolean(over && c.current && !over.contains(c.current)); };
   const box = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
   // Goes by the shape of what it's filling, not the phone: the little preview's tall whichever way the phone is.
@@ -28,11 +30,11 @@ export function Backdrop({ b, still = false, spot = null, lang, aim, mid }: { b:
     if (!el) return;
     const o = { c: b.c, c2: b.c2, lang, aim, mid, spot: lat === undefined || lon === undefined ? null : { lat, lon } };
     if (flat) { const again = new ResizeObserver(() => paintOnce(el, b.k, o)); again.observe(el); return () => again.disconnect(); }
-    if (isMoving(b.k)) return run(el, { k: b.k }, o, () => held.current);
+    if (isMoving(b.k)) return run(el, { k: b.k }, o, rest);
     if (s) {
       // Where the painted fire has ended up, now the picture's been cut to fit.
       const fire = (): [number, number, number] | null => { const i = pic.current; if (!i?.naturalWidth) return null; const [w, h] = [el.clientWidth, el.clientHeight]; const k = Math.max(w / i.naturalWidth, h / i.naturalHeight); const [iw, ih] = [i.naturalWidth * k, i.naturalHeight * k]; return [w / 2, (h - ih) * (wide ? 0.35 : 0.7) + ih * s.fire[wide ? 1 : 0], wide ? ih * 0.62 : iw * 0.62]; };
-      return run(el, { air: s.air }, { ...o, fire }, () => held.current);
+      return run(el, { air: s.air }, { ...o, fire }, rest);
     }
   }, [b.k, b.c, b.c2, flat, s, wide, lat, lon, lang, aim, mid]);
   return (

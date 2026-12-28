@@ -4739,5 +4739,8 @@ const words: Record<string, string> = {
   "Just the view": "Solo la vista",
   "Back to the campfire": "Volver a la fogata",
   "The eye at the top hides the talking so you can look at what's behind it. Tap anywhere to come back.": "El ojo de arriba esconde la charla para que veas lo que hay detrás. Toca donde sea para volver.",
+  "All of ours": "Todos los nuestros",
+  "Pick GIF from the plus to look through them. The search stays at the top, All of ours opens the whole squad set, and More at the bottom brings more. Only a few play at a time, so your phone keeps up.": "Elige GIF en el más para verlos. El buscador se queda arriba, Todos los nuestros abre los del escuadrón y Más, abajo, trae más. Solo se mueven unos pocos a la vez, para que tu teléfono no se trabe.",
+  "Where to find {0}": "Dónde encontrar a {0}",
 };
 export default words;

@@ -33,12 +33,14 @@ export function HomeGrid({ layout, edit, setEdit, save, art, badge, open, widget
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { if (!held.current) setL(layout); }, [layout]);
   const turn = useCallback((p: number) => { const el = strip.current; el?.scrollTo({ left: p * el.clientWidth, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); }, []);
-  // Once something's in hand, the page stays still under the finger.
+  // Once something's in hand, the page stays still under the finger. Only listening while the home screen's up: every scroll on
+  // the page has to wait for this to answer first, and in the apps there's nothing for it to say.
   useEffect(() => {
+    if (hidden) return;
     const stay = (e: TouchEvent) => { if (held.current) e.preventDefault(); };
     document.addEventListener("touchmove", stay, { passive: false });
     return () => document.removeEventListener("touchmove", stay);
-  }, []);
+  }, [hidden]);
   const quit = () => { const next = sweep(now.current); setL(next); save(next); setFolder(""); setEdit(false); };
   useEffect(() => {
     if (!edit) return;

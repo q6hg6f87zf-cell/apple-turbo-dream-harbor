@@ -1,11 +1,12 @@
 import { Viewer } from "./Pictures";
-import { findGifs, gifName, GIFS, type Gif } from "../lib/home/gifs";
+import { findGifs, gifName, GIFS, type Gif, type Pickable } from "../lib/home/gifs";
+import { createPortal } from "react-dom";
 import { moreGifs } from "./api";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Mini } from "../lib/home/shape";
 import { POLL_TIMES, type Cheer, type Poll, type Said, type Sticker } from "../lib/home/fire";
 import { fire, getShared, getStickers, mediaUrl, sendMedia } from "./api";
-import { Icon, MiniPic, num, Pick } from "./bits";
+import { BLANK, Icon, MiniPic, num, Pick } from "./bits";
 import { tr } from "./lang";
 import { ASK, hello, NEXT } from "../lib/home/hello";
 import { Box, Drop, Lever } from "./fields";
@@ -135,21 +136,57 @@ export function GifPic({ g, still = false }: { g: Gif; still?: boolean }) {
   if ("own" in g) return <img className="gif" src={`/gifs/${g.own}${on ? "" : "-0"}.webp`} width={240} height={240} alt={tr(gifName(g.own))} loading="lazy" onClick={on ? undefined : () => setOn(true)} />;
   return <span className="gif far" style={{ aspectRatio: `${g.w}/${g.h}` }}>{on ? <img src={g.src} alt={g.title} loading="lazy" referrerPolicy="no-referrer" translate="no" /> : <button className="b sec" onClick={() => setOn(true)}>Play the GIF</button>}</span>;
 }
-/** Every GIF we've got, and KLIPY's underneath if Brent's switched it on. */
+/** How many play at once in the picker. A phone can't take a whole library going at the same time, and it doesn't need to. */
+const PLAYING = 9;
+/** Two rows of ours to begin with: three across or four, so the last two only show where there's room for them. */
+const FIRST_OURS = 8;
+type Tile = { key: string; label: string; own: boolean; still: string; live: string; g: Gif };
+/**
+ * Every GIF we've got, and KLIPY's underneath if Brent's switched it on. The search and the way out never scroll away. Only a
+ * few that are on screen play, everything else holds still, and what's far off screen is let go of.
+ */
 export function GifSheet({ close, send, ours = false }: { close(): void; send(g: Gif): void; /** Only the squad's own. */ ours?: boolean }) {
   const [q, setQ] = useState("");
-  const [far, setFar] = useState<{ on: boolean; gifs: Gif[] }>({ on: false, gifs: [] });
+  const [far, setFar] = useState<{ on: boolean; gifs: Pickable[] }>({ on: false, gifs: [] });
   const [page, setPage] = useState(1);
-  useEffect(() => { if (ours) return; let old = false; const t = setTimeout(() => void moreGifs(q.trim()).then((r) => { if (!old) { setFar(r); setPage(1); } }), q ? 350 : 0); return () => { old = true; clearTimeout(t); }; }, [q, ours]);
-  const mine = q.trim() ? findGifs(q, tr) : GIFS.map((g) => g[0]);
-  return (
-    <Sheet title="GIFs" close={close}>
-      <input className="gifind" type="search" value={q} aria-label="Search GIFs" placeholder={far.on ? "Search KLIPY" : tr("Good night, haha, moose")} translate="no" onChange={(e: { target: { value: string } }) => setQ(e.target.value)} />
-      <div className="gifs">{mine.map((id) => <button key={id} aria-label={tr(gifName(id))} onClick={() => send({ own: id })}><img src={`/gifs/${id}.webp`} alt="" loading="lazy" width={240} height={240} /></button>)}</div>
-      {!mine.length && !far.gifs.length && <p className="soft">Nothing for that. Try one word.</p>}
-      {far.on && far.gifs.length > 0 && <><h3 className="kl" translate="no">Powered by KLIPY</h3><div className="gifs loose">{far.gifs.map((g, i) => "src" in g && <button key={g.src + i} aria-label={g.title} onClick={() => send(g)}><img src={g.src} alt="" loading="lazy" referrerPolicy="no-referrer" /></button>)}</div><button className="b sec" onClick={() => void moreGifs(q.trim(), page + 1).then((r) => { setPage(page + 1); setFar((f) => ({ on: true, gifs: [...f.gifs, ...r.gifs] })); })}>More</button></>}
-    </Sheet>
-  );
+  const [every, setEvery] = useState(false);
+  const [more, setMore] = useState<"" | "busy" | "none">("");
+  const list = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => { box.current?.showModal(); }, []);
+  useEffect(() => { if (ours) return; let old = false; const t = setTimeout(() => void moreGifs(q.trim()).then((r) => { if (old) return; setFar(r); setPage(1); setMore(""); if (q.trim()) list.current?.scrollTo({ top: 0 }); }), q ? 350 : 0); return () => { old = true; clearTimeout(t); }; }, [q, ours]);
+  const found = q.trim() ? findGifs(q, tr) : GIFS.map((g) => g[0]);
+  const mine = (every || q.trim() || !far.on ? found : found.slice(0, FIRST_OURS)).map((id): Tile => ({ key: id, label: tr(gifName(id)), own: true, still: `/gifs/${id}-0.webp`, live: `/gifs/${id}.webp`, g: { own: id } }));
+  const theirs = far.gifs.flatMap((g, i): Tile[] => ("src" in g ? [{ key: `${g.src}${i}`, label: g.title || "GIF", own: false, still: g.still ?? "", live: g.light ?? g.src, g: { src: g.src, w: g.w, h: g.h, title: g.title } }] : []));
+  const count = mine.length + theirs.length;
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+    const all = [...el.querySelectorAll<HTMLButtonElement>("button[data-live]")];
+    const seen = new Set<HTMLButtonElement>();
+    const close2 = new Set<HTMLButtonElement>();
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const show = (b: HTMLButtonElement, src: string) => { const i = b.firstElementChild as HTMLImageElement; if (i.getAttribute("src") !== src) i.src = src; };
+    const settle = () => { let n = 0; for (const b of all) { if (!close2.has(b)) { show(b, BLANK); continue; } const play = seen.has(b) && !calm && n < PLAYING; if (play) n += 1; show(b, play ? b.dataset.live! : b.dataset.still || (seen.has(b) ? b.dataset.live! : BLANK)); } };
+    // While it's moving under a finger nothing starts up, so the scrolling's never fighting the pictures.
+    const soon = (ms: number) => { clearTimeout(t); t = setTimeout(settle, ms); };
+    const eyes = new IntersectionObserver((e) => { for (const x of e) { const b = x.target as HTMLButtonElement; if (x.isIntersecting) seen.add(b); else seen.delete(b); } soon(140); }, { root: el, threshold: 0.35 });
+    const about = new IntersectionObserver((e) => { for (const x of e) { const b = x.target as HTMLButtonElement; if (x.isIntersecting) { close2.add(b); if (b.dataset.still) show(b, b.dataset.still); } else { close2.delete(b); show(b, BLANK); } } }, { root: el, rootMargin: "300px 0px" });
+    for (const b of all) { eyes.observe(b); about.observe(b); }
+    return () => { clearTimeout(t); eyes.disconnect(); about.disconnect(); };
+  }, [count, q, every, far]);
+  const grid = (tiles: Tile[], few = false) => <div className={few ? "gifs justfew" : "gifs"}>{tiles.map((x) => <button key={x.key} type="button" data-live={x.live} data-still={x.still} aria-label={x.label} onClick={() => send(x.g)}><img src={BLANK} alt="" decoding="async" draggable={false} referrerPolicy={x.own ? undefined : "no-referrer"} /></button>)}</div>;
+  return createPortal(
+    <dialog ref={box} className="lore sheet gifsheet" aria-label="GIFs" onClose={(e: { target: unknown; currentTarget: unknown }) => { if (e.target === e.currentTarget) close(); }} onClick={(e) => e.target === e.currentTarget && box.current?.close()}>
+      <header><h2>GIFs</h2><button type="button" aria-label="Close" onClick={() => box.current?.close()}><Icon d="M5 5l14 14M19 5L5 19" /></button></header>
+      <form onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); }}><input className="gifind" type="search" enterKeyHint="search" value={q} aria-label="Search GIFs" placeholder={far.on ? "Search KLIPY" : tr("Good night, haha, moose")} translate="no" onChange={(e: { target: { value: string } }) => setQ(e.target.value)} /></form>
+      <div className="giflist" ref={list} tabIndex={-1}>
+        {mine.length > 0 && <>{far.on && <h3>From the squad</h3>}{grid(mine, far.on && !q.trim() && !every)}{far.on && !q.trim() && !every && <button type="button" className="b sec wide-b" onClick={() => setEvery(true)}>All of ours</button>}</>}
+        {!mine.length && !theirs.length && <p className="soft">Nothing for that. Try one word.</p>}
+        {far.on && theirs.length > 0 && <><h3 className="kl" translate="no">Powered by KLIPY</h3>{grid(theirs)}{more !== "none" && <button type="button" className="b sec wide-b" disabled={more === "busy"} onClick={() => { setMore("busy"); void moreGifs(q.trim(), page + 1).then((r) => { setPage(page + 1); setMore(r.gifs.length ? "" : "none"); setFar((f) => ({ on: true, gifs: [...f.gifs, ...r.gifs] })); }); }}>More</button>}</>}
+      </div>
+    </dialog>, document.querySelector(".os") ?? document.body);
 }
 
 const span = (m: number) => { const f = (n: number, unit: string) => new Intl.NumberFormat(lang(), { style: "unit", unit, unitDisplay: "long" }).format(n); return m < 60 ? f(m, "minute") : m < 1440 ? f(m / 60, "hour") : f(m / 1440, "day"); };

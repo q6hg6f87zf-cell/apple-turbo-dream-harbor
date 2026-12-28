@@ -231,7 +231,7 @@ function Crowd({ points }: { points: [number, number][] }) {
   const p = at === null ? null : points[at];
   const see = (e: { clientX: number; currentTarget: HTMLElement }) => { const b = e.currentTarget.getBoundingClientRect(); const m = ((e.clientX - b.left) / b.width) * end; let best = 0; points.forEach((q, i) => { if (Math.abs(q[0] - m) < Math.abs(points[best][0] - m)) best = i; }); setAt(best); };
   return (
-    <figure className="crowd">
+    <figure className="watchers">
       <figcaption>{p ? <><b translate="no">{num(p[1])}</b> <span>watching</span>, <span translate="no">{p[0]} min</span></> : <>People watching. The most at once was <b translate="no">{num(most)}</b>.</>}</figcaption>
       <div role="img" aria-label="People watching over time" onPointerMove={see} onPointerDown={see} onPointerLeave={() => setAt(null)}>
         <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d={`${line}L100 40L0 40Z`} className="fill" /><path d={line} className="line" vectorEffect="non-scaling-stroke" />{p && <path d={`M${x(p[0])} 0V40`} className="now" vectorEffect="non-scaling-stroke" />}</svg>

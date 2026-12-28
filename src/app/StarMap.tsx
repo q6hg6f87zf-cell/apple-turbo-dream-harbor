@@ -89,7 +89,7 @@ export function StarMap({ bag, onBag, quiet, hush, onQuit, board }: { bag: Bag; 
         {Array.from({ length: n * n }, (_, a) => <rect key={a} x={(a % n) * 10 + 0.35} y={Math.floor(a / n) * 10 + 0.35} width="9.3" height="9.3" rx="1.6" className={path.includes(a) ? "sq on" : "sq"} />)}
         {path.length > 1 && <polyline className="trail2" points={path.map((a) => mid(a).join()).join(" ")} />}
         {path.length > 0 && !done && <circle className="tip" cx={mid(path[path.length - 1])[0]} cy={mid(path[path.length - 1])[1]} r="2.1" />}
-        {map.walls.map((w) => { const [a, b] = w.split("-").map(Number); const [x, y] = [(b % n) * 10, Math.floor(b / n) * 10]; return b - a === 1 ? <line key={w} className="wall" x1={x} x2={x} y1={y + 0.6} y2={y + 9.4} /> : <line key={w} className="wall" x1={x + 0.6} x2={x + 9.4} y1={y} y2={y} />; })}
+        {map.walls.map((w) => { const [a, b] = w.split("-").map(Number); const [x, y] = [(b % n) * 10, Math.floor(b / n) * 10]; return b - a === 1 ? <line key={w} className="mazewall" x1={x} x2={x} y1={y + 0.6} y2={y + 9.4} /> : <line key={w} className="mazewall" x1={x + 0.6} x2={x + 9.4} y1={y} y2={y} />; })}
         {map.stars.map((s, i) => { const [x, y] = mid(s); return <g key={s} className={i < next ? "st on" : i === next ? "st next" : "st"}><circle cx={x} cy={y} r="3.1" /><text x={x} y={y + 1.35}>{i + 1}</text></g>; })}
       </svg>
       {won ? (

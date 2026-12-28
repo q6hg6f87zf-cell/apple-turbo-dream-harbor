@@ -16,7 +16,7 @@ type Do = (a: Act) => Promise<Gave | null>;
 /** Five notches, filled in as it's built up. */
 export const Notches = ({ n }: { n: number }) => <span className="notches" role="img" aria-label={`Level ${n} of ${TOP_GEAR}`}>{Array.from({ length: TOP_GEAR }, (_, i) => <i key={i} className={i < n ? "on" : undefined} />)}</span>;
 /** Everything he's found to build with. */
-export const Finds = ({ bag }: { bag: Bag }) => <ul className="finds">{FIND_IDS.map((k) => <li key={k} className={bag.finds[k] ? undefined : "none"} style={{ "--c": FINDS[k].colour } as Record<string, string>}><img src={`/finds/${k}.webp`} alt="" loading="lazy" /><b translate="no">{num(bag.finds[k] ?? 0)}</b><small>{FINDS[k].name}</small></li>)}</ul>;
+export const Finds = ({ bag }: { bag: Bag }) => <ul className="treasures">{FIND_IDS.map((k) => <li key={k} className={bag.finds[k] ? undefined : "none"} style={{ "--c": FINDS[k].colour } as Record<string, string>}><img src={`/finds/${k}.webp`} alt="" loading="lazy" /><b translate="no">{num(bag.finds[k] ?? 0)}</b><small>{FINDS[k].name}</small></li>)}</ul>;
 const chapterOf = (k: Find) => LEGS.find((l) => l.find === k)!.n;
 const GearPic = ({ id, kit, lv }: { id: string; kit: Kit; lv: number }) => { const [kind, k] = id.split(":"); return kind === "pack" ? <BagPic kit={{ ...kit, pack: k, patch: "", lv }} px={300} /> : <img src={`/keeps/${k}.webp`} alt="" />; };
 export const gearName = (id: string) => { const [kind, k] = id.split(":"); return kind === "pack" ? (item(id)?.name ?? "") : (letterFor(k)?.keep.name ?? ""); };

@@ -346,7 +346,7 @@ export function Fire({ owner, me, go, say, onSeen, still = false, back, spot, la
           </div>
         )}
         {change && <div className="to"><span>Fixing your message</span><button type="button" aria-label="Leave it as it was" onClick={() => { setChange(null); setText(""); }}><Icon d="M5 5l14 14M19 5L5 19" /></button></div>}
-        {names.length > 0 && <div className="names">{names.map((p) => <button type="button" key={p.u} translate="no" onClick={() => { setText(text.replace(/@[a-z0-9_]*$/i, `@${p.u} `)); box.current?.focus(); }}><Face u={p.u} face={p.face} mini={p.mini} />{p.name}</button>)}</div>}
+        {names.length > 0 && <div className="mentions">{names.map((p) => <button type="button" key={p.u} translate="no" onClick={() => { setText(text.replace(/@[a-z0-9_]*$/i, `@${p.u} `)); box.current?.focus(); }}><Face u={p.u} face={p.face} mini={p.mini} />{p.name}</button>)}</div>}
         {!held && !change && quickly.length > 0 && <div className="quickgifs">{quickly.map((id) => <button type="button" key={id} aria-label={tr(gifName(id))} onClick={() => { setText(""); hold({ kind: "gif", gif: { own: id }, url: `/gifs/${id}.webp` }); }}><img src={`/gifs/${id}${still ? "-0" : ""}.webp`} alt="" /></button>)}</div>}
         {tray === "more" && (
           <div className="bring">

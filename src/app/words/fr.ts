@@ -221,7 +221,7 @@ const words: Record<string, string> = {
   "Oiling the wheel.": "On graisse la roue.",
   "Couldn't reach the draws. Try again in a moment.": "Tirages injoignables. Réessaie dans un instant.",
   "Yours": "À toi",
-  "From the squad": "De la squad",
+  "From the squad": "De l'équipe",
   "Official draws show up here, with everybody's entries.": "Les tirages officiels apparaissent ici, avec les entrées de chacun.",
   "Winners are picked by the site, not by the animation, and never by hand.": "Les gagnants sont choisis par le site, pas par l'animation, et jamais à la main.",
   "Kind of draw": "Type de tirage",
@@ -4739,5 +4739,8 @@ const words: Record<string, string> = {
   "Just the view": "Juste la vue",
   "Back to the campfire": "Retour au feu de camp",
   "The eye at the top hides the talking so you can look at what's behind it. Tap anywhere to come back.": "L'œil en haut cache la discussion pour que tu voies ce qu'il y a derrière. Touche n'importe où pour revenir.",
+  "All of ours": "Tous les nôtres",
+  "Pick GIF from the plus to look through them. The search stays at the top, All of ours opens the whole squad set, and More at the bottom brings more. Only a few play at a time, so your phone keeps up.": "Choisis GIF dans le plus pour les parcourir. La recherche reste en haut, Tous les nôtres ouvre ceux de l'équipe et Plus, en bas, en apporte d'autres. Seuls quelques-uns bougent à la fois, pour que ton téléphone suive.",
+  "Where to find {0}": "Où trouver {0}",
 };
 export default words;

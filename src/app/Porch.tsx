@@ -86,7 +86,7 @@ export function PorchPage({ who, owner = false, say, go, onSky, children }: { wh
       <Details page={page} where={where} />
       {Object.keys(page.links).length > 0 && (
         <section className="slab">
-          <h3>Find {page.me ? "me" : page.name}</h3>
+          <h3>{page.me ? "Find me" : `Where to find ${page.name}`}</h3>
           {(["Socials", "Games"] as const).map((k) => { const keys = (k === "Socials" ? SOCIALS : GAMES).filter((s) => page.links[s]); return keys.length > 0 && <div key={k} className="finds"><h4>{k}</h4><ul>{keys.map((s) => <Handle key={s} k={s} name={page.links[s]!} />)}</ul></div>; })}
         </section>
       )}

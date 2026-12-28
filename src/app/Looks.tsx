@@ -158,7 +158,7 @@ function Peek({ where, b, icons, tint, bubble, spot, still, art, name }: { where
     <div className={`peek${isPale(b) ? " pale" : ""}`} data-icons={icons} style={{ "--tint": tint } as CSSProperties} aria-hidden="true">
       <div className="glasspane">
         {b && b.k !== "moon" ? <Backdrop b={b} spot={spot} still={still} /> : b ? <div className="backdrop"><img src="/camp/w-moon.webp" alt="" /></div> : <div className="backdrop justfire" />}
-        {where === "home" ? <><div className="mark"><Wordmark /></div><div className="minis">{apps.map((a) => <i key={a} className={`tile i-${a}`}><span>{art(a)}</span><small>{APPS[a]}</small></i>)}</div><div className="minidock">{(START_LAYOUT.dock as App[]).map((a) => <i key={a} className="dk"><span>{art(a)}</span></i>)}</div></>
+        {where === "home" ? <><div className="minimark"><Wordmark /></div><div className="minis">{apps.map((a) => <i key={a} className={`tile i-${a}`}><span>{art(a)}</span><small>{APPS[a]}</small></i>)}</div><div className="minidock">{(START_LAYOUT.dock as App[]).map((a) => <i key={a} className="dk"><span>{art(a)}</span></i>)}</div></>
           : where === "chat" ? <div className="talk"><p className="him">Evening, partner. What's on your mind?</p><p className="mine2">Just admiring the view.</p><p className="him">It'll do. I had it swept.</p></div>
           : <div className="talk"><p className="them">Who's bringing the marshmallows?</p><p className={bubble ? "mine2 dyed" : "mine2"} style={dye(bubble)}><span>I've got two bags.</span></p><p className="him">Three, if you count the one <span translate="no">{name}</span> already ate.</p></div>}
       </div>
