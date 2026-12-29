@@ -26,7 +26,7 @@ test("everything that's an object can be shown by itself", () => {
   const mini = read("src/scene/mini.js");
   const part = (n: string, end: string) => mini.slice(mini.indexOf(`const ${n} = {`), mini.indexOf(end, mini.indexOf(`const ${n} = {`)));
   const has = (s: string, k: string) => new RegExp(`(^|[{,\\s])${k}(\\(|:)`).test(s);
-  const where: Partial<Record<Slot, string>> = { hat: part("HATS", "const TOPS"), top: part("TOPS", "let mothArt"), back: part("BACKS", "const WHEELS"), wheel: part("WHEELS", "function eyes"), finish: part("FIN", "const LOOK"), prop: read("src/scene/things.js"), border: read("src/scene/plot.js"), pack: read("src/scene/packs.js") };
+  const where: Partial<Record<Slot, string>> = { hat: part("HATS", "const TOPS"), top: part("TOPS", "let mothArt"), back: part("BACKS", "/** What he rolls on"), wheel: read("src/scene/wheels.js"), aura: read("src/scene/auras.js"), finish: part("FIN", "const LOOK"), prop: read("src/scene/things.js"), border: read("src/scene/plot.js"), pack: read("src/scene/packs.js") };
   for (const g of GOODS) { const s = where[g.slot]; const k = g.id.split(":")[1]; if (s && k !== "none") assert.ok(has(s, k), g.id); }
   for (const g of GOODS.filter((x) => x.slot === "prop")) assert.ok(existsSync(path.join(ROOT, `public/things/${g.id.slice(5)}.webp`)), g.id);
 });

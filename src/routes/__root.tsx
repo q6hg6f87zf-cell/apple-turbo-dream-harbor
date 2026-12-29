@@ -1,9 +1,20 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
+import { useEffect } from "react";
 import { AuthProvider } from "@/lib/auth/provider";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "Moon Squad";
+
+/** Whether somebody's getting about with a keyboard. The outline round whatever's picked is for them; on a phone it's just a green box round the X. */
+function useKeys() {
+  useEffect(() => {
+    const el = document.documentElement, off = new AbortController(), key = (e: KeyboardEvent) => { if (e.key === "Tab" || e.key.startsWith("Arrow")) el.dataset.keys = ""; };
+    addEventListener("keydown", key, { capture: true, signal: off.signal });
+    addEventListener("pointerdown", () => { delete el.dataset.keys; }, { capture: true, passive: true, signal: off.signal });
+    return () => off.abort();
+  }, []);
+}
 
 export const Route = createRootRoute({
   head: () => ({
@@ -25,7 +36,9 @@ export const Route = createRootRoute({
       { rel: "manifest", href: "/__grok/manifest.webmanifest" },
     ],
   }),
-  component: () => (
+  component: function Root() {
+    useKeys();
+    return (
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
@@ -38,5 +51,6 @@ export const Route = createRootRoute({
         <Scripts />
       </body>
     </html>
-  ),
+    );
+  },
 });

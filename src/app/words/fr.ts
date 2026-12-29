@@ -4783,5 +4783,13 @@ const words: Record<string, string> = {
   "Georgie on my home screen": "Georgie sur mon écran d'accueil",
   "He's out, partner. Mind your apps.": "Il est de sortie, partenaire. Gare à tes apps.",
   "He'll stay in his playground, partner.": "Il reste dans son parc, partenaire.",
+  "Stained glass": "Vitrail",
+  "Creek in a wheel": "Un ruisseau dans la roue",
+  "Geode": "Géode",
+  "Clockwork": "Mécanisme d'horloge",
+  "Pocket galaxy": "Galaxie de poche",
+  "Wings, a cape or a guitar go on along with a pack. Wings sit out past the sides of it, and the rest clips on.": "Des ailes, une cape ou une guitare vont avec le sac. Les ailes dépassent sur les côtés, et le reste s'y accroche.",
+  "The wheels do things. The creek stays level with two fish in it, stained glass throws its colours on the floor, and the clockwork one tells the right time.": "Les roues font des choses. Le ruisseau reste à niveau avec ses deux poissons, le vitrail jette ses couleurs au sol, et la roue d'horloge donne la bonne heure.",
+  "An aura is his own weather, and every one's different. Northern lights and Static are the hardest to get.": "Une aura, c'est sa météo à lui, et chacune est différente. Les aurores boréales et l'Électricité sont les plus dures à obtenir.",
 };
 export default words;

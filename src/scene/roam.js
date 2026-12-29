@@ -26,7 +26,7 @@ export async function makeRoamer(canvas, look) {
     draw(dt, s, px) {
       if (dead || lost.on) return; if (canvas.width !== px) gl.setSize(px, px, false); t += dt; U.t.value = t; bench.PX.value = px / 2;
       const r = mini.root, p = mini.pose; r.rotation.set(0, s.yaw, s.tilt); r.position.y = -.27 * s.sit; r.scale.set(1 - s.stretch * .45, 1 + s.stretch, 1 - s.stretch * .45);
-      p.lean = s.lean; p.nod = s.nod; p.turn = s.turn; p.squash = s.squash; mini.roll = s.roll; mini.wheel.position.z = .15 * s.sit; mini.wheel.position.y = .11 + .015 * s.sit; mini.wheel.rotation.z = 0;
+      p.lean = s.lean; p.nod = s.nod; p.turn = s.turn; p.squash = s.squash; mini.roll = s.roll; mini.wheel.position.z = .15 * s.sit; mini.wheel.position.y = .112 + .015 * s.sit; mini.wheel.rotation.z = 0;
       shade.material.uniforms.k.value = s.shade * .62; shade.visible = s.shade > .01; mini.step(t); gl.render(scene, cam);
     },
     dispose() { if (dead) return; dead = true; mini.dispose(); scene.environment?.dispose(); shade.geometry.dispose(); shade.material.dispose(); gl.dispose(); gl.forceContextLoss(); },

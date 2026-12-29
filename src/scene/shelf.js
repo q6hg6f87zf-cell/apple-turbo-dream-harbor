@@ -3,7 +3,7 @@
 // Everything here is built by the same code that builds it for real, so what's in the window is what they get.
 import { fitter } from './fit.js';
 import { lightAt, newLight } from '../lib/home/hours';
-import { bench, light, T, U } from './mini.js';
+import { bench, light, makeMini, T, U } from './mini.js';
 
 const PI = Math.PI, B = bench;
 /** What's an object in its own right. Everything else in the Store is flat, and Store.tsx turns that over in CSS. */
@@ -19,13 +19,13 @@ async function single(id, look, kit) {
   else if (slot === 'top') { B.TOPS[k]?.(g, c, tick, P); if (k === 'snowflake') yaw = -2.46; }
   else if (slot === 'hat') B.HATS[k]?.(g, c, tick);
   else if (slot === 'back') { B.BACKS[k]?.(g, c, tick); if (g.userData.wait) await g.userData.wait; yaw = ['guitar', 'sword', 'surf', 'backpack', 'jets'].includes(k) ? PI - .45 : -.45; }
-  else if (slot === 'wheel') { const moon = k === 'moon', tyre = moon ? B.paint('moon', '#fff', '#fff') : B.flat('#2b2130', .65); if (moon) { tyre.emissive = B.col('#ffe9b0'); tyre.emissiveIntensity = .25; } g.add(B.put(P.wheel, tyre), B.put(P.hub, k === 'gold' ? B.flat('#ffbd3f', .2, 1) : B.flat(c.metal, .3, .9))); B.WHEELS[k]?.(g, c); yaw = -1.05; }
-  else if (slot === 'aura') { g.add(B.aura(k, tick)); size = { r: .5, h: .95, y: .42 }; }
-  else if (slot === 'pack') { g.add(await (await import('./packs.js')).makePack({ T, PI, ...B }, { ...kit, pack: k, patch: '' }, '', tick)); yaw = PI - .42; }
+  else if (slot === 'wheel') { g.add(await B.wheelOf(k, c, tick)); yaw = -1.05; }
+  else if (slot === 'aura') { const m = await makeMini({ ...look, back: 'none', aura: k, kit: undefined, rider: undefined }); g.add(m.root); tick.push(t => m.step(t)); size = { r: .7, h: 1.26, y: .5 }; yaw = -.35; } // There's nothing to an aura without somebody in it.
+  else if (slot === 'pack') { g.add(await (await import('./packs.js')).makePack({ T, PI, ...B, body: P.body }, { ...kit, pack: k, patch: '' }, '', tick)); yaw = PI - .42; }
   else if (slot === 'prop') { const o = (await import('./things.js')).thing(k); if (!o) throw new Error('no such thing'); const w = o.userData.part('water'); if (w?.material.uniforms?.t) tick.push(t => { w.material.uniforms.t.value = t; }); if (k === 'disco') tick.push(t => { o.userData.body.rotation.y = t * .7; }); g.add(o); }
   tick.forEach(f => f(2.4)); g.updateWorldMatrix(true, true);
   if (!size) {
-    const all = new T.Box3(), b = new T.Box3(); g.traverse(x => { if (!x.isMesh) return; x.geometry.computeBoundingBox(); all.union(b.copy(x.geometry.boundingBox).applyMatrix4(x.matrixWorld)); });
+    const all = new T.Box3(), b = new T.Box3(); g.traverse(x => { if (!x.isMesh || x.userData.air) return; x.geometry.computeBoundingBox(); all.union(b.copy(x.geometry.boundingBox).applyMatrix4(x.matrixWorld)); });
     const mid = all.getCenter(new T.Vector3()), s = all.getSize(new T.Vector3()); g.position.set(-mid.x, -mid.y, -mid.z); size = { r: Math.hypot(s.x, s.z) / 2, h: s.y, y: 0, w: Math.max(s.x, s.z) };
   }
   const root = new T.Group(); root.add(g);
