@@ -25,6 +25,7 @@ import { boardPicture, door, useWall } from "./walls";
 import { MOON, pick } from "./voice";
 import { mine as theirs, More, useStore } from "./till";
 import { Voice } from "./Workshop";
+import { habitsShown, type Quirk } from "../lib/home/habits";
 import { homeDay } from "../lib/home/zone";
 import { roughly } from "./rough";
 
@@ -35,8 +36,8 @@ type Spoken = { line: string; mood: Mood; at: number };
 const PUFF: Partial<Record<Mood, string>> = { what: "?", wow: "!", oops: "!", love: "♥", hum: "♪", proud: "★", sleepy: "z", look: "?" };
 
 /** The island and everybody on it. Used full screen in the app, and smaller at the top of somebody's page. */
-export function Ground({ who, look, herd, kin, glow, visitors, pals, away = false, mine = true, scrolls = false, still = false, covered = false, dist, up, onWorld, onTold, onSpoken, children }: {
-  /** Whose bulletin board stands in it. */ who: string; look: Look; herd: string[]; kin?: Record<string, number>; /** How much Moon Dust he's got, if he's yours. */ glow?: number; visitors?: { u: string; mini: Mini; name?: string }[]; pals?: string[]; away?: boolean; mine?: boolean; /** On a page that scrolls, up and down belongs to the page. */ scrolls?: boolean; still?: boolean; /** Something else has the whole screen. */ covered?: boolean; dist?: number; up?: number;
+export function Ground({ who, look, herd, kin, glow, visitors, pals, habits, away = false, mine = true, scrolls = false, still = false, covered = false, dist, up, onWorld, onTold, onSpoken, children }: {
+  /** Whose bulletin board stands in it. */ who: string; look: Look; herd: string[]; kin?: Record<string, number>; /** How much Moon Dust he's got, if he's yours. */ glow?: number; visitors?: { u: string; mini: Mini; name?: string; habits?: Quirk[] }[]; pals?: string[]; /** What he's picked up. */ habits?: Quirk[]; away?: boolean; mine?: boolean; /** On a page that scrolls, up and down belongs to the page. */ scrolls?: boolean; still?: boolean; /** Something else has the whole screen. */ covered?: boolean; dist?: number; up?: number;
   onWorld?(w: World | null): void; onTold?(e: Told): void; onSpoken?(s: Spoken): void; children?: ReactNode;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -49,8 +50,8 @@ export function Ground({ who, look, herd, kin, glow, visitors, pals, away = fals
   const [round, setRound] = useState(0);
   const tell = useRef({ onWorld, onTold, onSpoken });
   tell.current = { onWorld, onTold, onSpoken };
-  const now = useRef({ look, herd, visitors, pals, away, kin, glow });
-  now.current = { look, herd, visitors, pals, away, kin, glow };
+  const now = useRef({ look, herd, visitors, pals, habits, away, kin, glow });
+  now.current = { look, herd, visitors, pals, habits, away, kin, glow };
   useEffect(() => {
     let dead = false;
     const told = (e: Told) => {
@@ -87,7 +88,7 @@ export function Ground({ who, look, herd, kin, glow, visitors, pals, away = fals
     return () => { dead = true; rough.done(); world.current?.dispose(); world.current = null; tell.current.onWorld?.(null); };
     // Once, unless the phone drops it. Everything after that is a change to the same place.
   }, [round]); // eslint-disable-line react-hooks/exhaustive-deps
-  const all = JSON.stringify([look.sky, look.porch, look.clock, look.things, look.home, look.mini, herd, kin, visitors, pals, away, glow]);
+  const all = JSON.stringify([look.sky, look.porch, look.clock, look.things, look.home, look.mini, herd, kin, visitors, pals, habits, away, glow]);
   useEffect(() => { if (state === "ready") void world.current?.set(now.current); }, [all, state]);
   useEffect(() => { world.current?.setStill(still); }, [still, state]);
   useEffect(() => { world.current?.rest(covered); }, [covered, state]);
@@ -146,10 +147,11 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
   // ---- whoever's come over ----
   const { all: company, start: playWith } = useCompany("", true, world);
   const callers = company?.callers ?? [];
-  const visitors = useMemo(() => callers.slice(0, 3).map((x) => ({ u: x.u, mini: x.mini, name: x.name })), [JSON.stringify(callers.map((x) => [x.u, x.mini]))]); // eslint-disable-line react-hooks/exhaustive-deps
+  const visitors = useMemo(() => callers.slice(0, 3).map((x) => ({ u: x.u, mini: x.mini, name: x.name, habits: x.habits })), [JSON.stringify(callers.map((x) => [x.u, x.mini, x.habits]))]); // eslint-disable-line react-hooks/exhaustive-deps
   const [withU, setWithU] = useState("");
   const [won, setWon] = useState("");
   const mate = callers.find((x) => x.u === withU);
+  const habits = useMemo(() => habitsShown(bag.habits, bag.bond, homeDay()), [bag.habits, bag.bond]);
   const trip = bag.trip && bag.trip.back > Date.now() ? bag.trip : null;
   useSpot(mode === "yard" ? "play.build" : build || indoors ? "play.house" : "play");
 
@@ -222,8 +224,8 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
     const said = text.trim();
     if (!said) return;
     const names = [...herd.map((id) => ({ id, kind: "meet" as const, name: tr(critter(id)?.name ?? "") })), ...[...new Set(look.things.map((t) => t.k))].map((id) => ({ id, kind: "use" as const, name: tr(nameOf(id)) }))];
-    const r = understand(said, names);
-    ask((w) => { if (r.do === "tell") w.tell(r.id); else w[r.do](r.id); });
+    const r = understand(said, names, habits.map((q) => q.id));
+    ask((w) => { if (r.do === "tell") w.tell(r.id); else if (r.do === "habit") w.habit(r.id || undefined); else w[r.do](r.id); });
     setText("");
   };
   const snap = async () => { await world?.pose(); const b = await world?.shot(); if (b) { sound("pop"); setPhoto(b); } };
@@ -256,7 +258,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
   const c = close && critter(close.id);
   return (
     <div className={`play${build ? " building" : ""}`}>
-      <Ground who="" look={shown} herd={herd} kin={kin} glow={Math.ceil(glowOf(bag.fuel, Date.now()) * 40) / 40} pals={pals} visitors={visitors} away={Boolean(trip)} still={still} covered={wall || up || pouring} onWorld={ready} onTold={told} onSpoken={setSpoken}>
+      <Ground who="" look={shown} herd={herd} kin={kin} glow={Math.ceil(glowOf(bag.fuel, Date.now()) * 40) / 40} pals={pals} habits={habits} visitors={visitors} away={Boolean(trip)} still={still} covered={wall || up || pouring} onWorld={ready} onTold={told} onSpoken={setSpoken}>
         <div className="pkeys">
           {!build && <button aria-label="Decorate" onClick={() => start(indoors ? "in" : "yard")}><Icon d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" /></button>}
           {!build && look.home.on && <button className={indoors ? "homekey on" : "homekey"} aria-label={indoors ? "Go outside" : "Go in the house"} aria-pressed={indoors} onClick={() => ask((w) => w.inside(!indoors))}><Icon d="M4 11.500L12 4.500l8 7M6 10v10h12V10M10 20v-6h4v6" /></button>}
@@ -317,6 +319,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
             <div className="cmds" key={hiding ? "hiding" : "free"} role="group" aria-label="Tell Georgie">
               {hiding && <button className="hot" onClick={() => ask((w) => w.tell("come"))}><Icon d="M5 5l14 14M19 5L5 19" /><span>I give up</span></button>}
               <button onClick={() => { wake(); setTyping(true); }}><Icon d="M4 5h16v11H10l-4.500 4v-4H4z" /><span>Say something</span></button>
+              {habits.length > 0 && <button aria-pressed={doing.startsWith("habit:") || undefined} onClick={() => ask((w) => w.habit())}><Icon d="M12 3.500l2.300 5 5.200.6-3.900 3.600 1.100 5.300-4.700-2.700L7.300 18l1.100-5.300L4.500 9.100l5.200-.6z" /><span>One of his habits</span></button>}
               {COMMANDS.map((x) => <button key={x.id} aria-pressed={doing === x.id || undefined} onClick={() => ask((w) => w.tell(doing === "follow" && x.id === "follow" ? "stay" : x.id))}><Icon d={x.d} /><span>{x.name}</span></button>)}
             </div>
           )}

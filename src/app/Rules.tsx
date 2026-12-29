@@ -23,6 +23,7 @@ export function Rules() {
           <li>What you told Tyrone when you joined, and anything you add later. Your password is scrambled, so nobody can read it.</li>
           <li>What you post: campfire messages, photos, files, stickers, voice messages, notes, votes and high fives.</li>
           <li>Your playground, Georgie's house and what's on his shelves, your card, what you're carrying in Moon Club, and which critters Georgie has made friends with.</li>
+          <li>Georgie's habits, and what he goes by to pick them up: how many days you've been here late at night or early in the morning, and how often you've used some of the apps. Members can see the habits. The counts, and where he got each one, are only ever shown to you.</li>
           <li>Your conversations with Tyrone, and the notes he keeps about you. You can read, fix or wipe those notes in the Memory app.</li>
           <li>Pictures you make in the Nightkiln, what you asked for, and any photo or sketch you gave it to go by. They're private till you share them or pin them up. Brent can see who asked for what, at which size and what it cost, because he pays for each one.</li>
           <li>Videos Tyrone writes for you: what you asked for and the code he wrote. The video itself is filmed on your phone and stays there until you save or share it. Brent can see who asked for what and what it cost. If you say what you thought of one, that's kept with it, and Tyrone uses it to make better ones.</li>

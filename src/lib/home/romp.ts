@@ -1,3 +1,4 @@
+import type { Quirk } from "./habits";
 import type { Mini } from "./shape";
 
 /** What two Georgies can get up to when one's visiting the other. The browser and the server share this list. */
@@ -15,7 +16,7 @@ export const ROMP_DUST = 5;
 /** A thing that just happened, and how long ago, in milliseconds. Its number decides who wins, so everybody sees the same ending. */
 export type Romped = { id: number; kind: Romp; u: string; by: string; ago: number };
 /** One Georgie who's over. `here` is whether his person's looking right now, and `days` is how many days the two of them have played. */
-export type Caller = { u: string; name: string; mini: Mini; here: boolean; days: number; /** They've already been paid for playing today. */ paid: boolean };
+export type Caller = { u: string; name: string; mini: Mini; /** What he's in the habit of doing. */ habits?: Quirk[]; here: boolean; days: number; /** They've already been paid for playing today. */ paid: boolean };
 export type Company = { callers: Caller[]; /** Whether whoever owns the playground is looking right now. */ host: boolean; last: Romped | null };
 /** Somebody's shown up. For the phone alert, in whatever language they use. */
 export function knock(name: string, lang: string) {

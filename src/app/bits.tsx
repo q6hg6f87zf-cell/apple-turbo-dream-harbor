@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Quirk } from "../lib/home/habits";
 import type { Kit, Mini } from "../lib/home/shape";
 import { faceOf } from "./api";
 import { LETTERS, MOON, TITLE_H, TITLE_W } from "../scene/title-letters";
@@ -82,6 +83,12 @@ export function useShot(key: string, take: (m: typeof import("../scene/mini.js")
 export function PetPic({ id, level, px = 160, className = "" }: { id: string; level: number; px?: number; className?: string }) {
   const [el, src] = useShot(`pet${px}${id}${level}`, (m, w) => m.shootPet(id, level, px, w));
   return <img ref={el} className={`pet ${className}`} src={src || `/critters/face/${id}.webp`} alt="" loading="lazy" draggable={false} />;
+}
+/** Him in the middle of one of his habits, in his own paint. */
+export function HabitPic({ q, mini, px = 400, className = "" }: { q: Quirk; mini: Mini; px?: number; className?: string }) {
+  const look = JSON.stringify({ ...mini, perch: undefined, plate: undefined });
+  const [el, src] = useShot(`habit${px}${q.id}${q.k}${q.pal ?? ""}${look}`, (m, w) => m.shootHabit(q, JSON.parse(look) as Mini, px, w));
+  return <img ref={el} className={`habitpic ${className}${src ? "" : " soon"}`} src={src || BLANK} alt="" draggable={false} />;
 }
 /** A backpack on its own, from the front. */
 export function BagPic({ kit, px = 220 }: { kit: Kit; px?: number }) {

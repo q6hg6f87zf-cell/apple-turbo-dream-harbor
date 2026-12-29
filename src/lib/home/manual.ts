@@ -2,6 +2,7 @@ import { glowOf, hoursLeft, spiritOf } from "./dust";
 import { LOOKS_A_DAY, X_A_DAY } from "./look";
 import { ARCADE_DAILY, BEST, DAILY, EGG_PRICE, FRIENDS, MAP_DUST, PITY, PLAY_DUST, PLAYS, VISIT_DUST, dayOf, type Bag } from "./bag";
 import { CRITTERS, critter, GOODS, HOUSE_SLOTS, item, ODDS, RARITIES, SLOT_NAME, WAYS, type Item, type Slot, type Stats } from "./goods";
+import { HABIT_IDS } from "./habits";
 import { IN_FOLDER } from "./settings";
 import { MAX_HERD, MAX_THINGS } from "./shape";
 import { perkLine, TALES } from "./tales";
@@ -52,6 +53,7 @@ export const MANUAL: Entry[] = [
     "The buttons are things he knows how to do. Tap Say something to ask in your own words. He understands about half.",
     "Play with the same critter on three different days and they're friends. Seven, and they're best friends.",
     "His house is at the back. Tap it, or the house button, and in he goes. Best friends and visitors go in with him.",
+    "Once he's picked up a habit or two, there's a button for those as well.",
     "The bulletin board is yours. Tap it to open it, and move it like anything else when you decorate. Everybody has one, and visitors can look at yours."),
   e("play.house", "Georgie's house", "Everybody gets one, for nothing. It stands in his playground, you can go in it, and every bit of it can be changed.",
     "Tap the house, or the button with a house on it, and Georgie goes in. The roof lifts off so you can see. Drag to look at the room from any side, and pinch to come closer. The same button takes him back out.",
@@ -179,6 +181,13 @@ export const MANUAL: Entry[] = [
     "Speed gets him home sooner. Curiosity finds postcards. Knowledge finds dust. Courage finds eggs. Kindness helps his critters grow quicker.",
     "Critters grow by riding along on trips, playing in the playground, and being given something shiny he's found, up to level 10. The more they grow, the better they are at their job.",
     "Skills never touch the arcade, so a score's always a score. Tricks are at the bottom."),
+  e("mini.habits", "Georgie's habits", `He picks things up from whoever he lives with. There are ${HABIT_IDS.length}, and which ones he gets, and when, comes down to you.`,
+    "Nobody buys these and nobody teaches them. He watches how you spend your time in here, and one day he's got a new one. Your Home Screen tells you, and you get to see where he got it, in three parts.",
+    "Never more than one in a day. He's a mess at each one to begin with. After three days he's getting the hang of it, and after ten he's really good, and it looks different every time he gets better.",
+    "He does them all over: in the playground, in the house, on your Home Screen, and on your page when people drop by. Everybody else stops what they're doing to watch. In the playground, tap One of his habits, or ask him for one in your own words.",
+    "Under Habits you can watch any of them as often as you like, and see hints about what he's working on.",
+    "People can see what he does, on your page and when he's visiting. Only you ever get told where he got it, and nobody sees a new one until you have.",
+    "Don't like one? Open it and tap Ask him not to. He'll stop, and you can let him start again any time."),
   e("stories", "Stories", "The squad's own series, played right here.",
     "Pick a shelf at the top: Tyrone, Georgie or the squad.",
     "It remembers where you stopped, on any device.",
@@ -284,6 +293,7 @@ export const MANUAL: Entry[] = [
     "Everything here is yours already. More in the Store has the rest."),
   e("page", "Somebody's page", "Their playground, their words, where to find them, and their notes.",
     "Tap things in their playground. Their Georgie will show you round.",
+    "What their Georgie's like is a row of his habits. Tap one and he'll do it for you. Where he got it is between him and them.",
     "Tap one of their links and it opens right there. The little squares copy the name instead.",
     "The badges under their name are roles. Brent makes them up and hands them out, from his desk or right on a page. They're a badge and nothing more: nobody can do anything extra because of one, and nobody can give one to themselves.",
     "Give a high five, leave a note, or send your Georgie over for the day.",
@@ -302,7 +312,7 @@ const CALLED: Record<string, RegExp> = {
   play: /\bhouse\b|\broof\b|\bdoors?\b|windows?\b|curtain|furnitur|\bbeds?\b|\bcouch|armchair|\bshel(f|ves)\b|\bchest\b|wallpaper|\bfloors?\b|\brugs?\b|fireplace|visit|high ?five|\brace\b|\bcasa\b|tejado|puerta|ventana|mueble|\bcama\b|estante|cofre|visita|maison|\btoit|\bporte\b|fen[eê]tre|meuble|\blit\b|[eé]tag[eè]re|coffre|visite|bulletin|\bboard\b|pin (it|this|up)|cork|chalk|sticky note|tabl[oó]n|pizarra|babillard|tableau d|craft|makes? (me )?something|playground|island|porch|yard|decorat|studio|time of day|night ?time|day ?time|sunset|sunrise|weather|\bclima\b|atardecer|m[eé]t[eé]o|coucher|patio|parque|isla|terrain de jeu|\bile\b|î(le|les)\b/i,
   live: /\blives?\b|tiktok|gifts?\b|diamonds?|coins?\b|followers?|totals?\b|regalos?|monedas?|cadeaux?|pi[eè]ces?|alert|receipt|notif|recibo|re[cç]u/i,
   club: /critter|egg|hatch|moon club|dust|tracks?|animal|collect|rar[eo]|legendary|beetle|spider|bug|huevo|bicho|criatura|polvo|œuf|oeuf|bestiole|poussi[eè]re/i,
-  mini: /georgie|mini|trip|antenna|antena|antenne|\bdust\b|polvo|poussi[eè]re|out of|asleep|dormido|endormi|wake|journey|chapter|cap[ií]tulo|chapitre|upgrade|build (it|this|him) up|mejorar|am[eé]liorer|amber|brass|sun ?glass|pearls?|silk|star iron|[áa]mbar|perl[ae]s?|laiton|lat[oó]n|soie|\bseda\b|pocket|bolsillo|poche|\bletters?\b|deliver|keepsake|carta|lettre|postcard|dress|hat\b|outfit|back ?pack|\bpacks?\b|patch|skill|level|speed|courage|curio|kindness|knowledge|mochila|parche|habilidad|sac\b|[eé]cusson|comp[eé]tence|viaje|postal|voyage|carte postale/i,
+  mini: /georgie|mini|\bhabits?\b|nightcap|marshmallow|h[aá]bitos?|costumbre|manies?\b|habitudes?|trip|antenna|antena|antenne|\bdust\b|polvo|poussi[eè]re|out of|asleep|dormido|endormi|wake|journey|chapter|cap[ií]tulo|chapitre|upgrade|build (it|this|him) up|mejorar|am[eé]liorer|amber|brass|sun ?glass|pearls?|silk|star iron|[áa]mbar|perl[ae]s?|laiton|lat[oó]n|soie|\bseda\b|pocket|bolsillo|poche|\bletters?\b|deliver|keepsake|carta|lettre|postcard|dress|hat\b|outfit|back ?pack|\bpacks?\b|patch|skill|level|speed|courage|curio|kindness|knowledge|mochila|parche|habilidad|sac\b|[eé]cusson|comp[eé]tence|viaje|postal|voyage|carte postale/i,
   stories: /stor(y|ies)|episode|series|video|watch|historia|episodio|histoire|[eé]pisode/i,
   store: /\bstore\b|\bshop|\bbuy|\bprice|\bcosts?\b|for sale|tienda|comprar|precio|boutique|magasin|acheter|prix\b/i,
   arcade: /arcade|game|score|star map|moon hop|moon run|star trail|juego|jeux?\b/i,

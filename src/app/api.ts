@@ -12,9 +12,10 @@ import type { Wall } from "../lib/home/board.server";
 import type { Gif, Pickable } from "../lib/home/gifs";
 import type { Ticket } from "../lib/home/tickets";
 import { countryName } from "../lib/home/places";
-import { DRESSED, sample, MADE_UP, madeUpTie } from "./made-up";
+import { DRESSED, sample, MADE_UP, madeUpTie, quirksOf } from "./made-up";
 import { type KeptPocket, pretend, rolesOf, STANDING } from "./pretend";
-import type { Act, Arcade, Bag, Facts, Gave } from "../lib/home/bag";
+import { dayOf, readBag, type Act, type Arcade, type Bag, type Facts, type Gave } from "../lib/home/bag";
+import { habitsShown, NO_TALLY, type Tally } from "../lib/home/habits";
 import type { Fire, Mark, Said } from "../lib/home/fire";
 import type { Sticker } from "../lib/home/fire";
 import type { Draw } from "../lib/home/draws";
@@ -76,6 +77,7 @@ export async function getFolks(find: string): Promise<Folk[] | null> {
   return r.ok ? [...(r.folks as Folk[]), ...ty] : null;
 }
 // ---- bulletin boards ----
+const myQuirks = (bag: unknown) => { const b = readBag(bag); return habitsShown(b.habits, b.bond, dayOf(Date.now())); };
 const myself = () => { const k = stage.read()!; return { u: k.username, name: k.profile.callName, mini: k.look.mini, bag: pretend.club().bag, stats: pretend.stats() }; };
 const others = () => MADE_UP.map((m) => ({ u: m.dot.u, name: m.dot.name, mini: m.dot.mini }));
 /** Anybody's board, or yours. Null if there's nobody by that name, undefined if it couldn't be fetched. */
@@ -110,6 +112,12 @@ export async function getClub(): Promise<Club | null> {
   if (practice) return pretend.club();
   const r = await call("club");
   return r.ok ? (r as unknown as Club) : null;
+}
+/** What he's been watching them do, as numbers. Only ever their own. */
+export async function getTally(): Promise<Tally> {
+  if (practice) return pretend.tally();
+  const r = await call("club?habits=1");
+  return r.ok ? { ...NO_TALLY, ...(r.tally as Partial<Tally>) } : NO_TALLY;
 }
 export const club = (act: Act): Promise<Done> => (practice ? pretend.act(act) : (call("club", act) as Promise<Done>));
 export const startGame = (game: Arcade): Promise<Reply> => (practice ? Promise.resolve({ ok: true }) : call("club", { do: "start", game }));
@@ -628,13 +636,13 @@ export const stage = {
   page(who: string): Page | null {
     const k = stage.read();
     const m = MADE_UP.find((x) => x.dot.u === who)?.dot;
-    if (m) return { roles: rolesOf(m.u), username: m.u, guests: MADE_UP.slice(2, 4).filter((x) => x.dot.u !== m.u).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })).concat(k?.sent === `${m.u}:${new Date().toDateString()}` ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini }] : []), out: !k?.sent?.endsWith(new Date().toDateString()) ? "" : k.sent.startsWith(`${m.u}:`) ? "here" : "away", trip: "", garden: MADE_UP.findIndex((x) => x.dot.u === m.u) % 3 === 2 ? null : sample(MADE_UP.findIndex((x) => x.dot.u === m.u) + 2), name: m.name, owner: m.owner, me: false, look: { ...EMPTY_LOOK, ink: m.ink, mini: m.mini, flair: { ...EMPTY_FLAIR, ...DRESSED[m.u] }, herd: ["porch-cat", "ladybug"], things: [...START_THINGS, { k: "swing", x: -2.4, z: -2.4, r: 30, s: 1 }, { k: "firepit", x: 0.6, z: -1.4, r: 0, s: 1 }], about: "Made up, so you can see what a page looks like." }, from: { country: "", region: m.where, city: "" }, links: { tiktok: m.u.replace("_", "."), instagram: m.u, youtube: m.u, epic: `${m.name} 64`, xbox: m.name }, standing: { ...STANDING, points: 640 }, starKey: m.u, birthday: { month: 1, day: 9 }, stars: null, fives: 3, fived: false, notes: [], since: "2026-12-01T00:00:00.000Z" };
+    if (m) return { roles: rolesOf(m.u), username: m.u, habits: quirksOf(m.u), guests: MADE_UP.slice(2, 4).filter((x) => x.dot.u !== m.u).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini, habits: quirksOf(x.dot.u) })).concat(k?.sent === `${m.u}:${new Date().toDateString()}` ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini, habits: myQuirks(k.bag) }] : []), out: !k?.sent?.endsWith(new Date().toDateString()) ? "" : k.sent.startsWith(`${m.u}:`) ? "here" : "away", trip: "", garden: MADE_UP.findIndex((x) => x.dot.u === m.u) % 3 === 2 ? null : sample(MADE_UP.findIndex((x) => x.dot.u === m.u) + 2), name: m.name, owner: m.owner, me: false, look: { ...EMPTY_LOOK, ink: m.ink, mini: m.mini, flair: { ...EMPTY_FLAIR, ...DRESSED[m.u] }, herd: ["porch-cat", "ladybug"], things: [...START_THINGS, { k: "swing", x: -2.4, z: -2.4, r: 30, s: 1 }, { k: "firepit", x: 0.6, z: -1.4, r: 0, s: 1 }], about: "Made up, so you can see what a page looks like." }, from: { country: "", region: m.where, city: "" }, links: { tiktok: m.u.replace("_", "."), instagram: m.u, youtube: m.u, epic: `${m.name} 64`, xbox: m.name }, standing: { ...STANDING, points: 640 }, starKey: m.u, birthday: { month: 1, day: 9 }, stars: null, fives: 3, fived: false, notes: [], since: "2026-12-01T00:00:00.000Z" };
     if (!k?.met || k.username !== who) return null;
     const p = k.profile;
     const links: Page["links"] = {};
     for (const s of SOCIALS) if (p.show.includes(s) && p[s]) links[s] = p[s];
     for (const g of GAMES) if (p.show.includes(g) && p.games[g]) links[g] = p.games[g];
-    return { username: k.username, name: p.callName, guests: MADE_UP.slice(5, 7).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })), out: "", trip: "", owner: Boolean(k.owner), me: true, face: k.look.show === "photo" ? k.face : undefined, roles: rolesOf(k.username), look: { ...k.look, herd: outside(k.look, pretend.stats()) }, from: { country: p.country, region: p.show.includes("region") ? p.region : "", city: p.show.includes("city") ? p.city : "" }, links, standing: STANDING, starKey: `practice-${k.username}`, ...shownBirth(p), fives: 0, fived: false, notes: k.notes, since: new Date().toISOString() };
+    return { username: k.username, name: p.callName, habits: myQuirks(k.bag), guests: MADE_UP.slice(5, 7).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini, habits: quirksOf(x.dot.u) })), out: "", trip: "", owner: Boolean(k.owner), me: true, face: k.look.show === "photo" ? k.face : undefined, roles: rolesOf(k.username), look: { ...k.look, herd: outside(k.look, pretend.stats()) }, from: { country: p.country, region: p.show.includes("region") ? p.region : "", city: p.show.includes("city") ? p.city : "" }, links, standing: STANDING, starKey: `practice-${k.username}`, ...shownBirth(p), fives: 0, fived: false, notes: k.notes, since: new Date().toISOString() };
   },
   async face(face: string): Promise<Reply> {
     const k = stage.read();

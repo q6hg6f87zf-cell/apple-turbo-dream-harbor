@@ -86,6 +86,8 @@ export function makeHome(scene, { look: wear }) {
     },
     /** Puts everything out on the shelves. It isn't done until somebody's about to look, and then it's one thing at a time. */
     async fill() { filling = true; const no = turnNo; await Promise.all(pieces.map(stock)); if (!dead && no === turnNo && !editing) fuse(); },
+    /** Winds the overhead light up on its chain, out of the way of whatever's going on under it. */
+    raise(k) { if (shell?.beams) shell.beams.position.y = k * k * (3 - 2 * k) * 1.15; },
     /** Lid off, or back on. */
     enter(yes, now = false) { want = yes ? 1 : 0; if (yes && !filling) void api.fill(); if (now) { open = want; show(true); } }, door(yes) { wantDoor = yes ? 1 : 0; },
     edit(yes) { editing = yes; if (yes) unfuse(); else fuse(); },

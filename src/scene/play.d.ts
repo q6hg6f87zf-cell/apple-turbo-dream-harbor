@@ -1,13 +1,16 @@
 import type { Clock } from "../lib/home/hours";
 import type { Look } from "../lib/home/shape";
 import type { Mini } from "../lib/home/shape";
+import type { Quirk } from "../lib/home/habits";
 import type { Piece } from "../lib/home/house";
 import type { Mood } from "../app/chirps";
-export type Told = { /** They want him for something and he's out of dust. */ asleep?: boolean; say?: string; mood?: Mood; who?: string; meet?: string; met?: string; found?: boolean; hiding?: boolean; /** Somebody tapped a Georgie who's visiting. */ caller?: string; /** You've gone in the house, or come back out. */ inside?: boolean; /** The furniture's been moved, and this is where it all is now. */ items?: Piece[]; /** Which piece they've picked up, or -1. */ piece?: number; /** Somebody tapped something with shelves. */ shelf?: number; /** Somebody opened the chest. */ chest?: boolean; /** Who won the race: "host", or whose Georgie it was. */ won?: string; /** The two of them have finished. */ romped?: string; pick?: number; k?: string; plot?: Look["things"]; busy?: string; /** Somebody tapped the bulletin board. */ board?: boolean; /** The phone took the graphics back. */ lost?: boolean; broke?: unknown; hear?: "boing" | "splash" | "pop" | "twang" | "whoosh" | "ding" | "thud" | "crackle" };
+export type Told = { /** They want him for something and he's out of dust. */ asleep?: boolean; say?: string; mood?: Mood; who?: string; meet?: string; met?: string; found?: boolean; hiding?: boolean; /** Somebody tapped a Georgie who's visiting. */ caller?: string; /** You've gone in the house, or come back out. */ inside?: boolean; /** The furniture's been moved, and this is where it all is now. */ items?: Piece[]; /** Which piece they've picked up, or -1. */ piece?: number; /** Somebody tapped something with shelves. */ shelf?: number; /** Somebody opened the chest. */ chest?: boolean; /** Who won the race: "host", or whose Georgie it was. */ won?: string; /** The two of them have finished. */ romped?: string; /** He's started one of his habits, or finished it. */ habit?: string; pick?: number; k?: string; plot?: Look["things"]; busy?: string; /** Somebody tapped the bulletin board. */ board?: boolean; /** The phone took the graphics back. */ lost?: boolean; broke?: unknown; hear?: "boing" | "splash" | "pop" | "twang" | "whoosh" | "ding" | "thud" | "crackle" };
 export type Playground = {
-  set(o: { look: Look; herd?: string[]; visitors?: { u: string; mini: Mini; name?: string }[]; pals?: string[]; away?: boolean; /** How grown each of the herd is, 1 to 10. */ kin?: Record<string, number>; /** How much Moon Dust he's got, 0 to 1. Left out for somebody else's. */ glow?: number }): Promise<void>;
+  set(o: { look: Look; herd?: string[]; visitors?: { u: string; mini: Mini; name?: string; habits?: Quirk[] }[]; /** What he's picked up, that anybody can see. */ habits?: Quirk[]; pals?: string[]; away?: boolean; /** How grown each of the herd is, 1 to 10. */ kin?: Record<string, number>; /** How much Moon Dust he's got, 0 to 1. Left out for somebody else's. */ glow?: number }): Promise<void>;
   tell(command: string, to?: { x: number; z: number }): void;
   meet(id: string, best?: boolean): void;
+  /** One of his habits, now. With no name he picks. Says which, or null when he can't. */
+  habit(id?: string): string | null;
   use(k: string): void;
   /** Two Georgies at once. False when it can't happen right now. */
   romp(kind: string, u: string, seed: number): boolean;

@@ -6,12 +6,14 @@ import type { Spirit } from "./dust";
  */
 /** Somewhere he can stand: the top edge of something, in page pixels. */
 export type Perch = { id: string; kind: "dock" | "app" | "card" | "name"; l: number; r: number; y: number };
-export type Deed = "look" | "roll" | "hop" | "peek" | "sit" | "trick" | "polish" | "show" | "live" | "nap" | "yawn" | "gaze";
+export type Deed = "look" | "roll" | "hop" | "peek" | "sit" | "trick" | "polish" | "show" | "live" | "nap" | "yawn" | "gaze" | "habit";
 export type Plan = { do: Deed; /** Which perch, and how far along it. */ to: string; x: number; /** Seconds, where he gets to choose. */ long: number };
 export type Around = {
   perches: Perch[]; at: string; x: number; spirit: Spirit; hour: number; live: boolean;
   /** Apps with something waiting in them. */
   calls: string[];
+  /** Whether he's picked up any habits. */
+  habits?: boolean;
   /** What he's done lately, newest last. */
   last: Deed[];
 };
@@ -20,10 +22,11 @@ export const bedtime = (hour: number) => hour >= 23 || hour < 6;
 const HOME: Deed[] = ["look", "roll", "sit", "nap", "yawn", "gaze", "trick"];
 /** How likely each thing is, by how much dust he's got in him. */
 const WANTS: Record<Exclude<Spirit, "out">, Partial<Record<Deed, number>>> = {
-  low: { nap: 5, yawn: 3, sit: 3, look: 2, roll: 1 },
-  fine: { look: 3, roll: 3, hop: 5, sit: 3, peek: 2.5, polish: 2.5, gaze: 1.5, yawn: 0.4, trick: 0.8, show: 3 },
-  bright: { look: 1.5, roll: 3.5, hop: 7, sit: 1.5, peek: 3, polish: 2, gaze: 0.8, trick: 4, show: 3 },
+  low: { nap: 5, yawn: 3, sit: 3, look: 2, roll: 1, habit: 1 },
+  fine: { look: 3, roll: 3, hop: 5, sit: 3, peek: 2.5, polish: 2.5, gaze: 1.5, yawn: 0.4, trick: 0.8, show: 3, habit: 4.5 },
+  bright: { look: 1.5, roll: 3.5, hop: 7, sit: 1.5, peek: 3, polish: 2, gaze: 0.8, trick: 4, show: 3, habit: 5 },
 };
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const middle = (p: Perch) => (p.l + p.r) / 2;
 /** Everywhere he could go for this, closest first. */
 const near = (a: Around, ps: Perch[]) => { const here = a.perches.find((p) => p.id === a.at); const y = here?.y ?? 0; return [...ps].sort((p, q) => Math.hypot(middle(p) - a.x, p.y - y) - Math.hypot(middle(q) - a.x, q.y - y)); };
@@ -43,6 +46,9 @@ export function decide(a: Around, dice: () => number): Plan {
   if (bedtime(a.hour)) { want.nap = (want.nap ?? 0) + (a.spirit === "bright" ? 6 : 14); want.yawn = (want.yawn ?? 0) + 2; want.gaze = (want.gaze ?? 0) + 2; }
   const icons = a.perches.filter((p) => p.kind === "app");
   const calling = icons.filter((p) => a.calls.includes(p.id));
+  // His habits need room to swing an antenna, so it's the dock or a card, and not every other minute.
+  const wide = a.perches.filter((p) => p.r - p.l > 150);
+  if (!a.habits || !wide.length || a.last.includes("habit")) delete want.habit;
   if (!calling.length) delete want.show;
   if (!icons.length) { delete want.peek; delete want.polish; }
   if (a.perches.length < 2) delete want.hop;
@@ -54,6 +60,7 @@ export function decide(a: Around, dice: () => number): Plan {
   const between = (lo: number, hi: number) => lo + dice() * (hi - lo);
   // He naps on the dock. That's his spot, and it's out of everybody's way.
   if (what === "nap") { const dock = a.perches.find((p) => p.kind === "dock") ?? here; const left = dice() < 0.5; const w = dock.r - dock.l; return { do: "nap", to: dock.id, x: dock.l + w * (left ? between(0.1, 0.26) : between(0.74, 0.9)), long: between(16, 34) }; }
+  if (what === "habit") { const p = pickNear(a, wide, dice); return { do: "habit", to: p.id, x: clamp(along(p, dice), p.l + 62, p.r - 62), long: 1 }; }
   if (what === "roll") return { do: "roll", to: here.id, x: along(here, dice), long: 1 };
   if (what === "hop") { const p = pickNear(a, a.perches.filter((q) => q.id !== here.id && (q.kind !== "name" || a.spirit === "bright")), dice) ?? here; return { do: "hop", to: p.id, x: p.kind === "app" ? middle(p) : along(p, dice), long: between(1, 3) }; }
   if (what === "peek" || what === "polish" || what === "show") { const p = pickNear(a, what === "show" ? calling : icons, dice); return { do: what, to: p.id, x: middle(p), long: what === "peek" ? between(3, 5) : between(2, 3.5) }; }

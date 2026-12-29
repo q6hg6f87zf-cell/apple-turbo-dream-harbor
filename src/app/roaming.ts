@@ -1,5 +1,6 @@
 import { closest, decide, leap, type Deed, type Perch, type Plan } from "../lib/home/roam";
 import { spiritOf } from "../lib/home/dust";
+import { whichHabit, type Quirk } from "../lib/home/habits";
 import type { Mini } from "../lib/home/shape";
 import type { Feeling, Pose, Roamer } from "../scene/roam.js";
 import type { Move } from "../scene/mini.js";
@@ -10,7 +11,7 @@ import { motes } from "./motes";
  * Moon Dust. What he decides to do is lib/home/roam.ts and he's drawn by scene/roam.js. Nothing in here ever stops an app
  * from opening: his handle is trimmed back wherever there's an icon behind it.
  */
-export type Truth = { /** 0 to 1. */ glow: number; live: boolean; calls: string[]; /** Specks still to come today. */ specks: number; /** They're moving their apps about. */ edit: boolean; calm: boolean };
+export type Truth = { /** 0 to 1. */ glow: number; live: boolean; calls: string[]; /** Specks still to come today. */ specks: number; /** They're moving their apps about. */ edit: boolean; calm: boolean; /** What he's picked up. */ habits: Quirk[] };
 export type Hooks = {
   look: Mini; read(): Truth;
   /** Somebody tapped him. Says how he takes it. */
@@ -245,6 +246,25 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
     face(null);
     yield 0.4;
   }
+  /** One of his habits, on whatever he's stood on. He's drawn a good bit wider than he is, so there's room for all of it. */
+  let did = "";
+  function* habit(id?: string): Script {
+    const q = (id ? truth.habits.find((h2) => h2.id === id) : undefined) ?? whichHabit(truth.habits, new Date().getHours(), did, Math.random);
+    if (!q) return;
+    did = q.id;
+    s.want = 0;
+    yield 0.35;
+    let st = "wait" as "wait" | "on" | "no";
+    void stage.habit(q).then((ok) => { st = ok ? "on" : "no"; }, () => { st = "no"; });
+    const late = clock + 6;
+    yield () => st !== "wait" || clock > late;
+    if (st !== "on") return stage.drop();
+    pose.yaw = 0;
+    yield () => !stage.habited;
+    feel = "wide";
+    face(null);
+    yield 0.5;
+  }
   const TRICKS: [Move, number][] = [["spin", 1], ["flip", 1.2], ["dance", 3.1], ["zoom", 2.3], ["wave", 1.1]];
   function* carry(p: Plan): Script {
     const at = perch(p.to);
@@ -257,6 +277,7 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
       case "nap": yield* nap(p.long); break;
       case "yawn": face("sleepy"); aim.nod = -0.2; aim.squash = 0.07; yield 0.9; aim.nod = 0.12; aim.squash = -0.05; yield 0.6; aim.nod = aim.squash = 0; face(null); yield 0.3; break;
       case "peek": yield* peek(at, p.x, p.long); break;
+      case "habit": yield* habit(); break;
       case "polish": yield* polish(p.long); break;
       case "show": case "live": yield* show(p.long, p.do === "live"); break;
       case "trick": { const [m, t] = TRICKS[Math.floor(Math.random() * TRICKS.length)]; face(Math.random() < 0.5 ? "happy" : null); stage.act(m); if (m !== "wave") air.burst(s.x, s.y - tall * 0.5, 10, 60); yield t; face(null); break; }
@@ -442,6 +463,7 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
 
   // ---- one frame ----
   function start(name: NonNullable<typeof doing>["name"], it: Script) {
+    stage.drop();
     if (s.clip && name !== "chase") { s.clip = 0; const p = perch(s.at); if (p) { s.y = p.y; land(); } }
     Object.assign(aim, { lean: 0, nod: 0, turn: 0, squash: 0, sit: 0, stretch: 0, tilt: 0 });
     if (name !== "poke") s.vx = s.up ? s.vx : 0;
@@ -452,7 +474,7 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
   function think() {
     if (!perches.length) return;
     if (truth.edit) return start("look", (function* (): Script { const d = perch("dock"); if (d && s.at !== "dock") yield* jump("dock", d.l + (d.r - d.l) * 0.12); face("wide"); yield* look1(2); })());
-    const p = decide({ perches, at: s.at, x: s.x, spirit: mood(), hour: new Date().getHours(), live: truth.live, calls: truth.calls, last: lately }, Math.random);
+    const p = decide({ perches, at: s.at, x: s.x, spirit: mood(), hour: new Date().getHours(), live: truth.live, calls: truth.calls, habits: truth.habits.length > 0 && truth.glow > 0, last: lately }, Math.random);
     lately.push(p.do);
     lately.splice(0, lately.length - 5);
     start(p.do, carry(p));
@@ -498,7 +520,7 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
     raf = requestAnimationFrame(frame);
     if (document.hidden || stage.lost.on) { last = now; return; }
     // Flat out while he's going somewhere, half as often while he isn't.
-    const lazy = !s.up && !s.vx && !mote.on && !grip && !air.busy() && doing?.name !== "chase";
+    const lazy = !s.up && !s.vx && !mote.on && !grip && !air.busy() && doing?.name !== "chase" && !stage.habited;
     if (lazy && (odd ^= 1)) return;
     const dt = Math.min(0.05, (now - (last || now)) / 1000);
     last = now;
@@ -510,7 +532,7 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
   function tick(dt: number) {
     clock += dt;
     truth = h.read();
-    if (Math.abs(truth.glow - glow) > 0.004) { const woke = glow <= 0 && truth.glow > 0; glow = truth.glow; stage.dust(glow); if (woke || glow <= 0) { feel = "wide"; face(null); doing = null; } }
+    if (Math.abs(truth.glow - glow) > 0.004) { const woke = glow <= 0 && truth.glow > 0; glow = truth.glow; stage.dust(glow); if (woke || glow <= 0) { stage.drop(); feel = "wide"; face(null); doing = null; } }
     if (clock - measured > 0.5) look();
     // What he's on might be moving: a page swiped away, a card that just grew.
     if (s.here && !s.up && !grip) {
@@ -539,7 +561,7 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
       shown = on;
       cancelAnimationFrame(raf);
       layer.classList.toggle("away", !on);
-      if (!on) { grip = null; if (mote.on && !mote.held) { mote.on = false; bit.hidden = true; nextMote = clock + 6; } return; }
+      if (!on) { grip = null; if (doing?.name === "habit") doing = null; stage.drop(); if (mote.on && !mote.held) { mote.on = false; bit.hidden = true; nextMote = clock + 6; } return; }
       last = 0;
       look();
       const p = perch(s.at) ?? perch("dock");
@@ -552,7 +574,7 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
     act(m, puff) { stage.act(m); if (puff) say(puff); },
     go(d, id) { const p = perch(id ?? s.at) ?? perches[0]; start(d, carry({ do: d, to: p.id, x: p.kind === "app" ? (p.l + p.r) / 2 : p.l + (p.r - p.l) * 0.3, long: 4 })); },
     speck: (x) => drift(x),
-    skip(sec) { for (let i = 0; i < sec * 60; i += 1) { tick(1 / 60); if (i % 6 === 0) air.draw(1 / 10); } return { do: doing?.name ?? "", at: s.at, x: s.x, y: s.y, up: s.up, mote: mote.on }; },
+    skip(sec) { for (let i = 0; i < sec * 60; i += 1) { tick(1 / 60); if (stage.habited && i % 2) paint(1 / 30); if (i % 6 === 0) air.draw(1 / 10); } return { do: doing?.name ?? "", at: s.at, x: s.x, y: s.y, up: s.up, mote: mote.on }; },
     dispose() { cancelAnimationFrame(raf); off.abort(); stage.dispose(); box.remove(); air.clear(); },
   };
 }

@@ -6,6 +6,7 @@ import type { Score } from "../lib/home/purse.server";
 import { solves, starMap } from "../lib/home/starmap";
 import type { Episode, Story } from "../lib/home/stories.server";
 import { STORIES } from "./content";
+import { NO_TALLY, type Tally } from "../lib/home/habits";
 import { dayOf, play, readBag, statsOf, type Act, type Facts } from "../lib/home/bag";
 import { readHanding, type Bonus, type Handing } from "../lib/home/bonus";
 import { DROP_MINUTES, type Drop } from "../lib/home/drops";
@@ -93,7 +94,10 @@ const answers = (t: string) => (/joke/i.test(t) ? "One wheel walks into a bar. T
 export const pretend = {
   club: (): Club => ({ bag: readBag(stage.read()?.bag), facts: facts(), said: room().at(-1)?.id ?? 0 }),
   stats: () => statsOf(readBag(stage.read()?.bag), facts()),
-  async act(a: Act): Promise<Done> {
+  /** Enough of everything that he's always about to pick something up. */
+  tally(): Tally { const b = readBag(stage.read()?.bag); return { ...NO_TALLY, nightcap: b.habits.days.late + 9, mug: b.habits.days.early + 6, copycat: Math.max(8, ...Object.values(b.bond)), hat: 14, can: b.habits.days.water + 7, cards: 12, map: b.trips + 8, stones: Object.keys(b.critters).length + 8, mallow: 11, seat: 23, stars: b.maps + 7, present: 15 }; },
+  async act(a0: Act): Promise<Done> {
+    const a: Act = a0.do === "around" ? { ...a0, tally: pretend.tally() } : a0;
     const k = stage.read();
     if (!k) return { ok: false, error: "guest" };
     const r = play(readBag(k.bag), a, facts(), Date.now(), Math.random());

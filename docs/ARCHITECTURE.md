@@ -58,6 +58,16 @@ Everybody has their own Georgie, the mini bot ("mini" in the code). `public/worl
 
 `lib/home/roam.ts` decides what he does next and is plain logic with tests. `app/roaming.ts` finds what he can stand on (the dock, the apps on this page, the first widget, the name at the top), moves one small canvas about, and draws the specks. `scene/roam.js` only draws him. The canvas never takes a tap. A small handle over him does, cut down wherever it would cover an app. Everything stops when a page or a dialog's open, and Settings has a switch (`settings.roam`). On a test machine `georgie.go(deed, perch)`, `georgie.skip(seconds)` and `georgie.speck()` move things along.
 
+### Habits
+
+`src/lib/home/habits.ts` is the rules and the words, with no clock or dice in it. There are twelve. Each has what he does (public), a hint and a three part story (only ever for his own person), what it takes, and a line from Tyrone for each of the three steps of getting better at it (days 0, 3 and 10).
+
+- **Picking one up.** The page says `{do:"around", hour}` when it's opened and when the hour goes late or early. The server counts the day, adds up what else they do (`habits.server.ts`: chats, campfire, arcade days and so on), and hands over at most one a day, whichever they're furthest past. It's all in `bag.habits`. Nothing new is stored about what they do except the day counts for late, early and watering.
+- **Who sees what.** `habitsShown` is the only thing that goes to anybody else: which ones, how good he is, and who he's copying. No reasons, no counts, no days, not the ones he's been asked to stop, and not a new one until its owner has seen it. Tyrone gets `habitsBrief` only in that person's own private chat. A test checks that a visitor's copy has none of it.
+- **Doing one.** `scene/habits.js` has one play for each, and `perform()` runs it on `set`, a patch of ground, with his own offsets in `off`. Whoever's showing it puts `set` in the scene, calls `step` each frame and stands him where `off` says. The playground, the house, visitors, the Home Screen, the pictures (`shootHabit`) and the stories all use the same one. Anything that glows goes through `beamed`, so it works on a clear canvas.
+- **In the playground** one goes on at a time. `gather2` sends everybody else to stand round the back and watch, and indoors the overhead light's wound up out of the way.
+- **Where he got it.** `scene/tales.js` is three short scenes for each, on the playground's own land (`plot.js`) with its own things (`things.js`). `app/Habits.tsx` is the page and the full screen story. With motion off, or no 3D, it's a picture and the same words. In practice mode `tale.run(seconds)` and `yard.habit(id)` move things along.
+
 ## The playground
 
 Every member has one: a small 3D island where their Georgie and critters live. It's an app (`Playground.tsx`), and it's the top of their page, with whoever's Georgie is visiting that day in it.

@@ -1,6 +1,7 @@
 import type { Sql } from "@/lib/db";
 import { idOf, type Account } from "./accounts.server";
 import { START_BAG } from "./bag";
+import { habitsShown, readBond, readHabits } from "./habits";
 import { tell } from "./push.server";
 import { isRomp, knock, ROMP_DUST, type Caller, type Company, type Romp, type Romped } from "./romp";
 import { readSettings } from "./settings";
@@ -29,16 +30,16 @@ export async function company(sql: Sql, me: Account, who: string, day: string): 
   if (!host) return null;
   await sql.query(host === me.id ? "update squad_visit set host_seen = now(), met_at = coalesce(met_at, now()) where host_id = $1 and day = $2" : "update squad_visit set guest_seen = now() where host_id = $1 and day = $2 and guest_id = $3", host === me.id ? [host, day] : [host, day, me.id]);
   const [rows, last] = await Promise.all([
-    sql.query<{ username: string; profile: unknown; page: unknown; here: boolean; host: boolean; days: number; paid: boolean }>(
-      `select g.username, g.profile, g.page, coalesce(v.guest_seen > now() - interval '${LOOKING}', false) as here, coalesce(v.host_seen > now() - interval '${LOOKING}', false) as host,
+    sql.query<{ username: string; profile: unknown; page: unknown; habits: unknown; bond: unknown; here: boolean; host: boolean; days: number; paid: boolean }>(
+      `select g.username, g.profile, g.page, p.bag -> 'habits' as habits, p.bag -> 'bond' as bond, coalesce(v.guest_seen > now() - interval '${LOOKING}', false) as here, coalesce(v.host_seen > now() - interval '${LOOKING}', false) as host,
          (select count(distinct r.day)::int from squad_romp r where r.paid and ((r.host_id = v.host_id and r.guest_id = v.guest_id) or (r.host_id = v.guest_id and r.guest_id = v.host_id))) as days,
          exists (select 1 from squad_romp r where r.paid and r.host_id = v.host_id and r.guest_id = v.guest_id and r.day = v.day) as paid
-       from squad_visit v join squad_account g on g.id = v.guest_id where v.host_id = $1 and v.day = $2 and not g.banned order by (g.id = $3) desc, v.at desc limit 12`, [host, day, me.id]),
+       from squad_visit v join squad_account g on g.id = v.guest_id left join squad_purse p on p.account_id = g.id where v.host_id = $1 and v.day = $2 and not g.banned order by (g.id = $3) desc, v.at desc limit 12`, [host, day, me.id]),
     sql.query<{ id: number; kind: string; u: string; by: string; ago: number }>("select r.id::int as id, r.kind, g.username as u, b.username as by, (extract(epoch from now() - r.at) * 1000)::int as ago from squad_romp r join squad_account g on g.id = r.guest_id join squad_account b on b.id = r.by_id where r.host_id = $1 and r.at > now() - interval '1 hour' order by r.id desc limit 1", [host]),
   ]);
   const l = last[0];
   return {
-    callers: rows.map((r): Caller => ({ u: r.username, name: readProfile(r.profile).callName, mini: readLook(r.page).mini, here: r.here, days: Number(r.days), paid: r.paid })),
+    callers: rows.map((r): Caller => ({ u: r.username, name: readProfile(r.profile).callName, mini: readLook(r.page).mini, habits: habitsShown(readHabits(r.habits), readBond(r.bond), day), here: r.here, days: Number(r.days), paid: r.paid })),
     host: host === me.id || rows.some((r) => r.host),
     last: l && isRomp(l.kind) ? { id: Number(l.id), kind: l.kind, u: l.u, by: l.by, ago: Math.max(0, Number(l.ago)) } : null,
   };

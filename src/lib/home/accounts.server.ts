@@ -8,6 +8,7 @@ import { readPurse } from "./purse.server";
 import { shown } from "./garden";
 import { readSettings, type Settings } from "./settings";
 import { kinLevels } from "./growth";
+import { habitsShown, readBond, readHabits } from "./habits";
 import { NO_BIRTH, chart } from "./stars";
 import { shownBirth, dress, outside, editProfile, missing, readLook, readProfile, SOCIALS, GAMES, type Folk, type Home, type Look, type Note, type Page, type Profile, type Standing } from "./shape";
 
@@ -251,7 +252,7 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
        from squad_note n join squad_account f on f.id = n.from_id where n.to_id = $1 and not f.banned order by n.created_at desc limit 40`,
       [a.id, viewer.id],
     ),
-    sql.query<{ username: string; profile: unknown; page: unknown }>("select g.username, g.profile, g.page from squad_visit v join squad_account g on g.id = v.guest_id where v.host_id = $1 and v.day = $2 and not g.banned order by v.at limit 12", [a.id, today]),
+    sql.query<{ username: string; profile: unknown; page: unknown; habits: unknown; bond: unknown }>("select g.username, g.profile, g.page, p.bag -> 'habits' as habits, p.bag -> 'bond' as bond from squad_visit v join squad_account g on g.id = v.guest_id left join squad_purse p on p.account_id = g.id where v.host_id = $1 and v.day = $2 and not g.banned order by v.at limit 12", [a.id, today]),
     sql.query<{ here: boolean }>("select host_id = $2 as here from squad_visit where guest_id = $1 and day = $3", [viewer.id, a.id, today]),
     readPurse(sql, a),
     rolesFor(sql, a.id),
@@ -266,7 +267,8 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
     links, standing, starKey: a.personKey ?? sha(a.id).slice(0, 18), ...shownBirth(a.profile), fives: num(fives[0]?.n), fived: Boolean(fives[0]?.mine),
     notes: notes.map((n): Note => ({ id: n.id, from: n.username, name: readProfile(n.profile).callName, mini: readLook(n.page).mini, face: faceFor(readLook(n.page), n.face), body: n.body, at: new Date(n.at).toISOString(), mine: n.mine || viewer.owner })),
     since: new Date(rows[0].since).toISOString(),
-    guests: guests.map((g) => ({ u: g.username, name: readProfile(g.profile).callName, mini: readLook(g.page).mini })), out: !out[0] ? "" : out[0].here ? "here" : "away",
+    habits: habitsShown(purse.bag.habits, purse.bag.bond, today),
+    guests: guests.map((g) => ({ u: g.username, name: readProfile(g.profile).callName, mini: readLook(g.page).mini, habits: habitsShown(readHabits(g.habits), readBond(g.bond), today) })), out: !out[0] ? "" : out[0].here ? "here" : "away",
   };
 }
 export async function readFolks(sql: Sql, find = ""): Promise<Folk[]> {

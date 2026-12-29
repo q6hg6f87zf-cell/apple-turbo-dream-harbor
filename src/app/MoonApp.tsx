@@ -5,6 +5,8 @@ import { fitLayout, type Layout, type Widget } from "../lib/home/settings";
 import type { Slot } from "../lib/home/goods";
 import type { Home } from "../lib/home/shape";
 import type { Pulse } from "../lib/squad/contract";
+import { news, partOf } from "../lib/home/habits";
+import { homeDay } from "../lib/home/zone";
 import { change, club as clubDo, getClub, listen, openGift, type Club as Purse } from "./api";
 import { isPale, TWO_TONE, type Backdrop as Back } from "../lib/home/backdrop";
 import { Arcade } from "./Arcade";
@@ -48,6 +50,7 @@ import { MOON, pick } from "./voice";
 import { Widgets } from "./Widgets";
 import { Page, Win, type Come, type Go } from "./Win";
 import { Georgie } from "./Georgie";
+import { FreshHabit } from "./Habits";
 import { WorldMap } from "./World";
 
 /** Where you are: the home screen, an app, or somebody's page ("@jess"). It's also what's in the address bar. */
@@ -125,6 +128,8 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   const { now: town, stale } = useNow(place === "home" && !edit && !picking);
   // ---- something from Brent ----
   const [met, setMet] = useState(false);
+  /** They're being shown what he's picked up. */
+  const [habit, setHabit] = useState(false);
   useEffect(() => { if (place === "play") setMet(true); }, [place]);
   useEffect(() => setMet(false), [town]);
   const [unwrapped, setUnwrapped] = useState<number[]>([]);
@@ -238,6 +243,25 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     void load();
     return null;
   }, [bag, load, say]);
+  // He notices when they turn up. It's said once each time it could matter: a new day, or the hour going late or early.
+  const noticed = useRef("");
+  const carrying = Boolean(purse);
+  useEffect(() => {
+    if (!carrying) return;
+    const notice = () => {
+      if (document.hidden) return;
+      const hour = new Date().getHours();
+      const key = `${homeDay()}${partOf(hour) ?? ""}`;
+      if (noticed.current === key) return;
+      noticed.current = key;
+      void clubDo({ do: "around", hour }).then((r) => r.ok && bag(r.bag), () => undefined);
+    };
+    notice();
+    const t = setInterval(notice, 60_000);
+    document.addEventListener("visibilitychange", notice);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", notice); };
+  }, [carrying, bag]);
+  const novel = Boolean(purse && news(purse.bag.habits));
   const buy = useCallback(async (id: string) => {
     const g = await act({ do: "buy", item: id });
     if (g) say(pick("bought", MOON.bought), "cheer");
@@ -391,13 +415,15 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
         <div id="cta">
           {live && <LiveButton live={live} />}
           {!live && town?.draw && <button className="drawnow" onClick={() => { setToDraw(town.draw!.id); go("draws"); }}><img src="/icons/draws.webp" alt="" /><span><b translate="no">{town.draw.title}</b><small>{town.draw.starts ? "The draw's on right now" : "The draw's about to start"}</small></span><em>Watch</em></button>}
-          {!live && !town?.draw && town?.door?.[0] && !met && <button className="drawnow atdoor" onClick={() => { setMet(true); go("play"); }}><MiniPic mini={town.door[0].mini} px={176} /><span><b>{`${town.door[0].name}'s Georgie`}</b><small>{town.door.length > 1 ? "Come over to play, and he's not the only one" : "Come over to play. He's in your playground."}</small></span><em>Go see</em></button>}
+          {!live && !town?.draw && novel && openPurse && <button className="drawnow atdoor" onClick={() => setHabit(true)}><MiniPic mini={look.mini} px={176} /><span><b>A new habit</b><small>Georgie picked it up from you. Come and see.</small></span><em>Show me</em></button>}
+          {!live && !town?.draw && !novel && town?.door?.[0] && !met && <button className="drawnow atdoor" onClick={() => { setMet(true); go("play"); }}><MiniPic mini={town.door[0].mini} px={176} /><span><b>{`${town.door[0].name}'s Georgie`}</b><small>{town.door.length > 1 ? "Come over to play, and he's not the only one" : "Come over to play. He's in your playground."}</small></span><em>Go see</em></button>}
           <HomeGrid layout={placed} edit={edit} setEdit={setEdit} save={(l) => void keepLayout(l)} art={face} badge={badge} open={launch} onWidgets={() => setPicking(true)} onWallpaper={() => setLooks("home")} hidden={opened}
             widgets={<Widgets on={placed.widgets} home={home} now={town} pulse={pulse} bag={purse?.bag ?? null} left={left} act={async (a, line) => { const g = await act(a); if (g) say(line, "cheer"); }} go={go} club={() => { setClubTab("more"); go("club"); }} />} />
         </div>
       </main>
       <div id="shelf" data-icons={icons} style={{ "--tint": tint } as CSSProperties} />
-      {openPurse && home.settings.roam && <Roam mini={look.mini} bag={openPurse.bag} hidden={opened || pouring} edit={edit} still={still} live={isLive} calls={calls} act={act} pour={() => setPouring(true)} trips={() => go("mini")} home={() => go("mini")} />}
+      {openPurse && home.settings.roam && <Roam mini={look.mini} bag={openPurse.bag} hidden={opened || pouring || habit} edit={edit} still={still} live={isLive} calls={calls} act={act} pour={() => setPouring(true)} trips={() => go("mini")} home={() => go("mini")} />}
+      {habit && openPurse && <FreshHabit bag={openPurse.bag} mini={look.mini} act={act} still={still} close={() => setHabit(false)} />}
       {pouring && openPurse && <Pour mini={look.mini} bag={openPurse.bag} act={act} still={still} close={() => setPouring(false)} earn={() => { setClubTab("more"); go("club"); }} />}
       {party && <Party id={party} mini={look.mini} />}
       {picking && <WidgetSheet close={() => setPicking(false)}><WidgetPicker on={placed.widgets} set={setWidgets} /></WidgetSheet>}

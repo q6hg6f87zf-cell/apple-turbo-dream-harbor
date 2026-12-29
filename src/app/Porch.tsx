@@ -4,7 +4,8 @@ import { FONTS, GAME_LINKS, GAMES, INKS, LINKS, SOCIALS, type Folk, type Font, t
 import { placeName } from "../lib/home/trips";
 import type { Move } from "../scene/world.js";
 import { change, flagFace, getFolks, getPage, onPage } from "./api";
-import { ago, Face, Icon, MiniPic, num, plate } from "./bits";
+import { HABITS } from "../lib/home/habits";
+import { ago, Face, HabitPic, Icon, MiniPic, num, plate } from "./bits";
 import { BRANDS } from "./brands";
 import { Air } from "./Flair";
 import { critter } from "../lib/home/goods";
@@ -74,7 +75,7 @@ export function PorchPage({ who, owner = false, say, go, onSky, children }: { wh
   return (
     <section className={`page p-${look.flair.panel}`}>
       <div className="yard">
-        <Ground who={page.me ? "" : page.username} onWorld={setWorld} onTold={(e) => { if (e.busy !== undefined) { setDoing(e.busy); if (e.busy) setWon(""); } if (e.won) setWon(e.won); if (e.inside !== undefined) setIndoors(e.inside); if (!e.board) return; if (page.me) { door.open = true; go("play"); } else setWall(true); }} look={look} herd={look.herd[0] === "none" ? [] : look.herd} kin={page.kin} visitors={page.guests} pals={look.pet ? [look.pet] : []} away={Boolean(page.trip)} mine={page.me} scrolls dist={6} up={0.35} onSpoken={setSpoken}>{look.home.on && world && <button className="goin" aria-pressed={indoors} onClick={() => world.inside(!indoors)}><Icon d="M4 11.500L12 4.500l8 7M6 10v10h12V10M10 20v-6h4v6" /><span>{indoors ? "Back outside" : "Go inside"}</span></button>}</Ground>
+        <Ground who={page.me ? "" : page.username} onWorld={setWorld} onTold={(e) => { if (e.busy !== undefined) { setDoing(e.busy); if (e.busy) setWon(""); } if (e.won) setWon(e.won); if (e.inside !== undefined) setIndoors(e.inside); if (!e.board) return; if (page.me) { door.open = true; go("play"); } else setWall(true); }} look={look} herd={look.herd[0] === "none" ? [] : look.herd} kin={page.kin} visitors={page.guests} pals={look.pet ? [look.pet] : []} habits={page.habits} away={Boolean(page.trip)} mine={page.me} scrolls dist={6} up={0.35} onSpoken={setSpoken}>{look.home.on && world && <button className="goin" aria-pressed={indoors} onClick={() => world.inside(!indoors)}><Icon d="M4 11.500L12 4.500l8 7M6 10v10h12V10M10 20v-6h4v6" /><span>{indoors ? "Back outside" : "Go inside"}</span></button>}</Ground>
         <Sign look={look} name={page.name} />
         <Meaning s={spoken} />
       </div>
@@ -95,6 +96,7 @@ export function PorchPage({ who, owner = false, say, go, onSky, children }: { wh
       </section>
       {page.username !== "tyrone" && <Pinned who={page.me ? "" : page.username} me={page.me} open={() => { if (page.me) { door.open = true; go("play"); } else setWall(true); }} />}
       {wall && !page.me && <WallScreen who={page.username} owner={owner} say={say} go={go} close={() => setWall(false)} />}
+      {page.habits && page.habits.length > 0 && <section className="slab"><h3>{page.me ? "What your Georgie's like" : `What ${page.name}'s Georgie is like`}</h3><ul className="quirkrail">{page.habits.map((q) => <li key={q.id} style={{ "--h1": HABITS[q.id].hue[0], "--h2": HABITS[q.id].hue[1] } as CSSProperties}><button disabled={Boolean(page.trip) || !world} onClick={() => { if (world?.habit(q.id)) document.querySelector(".yard")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" }); }}><HabitPic q={q} mini={look.mini} /><b>{HABITS[q.id].name}</b><small>{HABITS[q.id].does}</small></button></li>)}</ul>{!page.trip && <p className="fine">Tap one and he'll do it.</p>}</section>}
       {page.guests.length > 0 && <section className="slab callers"><b>Stopping by today</b><ul>{page.guests.map((g) => <li key={g.u}><button onClick={() => go(`@${g.u}`)}><MiniPic mini={g.mini} kind="full" px={200} /><span>{`${g.name}'s Georgie`}</span></button></li>)}</ul></section>}
       {page.garden && !page.me && <section className="slab plotlink"><span className="bunch" aria-hidden="true">{[...new Set(page.garden.beds.filter((b) => b?.bloom).map((b) => b!.k))].slice(0, 4).map((k) => <Bloom key={k} id={k} />)}</span><div><h3>{`${page.name}'s garden`}</h3><p>{!page.garden.beds.some(Boolean) ? "Freshly dug, and nothing in it yet." : page.garden.dry ? "Some of it could do with a drink." : "It's looking lovely."}</p><button className="b sec" onClick={() => setPlot(true)}>Have a look round</button></div></section>}
       {plot && page.garden && <GardenVisit who={page.username} name={page.name} garden={page.garden} mini={look.mini} close={() => setPlot(false)} done={() => void load()} />}

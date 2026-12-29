@@ -1,5 +1,6 @@
 import { BEST, FRIENDS } from "./bag";
 import { CRITTERS, item } from "./goods";
+import { HABITS, isHabit, type HabitId } from "./habits";
 
 /** The playground, in words: what Georgie can be told, and what he meant by all that squeaking. */
 export type Command = { id: string; name: string; d: string; /** How people ask for it, in English, Spanish and French. */ ask: RegExp };
@@ -23,14 +24,22 @@ const MORE: [string, RegExp][] = [
   ["praise", /\b(good|great|love|cute|best|proud|thank\w*|bien|bueno|lindo|te quiero|gracias|bon|bravo|aime|mignon|merci)\b/i],
   ["sing", /\b(hello|hi|hey|howdy|hola|salut|bonjour|allo)\b/i],
 ];
+/** How people ask for a habit. Only the ones he's picked up are listened for. */
+const HABIT_ASK: Record<HabitId, RegExp> = {
+  nightcap: /\b(doze|snore|snooze|nightcap|sleepy|ronca\w*|cabecea\w*|ronfle\w*|somnole\w*)\b/i, mug: /\b(coffee|mug|caf[eé]|taza|tasse)\b/i, copycat: /\b(cop(y|ies|ycat)|pretend|imitate|imita\w*|copia\w*|imite\w*|copie\w*)\b/i, hat: /\b(hat|tip|howdy|sombrero|chapeau)\b/i,
+  can: /\b(water|flowers?|rainbow|riega|regar|arco[ií]ris|arrose\w*|arc-en-ciel)\b/i, cards: /\b(score|number|rate|ten|puntos|punt[uú]a\w*|n[uú]mero|nota|note|noter)\b/i, map: /\b(maps?|lost|mapa|perdido|carte|perdu)\b/i, stones: /\b(stones?|rocks?|stack|pebbles?|piedras?|apila\w*|cailloux?|pierres?|empile\w*)\b/i,
+  mallow: /\b(marsh ?mallows?|s'?mores?|toast|roast|malvaviscos?|bombones?|guimauves?|chamallows?)\b/i, seat: /\b(seat|chairs?|popcorn|show|asiento|sillas?|palomitas|si[eè]ge|chaises?|pop-?corn)\b/i, stars: /\b(stars?|constellations?|sky|estrellas?|constelaci[oó]n|cielo|[eé]toiles?|ciel)/i, present: /\b(presents?|gifts?|surprise|box|regalos?|sorpresa|caja|cadeaux?|bo[iî]te)\b/i,
+};
 /** What somebody typed, turned into something he can do. `names` are the critters and things around him, however this person calls them. */
-export function understand(text: string, names: { id: string; kind: "meet" | "use"; name: string }[]): { do: "tell" | "meet" | "use"; id: string } {
+export function understand(text: string, names: { id: string; kind: "meet" | "use"; name: string }[], habits: HabitId[] = []): { do: "tell" | "meet" | "use" | "habit"; id: string } {
   const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const said = plain(text);
   const whole = names.find((n) => said.includes(plain(n.name)));
   // "the fox" is enough when there's only one fox.
   const part = whole ?? names.find((n) => plain(n.name).split(/[\s'-]+/).some((w) => w.length > 2 && !["the", "une", "des", "los", "las", "del", "porch", "moon", "lune", "luna", "creek", "georgie"].includes(w) && new RegExp(`\\b${w.replace(/[^a-z0-9]/g, "")}s?\\b`).test(said)));
   if (part) return { do: part.kind, id: part.id };
+  const quirk = habits.find((id) => HABIT_ASK[id].test(text)) ?? (habits.length && /\b(habits?|your thing|h[aá]bitos?|costumbre|manies?|habitudes?)\b/i.test(text) ? "" : undefined);
+  if (quirk !== undefined) return { do: "habit", id: quirk };
   const hit = COMMANDS.find((c) => c.ask.test(text))?.id ?? MORE.find(([, r]) => r.test(text))?.[0];
   return { do: "tell", id: hit ?? "what" };
 }
@@ -208,7 +217,9 @@ export const MEANT: Record<string, string> = {
   "x:wheel": "He's checking his wheel's still there. Still there.",
 };
 const TOGETHER = ["Those two have a handshake now. Nobody showed me.", "Look at that. You'd think they grew up together.", "He saved that one a spot. He does it every day.", "Best friends, partner. He'd fight a snowman over it."];
+/** What Tyrone makes of a habit, going by how good he is at it. */
+const habitLine = (k: string) => { const id = k.slice(0, -1); return isHabit(id) ? HABITS[id].lines[Number(k.slice(-1)) as 0 | 1 | 2] : undefined; };
 /** The line for a key, or nothing. Best friends have their own. */
-export const meant = (key: string) => MEANT[key] ?? (key.startsWith("d:") ? (Math.random() < 0.5 ? TOGETHER[Math.floor(Math.random() * TOGETHER.length)] : MEANT[`c:${key.slice(2)}`]) : undefined) ?? "";
+export const meant = (key: string) => (key.startsWith("b:") ? habitLine(key.slice(2)) : MEANT[key]) ?? (key.startsWith("d:") ? (Math.random() < 0.5 ? TOGETHER[Math.floor(Math.random() * TOGETHER.length)] : MEANT[`c:${key.slice(2)}`]) : undefined) ?? "";
 /** For the tests: nobody and nothing goes without a line. */
 export const SPOKEN = CRITTERS.map((c) => `c:${c.id}`);

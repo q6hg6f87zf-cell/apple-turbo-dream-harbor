@@ -1,3 +1,4 @@
+import type { Quirk } from "../lib/home/habits";
 import type { Kit, Mini } from "../lib/home/shape";
 export type Move = "hop" | "spin" | "wave" | "roll" | "flip" | "dance" | "zoom" | "nod" | "nap";
 export type Stage = { wear(look: Mini): Promise<void>; act(move: Move): void; turn(yaw: number): void; setStill(on: boolean): void; /** One slow turn, ending face on. */ round(): void; dispose(): void };
@@ -7,3 +8,5 @@ export type PetStage = { wear(id: string, level: number): void; dispose(): void 
 export function makePetStage(canvas: HTMLCanvasElement, id: string, level: number, opts?: { calm?: boolean }): Promise<PetStage>;
 export function shootPet(id: string, level: number, px?: number, wanted?: () => boolean): Promise<string>;
 export function shootBag(kit: Kit, px?: number, wanted?: () => boolean): Promise<string>;
+/** Him in the middle of a habit. Five wide to four tall. */
+export function shootHabit(q: Quirk, look: Mini, px?: number, wanted?: () => boolean): Promise<string>;

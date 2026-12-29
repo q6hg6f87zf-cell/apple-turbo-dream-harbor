@@ -158,7 +158,7 @@ export function makeHouse(h) {
   // ---- out front ----
   { const g = new T.Group(), top = new T.Group(); porch(top, h, { trim, trimW, metal, black, live, lights, glow, roofM, stoneM, paint: skin('board', h.doorpaint), low: g }); lamps(['torches', 'path'].includes(h.lamps) ? g : top, h, { metal, black, live, lights }); lid.add(top); const y = bake(g); y.name = 'yard'; root.add(y); out.yard = y; const b = bake(lid); b.name = 'lid'; root.add(b); out.lid = b; }
   // ---- the light over the middle, on a chain that goes up into the rafters ----
-  { const g = new T.Group(); if (h.light !== 'bulbs') for (let i = 0; i < 26; i++) g.add(me(new T.TorusGeometry(.016, .005, 4, 8), black, 0, WH - .08 + i * .026, -.18, [0, (i % 2) * PI / 2, 0], [1, 1.35, 1])); overhead(g, h.light, { metal, black, live, lights }); const y = bake(g); y.name = 'beams'; out.room.add(y); }
+  { const g = new T.Group(); if (h.light !== 'bulbs') for (let i = 0; i < 26; i++) g.add(me(new T.TorusGeometry(.016, .005, 4, 8), black, 0, WH - .08 + i * .026, -.18, [0, (i % 2) * PI / 2, 0], [1, 1.35, 1])); overhead(g, h.light, { metal, black, live, lights }); const y = bake(g); y.name = 'beams'; out.room.add(y); out.beams = y; }
   root.traverse(o => { if (o.isMesh && o.material.transparent) o.castShadow = false; });
   /** `in` is what's under the lid. `near` is the walls between you and the room, which stay out of the way. */
   out.show = (inside, near = []) => { out.room.visible = inside; for (const [k, w] of Object.entries(out.walls)) w.g.visible = inside && !near.includes(k); };

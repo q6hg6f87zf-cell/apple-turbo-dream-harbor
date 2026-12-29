@@ -4,6 +4,7 @@
  */
 import type { Badge } from "./backdrop";
 import type { Shown } from "./garden";
+import type { Quirk } from "./habits";
 import { EMPTY_HOUSE, fitOut, readHouse, type House } from "./house";
 import { ROAD } from "./journey";
 import { CARD_SLOTS, CRITTERS, inSlot, critter, MINI_SLOTS, owns, PAGE_SLOTS, PORCH_SLOTS, type CardSlot, type MiniSlot, type PageSlot, type PorchSlot, type Stats } from "./goods";
@@ -126,10 +127,12 @@ export type Page = {
   kin?: Record<string, number>;
   username: string;
   /** Georgies stopping by today, and where yours is: here, at somebody else's, or not out. */
-  guests: { u: string; name: string; mini: Mini }[];
+  guests: { u: string; name: string; mini: Mini; habits?: Quirk[] }[];
   out: "" | "here" | "away";
   /** Where their Georgie's gone, if he's on a trip. */
   trip: string;
+  /** What their Georgie's in the habit of doing. Never where he got it. */
+  habits?: Quirk[];
   /** What's growing, for anybody dropping by. Nothing if there's no garden. */
   garden?: Shown | null;
   name: string;

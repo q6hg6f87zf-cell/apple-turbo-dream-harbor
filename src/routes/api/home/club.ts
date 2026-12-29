@@ -8,6 +8,8 @@ import { flower, MOST_SPOTS, VASE, type Tend } from "@/lib/home/garden";
 import { members } from "@/lib/home/guard.server";
 import { SKILLS } from "@/lib/home/growth";
 import { FIND_IDS } from "@/lib/home/journey";
+import { isHabit } from "@/lib/home/habits";
+import { tallyOf } from "@/lib/home/habits.server";
 import { LENGTHS } from "@/lib/home/trips";
 import { doIt, endGame, openMap, readPurse, scores, solveMap, startGame } from "@/lib/home/purse.server";
 
@@ -44,6 +46,7 @@ function readAct(b: Record<string, unknown>): Act | null {
   const find = FIND_IDS.find((k) => k === b.find);
   if (b.do === "treat" && find && typeof b.critter === "string") return { do: "treat", critter: b.critter, find };
   if (b.do === "way" && typeof b.i === "number") return { do: "way", i: Math.trunc(b.i), pick: b.pick === 1 ? 1 : 0 };
+  if (b.do === "habit" && isHabit(b.id)) return { do: "habit", id: b.id, ...(typeof b.off === "boolean" && { off: b.off }) };
   const skill = SKILLS.find((k) => k === b.skill);
   if (b.do === "learn" && skill) return { do: "learn", skill };
   return null;
@@ -57,6 +60,7 @@ export const Route = createFileRoute("/api/home/club")({
         const board = [...ARCADE, "map" as const].find((g) => g === q.get("scores"));
         if (board) return json(await scores(sql, me, board));
         if (q.has("map")) return json(await openMap(sql, me));
+        if (q.has("habits")) { const p = await readPurse(sql, me); return json({ tally: await tallyOf(sql, me, p.bag, p.facts) }); }
         const [{ bag, facts }, said] = await Promise.all([readPurse(sql, me), newest(sql)]);
         return json({ bag, facts, said });
       }),
@@ -72,6 +76,11 @@ export const Route = createFileRoute("/api/home/club")({
         if (body.do === "map" && typeof body.day === "string" && /^\d{4}-\d\d-\d\d$/.test(body.day)) {
           const r = await solveMap(sql, me, body.day, body.path);
           return r.ok ? json(r) : json({ error: r.error }, 409);
+        }
+        // They've turned up. The hour's theirs, everything else is counted here.
+        if (body.do === "around") {
+          const p = await readPurse(sql, me);
+          return back(await doIt(sql, me, { do: "around", hour: typeof body.hour === "number" ? Math.trunc(body.hour) : 12, tally: await tallyOf(sql, me, p.bag, p.facts) }));
         }
         const act = readAct(body);
         return act ? back(await doIt(sql, me, act)) : json({ error: "nothing to do" }, 400);

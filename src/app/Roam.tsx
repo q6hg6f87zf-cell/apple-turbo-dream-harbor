@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Act, Bag, Gave } from "../lib/home/bag";
 import { dayOf, specksFor } from "../lib/home/bag";
 import { glowOf, roomFor, spiritOf, type Fuel } from "../lib/home/dust";
+import { habitsShown } from "../lib/home/habits";
 import type { Mini } from "../lib/home/shape";
+import { homeDay } from "../lib/home/zone";
 import { Icon } from "./bits";
 import { poke, sound, speak } from "./chirps";
 import { tr } from "./lang";
@@ -57,7 +59,7 @@ export function Roam({ mini, bag, hidden, edit, still, live, calls, act, pour, t
       try {
         const { letLoose } = await import("./roaming");
         if (dead || !layer.current) return;
-        const read = (): Truth => { const a = at.current; const n = Date.now(); return { glow: glowOf(a.bag.fuel, n), live: a.live, calls: a.calls, specks: Math.max(0, specksFor(a.bag, n) - (a.bag.specks.day === dayOf(n) ? a.bag.specks.n : 0)), edit: a.edit, calm: a.calm }; };
+        const read = (): Truth => { const a = at.current; const n = Date.now(); return { glow: glowOf(a.bag.fuel, n), live: a.live, calls: a.calls, specks: Math.max(0, specksFor(a.bag, n) - (a.bag.specks.day === dayOf(n) ? a.bag.specks.n : 0)), edit: a.edit, calm: a.calm, habits: habitsShown(a.bag.habits, a.bag.bond, homeDay()) }; };
         mine = await letLoose(layer.current, {
           look: JSON.parse(worn.current) as Mini, read,
           tapped() {

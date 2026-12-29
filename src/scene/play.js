@@ -10,6 +10,7 @@ import { HX, HZ, LOT } from './house-size.js';
 import { ground, housed, makePlot, rim, shining, turn } from './plot.js';
 import { thing, THING } from './things.js';
 import { ready, warm } from './warm.js';
+import { whichHabit } from '../lib/home/habits';
 
 const TAU = PI * 2, V = (x, y, z) => new T.Vector3(x, y, z), mix = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), any = (a) => a[Math.floor(Math.random() * a.length)], rnd = (a, b) => a + Math.random() * (b - a);
 const near = (a, b) => ((b - a + PI) % TAU + TAU) % TAU - PI, ease = (k) => k * k * (3 - 2 * k), far2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -77,10 +78,12 @@ export async function makePlayground(canvas, opts) {
   const running = new Set();
   /** Runs a generator. It yields seconds to wait, or a question that ends the wait when it's true. */
   const play = (it, who) => { const s = { it, wait: 0, ask: null, who, over: 0 }; running.add(s); return s; };
-  const stopScript = () => { if (g.hiding) { g.hiding = false; on({ hiding: false }); } g.hidden = false; if (g.script) { running.delete(g.script); g.script = null; } g.tiltX = 0; g.spinY = 0; g.lift = 0; g.ride = null; g.pal = null; g.duo = 0; g.free = false; if (g.mini) { Object.assign(g.mini.pose, { lean: 0, nod: 0, turn: 0, squash: 0 }); g.mini.root.scale.setScalar(1); } for (const c of cast.values()) { c.busy = false; c.o.look = undefined; c.o.nod = 0; c.tip = 0; } for (const p of props) p.busy = 0; ball.held = false; rest2(); };
+  /** Whoever's in the middle of a habit stops, and their props go with them. */
+  const curtain = (m) => { m.cue = null; if (m.crowd) { for (const c of m.crowd) { c.watch = null; c.think = rnd(.4, 3); } m.crowd = null; } if (m.turn2) { running.delete(m.turn2); m.turn2 = null; } if (m.show) { m.show.stop(); m.show = null; } };
+  const stopScript = () => { curtain(g); if (g.hiding) { g.hiding = false; on({ hiding: false }); } g.hidden = false; if (g.script) { running.delete(g.script); g.script = null; } g.tiltX = 0; g.spinY = 0; g.lift = 0; g.ride = null; g.pal = null; g.duo = 0; g.free = false; if (g.mini) { Object.assign(g.mini.pose, { lean: 0, nod: 0, turn: 0, squash: 0 }); g.mini.root.scale.setScalar(1); } for (const c of cast.values()) { c.busy = false; c.o.look = undefined; c.o.nod = 0; c.tip = 0; } for (const p of props) p.busy = 0; ball.held = false; rest2(); };
   /** How much Moon Dust he's got in him. With none he's asleep where he stands, and whatever he's asked, it's dust he needs. */
   const dusty = (k) => { const was = g.out; g.glow = k; g.out = k <= 0; g.mini?.dust(k, true); if (g.out && !was) { stopScript(); g.goal = null; g.follow = false; } if (g.out) g.mini?.face('off'); else if (was) { g.mini?.face(''); act(function* () { yield* turnTo(g, toCam(), .4); feel('wide', 1.2); g.mini.act('hop'); say('wow', ''); yield 1.2; g.mini.act('wave'); yield 1; }(), ''); } };
-  const act = (gen, name = '') => { if (g.out) { if (name && name !== 'walk') on({ asleep: true }); return null; } stopScript(); g.goal = null; g.doing = name; g.script = play(gen, 'g'); on({ busy: name }); return g.script; };
+  const act = (gen, name = '') => { g.watch = null; if (g.out) { if (name && name !== 'walk') on({ asleep: true }); return null; } stopScript(); g.goal = null; g.doing = name; g.script = play(gen, 'g'); on({ busy: name }); return g.script; };
   function tick(dt) { for (const s of [...running]) { s.over += dt; if (s.wait > 0) { s.wait -= dt; continue; } if (s.ask && !s.ask(dt) && s.over < 14) continue; s.ask = null; s.over = 0; const r = s.it.next(); if (r.done) { running.delete(s); if (g.script === s) { g.script = null; g.doing = ''; g.idle = rnd(2, 5); feel(''); on({ busy: '' }); } } else if (typeof r.value === 'number') s.wait = r.value; else s.ask = r.value; } }
   const feel = (kind, secs = 0) => { g.mini?.face(kind); g.until = secs ? t + secs : 0; };
   const say = (mood, line, who = 'georgie') => on({ say: line ?? '', mood, who });
@@ -242,7 +245,7 @@ export async function makePlayground(canvas, opts) {
   /** Whatever was only there for the two of them goes away again, and everybody's back on the ground. */
   let camp = null;
   const douse = () => { if (!camp) return; const c = camp; camp = null; scene.remove(c.o); glowing = glowing.filter(q => q !== c.q); scrap(c.o); };
-  const rest2 = () => { douse(); for (const q of guests) { if (!q.busy) continue; q.busy = false; q.free = false; q.lift = 0; q.tiltX = 0; q.goal = null; q.think = rnd(1.5, 4); Object.assign(q.mini.pose, { lean: 0, nod: 0, turn: 0, squash: 0 }); q.mini.face(''); } if (ball.toy) { ball.toy = false; ball.position.y = -9; } };
+  const rest2 = () => { douse(); for (const q of guests) { if (!q.busy || q.turn2) continue; q.busy = false; q.free = false; q.lift = 0; q.tiltX = 0; q.goal = null; q.think = rnd(1.5, 4); Object.assign(q.mini.pose, { lean: 0, nod: 0, turn: 0, squash: 0 }); q.mini.face(''); } if (ball.toy) { ball.toy = false; ball.position.y = -9; } };
   /** Both of them roll to where they're wanted, at the same time, then turn to face each other. */
   function* pair(q, a, b, speed = 2.1) { q.goal = { x: b.x, z: b.z, near: .1 }; q.speed = speed; q.stuck = 0; yield* goTo(g, a.x, a.z, { near: .1, speed }); yield () => !q.goal; yield* facing(q); }
   /** At each other, but turned out a bit, the way actors stand, so there's a face to see. */
@@ -303,11 +306,38 @@ export async function makePlayground(canvas, opts) {
     },
   };
   /** Starts one of them. `seed` is the same number on every phone, so everybody sees the same ending. */
-  const together = (kind, u, seed) => { const q = guests.find(q => q.u === u); if (!q || g.away || editing || !ROMP[kind]) return false; const h = (Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) >>> 0) / 4294967296; return Boolean(act(function* () { q.busy = true; q.goal = null; g.pal = q; g.duo = kind === 'race' ? 3.6 : 1; if (g.in) yield* walkOut(); if (q.in) yield* pass(q, false); yield* ROMP[kind](q, h); g.pal = null; g.duo = 0; rest2(); on({ romped: kind }); }(), `romp:${kind}`)); };
+  const together = (kind, u, seed) => { const q = guests.find(q => q.u === u); if (!q || g.away || editing || !ROMP[kind]) return false; const h = (Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) >>> 0) / 4294967296; return Boolean(act(function* () { curtain(q); q.free = false; q.busy = true; q.goal = null; g.pal = q; g.duo = kind === 'race' ? 3.6 : 1; if (g.in) yield* walkOut(); if (q.in) yield* pass(q, false); yield* ROMP[kind](q, h); g.pal = null; g.duo = 0; rest2(); on({ romped: kind }); }(), `romp:${kind}`)); };
+
+  // ---- habits ----
+  /** The emptiest bit of floor there is for one, wherever he happens to be. */
+  const stage = (m) => {
+    if (!m.in) { const f = floorFor(1.1).at; return Math.hypot(f.x - m.x, f.z - m.z) < 2.6 || m === g ? f : { x: m.x, z: m.z }; }
+    let best = { x: LOT.x, z: LOT.z + .5 }, bd = 1e9; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const x = LOT.x + i * .55, z = LOT.z + j * .55; if (nest.blocks(x, z, m.r)) continue; let n = Math.hypot(x - m.x, z - m.z) * .15; for (const [a, b] of [[.7, 0], [-.7, 0], [.6, .5], [-.6, .5], [0, .8], [0, -.5]]) if (Math.abs(x + a - LOT.x) > HX - .1 || Math.abs(z + b - LOT.z) > HZ - .1 || nest.blocks(x + a, z + b, .12)) n++; const c = toCam(), l = Math.hypot(c.x - x, c.z - z) || 1; for (const e of [.5, .9, 1.3, 1.7]) if (nest.blocks(x + (c.x - x) / l * e, z + (c.z - z) / l * e, .2)) n += 1.4; if (n < bd) { bd = n; best = { x, z }; } } return best;
+  };
+  /** Everybody else gets out of the way and finds somewhere to watch from: round the back and down the sides, so he's never stood behind anybody. */
+  const gather2 = (m, f) => {
+    const c0 = toCam(), face2 = Math.atan2(c0.x - f.x, c0.z - f.z), here = [...cast.values(), ...guests, ...(m === g || g.script || g.away || g.out ? [] : [g])].filter(c => c !== m && !c.busy && Boolean(c.in) === Boolean(m.in)), D = m.in ? 1.45 : 2.05, spots = [];
+    for (let i = 0; i < 15; i++) { const a = face2 + PI + (i - 7) / 7 * 1.5, d = D * (1 - .16 * Math.cos((i - 7) / 7 * 1.5)), x = f.x + Math.sin(a) * d, z = f.z + Math.cos(a) * d, ok = m.in ? Math.abs(x - LOT.x) < HX - .4 && Math.abs(z - LOT.z) < HZ - .4 && !nest.blocks(x, z, .25) : !blocked(x, z, .28) && !housed(x, z, .4) && Math.hypot(x, z) < rim(Math.atan2(z, x)) * .85; if (ok) spots.push({ x, z }); }
+    m.crowd = []; for (const c of here.sort((a, b) => far2(a, f) - far2(b, f))) { let k = -1, bd = 1e9; spots.forEach((q, i) => { const d = Math.hypot(q.x - c.x, q.z - c.z); if (d < bd) { bd = d; k = i; } }); const q = spots[k]; if (!q) break; for (let i = spots.length - 1; i >= 0; i--) if (Math.hypot(spots[i].x - q.x, spots[i].z - q.z) < .62) spots.splice(i, 1); c.watch = f; c.calm = 0; c.inPond = null; c.goal = { ...q, near: .16 }; c.speed = clamp(bd * 1.1, 1.3, 3); c.stuck = 0; m.crowd.push(c); }
+  };
+  /** One of them, from start to finish. Only ever one going at a time, so there's one thing to look at. */
+  function* habit(m, q) {
+    const f = stage(m); gather2(m, f); yield* goTo(m, f.x, f.z, { near: .12, speed: 1.9 }); yield* turnTo(m, toCam(), .35); if (onstage()) return curtain2(m); let p = null, failed = false; const his = m === g, cue = m.cue = {};
+    // It's all got ready out of sight, so nothing stutters once it's started.
+    void import('./habits.js').then(async (h) => { const got = await h.perform(q.id, { mini: m.mini, look: m.wears, skill: q.k, pal: q.pal, px: U.px, hear: k => { if (Boolean(m.in) === view.in) on({ hear: k }); }, say: (mood, first) => { if (Boolean(m.in) === view.in) on({ say: first ? `b:${q.id}${q.k}` : '', mood, who: 'georgie' }); } }); if (dead || m.cue !== cue) return got.stop(); got.set.visible = false; scene.add(got.set); m.show = got; await ready(gl, scene, cam, got.all, 1200); if (dead || got.done) return got.stop(); got.set.visible = true; p = got; }).catch((e) => { failed = true; on({ broke: e }); });
+    yield () => p || failed; if (!p) { m.show?.stop(); m.show = null; return curtain2(m); } const y = m.yaw; p.set.position.set(m.x, ground(m.x, m.z), m.z); p.set.rotation.y = y; p.on = true; m.free = true; if (his) on({ habit: q.id });
+    for (let end = false; !end;) { let k = 0; yield (dt) => { k += dt; end = p.step(dt); return end || k > 8; }; }
+    m.show = null; m.free = false; m.did = q.id; curtain2(m); if (his) on({ habit: '' });
+  }
+  /** Show's over. They wander off when they feel like it. */
+  const curtain2 = (m) => { if (!m.crowd) return; for (const c of m.crowd) { c.watch = null; c.think = rnd(.4, 3); if (Math.random() < .5) c.party = 1; } m.crowd = null; };
+  const onstage = () => [g, ...guests].some(m => m.show);
+  const pickOne = (m) => m.quirks?.length ? whichHabit(m.quirks, hourNow(), m.did ?? '', Math.random) : null;
 
   /** Left to himself he gets up to things. The longer nobody's touched anything, the sleepier he gets. */
   function ponder() {
     if (g.follow) { const f = far2(g, cen); if (f > .9) { g.speed = 1.6 + f * .5; g.goal = { x: cen.x, z: cen.z, near: .5 }; } g.idle = .25; return; }
+    if (t > (g.next2 ?? 14) && !onstage()) { const q = pickOne(g); if (q) { g.next2 = t + rnd(34, 70); return act(habit(g, q), `habit:${q.id}`); } }
     g.quiet += 1; const r = Math.random(), free = [...cast.values()].filter(c => !c.busy && Boolean(c.in) === Boolean(g.in));
     if (g.quiet > 13 && r < .3) return act(CMD.nap(), 'nap');
     if (g.in) { const all = nest.pieces().filter(q => !q.spec.chest); if (r < .5 && all.length) return act(dwell(any(all)), ''); if (r < .62) return act(CMD.lens(), ''); g.speed = rnd(.9, 1.6); g.goal = { x: LOT.x + rnd(-1.5, 1.5), z: LOT.z + rnd(-1.5, 1.6) }; g.idle = rnd(3, 7); return; }
@@ -319,13 +349,13 @@ export async function makePlayground(canvas, opts) {
   }
 
   // ---- the camera ----
-  const eye = { yaw: .22, pitch: .24, dist: opts.dist ?? 6.6, ty: 0, vy: 0, vp: 0 }, cen = V(0, 0, .8); let room = 0, low = 0, editing = false, sel = -1, touched = 0;
+  const eye = { yaw: .22, pitch: .24, dist: opts.dist ?? 6.6, ty: 0, vy: 0, vp: 0 }, cen = V(0, 0, .8); let room = 0, shown = 0, low = 0, editing = false, sel = -1, touched = 0;
   const ringM = new T.Mesh(new T.RingGeometry(.92, 1, 48).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: .95, depthWrite: false, toneMapped: false })); ringM.visible = false; ringM.renderOrder = 4; const tapRing = new T.Mesh(new T.RingGeometry(.8, 1, 40).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: '#fff3da', transparent: true, opacity: 0, depthWrite: false, toneMapped: false })); tapRing.renderOrder = 4; scene.add(ringM, tapRing);
   const aimed = V(0, .5, .8), posn = V(0, 0, 0), toward = V(0, 0, 0);
   function look(dt) {
-    room = mix(room, g.pal && !editing ? (g.duo ? g.duo - 1 : 1.2) + clamp(far2(g, g.pal) - .9, 0, 3) * .55 : 0, 1 - Math.exp(-dt * 2)); const inn = view.in, tall = W < H ? clamp(H / W * (inn ? .74 : .58), 1, inn ? 1.7 : 1.35) : 1, d = (eye.dist + (inn ? Math.min(room, 1) : room)) * tall, k = 1 - Math.exp(-dt * (editing ? 3 : 2.6));
-    if (inn) { const q = piece && nest.center(piece), who = editing ? (q ? { x: mix(LOT.x, q.x, .4), z: mix(LOT.z, q.z, .4) } : { x: LOT.x, z: LOT.z }) : g.away || !g.in ? { x: LOT.x, z: LOT.z } : { x: mix(LOT.x, g.x, .5), z: mix(LOT.z, g.z, .5) }; cen.x = mix(cen.x, who.x, k); cen.z = mix(cen.z, who.z, k); cen.y = mix(cen.y, LOT.y + .55, k); }
-    else { const who = editing === 'house' ? { x: LOT.x, z: LOT.z + 1.2 } : editing ? (sel >= 0 && props[sel] ? spotOf(props[sel]) : { x: 0, z: 0 }) : g.away || g.in ? { x: 0, z: 0 } : g.pal ? { x: (g.x + g.pal.x) / 2, z: (g.z + g.pal.z) / 2 } : g, f = editing === 'house' ? 1 : editing ? .5 : .82; if (!g.follow || editing) { cen.x = mix(cen.x, who.x * f, k); cen.z = mix(cen.z, who.z * f, k); } cen.y = mix(cen.y, editing === 'house' ? 1.75 : .5 + (editing ? 0 : g.lift * .55), k); }
+    shown = mix(shown, g.show?.on && !editing ? 1 : 0, 1 - Math.exp(-dt * 2)); nest.raise(view.in ? shown : 0); room = mix(room, g.show?.on && !editing ? 1.15 : g.pal && !editing ? (g.duo ? g.duo - 1 : 1.2) + clamp(far2(g, g.pal) - .9, 0, 3) * .55 : 0, 1 - Math.exp(-dt * 2)); const inn = view.in, tall = W < H ? clamp(H / W * (inn ? .74 : .58), 1, inn ? 1.7 : 1.35) : 1, d = (inn ? eye.dist * (1 - .3 * shown) + Math.min(room, 1) * (1 - shown) : eye.dist + room) * tall, k = 1 - Math.exp(-dt * (editing ? 3 : 2.6));
+    if (inn) { const q = piece && nest.center(piece), who = editing ? (q ? { x: mix(LOT.x, q.x, .4), z: mix(LOT.z, q.z, .4) } : { x: LOT.x, z: LOT.z }) : g.away || !g.in ? { x: LOT.x, z: LOT.z } : { x: mix(LOT.x, g.x, .5 + .42 * shown), z: mix(LOT.z, g.z, .5 + .42 * shown) }; cen.x = mix(cen.x, who.x, k); cen.z = mix(cen.z, who.z, k); cen.y = mix(cen.y, LOT.y + .55, k); }
+    else { const who = editing === 'house' ? { x: LOT.x, z: LOT.z + 1.2 } : editing ? (sel >= 0 && props[sel] ? spotOf(props[sel]) : { x: 0, z: 0 }) : g.away || g.in ? { x: 0, z: 0 } : g.pal ? { x: (g.x + g.pal.x) / 2, z: (g.z + g.pal.z) / 2 } : g, f = editing === 'house' ? 1 : editing ? .5 : .82; if (!g.follow || editing) { cen.x = mix(cen.x, who.x * f, k); cen.z = mix(cen.z, who.z * f, k); } cen.y = mix(cen.y, editing === 'house' ? 1.75 : .5 + (editing ? 0 : g.show?.on ? .42 - (opts.up ?? 0) * 1.2 : g.lift * .55), k); }
     if (!hold.size) { eye.yaw += eye.vy * dt; eye.pitch += eye.vp * dt; eye.vy *= Math.exp(-dt * 4); eye.vp *= Math.exp(-dt * 4); }
     if (!inn) eye.yaw = clamp(eye.yaw, -1.3, 1.3); eye.pitch = clamp(eye.pitch, inn ? .2 : .07, inn ? 1.2 : .95); const y = eye.yaw + (still || !sway ? 0 : Math.sin(t * .11) * .05), p = eye.pitch;
     posn.set(cen.x + Math.sin(y) * Math.cos(p) * d, cen.y + Math.sin(p) * d, cen.z + Math.cos(y) * Math.cos(p) * d); low = mix(low, editing ? -d * .1 : opts.scrolls ? 0 : H < 420 ? -d * .13 : W < H ? -d * .08 : -d * .03, k); toward.set(cen.x, cen.y + .12 + low + (inn ? 0 : (opts.up ?? 0) + (nest.on && !editing ? .62 : 0)), cen.z);
@@ -371,20 +401,22 @@ export async function makePlayground(canvas, opts) {
   function animals(dt) {
     for (const c of cast.values()) {
       const o = c.o; c.calm = Math.max(0, (c.calm ?? 0) - dt); c.party = Math.max(0, (c.party ?? 0) - dt);
-      if (!c.busy && !c.goal && !c.calm && !editing) { c.think -= dt; if (c.think < 0) { c.think = rnd(3, 9); const pond = o.swim && props.find(p => p.k === 'pond'), best = c.pal; if (c.in) { c.goal = { x: LOT.x + rnd(-1.7, 1.7), z: LOT.z + rnd(-1.7, 1.7) }; c.speed = rnd(.6, 1.1); c.inPond = null; } else if (best && !g.in && far2(c, g) > 1.8) { c.goal = { x: g.x + rnd(-.9, .9), z: g.z + rnd(-.9, .9), near: .5 }; c.speed = 1.5; } else if (Math.random() < .72) { const a = rnd(0, TAU), d = rnd(.8, 4.1), q = pond ? spotOf(pond) : { x: 0, z: 0 }, w = pond ? .5 : 1; c.goal = { x: q.x * (pond ? 1 : 0) + Math.cos(a) * d * (pond ? .18 : 1), z: q.z * (pond ? 1 : 0) + Math.sin(a) * d * (pond ? .16 : .9) }; c.speed = (o.dart || c.k === 'tiger-beetle' ? 4.5 : o.fly ? .8 : c.k === 'porcupine' || c.k === 'bull-moose' ? .5 : .8) * rnd(.8, 1.3) * w; c.inPond = pond; } } }
+      if (c.watch && !c.goal) c.yaw += near(c.yaw, Math.atan2(c.watch.x - c.x, c.watch.z - c.z)) * Math.min(1, dt * 5); if (!c.busy && !c.goal && !c.calm && !editing && !c.watch) { c.think -= dt; if (c.think < 0) { c.think = rnd(3, 9); const pond = o.swim && props.find(p => p.k === 'pond'), best = c.pal; if (c.in) { c.goal = { x: LOT.x + rnd(-1.7, 1.7), z: LOT.z + rnd(-1.7, 1.7) }; c.speed = rnd(.6, 1.1); c.inPond = null; } else if (best && !g.in && far2(c, g) > 1.8) { c.goal = { x: g.x + rnd(-.9, .9), z: g.z + rnd(-.9, .9), near: .5 }; c.speed = 1.5; } else if (Math.random() < .72) { const a = rnd(0, TAU), d = rnd(.8, 4.1), q = pond ? spotOf(pond) : { x: 0, z: 0 }, w = pond ? .5 : 1; c.goal = { x: q.x * (pond ? 1 : 0) + Math.cos(a) * d * (pond ? .18 : 1), z: q.z * (pond ? 1 : 0) + Math.sin(a) * d * (pond ? .16 : .9) }; c.speed = (o.dart || c.k === 'tiger-beetle' ? 4.5 : o.fly ? .8 : c.k === 'porcupine' || c.k === 'bull-moose' ? .5 : .8) * rnd(.8, 1.3) * w; c.inPond = pond; } } }
       c.free = (Boolean(o.fly) && !c.in) || c.busy; step(c, dt);
       const water = o.swim && c.inPond, y = ground(c.x, c.z) + (water ? .12 : o.fly ?? 0) + c.lift + (c.party ? Math.abs(Math.sin(t * 7 + c.x)) * .14 : 0); c.y = mix(c.y ?? y, y, Math.min(1, dt * 10)); o.root.position.set(c.x, c.y, c.z); o.root.rotation.set(0, c.yaw + (c.party ? Math.sin(t * 3.5 + c.z) * .5 : 0), c.tip ?? 0); if (water) o.root.scale.setScalar(.72); else o.root.scale.setScalar(1);
       o.step(t + c.off, dt, c.go);
     }
-    for (const q of guests) { q.think -= dt; if (!q.busy && !q.goal && q.think < 0 && !editing) { q.think = rnd(4, 9); if (Math.random() < .55) { const a = rnd(0, TAU), d = rnd(1, 3.6); q.goal = q.in ? { x: LOT.x + rnd(-1.6, 1.6), z: LOT.z + rnd(-1.6, 1.6) } : { x: Math.cos(a) * d, z: Math.sin(a) * d * .9 }; q.speed = 1.1; } else q.mini.act(any(['wave', 'hop', 'spin', 'nod', 'dance'])); } step(q, dt); q.mini.root.position.set(q.x, ground(q.x, q.z) + q.lift, q.z); q.mini.root.rotation.set(q.tiltX ?? 0, q.yaw, 0, 'YXZ'); if (!q.busy) q.mini.pose.lean = q.bank ?? 0; q.mini.roll = q.go * 9; q.mini.step(t + q.off); }
+    for (const q of guests) { q.think -= dt; if (q.watch && !q.goal && !q.busy) { q.yaw += near(q.yaw, Math.atan2(q.watch.x - q.x, q.watch.z - q.z)) * Math.min(1, dt * 5); if (q.think < 0) { q.think = rnd(3, 6); q.mini.act(any(['nod', 'hop'])); } } else if (!q.busy && !q.goal && q.think < 0 && !editing) { q.think = rnd(4, 9); const h = !onstage() && t > (q.next2 ??= t + rnd(6, 24)) && Boolean(q.in) === view.in && pickOne(q); if (h) { q.next2 = t + rnd(50, 95); q.busy = true; q.turn2 = play(function* () { yield* habit(q, h); q.turn2 = null; q.busy = false; q.lift = 0; Object.assign(q.mini.pose, { lean: 0, nod: 0, turn: 0, squash: 0 }); }(), 'q'); } else if (Math.random() < .55) { const a = rnd(0, TAU), d = rnd(1, 3.6); q.goal = q.in ? { x: LOT.x + rnd(-1.6, 1.6), z: LOT.z + rnd(-1.6, 1.6) } : { x: Math.cos(a) * d, z: Math.sin(a) * d * .9 }; q.speed = 1.1; } else q.mini.act(any(['wave', 'hop', 'spin', 'nod', 'dance'])); } step(q, dt); q.mini.root.position.set(q.x, ground(q.x, q.z) + q.lift, q.z); q.mini.root.rotation.set(q.tiltX ?? 0, q.yaw, 0, 'YXZ'); if (!q.busy) q.mini.pose.lean = q.bank ?? 0; q.mini.roll = q.go * 9; if (q.show?.on) acting(q); q.mini.step(t + q.off); }
   }
+  /** Where he's stood in the middle of a habit: on his own little stage, facing whoever was watching when it started. */
+  function acting(m) { const p = m.show, o = p.off, y = p.set.rotation.y, s = Math.sin(y), c = Math.cos(y), q = m.mini.root; q.position.set(p.set.position.x + o.x * c + o.z * s, p.set.position.y + o.y, p.set.position.z - o.x * s + o.z * c); q.rotation.set(o.tilt, y + o.yaw, o.roll, 'YXZ'); m.mini.roll = p.rolling; }
   function georgie(dt) {
     const m = g.mini; if (!m) return; m.root.visible = !g.away; if (g.away) { U.gp.value.set(99, 0, 99); return; }
-    if (!g.script && !g.goal && !editing && !g.out) { g.idle -= dt; if (g.idle < 0) { g.idle = rnd(2.5, 6); ponder(); } }
+    if (g.watch && !g.goal && !g.script) g.yaw += near(g.yaw, Math.atan2(g.watch.x - g.x, g.watch.z - g.z)) * Math.min(1, dt * 5); if (!g.script && !g.goal && !editing && !g.out && !g.watch) { g.idle -= dt; if (g.idle < 0) { g.idle = rnd(2.5, 6); ponder(); } }
     if (g.until && t > g.until) { m.face(''); g.until = 0; }
     step(g, dt); if (g.ride) { g.x = g.ride.x; g.z = g.ride.z; g.yaw = g.ride.yaw; g.lift = .72 + Math.abs(Math.sin(t * 11)) * .03; }
     m.root.position.set(g.x, ground(g.x, g.z) + g.lift, g.z); m.root.rotation.set(g.tiltX, g.yaw + g.spinY, 0, 'YXZ'); m.roll = g.go * 9; if (g.go > .1 && !g.script) m.pose.lean = g.bank ?? 0; else if (!g.script) m.pose.lean = mix(m.pose.lean, g.out ? .2 : 0, Math.min(1, dt * 6)); if (g.go > .1) m.pose.nod = mix(m.pose.nod, .1 * g.go, Math.min(1, dt * 5)); else if (!g.script) m.pose.nod = mix(m.pose.nod, g.out ? .16 : 0, Math.min(1, dt * 5));
-    m.ant.rotation.x = -g.go * .22 + Math.sin(t * 6) * .04 * (1 + g.go); m.step(t); U.gp.value.set(g.x, 0, g.z);
+    if (g.show?.on) acting(g); else m.ant.rotation.x = -g.go * .22 + Math.sin(t * 6) * .04 * (1 + g.go); m.step(t); U.gp.value.set(g.x, 0, g.z);
     if (ball.held) { const a = g.yaw; ball.position.set(g.x + Math.sin(a) * .34, ground(g.x, g.z) + .34 + g.lift, g.z + Math.cos(a) * .34); }
   }
   function lampsOn() {
@@ -425,24 +457,26 @@ export async function makePlayground(canvas, opts) {
   let coming = 0;
   const api = {
     /** The whole look: place, border, sky, weather, things, who's out, how he's dressed. Only what changed is rebuilt. */
-    async set({ look: l, herd: h = [], visitors = [], pals = [], away = false, kin = {}, glow }) {
+    async set({ look: l, herd: h = [], visitors = [], pals = [], away = false, kin = {}, glow, habits = [] }) {
+      g.quirks = habits;
       if (glow !== undefined && glow !== g.glow) dusty(glow);
       if (away !== g.away) { g.away = away; stopScript(); g.goal = null; g.follow = false; }
       const turn = ++coming, first = !g.mini, home = opts.houseless ? null : l.home; wearing = l.mini; deepNow = home?.on ? deepOf(home) : 0; if (!home?.on && view.in) jump(false); const jobs = [new Promise(ok => { plot.set({ place: l.porch.place, border: l.porch.border, air: l.porch.air, sky: l.sky, lot: home?.on ? { deep: deepNow } : null }, ok); air = l.porch.air; const c0 = l.clock ?? NIGHT; if (first) hour = c0.mode === 'real' ? hourNow() : c0.hour; clock = c0; setTimeout(ok, first ? 3500 : 1); })];
       if (piece) hold2(null); const kept2 = nest.house === home ? null : nest.set(home); if (kept2) jobs.push(kept2);
-      if (same(l.mini) !== g.look) { g.look = same(l.mini); g.top = l.mini.top; jobs.push(makeMini(l.mini).then(m => { if (dead || turn !== coming) return m.dispose(); m.root.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; }); if (g.mini) { scene.remove(g.mini.root); g.mini.dispose(); } g.mini = m; if (g.glow !== undefined) { m.dust(g.glow, true); if (g.out) m.face('off'); } m.root.visible = !away; scene.add(m.root); })); }
+      if (same(l.mini) !== g.look) { g.look = same(l.mini); g.top = l.mini.top; g.wears = l.mini; jobs.push(makeMini(l.mini).then(m => { if (dead || turn !== coming) return m.dispose(); if (g.show) stopScript(); m.root.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; }); if (g.mini) { scene.remove(g.mini.root); g.mini.dispose(); } g.mini = m; if (g.glow !== undefined) { m.dust(g.glow, true); if (g.out) m.face('off'); } m.root.visible = !away; scene.add(m.root); })); }
       const k = h.slice(0, 7).map(id => `${id}${kin[id] ?? 1}`).join(); if (k !== herd) { herd = k; const was = new Map(); for (const [id, c] of cast) if (!h.includes(id) || c.o.level !== (kin[id] ?? 1)) { scene.remove(c.o.root); scrap2(c.o.root); cast.delete(id); if (h.includes(id)) was.set(id, c); } h.slice(0, 7).forEach((id, i) => { if (cast.has(id)) return; const o = critter3d(id, kin[id] ?? 1, easy ? 0 : 5); if (!o) return; if (bald) shorn(o.root, true); const a = i * 2.4 + .8; const c = Object.assign(mover(Math.cos(a) * 2.4, Math.sin(a) * 2.1, rnd(0, 6)), { k: id, o, off: i * 3.7, think: rnd(.5, 4), r: o.r }); const old = was.get(id); if (old) { c.x = old.x; c.z = old.z; c.yaw = old.yaw; c.party = 3; } cast.set(id, c); scene.add(o.root); if (first) arrive(o.root); }); }
       for (const [id, c] of cast) c.pal = pals.includes(id);
       const want = same(l.things); if (want !== same(plain()) && want !== same(list)) { list = l.things; for (const p of props.splice(0)) { scene.remove(p.o); scrap(p.o); } sel = -1; for (const q of l.things) { const p = put(q); if (p && first) arrive(p.o); } light3(); } else for (const p of props) seat(p, p.o.position.x, p.o.position.z);
       const vs = same(visitors.slice(0, 3).map(v => [v.u, v.mini])); if (vs !== api.vs) {
         api.vs = vs; const come = visitors.slice(0, 3), kept = new Map(guests.splice(0).map(q => [q.u, q]));
         for (const v of come) { const q = kept.get(v.u); if (q && q.look === same(v.mini)) { guests.push(q); kept.delete(v.u); } }
-        for (const q of kept.values()) { if (g.pal === q) stopScript(); scene.remove(q.mini.root); q.mini.dispose(); q.tag?.remove(); }
+        for (const q of kept.values()) { curtain(q); if (g.pal === q) stopScript(); scene.remove(q.mini.root); q.mini.dispose(); q.tag?.remove(); }
         come.forEach((v, i) => { if (guests.some(q => q.u === v.u)) return; const was = kept.get(v.u); jobs.push(makeMini(v.mini).then(m => { if (dead || api.vs !== vs) return m.dispose(); m.root.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
           // Anybody who turns up while you're watching rolls in from the edge. Everybody else has been here a while.
-          const a = first || was ? 2.2 + i * 1.9 : .9 + i * .6, d = first || was ? 2.2 : rim(a) * .84, q = Object.assign(mover(was?.x ?? Math.cos(a) * d, was?.z ?? Math.sin(a) * d * (first ? .9 : 1)), { mini: m, u: v.u, look: same(v.mini), off: i * 5.1, think: rnd(1, 5) }); if (opts.tags && v.name) { q.tag = document.createElement('b'); q.tag.translate = false; q.tag.textContent = v.name; opts.tags.append(q.tag); } guests.push(q); scene.add(m.root);
+          const a = first || was ? 2.2 + i * 1.9 : .9 + i * .6, d = first || was ? 2.2 : rim(a) * .84, q = Object.assign(mover(was?.x ?? Math.cos(a) * d, was?.z ?? Math.sin(a) * d * (first ? .9 : 1)), { mini: m, u: v.u, look: same(v.mini), wears: v.mini, quirks: v.habits, off: i * 5.1, think: rnd(1, 5) }); if (opts.tags && v.name) { q.tag = document.createElement('b'); q.tag.translate = false; q.tag.textContent = v.name; opts.tags.append(q.tag); } guests.push(q); scene.add(m.root);
           if (!first && !was) { q.goal = { x: q.x * .35, z: q.z * .35 + .5, near: .2 }; q.speed = 1.9; on({ hear: 'whoosh' }); if (!g.script && !g.away) act(function* () { feel('wide'); yield* turnTo(g, q, .3); yield () => !q.goal; yield* facing(q); feel('happy'); say('hello'); g.mini.act('wave'); q.mini.act('hop'); yield 1.4; }(), ''); } })); });
       }
+      for (const v of visitors) { const q = guests.find(q => q.u === v.u); if (q) q.quirks = v.habits; }
       await Promise.all(jobs); if (dead) return; if (first) {
         // The phone gets its drawing instructions ready in the background, so the page still answers while it does.
         fit(ratio); if (!await warm(gl, scene, cam, { stop: () => dead })) return;
@@ -452,6 +486,8 @@ export async function makePlayground(canvas, opts) {
     },
     /** One of the things he knows how to do. */
     tell(c, a) { if (g.away) return; g.quiet = 0; touched = t; if (g.in && ['fetch', 'hide', 'gather', 'fireworks'].includes(c)) { act(function* () { yield* walkOut(); yield* CMD[c](a); }(), c); return; } if (g.hidden && c !== 'hide') g.hidden = false; if (!CMD[c]) c = 'what'; if (c !== 'stay' && c !== 'follow' && c !== 'boop') g.follow = false; act(CMD[c](a), c); },
+    /** One of his habits, right now. With nothing asked for he picks. */
+    habit(id) { const q = id ? (g.quirks ?? []).find(q => q.id === id) : pickOne(g); if (!q || g.away || editing) return null; if (g.out) { on({ asleep: true }); return null; } g.quiet = 0; touched = t; g.follow = false; for (const m of guests) if (m.turn2) { curtain(m); m.busy = m.free = false; } g.next2 = t + rnd(40, 70); act(habit(g, q), `habit:${q.id}`); return q.id; },
     meet(id, best = false) { const c = cast.get(id); if (!c || g.away) return; g.quiet = 0; act(function* () { if (Boolean(c.in) !== Boolean(g.in)) { if (g.in) yield* walkOut(); else { c.busy = true; yield* pass(c, false); c.busy = false; } } yield* meet(c, best || c.pal); }(), id); on({ meet: id }); },
     /** Two of them at once: what, whose Georgie it's with, and the number that settles who wins. */
     romp: together,
@@ -459,7 +495,7 @@ export async function makePlayground(canvas, opts) {
     /** In through the door, or back out. He walks it if he's home and awake. Otherwise the lid just comes off. */
     inside(yes) { if (!nest.on || editing || view.in === yes) return; g.quiet = 0; touched = t; if (g.away || g.out || g.hidden || still) return jump(yes); act(yes ? walkIn() : walkOut(), yes ? 'in' : 'out'); },
     /** Doing up the house. `where` is 'house' for the outside and true for whatever side of the door you're on. */
-    doUp(where) { stopScript(); g.goal = null; for (const m of [...cast.values(), ...guests]) m.goal = null; const inn = where === 'in'; if (where && view.in !== inn) jump(inn); editing = where ? (inn ? true : 'house') : false; hold2(null); sel = -1; nest.edit(Boolean(where) && inn); if (where === 'out') Object.assign(eye, { yaw: .5, pitch: .16, dist: 10.6 }); else if (inn) Object.assign(eye, { pitch: .72, dist: 9.6 }); else if (!where) { if (view.in) eye.dist = 8.2; else Object.assign(eye, { yaw: .22, pitch: .3, dist: 6.6 }); } },
+    doUp(where) { stopScript(); g.goal = null; for (const m of guests) if (m.turn2) { curtain(m); m.busy = m.free = false; } for (const m of [...cast.values(), ...guests]) m.goal = null; const inn = where === 'in'; if (where && view.in !== inn) jump(inn); editing = where ? (inn ? true : 'house') : false; hold2(null); sel = -1; nest.edit(Boolean(where) && inn); if (where === 'out') Object.assign(eye, { yaw: .5, pitch: .16, dist: 10.6 }); else if (inn) Object.assign(eye, { pitch: .72, dist: 9.6 }); else if (!where) { if (view.in) eye.dist = 8.2; else Object.assign(eye, { yaw: .22, pitch: .3, dist: 6.6 }); } },
     /** The piece they're holding: turn it, or swing the camera round to see the wall it's on. */
     nudge(turn) { if (!piece) return; if (piece.p.w) { const w = ['n', 'e', 's', 'w'], i = w.indexOf(piece.p.w); nest.move(piece, { w: w[(i + (turn > 0 ? 1 : 3)) % 4] }); face3(piece); } else nest.move(piece, { r: ((piece.p.r + turn) % 360 + 360) % 360 }, false); on({ items: nest.items() }); },
     hold(i) { const q = nest.pieces()[i] ?? null; hold2(q); if (q) face3(q); }, look3: (y) => { eye.yaw = y; },
@@ -480,7 +516,8 @@ export async function makePlayground(canvas, opts) {
     async shot(w = 1080, h = 1440) { const [ow, oh, r, asp] = [canvas.clientWidth, canvas.clientHeight, ratio, cam.aspect]; gl.setPixelRatio(1); gl.setSize(w, h, false); U.px.value = h / 2; cam.aspect = w / h; cam.fov = 30; cam.updateProjectionMatrix(); gl.shadowMap.needsUpdate = true; if (!g.away) cam.lookAt(g.x, ground(g.x, g.z) + .62, g.z); gl.render(scene, cam); const b = await new Promise(ok => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(canvas, 0, 0); c.toBlob(ok, 'image/jpeg', .92); }); gl.setPixelRatio(1); gl.setSize(Math.round(ow * r), Math.round(oh * r), false); fit.again(); U.px.value = canvas.height / 2; cam.aspect = asp; cam.fov = 42; cam.updateProjectionMatrix(); return b; },
     /** For tests: runs the clock without waiting for it. */
     run(secs) { blind = true; for (let i = 0; i < secs * 30 - 1; i++) draw(1 / 30); blind = false; if (secs > .2) draw(1 / 30); }, peek: () => ({ inside: view.in, door: g.in ?? false, pieces: nest.pieces().length, x: g.x, z: g.z, lift: g.lift, doing: g.doing, hidden: Boolean(g.hidden), cast: [...cast.keys()], things: props.length, waiting: door.length, every, programs: gl.info.programs.length, calls: gl.info.render.calls, tris: gl.info.render.triangles, ratio }),
-    fire, dispose() { if (dead) return; dead = true; cancelAnimationFrame(raf); off.abort(); nest.dispose(); plot.dispose(); g.mini?.dispose(); for (const q of guests) { q.mini.dispose(); q.tag?.remove(); } for (const c of cast.values()) scrap2(c.o.root); for (const p of props) scrap(p.o); page?.dispose(); scene.environment?.dispose(); gl.dispose(); gl.forceContextLoss(); },
+    /** Whether he's begun. */ showing: () => Boolean(g.show?.on),
+    fire, dispose() { if (dead) return; dead = true; cancelAnimationFrame(raf); off.abort(); for (const m of [g, ...guests]) curtain(m); nest.dispose(); plot.dispose(); g.mini?.dispose(); for (const q of guests) { q.mini.dispose(); q.tag?.remove(); } for (const c of cast.values()) scrap2(c.o.root); for (const p of props) scrap(p.o); page?.dispose(); scene.environment?.dispose(); gl.dispose(); gl.forceContextLoss(); },
   };
   /** Animals share their fur, so only their shapes go. */
   const scrap2 = (o) => o.traverse(x => x.geometry?.dispose());

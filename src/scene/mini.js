@@ -133,7 +133,7 @@ export async function makeMini(look) {
   const air = await aura(look.aura, tick); rig.add(air);
   let act = null, at = 0, last = 0, roll = 0;
   return {
-    root, rig, body, wheel,
+    root, rig, body, wheel, hat, back,
     /** Starts one of his moves. LONG has them all. */
     act(name) { act = name; at = 0; },
     /** Shows a feeling: happy, wide, hearts, stars, sleepy, wink. Nothing puts his own eyes back. */
@@ -216,6 +216,11 @@ export const shootPet = (id, level, px = 160, wanted = () => true) => next(wante
 export const shootBag = (kit, px = 200, wanted = () => true) => next(wanted, async ({ gl, scene, cam }) => {
   const tick = [], { makePack } = await import('./packs.js'), g = await makePack({ T, PI, col, put, flat, glow, ball, lathe, tube, slab, paint, body: (await parts()).body }, kit, '', tick), o = new T.Group(); o.add(g); gl.setSize(px, px, false); scene.add(o); o.rotation.y = PI - .42; tick.forEach(f => f(2.4));
   frame(cam, { root: o }, kit.lv > 1 ? 1.34 : 1.12); PX.value = px / 2; gl.render(scene, cam); scene.remove(o); const url = await develop(gl); o.traverse(x => { x.geometry?.dispose(); x.material?.dispose?.(); }); return url;
+});
+/** Him in the middle of one of his habits, wearing what he wears. Wider than it's tall. */
+export const shootHabit = (q, look, px = 400, wanted = () => true) => next(wanted, async ({ gl, scene, cam }) => {
+  const { moment } = await import('./habits.js'), h = px * .8, was = U.t.value; PX.value = h / 2; const m = await moment(q.id, q.k, look, q.pal, PX, makeMini); gl.setSize(px, h, false); scene.add(m.root); const pool = new T.Mesh(new T.CircleGeometry(1.5, 40), new T.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;void main(){float d=max(0.,1.-length(u));gl_FragColor=vec4(.0,.0,.05,d*d*.62);}' })); pool.rotation.x = -PI / 2; pool.position.y = -.004; m.root.add(pool);
+  const d = m.tall / (2 * Math.tan(cam.fov * PI / 360)); cam.aspect = 1.25; cam.position.set(m.x, m.y + d * .16, d); cam.lookAt(m.x, m.y, 0); cam.updateProjectionMatrix(); U.t.value = 3; gl.render(scene, cam); scene.remove(m.root); const url = await develop(gl); m.drop(); pool.geometry.dispose(); pool.material.dispose(); cam.aspect = 1; cam.updateProjectionMatrix(); U.t.value = was; return url;
 });
 /** Where to stand to see all of one, ears and antlers too, but not the moon it's grown overhead. */
 export const frame = (cam, o, room = 1.15) => { const box = new T.Box3(), v = new T.Vector3(), b = new T.Box3(); o.root.updateWorldMatrix(true, true); o.root.traverse(x => { if (!x.isMesh || x.userData.strands || !(x.material.isMeshStandardMaterial || (o.lit && x.material.userData.own === 'lit'))) return; x.geometry.computeBoundingBox(); box.union(b.copy(x.geometry.boundingBox).applyMatrix4(x.matrixWorld)); }); box.getCenter(v); const h = Math.max(box.max.y - box.min.y, (box.max.x - box.min.x) * .92, .3) * room, k = Math.tan(cam.fov * PI / 360); cam.position.set(0, v.y + h * .16, h / (2 * k) + (box.max.z - box.min.z) * .4); cam.lookAt(0, v.y, 0); cam.updateProjectionMatrix(); return h; };
