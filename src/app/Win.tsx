@@ -65,6 +65,30 @@ export function Win({ app, title, icon, spot, come, leave, sky, clear, onHome, o
     run(false, come);
     // Once, on the way in.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // A long name on a small phone, or with the phone's text turned up: Home drops to its little house, then the name gets smaller.
+  // It's cut short only if it still won't go, and it never runs under a button.
+  useLayoutEffect(() => {
+    const h = head.current;
+    const bar = h?.parentElement;
+    if (!h || !bar) return;
+    // Measured to the hair: a browser rounds scrollWidth, and half a dot too wide is enough to lose the last two letters.
+    const words = document.createRange();
+    const over = () => { words.selectNodeContents(h); return words.getBoundingClientRect().width > h.getBoundingClientRect().width + 0.02; };
+    const fit = () => {
+      bar.classList.remove("tight");
+      h.style.fontSize = "";
+      if (!over()) return;
+      bar.classList.add("tight");
+      const full = parseFloat(getComputedStyle(h).fontSize);
+      for (let k = 0.97; over() && k > 0.6; k -= 0.03) h.style.fontSize = `${full * k}px`;
+    };
+    fit();
+    const look = new ResizeObserver(fit);
+    look.observe(bar);
+    look.observe(h); // Turning the phone's text up changes this and not the bar.
+    void document.fonts?.ready.then(() => h.isConnected && fit());
+    return () => look.disconnect();
+  }, [title, Boolean(onBack), Boolean(onHelp)]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (leave) run(true, leave);
   }, [leave]); // eslint-disable-line react-hooks/exhaustive-deps
