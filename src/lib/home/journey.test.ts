@@ -29,7 +29,7 @@ test("six chapters of four, every place in exactly one, and everything has its p
   assert.deepEqual(LEGS.map((l) => l.find), FIND_IDS, "one kind of find to a chapter");
   for (const p of ROAD) { assert.ok(CHARMS[p], p); assert.equal(SUITS[p].length, 5, p); for (const x of SUITS[p]) assert.ok(item(x), `${p} wants ${x}`); }
   // Every chapter prize and every thing that suits somewhere has something to draw.
-  const mini = ["mini", "wheels", "auras"].map((f) => readFileSync(path(ROOT, `src/scene/${f}.js`), "utf8")).join("\n");
+  const mini = ["mini", "wheels", "auras", "hats", "tops", "backs"].map((f) => readFileSync(path(ROOT, `src/scene/${f}.js`), "utf8")).join("\n");
   const packs = readFileSync(path(ROOT, "src/scene/packs.js"), "utf8");
   for (const g of GOODS.filter((x) => ["hat", "top", "wheel", "aura"].includes(x.slot) && x.need.chapter)) assert.match(mini, new RegExp(`\\b${g.id.split(":")[1]}\\b`), g.id);
   for (const g of inSlot("pack")) assert.ok(packs.includes(`  ${g.id.split(":")[1]}(g, k, tick)`) && PACKS[g.id.split(":")[1]], g.id);

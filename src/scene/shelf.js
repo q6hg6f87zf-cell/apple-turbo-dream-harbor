@@ -16,9 +16,9 @@ async function single(id, look, kit) {
   const [slot, k] = id.split(':'), P = await B.parts(), c = { paint: look.paint, trim: look.trim, metal: look.metal, glow: look.glow }, tick = [], g = new T.Group(); let yaw = -.45, size = null;
   if (slot === 'finish') g.add(B.put(B.ball(.24, 64), B.paint(k, c.paint, c.trim)));
   else if (slot === 'eyes') { const e = B.eyes(k, c, P, tick), s = new T.Mesh(P.screen, new T.MeshPhysicalMaterial({ color: B.col('#0a1f14'), roughness: .16, clearcoat: 1, clearcoatRoughness: .05, emissive: B.col(c.glow), emissiveIntensity: .012 })); s.position.set(0, .02, .18); g.add(s, e); yaw = -.25; }
-  else if (slot === 'top') { B.TOPS[k]?.(g, c, tick, P); if (k === 'snowflake') yaw = -2.46; }
-  else if (slot === 'hat') B.HATS[k]?.(g, c, tick);
-  else if (slot === 'back') { B.BACKS[k]?.(g, c, tick); if (g.userData.wait) await g.userData.wait; yaw = ['guitar', 'sword', 'surf', 'backpack', 'jets'].includes(k) ? PI - .45 : -.45; }
+  else if (slot === 'top') { await B.topOn(g, k, c, tick); yaw = -.3; }
+  else if (slot === 'hat') await B.hatOn(g, k, c, tick);
+  else if (slot === 'back') { await B.backOn(g, k, c, tick); yaw = PI - .45; }
   else if (slot === 'wheel') { g.add(await B.wheelOf(k, c, tick)); yaw = -1.05; }
   else if (slot === 'aura') { const m = await makeMini({ ...look, back: 'none', aura: k, kit: undefined, rider: undefined }); g.add(m.root); tick.push(t => m.step(t)); size = { r: .6, h: 1.24, y: .5 }; yaw = -.35; } // There's nothing to an aura without somebody in it.
   else if (slot === 'pack') { g.add(await (await import('./packs.js')).makePack({ T, PI, ...B, body: P.body }, { ...kit, pack: k, patch: '' }, '', tick)); yaw = PI - .42; }
