@@ -71,7 +71,19 @@ Every member has one: a small 3D island where their Georgie and critters live. I
 - `src/lib/home/play.ts` has his commands, the ear (`understand`, English, Spanish and French), and Tyrone's translation for everything. Georgie never gets a spoken line. His sounds are made on the spot in `chirps.ts`.
 - `bag.bond` counts the days he's played with each critter. Three makes friends, seven makes best friends, and nothing's ever taken away for a missed day.
 
-To add a thing: a line in `GOODS`, a model in `things.js`, a line in `MEANT`, a picture in `public/things`, and something for him to do with it in `use()` if the ordinary look-and-nod won't do. `play.test.ts` fails if a picture, a name or a line is missing.
+To add a thing: a line in `GOODS`, a model in `props.js` (or `things.js`, where the older ones are), a line in `MEANT`, a picture in `public/things`, and something for him to do with it in `use()` if the ordinary look-and-nod won't do. `play.test.ts` fails if a picture, a name or a line is missing.
+
+## The garden
+
+A plot bought once with Moon Dust. Seeds come from the Store or home with Georgie, and every flower does something while it's out.
+
+- `src/lib/home/garden.ts` is the rules and nothing else: fourteen flowers, what each does, what everything costs. `bag.garden` is `{beds, seeds, cut, vase, book, ...}`. A bed keeps how far it had grown and when, and when the ground dries out; growth is worked out from the clock and only counts while it's wet. Nothing ever dies. `settle()` writes down how far everything's got before anything changes.
+- Everything somebody does is one act, `{do: "garden", act}`, read by `readTend` in `routes/api/home/club.ts` and done by `tend()`. `splash`, `rained`, `give` and `given` are between two people, so only the server can do them (`splashFor` and `giveTo` in `purse.server.ts`). A visitor gets `shown()`: what's growing, and no counts.
+- What a flower does lives where it matters. The tulip shortens trips in `bag.ts`, lavender stretches a pour, the lily drops more specks, and so on. `out(garden, id, now)` is the question to ask.
+- `src/scene/garden.js` runs the place: the camera, the water, the can, the weather, and Georgie walking about. `garden-land.js` is the ground, the gate, the pond and the hills. `flowers.js` is every flower at every age. A phone that can't keep up gets fewer pixels first, then half the grass, then no bushes. On a test machine `garden.skip(seconds)` and `garden.focus(bed)` move things along.
+- Pictures of flowers in lists are files, in `public/flowers`, taken from the same models with `scripts/flower-pics.js`. Drawing them live was too slow.
+
+To add a flower: a line in `FLOWERS`, a model in `flowers.js`, its two pictures, and wherever its job gets done.
 
 ## One manual
 

@@ -48,7 +48,7 @@ const STONE = ['#a49c92', '#8d8b90', '#b3a998', '#7d7f88', '#9a9184', '#bdb4a6',
 const stoneGeo = (seed, sq = .42, nx = 11, ny = 7) => { const g = new T.SphereGeometry(.5, nx, ny), P = g.attributes.position, f = (v) => Math.sign(v) * Math.abs(v * 2) ** sq * .5; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), n = 1 + (n2(x * 3 + seed * 7, y * 3 + z * 4 + seed) - .5) * (sq > .6 ? .42 : .16); P.setXYZ(i, f(x) * n, f(y) * n, f(z) * n); } g.computeVertexNormals(); return g; };
 
 function stones(list, m, seed = 1, sq = .42) {
-  const g = new T.Group(), geos = [0, 1, 2].map(i => stoneGeo(seed + i, sq, sq > .6 ? 14 : 11, sq > .6 ? 10 : 7)); const by = [[], [], []]; list.forEach((s, i) => by[i % 3].push(s));
+  const g = new T.Group(), geos = [0, 1, 2].map(i => stoneGeo(seed + i, sq, sq > .6 ? 14 : 10, sq > .6 ? 10 : 6)); const by = [[], [], []]; list.forEach((s, i) => by[i % 3].push(s));
   by.forEach((l, i) => { if (l.length) { const q = K.many(geos[i], m, l.length, (o, j, R) => { const [p, s, ry, tilt = 0, c] = l[j]; o.position.copy(p); o.rotation.set((R() - .5) * .08, ry, tilt + (R() - .5) * .07); o.scale.set(...s); return col(c ?? STONE[Math.floor(R() * STONE.length)]).multiplyScalar(.72 + R() * .34); }, seed * 31 + i); q.castShadow = q.receiveShadow = true; g.add(q); } }); return g;
 }
 /** A dry stone wall along an arc round the pond: `top(a)` high, standing on `base(a)`. */
@@ -74,7 +74,7 @@ function ground() {
 
 /** Bits of green for the lawn, the tops of the walls and round the beds. `where(R)` gives a spot, or nothing. */
 function tufts(n, where, { h = .1, seed = 3, cs = ['#5f9440', '#7bab4c', '#3f6e34', '#96bb5a'] } = {}) {
-  const g = K.sheet(1, 2, (u, v) => [(u - .5) * .1 * (1 - v * v), v, v * v * .5]), one = []; for (let i = 0; i < 8; i++) { const b = g.clone(), a = i * 2.4; b.scale(1, .5 + (i % 4) * .17, .5 + (i % 3) * .3); b.rotateY(a); b.translate(Math.cos(a) * .5 * (i / 8), 0, Math.sin(a) * .5 * (i / 8)); one.push(b); }
+  const g = K.sheet(1, 2, (u, v) => [(u - .5) * .1 * (1 - v * v), v, v * v * .5]), one = []; for (let i = 0; i < 7; i++) { const b = g.clone(), a = i * 2.4; b.scale(1.12, .5 + (i % 4) * .17, .5 + (i % 3) * .3); b.rotateY(a); b.translate(Math.cos(a) * .5 * (i / 8), 0, Math.sin(a) * .5 * (i / 8)); one.push(b); }
   const all = join(one), list = [], R = dice(seed); for (let i = 0; i < n * 3 && list.length < n; i++) { const p = where(R); if (p) list.push(p); }
   const q = K.many(all, swaying(K.std('#ffffff', { side: T.DoubleSide, roughness: .7 }), .22), list.length, (o, i, r) => { o.position.copy(list[i]); o.rotation.y = r() * 6; const s = h * (.6 + r() * .8); o.scale.setScalar(s); return col(cs[Math.floor(r() * cs.length)]).multiplyScalar(.75 + r() * .5); }, seed); q.receiveShadow = true; return q;
 }
@@ -254,10 +254,10 @@ export function makeLand() {
   const g = new T.Group(), R = dice(9), S = skyU(), wallM = mossy(K.std('#ffffff', { roughness: .92, bumpMap: K.grain('felt', 1, 1), bumpScale: 1.2 }), .8), walls = [];
   const dome = sky(S), far = peaks(S), floor = ground(), w = water(S), top = wisteria(), extra = furniture(S);
   for (let i = 0; i < 3; i++) { const [r] = STEP[i], e = ENDS[i][1] * RAD * .93; const sum = (n, a) => { let q = 0; for (let k = 0; k < n; k++) q += rise(k, a); return q; }; walls.push(...arcWall(r - .1, -e, e, (a) => sum(i, a) - .04, (a) => sum(i + 1, a) + .02, { seed: i + 2, skip: (a) => Math.abs(Math.sin(a) * r) < .5 })); }
-  const sea = lake(S); g.add(dome, far, sea, floor, stones(walls, wallM, 2), gate(R), top, creepers(), carpet(), ferns(), bushes(), w, extra, pines(R));
-  const grass = tufts(5200, (r) => { const front = r() < .62, a = front ? PI + (r() - .5) * 2.2 : r() * TAU, d = POND.r + .3 + r() ** (front ? .8 : .7) * (front ? 4.6 : 7), [x, z] = at(d, a), q = polar(x, z)[1]; if ((Math.abs(x) < .6 && z < .2 && z > -3.6) || FLAGS.some(([p, q2, w]) => Math.hypot(p - x, (q2 - z) * 1.15) < w * .96) || PLACES.some(p => Math.hypot(p.x - x, p.z - z) < .5) || STEP.some(([s], i) => Math.abs(d - s + .08) < .16 && rise(i, q) > .05)) return null; return V(x, high(x, z) - .008, z); }); g.add(grass);
+  const sea = lake(S), ivy = creepers(), mat = carpet(), fern = ferns(), bush = bushes(), trees = pines(R); g.add(dome, far, sea, floor, stones(walls, wallM, 2), gate(R), top, ivy, mat, fern, bush, w, extra, trees);
+  const grass = tufts(4300, (r) => { const front = r() < .62, a = front ? PI + (r() - .5) * 2.2 : r() * TAU, d = POND.r + .3 + r() ** (front ? .8 : .7) * (front ? 4.6 : 7), [x, z] = at(d, a), q = polar(x, z)[1]; if ((Math.abs(x) < .6 && z < .2 && z > -3.6) || FLAGS.some(([p, q2, w]) => Math.hypot(p - x, (q2 - z) * 1.15) < w * .96) || PLACES.some(p => Math.hypot(p.x - x, p.z - z) < .5) || STEP.some(([s], i) => Math.abs(d - s + .08) < .16 && rise(i, q) > .05)) return null; return V(x, high(x, z) - .008, z); }); g.add(grass);
   /** Everything that shows up in the pond. The rest of the country's too far off to matter. */
   const lampAt = extra.lamps;
-  return { root: g, S, wind, lampAt, fire: extra.fire, wisteria: top.bloom, water: w, dome, far, /** What there's no need to draw twice. */ plain: [w, dome, far, sea, floor, grass], step(t) { for (let i = 0; i < w.lotus.length; i++) { const l = w.lotus[i]; l.position.y = .03 + Math.sin(t * .8 + i * 2) * .004; l.rotation.z = Math.sin(t * .6 + i) * .03; } } };
+  return { root: g, S, wind, lampAt, fire: extra.fire, wisteria: top.bloom, water: w, dome, far, /** What there's no need to draw twice. */ plain: [w, dome, far, sea, floor, grass, ivy, mat, fern, bush, trees], /** What goes first if the phone can't keep up. */ thin(k) { grass.count = Math.round(grass.count * .5); if (k > 1) { bush.visible = false; mat.visible = false; } }, step(t) { for (let i = 0; i < w.lotus.length; i++) { const l = w.lotus[i]; l.position.y = .03 + Math.sin(t * .8 + i * 2) * .004; l.rotation.z = Math.sin(t * .6 + i) * .03; } } };
 }
 export { mossy, stones, K, V, PX, U, T, put, col, bench, TAU, PI, clamp, mix, ease, ss, dice };

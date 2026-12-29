@@ -63,6 +63,8 @@ function Scene({ mini, glow, beds, vase, mine, stage, onTouch, onWet, onReady, l
   );
 }
 
+/** How much of the picture the cards are sitting on: top, bottom, right. Sideways phones and computers have them down the right. */
+const covered = (f: HTMLElement): [number, number, number] => { const side = innerHeight < 480 || (innerWidth > 900 && Boolean(f.querySelector(".gcard"))); return side ? [0, 16, Math.min(f.offsetWidth, innerWidth * 0.5)] : [innerWidth > 900 ? 0 : 46, Math.max(70, f.offsetHeight - 26), 0]; };
 /** "9 hours", "2 days". */
 const long = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 36 ? (Math.round(h) === 1 ? "1 hour" : `${Math.round(h)} hours`) : `${Math.round(h / 24)} days`);
 const step = (l: Bed) => (l.bloom ? "In flower" : l.age < 0.04 ? "Just planted" : l.age < 0.3 ? "Sprouting" : l.age < 0.62 ? "Growing" : "In bud");
@@ -94,7 +96,7 @@ export function Packets({ bag, act, owner = false, earn }: { bag: Bag; act(a: Ac
       {k && <Sheet title={tr(k.name)} className="ware seedy" close={() => setOpen("")}>
         <div className="seedshow" style={{ "--tint": k.tint } as object}><Bloom id={k.id} kind="plant" /></div>
         <p>{k.about}</p>
-        <ul className="facts">
+        <ul className="gfacts">
           <li><Icon d="M12 3l2.200 5.300 5.800.5-4.400 3.800 1.300 5.600L12 15.200l-4.900 3 1.300-5.600L4 8.800l5.800-.5z" /><span>{k.does}</span></li>
           <li><Icon d="M12 7v5l3.500 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z" /><span>{`${long(k.hours)} of growing, while it's watered`}</span></li>
           <li>{k.night ? <Icon d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z" /> : <Icon d="M12 7.500a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zM12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M5 5l1.700 1.700M17.300 17.300L19 19M19 5l-1.700 1.700M6.700 17.300L5 19" />}<span>{k.night ? "Opens after dark" : "Open all day, half shut at night"}</span></li>
@@ -209,7 +211,7 @@ export function Garden({ mini, bag, owner, act, onBag, earn, pour, store }: Prop
 
   // ---- what's covering it ----
   const foot = useRef<HTMLDivElement>(null);
-  const place = useCallback(() => { const f = foot.current; if (!f || !stage.current) return; const wide = innerWidth > 900 || innerHeight < 480; stage.current.pad(wide ? 0 : 46, wide ? 30 : Math.max(70, f.offsetHeight - 26)); }, []);
+  const place = useCallback(() => { const f = foot.current; if (!f || !stage.current) return; stage.current.pad(...covered(f)); }, []);
   useEffect(() => { const f = foot.current; if (!f) return; const o = new ResizeObserver(place); o.observe(f); return () => o.disconnect(); }, [place]);
   useEffect(() => { place(); }, [ready, on, can, place]);
   useEffect(() => { stage.current?.focus(on); setDig(false); }, [on, ready]);
@@ -276,7 +278,7 @@ export function Garden({ mini, bag, owner, act, onBag, earn, pour, store }: Prop
           <section className="gcard gwelcome">
             <h2>The old moon garden</h2>
             <p>It's been behind the playground all along. Nobody's looked after it in years, but the soil's good, and the pond's still full of moon.</p>
-            <ul className="facts">
+            <ul className="gfacts">
               <li><Icon d="M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 14c0-3 2.500-5 7-5 0 4-3 5-7 5z" /><span>{`${SPOTS} beds, and seeds for ${FIRST_SEEDS.map((x) => tr(flower(x)!.name)).join(", ")}`}</span></li>
               <li><Icon d="M12 3l2.200 5.300 5.800.5-4.400 3.800 1.300 5.600L12 15.200l-4.900 3 1.300-5.600L4 8.800l5.800-.5z" /><span>Every flower does something for you while it's out</span></li>
               <li><Icon d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z" /><span>It grows over real days. Nothing ever dies, it just waits for water</span></li>
@@ -348,7 +350,7 @@ export function GardenVisit({ who, name, garden, mini, close, done }: { who: str
   const foot = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => { box.current?.showModal(); void getClub().then((c) => c && setBag(c.bag)); return () => watering(false); }, []);
-  useEffect(() => { stage.current?.focus(on); const wide = innerWidth > 900 || innerHeight < 480; stage.current?.pad(wide ? 0 : 70, wide ? 20 : (foot.current?.offsetHeight ?? 120) - 20); }, [on, ready, note]);
+  useEffect(() => { stage.current?.focus(on); if (foot.current) stage.current?.pad(...covered(foot.current)); }, [on, ready, note]);
   const today = dayOf(Date.now());
   const watered = Boolean(bag && bag.garden.splash.day === today && bag.garden.splash.who.includes(who));
   const water = async () => {

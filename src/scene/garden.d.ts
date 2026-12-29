@@ -13,7 +13,7 @@ export type GardenStage = {
   /** The hour to show, or null for whatever it really is. */
   time(h: number | null): void; readonly hour: number;
   /** How much of the top and bottom something else is covering. */
-  pad(top: number, bottom: number): void;
+  pad(top: number, bottom: number, right?: number): void; readonly cost: { tris: number; calls: number; sharp: number };
   burst(i: number): void; sow(i: number): void; petals(i: number, colour: string): void; rain(then?: () => void): void;
   act(m: Move): void; face(f: Feeling): void; glow(k: number): void;
   spot(i: number): [number, number, number]; snap(): string; skip(sec: number): void; dispose(): void;

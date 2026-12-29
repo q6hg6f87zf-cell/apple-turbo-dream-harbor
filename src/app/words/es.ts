@@ -4990,5 +4990,6 @@ const words: Record<string, string> = {
   "A seed, for your garden.": "Una semilla, para tu jardín.",
   "Go to the garden": "Ir al jardín",
   "Keepsakes": "Recuerdos",
+  "1 hour": "1 hora",
 };
 export default words;

@@ -19,7 +19,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     await es.build({ entryPoints: [join(root, "src/scene/cast.js")], bundle: true, minify: true, format: "iife", target: "es2022", outfile: join(root, "public/film/cast.js"), legalComments: "none", define: { "import.meta.env.DEV": "false" } });
     const { createHash } = await import("node:crypto");
     const sum = createHash("sha256");
-    for (const f of ["cast", "mini", "tyrone", "fx", "critters3d", "grow3d", "packs", "wheels", "auras", "sewing", "hats", "tops", "backs"]) sum.update(readFileSync(join(root, `src/scene/${f}.js`), "utf8"));
+    for (const f of ["cast", "mini", "tyrone", "fx", "critters3d", "grow3d", "packs", "wheels", "auras", "sewing", "hats", "tops", "backs", "flowers"]) sum.update(readFileSync(join(root, `src/scene/${f}.js`), "utf8"));
     writeFileSync(join(root, "public/film/cast.sum"), `${sum.digest("hex")}\n`);
   }
 }

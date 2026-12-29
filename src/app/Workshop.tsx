@@ -120,6 +120,7 @@ export function Workshop({ look, stats, onSaved, say, still, first = "colours" }
       </div>
       <div className="choose">
         <Pick label="What to change" value={tab} options={TABS.map((t) => [t, t === "colours" ? "Colours" : t === "pack" ? SLOT_NAME.pack : SLOT_NAME[t as MiniSlot]])} onPick={setTab} />
+        <div className="rail" key={tab}>
         {slot ? (
           <div className="racks">
             {shown.map(({ g, mini: m }) => {
@@ -133,6 +134,7 @@ export function Workshop({ look, stats, onSaved, say, still, first = "colours" }
             <More slot={slot} stats={stats} use={(id) => { set({ [slot]: id.split(":")[1] }); stage.current?.act("spin"); speak("wow"); }} />
           </div>
         ) : tab === "pack" ? <Packing kit={kit} set={(c) => setKit((k) => ({ ...k, ...c }))} mini={bare as Mini} stats={stats} /> : <Tints mini={mini} set={set} />}
+        </div>
       </div>
       <div className="till">
         <button className="b pri" disabled={same || busy} onClick={() => void save()}>{busy ? "Tightening bolts" : same ? "Looking sharp" : "Save my Georgie"}</button>

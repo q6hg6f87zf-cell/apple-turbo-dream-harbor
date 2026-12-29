@@ -1327,7 +1327,7 @@ const words: Record<string, string> = {
   "Nothing": "Rien",
   "Cape": "Cape",
   "Moon balloon": "Ballon lune",
-  "Moth wings": "Ailes de papillon",
+  "Moth wings": "Ailes de phalène",
   "Guitar": "Guitare",
   "Jetpack": "Jetpack",
   "Golden wings": "Ailes dorées",
@@ -4990,5 +4990,6 @@ const words: Record<string, string> = {
   "A seed, for your garden.": "Une graine, pour ton jardin.",
   "Go to the garden": "Aller au jardin",
   "Keepsakes": "Souvenirs",
+  "1 hour": "1 heure",
 };
 export default words;
