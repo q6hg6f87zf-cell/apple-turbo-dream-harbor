@@ -20,12 +20,12 @@ async function single(id, look, kit) {
   else if (slot === 'hat') B.HATS[k]?.(g, c, tick);
   else if (slot === 'back') { B.BACKS[k]?.(g, c, tick); if (g.userData.wait) await g.userData.wait; yaw = ['guitar', 'sword', 'surf', 'backpack', 'jets'].includes(k) ? PI - .45 : -.45; }
   else if (slot === 'wheel') { g.add(await B.wheelOf(k, c, tick)); yaw = -1.05; }
-  else if (slot === 'aura') { const m = await makeMini({ ...look, back: 'none', aura: k, kit: undefined, rider: undefined }); g.add(m.root); tick.push(t => m.step(t)); size = { r: .7, h: 1.26, y: .5 }; yaw = -.35; } // There's nothing to an aura without somebody in it.
+  else if (slot === 'aura') { const m = await makeMini({ ...look, back: 'none', aura: k, kit: undefined, rider: undefined }); g.add(m.root); tick.push(t => m.step(t)); size = { r: .6, h: 1.24, y: .5 }; yaw = -.35; } // There's nothing to an aura without somebody in it.
   else if (slot === 'pack') { g.add(await (await import('./packs.js')).makePack({ T, PI, ...B, body: P.body }, { ...kit, pack: k, patch: '' }, '', tick)); yaw = PI - .42; }
   else if (slot === 'prop') { const o = (await import('./things.js')).thing(k); if (!o) throw new Error('no such thing'); const w = o.userData.part('water'); if (w?.material.uniforms?.t) tick.push(t => { w.material.uniforms.t.value = t; }); if (k === 'disco') tick.push(t => { o.userData.body.rotation.y = t * .7; }); g.add(o); }
   tick.forEach(f => f(2.4)); g.updateWorldMatrix(true, true);
   if (!size) {
-    const all = new T.Box3(), b = new T.Box3(); g.traverse(x => { if (!x.isMesh || x.userData.air) return; x.geometry.computeBoundingBox(); all.union(b.copy(x.geometry.boundingBox).applyMatrix4(x.matrixWorld)); });
+    const all = new T.Box3(), b = new T.Box3(); g.traverse(x => { if (!x.isMesh || x.userData.air) return; const o = x.isInstancedMesh ? x : x.geometry; o.computeBoundingBox(); all.union(b.copy(o.boundingBox).applyMatrix4(x.matrixWorld)); });
     const mid = all.getCenter(new T.Vector3()), s = all.getSize(new T.Vector3()); g.position.set(-mid.x, -mid.y, -mid.z); size = { r: Math.hypot(s.x, s.z) / 2, h: s.y, y: 0, w: Math.max(s.x, s.z) };
   }
   const root = new T.Group(); root.add(g);

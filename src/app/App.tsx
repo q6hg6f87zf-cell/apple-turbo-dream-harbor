@@ -23,6 +23,7 @@ export function App() {
     void refresh();
   }, [refresh]);
   useEffect(unshift, []);
+  useEffect(keys, []);
   useEffect(healChunks, []);
   useEffect(listenForTrouble, []);
   if (!home)
@@ -44,6 +45,13 @@ export function App() {
 function Hello({ children }: { children: ReactNode }) {
   useLanguage(guess());
   return children;
+}
+/** Whether somebody's getting about with a keyboard. The outline round whatever's picked is for them; on a phone it's just a green box round the X. */
+function keys() {
+  const el = document.documentElement, off = new AbortController();
+  addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key?.startsWith("Arrow")) el.dataset.keys = ""; }, { capture: true, signal: off.signal });
+  addEventListener("pointerdown", () => { delete el.dataset.keys; }, { capture: true, passive: true, signal: off.signal });
+  return () => off.abort();
 }
 /** When the keyboard goes away, put the page back where it was. iPhones don't always. */
 function unshift() {

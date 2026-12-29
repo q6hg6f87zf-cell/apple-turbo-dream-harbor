@@ -37,6 +37,7 @@ test("nobody pays for more than he can take, or more than they've got", () => {
   assert.equal(poor.gave.poured, 2);
   const full = go({ ...START_BAG, dust: 400 }, { do: "pour", n: 12 }).bag;
   assert.equal(roomFor(full.fuel, now), 0);
+  assert.equal(roomFor(full.fuel, now + 30 * 60_000), 0, "not asking for more half an hour later");
   assert.equal(play(full, { do: "pour", n: 1 }, facts, now, 0.5).ok, false);
   for (const n of [0, -4, Number.NaN, 1e12, 0.4]) { const r = play({ ...START_BAG, dust: 5 }, { do: "pour", n }, facts, now, 0.5); if (r.ok) assert.ok(r.bag.dust >= 0 && r.bag.dust <= 5); }
   assert.equal(play({ ...START_BAG, dust: 0 }, { do: "pour", n: 3 }, facts, now, 0.5).ok, false);

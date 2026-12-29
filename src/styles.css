@@ -43,7 +43,7 @@ h1,h2,h3,p,dl,dd,ol,ul{margin:0;padding:0}ol,ul{list-style:none}h2,h3{font-famil
 button{font:700 calc(17*var(--u))/1.2 var(--ui);color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
 b,strong{font-weight:700}img{display:block}
 :focus-visible{outline:3px solid var(--mint);outline-offset:3px}
-/* Opening a dialog puts the focus on its X, and Safari draws a box round it for people who've never touched a keyboard. See useKeys in __root.tsx. */
+/* Opening a dialog puts the focus on its X, and Safari draws a box round it for people who've never touched a keyboard. See keys in App.tsx. */
 :root:not([data-keys]) :focus-visible:not(input,textarea,select){outline:0}
 
 #sky{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;background:radial-gradient(120% 60% at 50% 105%,#6d6963 0,#38373a 45%,transparent 46%),linear-gradient(#0a1030,#0d3a5a 60%,#0f6a5a)}

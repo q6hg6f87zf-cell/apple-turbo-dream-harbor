@@ -46,6 +46,18 @@ To add an app: a name in `APPS`, a place in `START_LAYOUT` (`content.tsx`), a pi
 
 Everybody has their own Georgie, the mini bot ("mini" in the code). `public/world/mini.bin` is Brent's `mini-tyronebot.glb`, packed smaller; `src/scene/mini.js` paints him and builds the hats, wings and the rest. `shoot()` takes the pictures used wherever a face goes, one at a time on one hidden canvas. Members can show a photo instead (`look.show`).
 
+- **Wheels** (`wheels.js`): each is a whole wheel built about the axle. Whatever has to stay the right way up while it rolls (the creek, the clock's hands, light on the floor) goes in `still`, which turns back by as much as the wheel's turned.
+- **Auras** (`auras.js`): one function each. Glow is drawn with `lit()`, which writes how bright it is into the alpha as well, because most of his pictures are see-through behind him. Plain additive light with an alpha of 1 comes out as a black square.
+- **What goes with a pack**: `beside()` in `mini.js` moves whatever's on his back to make room. Straps are laid on his real shape with a raycast (`onHim` in `packs.js`), and upgrades are fixed to the pack's real edge (`edge` in `grownUp`), so a new pack gets both without placing anything by hand.
+
+### What he runs on
+
+`src/lib/home/dust.ts` is the rules and `bag.fuel` is `{at, n}`: when it was last topped up and how many hours there were then. Nothing counts down on a timer; everything works it out from the clock. 96 hours is full and one dust is 8. `pour`, `jar` (Tyrone's own, only when he's out and it's his first time or there's no dust) and `speck` (five a day) are acts in `bag.ts`, so the server decides. Out of dust he's asleep and nothing's lost. `Pour.tsx` and `scene/pour.js` are the pouring; it's spent when they let go.
+
+### Loose on the Home Screen
+
+`lib/home/roam.ts` decides what he does next and is plain logic with tests. `app/roaming.ts` finds what he can stand on (the dock, the apps on this page, the first widget, the name at the top), moves one small canvas about, and draws the specks. `scene/roam.js` only draws him. The canvas never takes a tap. A small handle over him does, cut down wherever it would cover an app. Everything stops when a page or a dialog's open, and Settings has a switch (`settings.roam`). On a test machine `georgie.go(deed, perch)`, `georgie.skip(seconds)` and `georgie.speck()` move things along.
+
 ## The playground
 
 Every member has one: a small 3D island where their Georgie and critters live. It's an app (`Playground.tsx`), and it's the top of their page, with whoever's Georgie is visiting that day in it.
@@ -65,7 +77,7 @@ To add a thing: a line in `GOODS`, a model in `things.js`, a line in `MEANT`, a 
 
 `src/lib/home/manual.ts` says how every app and every part of one works. The `?` in the bar opens the page for exactly where somebody is (`spot.ts` keeps track), and Tyrone reads the same words before he answers (`knows()`), plus every critter with its job and odds. In private he also knows what the person he's talking to is carrying (`carries()`); at the campfire he doesn't. Change an app, change its page there.
 
-To add something to wear: a line in `GOODS` (`src/lib/home/goods.ts`) with what it takes, and the shape in `mini.js` under the same name.
+To add something to wear: a line in `GOODS` (`src/lib/home/goods.ts`) with what it takes, and the shape under the same name: `wheels.js` for wheels, `auras.js` for auras, `packs.js` for packs, `mini.js` for the rest.
 
 ## Moon Club, dust and the shop
 

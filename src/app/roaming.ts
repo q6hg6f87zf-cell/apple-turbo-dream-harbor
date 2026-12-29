@@ -61,6 +61,8 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
   const mood = () => spiritOf(glow);
 
   // ---- somewhere to stand ----
+  // The next page of apps is there all along, just off the side. On a wide screen that's still on the screen, but nobody can see it.
+  const inView = (el: Element, r: DOMRect) => { const c = el.closest(".strip,.widgets")?.getBoundingClientRect(); return !c || (r.left >= c.left - 4 && r.left + r.width * 0.5 <= c.right); };
   const seen = (r: DOMRect) => r.width > 8 && r.left >= -4 && r.right <= innerWidth + 4 && r.top > 0 && r.bottom < innerHeight + 40;
   const SPOTS: [string, Perch["kind"], (r: DOMRect) => [number, number, number]][] = [
     ["#dock", "dock", (r) => [r.left + 22, r.right - 22, r.top + 1]],
@@ -73,11 +75,11 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
     const list: Perch[] = [];
     for (const el of document.querySelectorAll<HTMLElement>("#hero .strip .tile[data-id]>span,#dock .dk[data-id]>span")) {
       const r = el.getBoundingClientRect();
-      if (!seen(r)) continue;
+      if (!seen(r) || !inView(el, r)) continue;
       icons.push(r);
       if (!el.closest("#dock")) list.push({ id: el.parentElement!.dataset.id!, kind: "app", l: r.left + 6, r: r.right - 6, y: r.top + 1 });
     }
-    for (const [q, kind, f] of SPOTS) { const r = document.querySelector(q)?.getBoundingClientRect(); if (r && seen(r)) { const [l, right, y] = f(r); if (y > tall * 1.15) list.push({ id: kind, kind, l, r: right, y }); } }
+    for (const [q, kind, f] of SPOTS) { const el = document.querySelector(q), r = el?.getBoundingClientRect(); if (el && r && seen(r) && inView(el, r)) { const [l, right, y] = f(r); if (y > tall * 1.15) list.push({ id: kind, kind, l, r: right, y }); } }
     perches = list;
     const t = clamp(Math.round(Math.min(innerHeight * 0.084, innerWidth * 0.176)), 50, innerWidth >= 900 ? 92 : 76);
     if (t !== tall || !size) { tall = t; size = Math.round(tall * ROOM); box.style.width = box.style.height = `${size}px`; }

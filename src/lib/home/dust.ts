@@ -35,8 +35,8 @@ export const hoursLeft = (f: Fuel, now: number) => (f.at ? Math.max(0, Math.min(
 export const glowOf = (f: Fuel, now: number) => hoursLeft(f, now) / FULL;
 export type Spirit = "out" | "low" | "fine" | "bright";
 export const spiritOf = (glow: number): Spirit => (glow <= 0 ? "out" : glow < LOW ? "low" : glow < BRIGHT ? "fine" : "bright");
-/** How much Moon Dust would fill him right up. */
-export const roomFor = (f: Fuel, now: number) => Math.max(0, Math.ceil((FULL - hoursLeft(f, now)) / GRAIN - 1e-6));
+/** How much Moon Dust would fill him right up. The first hour off the top doesn't count, or he'd be asking for more the second after he was filled. */
+export const roomFor = (f: Fuel, now: number) => Math.max(0, Math.ceil((FULL - 1 - hoursLeft(f, now)) / GRAIN));
 export const topUp = (f: Fuel, now: number, hours: number): Fuel => ({ at: now, n: Math.round(Math.min(FULL, hoursLeft(f, now) + hours) * 100) / 100 });
 /** Tyrone only gets his own jar out when he's needed: he's dark, and it's his first time or there's nothing in your pocket. */
 export const jarOpen = (f: Fuel, dust: number, now: number) => hoursLeft(f, now) <= 0 && (f.at === 0 || dust < 1);
