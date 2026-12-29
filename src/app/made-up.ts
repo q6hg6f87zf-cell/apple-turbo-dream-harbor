@@ -1,3 +1,4 @@
+import { FLOWERS, type Shown } from "../lib/home/garden";
 import { EMPTY_MINI, type Between, type Dot, type Flair, type Ink, type Mini, type Tie } from "../lib/home/shape";
 
 /** People who don't exist, for the practice copy only, so the map can show what it does. The real site never loads them. */
@@ -32,3 +33,5 @@ export function madeUpTie(who: string, you?: Dot): Tie | null {
     both: MADE_UP.filter((x, j) => j !== i && x.w > 0.3 && (m.with.some(([k]) => k === j) || x.with.some(([k]) => k === i))).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })), unlinked: null,
   };
 }
+/** Something growing behind each of them. */
+export const sample = (seed: number): Shown => ({ beds: Array.from({ length: 5 + (seed % 5) }, (_, i) => { const k = FLOWERS[(seed * 5 + i * 3) % FLOWERS.length].id; return (seed + i) % 6 === 5 ? null : { k, s: seed * 11 + i, age: (seed + i) % 5 === 1 ? 0.5 : 1, bloom: (seed + i) % 5 !== 1, wet: i % 4 !== 2, ready: false, left: 0, dry: 0 }; }), vase: [FLOWERS[seed % 14].id, FLOWERS[(seed + 4) % 14].id, FLOWERS[(seed + 9) % 14].id], dry: 2 });

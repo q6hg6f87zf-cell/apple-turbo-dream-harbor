@@ -4,16 +4,33 @@ import { allow } from "@/lib/home/accounts.server";
 import { ARCADE, type Act, type Bag } from "@/lib/home/bag";
 import { newest } from "@/lib/home/fire.server";
 import { WAYS } from "@/lib/home/goods";
+import { flower, MOST_SPOTS, VASE, type Tend } from "@/lib/home/garden";
 import { members } from "@/lib/home/guard.server";
 import { SKILLS } from "@/lib/home/growth";
 import { FIND_IDS } from "@/lib/home/journey";
 import { LENGTHS } from "@/lib/home/trips";
 import { doIt, endGame, openMap, readPurse, scores, solveMap, startGame } from "@/lib/home/purse.server";
 
-const PLAIN = ["daily", "live", "drop", "points", "egg", "hatch", "home", "recall", "made", "jar", "speck"] as const;
+const PLAIN = ["daily", "live", "drop", "points", "egg", "hatch", "home", "recall", "made", "jar", "speck", "skip"] as const;
+/** One thing in the garden, checked the same way. */
+function readTend(v: unknown): Tend | null {
+  const b = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const i = typeof b.i === "number" && Number.isInteger(b.i) && b.i >= 0 && b.i < MOST_SPOTS ? b.i : -1;
+  const k = typeof b.k === "string" && flower(b.k) ? b.k : "";
+  switch (b.do) {
+    case "plot": case "spot": return { do: b.do };
+    case "packet": return k && typeof b.n === "number" && Number.isInteger(b.n) && b.n > 0 && b.n < 10 ? { do: "packet", k, n: b.n } : null;
+    case "plant": return k && i >= 0 ? { do: "plant", i, k } : null;
+    case "water": return b.at === "all" ? { do: "water", at: "all" } : Array.isArray(b.at) && b.at.length <= MOST_SPOTS ? { do: "water", at: b.at.filter((x): x is number => Number.isInteger(x)) } : null;
+    case "gather": case "cut": case "dig": return i >= 0 ? { do: b.do, i } : null;
+    case "vase": return Array.isArray(b.ks) ? { do: "vase", ks: b.ks.filter((x): x is string => typeof x === "string").slice(0, VASE) } : null;
+    default: return null;
+  }
+}
 function readAct(b: Record<string, unknown>): Act | null {
   const plain = PLAIN.find((p) => p === b.do);
   if (plain) return { do: plain };
+  if (b.do === "garden") { const act = readTend(b.act); return act && { do: "garden", act }; }
   const way = WAYS.find((w) => w.id === b.way)?.id;
   if (b.do === "track" && way) return { do: "track", way };
   if (b.do === "buy" && typeof b.item === "string") return { do: "buy", item: b.item };

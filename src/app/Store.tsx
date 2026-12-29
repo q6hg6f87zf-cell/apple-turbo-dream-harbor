@@ -3,11 +3,13 @@ import { EGG_PRICE, type Act, type Bag, type Gave } from "../lib/home/bag";
 import { START_BOARD, type Ink, type Note } from "../lib/home/board";
 import type { Wall } from "../lib/home/board.server";
 import { CARD_SLOTS, inSlot, item, MINI_SLOTS, owns, PAGE_SLOTS, PORCH_SLOTS, SLOT_NAME, toGet, type Item, type Slot, type Stats } from "../lib/home/goods";
+import { FLOWERS } from "../lib/home/garden";
 import type { Look, Mini } from "../lib/home/shape";
 import { change } from "./api";
 import { Backdrop } from "./Backdrop";
 import { BLANK, Face, Icon, MiniPic, num, plate, Sheet, useShot } from "./bits";
 import { SceneArt } from "./cards";
+import { GardenShelf } from "./Garden";
 import type { App } from "./content";
 import { sound } from "./chirps";
 import { Air } from "./Flair";
@@ -27,6 +29,8 @@ export const SHELVES: { id: string; name: string; what: string; slots: Slot[] }[
   { id: "page", name: "Your page", what: "How your page, name and picture look", slots: ["panel", "plate", "fx", "perch"] },
   { id: "cards", name: "Squad card", what: "Frames, scenes, foils and titles", slots: ["frame", "scene", "foil", "title"] },
 ];
+/** The garden keeps its own till: what's on this shelf is planted, not worn. */
+const PLANTS = "garden";
 export const shelfOf = (slot: Slot) => SHELVES.find((s) => s.slots.includes(slot))!;
 /** The ones everybody starts with aren't on a shelf. There's nothing to get. */
 const stock = (slot: Slot) => inSlot(slot).filter((g) => !g.need.free);
@@ -124,7 +128,7 @@ type Props = Who & { stats: Stats; bag: Bag; act(a: Act): Promise<Gave | null>; 
 /** Everything there is to get, in one place. Other screens only ever show what's already theirs. */
 export function Store({ stats: real, bag, act, buy, refresh, go, earn, at, use, ...who }: Props) {
   useSpot("store");
-  const [slot, setSlot] = useState<Slot | "">(at ?? "");
+  const [slot, setSlot] = useState<Slot | "" | typeof PLANTS>(at ?? "");
   const [open, setOpen] = useState<Item | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -132,10 +136,11 @@ export function Store({ stats: real, bag, act, buy, refresh, go, earn, at, use, 
   const [guest, setGuest] = useState(false);
   const stats = useMemo(() => (guest ? { ...real, owner: false } : real), [real, guest]);
   const top = useRef<HTMLDivElement>(null);
-  const shelf = slot ? shelfOf(slot) : null;
-  const to = (s: Slot | "") => { setSlot(s); setNote(""); const box = top.current?.closest(".page-in, dialog"); if (box) box.scrollTop = 0; };
+  const plants = slot === PLANTS;
+  const shelf = slot && !plants ? shelfOf(slot) : null;
+  const to = (s: Slot | "" | typeof PLANTS) => { setSlot(s); setNote(""); const box = top.current?.closest(".page-in, dialog"); if (box) box.scrollTop = 0; };
   const list = useMemo(() => {
-    if (!slot) return [];
+    if (!slot || slot === PLANTS) return [];
     const rank = (g: Item) => (owns(g.id, stats) ? 1e6 : g.need.dust !== undefined ? g.need.dust : 1e4 - toGet(g, stats).done * 1e3);
     return stock(slot).map((g, i) => ({ g, r: rank(g), i })).sort((a, b) => a.r - b.r || a.i - b.i).map((q) => q.g);
   }, [slot, stats]);
@@ -170,7 +175,10 @@ export function Store({ stats: real, bag, act, buy, refresh, go, earn, at, use, 
         <span><img src="/icons/dust.webp" alt="" /><b translate="no">{num(bag.dust)}</b> Moon Dust</span>
         <button className="link" onClick={earn}>Get more</button>
       </div>
-      {!shelf ? <>
+      {plants ? <>
+        <div className="aisle"><button className="link" onClick={() => to("")}><Icon d="M15 5l-7 7 7 7" /><span>All shelves</span></button><h3>Garden</h3></div>
+        <GardenShelf bag={bag} act={act} owner={stats.owner} earn={earn} go={go} />
+      </> : !shelf ? <>
         <section className="eggshelf">
           <img src="/icons/egg.webp" alt="" />
           <div><h3>Moon Critter egg</h3><p>{bag.eggs === 1 ? "There's one waiting in your nest." : bag.eggs ? `${num(bag.eggs)} eggs are waiting in your nest.` : "One critter, and nobody knows which."}</p>
@@ -180,6 +188,7 @@ export function Store({ stats: real, bag, act, buy, refresh, go, earn, at, use, 
         {note && !open && <p className="fine" role="status">{note}</p>}
         <ul className="aisles">
           {SHELVES.map((s) => <li key={s.id}><button onClick={() => to(s.slots[0])}>{s.id === "wall" ? <BoardBit g={item("lights:bulbs")!} look={who.look} /> : s.id === "georgie" ? <MiniPic mini={{ ...who.look.mini, aura: "none" }} /> : <img src={{ play: "/icons/play.webp", backs: "/camp/looks.webp", page: "/icons/you.webp", cards: "/icons/cards.webp" }[s.id]} alt="" />}<span><b>{s.name}</b><small>{s.what}</small><em>{tally(s.slots)}</em></span><Icon d="M9 5l7 7-7 7" /></button></li>)}
+          <li><button onClick={() => to(PLANTS)}><img src="/icons/garden.webp" alt="" /><span><b>Garden</b><small>A plot of your own, and seeds for it</small><em>{bag.garden.own ? `${Object.keys(bag.garden.book).length} of ${FLOWERS.length} grown` : "Not yours yet"}</em></span><Icon d="M9 5l7 7-7 7" /></button></li>
         </ul>
         <p className="fine">Nothing here costs real money. Some things can't be bought with dust at all. Tap one and it says how to earn it.</p>
         {real.owner && <label className="guest"><input type="checkbox" checked={guest} onChange={() => setGuest(!guest)} /><span>You're the owner, so all of it's yours. Tick this to see it like everybody else.</span></label>}

@@ -22,6 +22,7 @@ import { StylePage } from "./Flair";
 import { Draws } from "./Draws";
 import { Engine } from "./engine";
 import { Fire } from "./Fire";
+import { Garden } from "./Garden";
 import { Help, HelpHere } from "./Help";
 import { HomeGrid } from "./HomeGrid";
 import { tr, useLanguage } from "./lang";
@@ -342,10 +343,11 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p === "club") return <MoonClub key={clubTab} purse={openPurse} act={act} look={look} start={clubTab} say={say} go={go} onPet={async (pet) => { const r = await change({ look: { ...look, pet } }); if (r.ok) say(pet ? "It's decided you're its person, partner." : "Back to the club it goes."); await refresh(); }} />;
     if (p === "cards") return <Studio look={look} name={name} birthday={home.profile.show.includes("birthday") && home.profile.birth.month ? home.profile.birth : null} stars={home.profile.show.includes("stars") ? home.stars : null} seed={home.starKey ?? home.username} standing={home.standing} stats={stats} onSaved={refresh} say={say} go={go} />;
     if (p === "play") return <Playground look={look} bag={openPurse.bag} stats={stats} act={act} say={say} onSaved={refresh} still={still} go={go} pour={() => setPouring(true)} pouring={pouring} />;
+    if (p === "garden") return <Garden mini={look.mini} bag={openPurse.bag} owner={home.owner} act={act} onBag={bag} earn={() => { setClubTab("more"); go("club"); }} pour={() => setPouring(true)} store={() => go("store")} />;
     if (p === "arcade") return <Arcade purse={openPurse} mini={look.mini} onBag={bag} go={go} />;
     return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} onSaved={refresh} say={say} still={still} pour={() => setPouring(true)} />;
   };
-  const badge = (a: App): string => (a === "play" ? (left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "fire" && Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : a === "mini" && left?.home ? "new" : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
+  const badge = (a: App): string => (a === "garden" ? (left?.garden ? "new" : "") : a === "play" ? (left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "fire" && Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : a === "mini" && left?.home ? "new" : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
   const opened = place !== "home";
   // What Georgie would point at, if he's loose out there.
   const calls = purse ? ALL.filter((a) => a !== "you" && badge(a)) : [];

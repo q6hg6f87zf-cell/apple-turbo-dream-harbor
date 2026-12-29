@@ -3,6 +3,7 @@
  * The browser and the server share this file, so a form and the check behind it can't disagree.
  */
 import type { Badge } from "./backdrop";
+import type { Shown } from "./garden";
 import { ROAD } from "./journey";
 import { CARD_SLOTS, CRITTERS, inSlot, critter, MINI_SLOTS, owns, PAGE_SLOTS, PORCH_SLOTS, type CardSlot, type MiniSlot, type PageSlot, type PorchSlot, type Stats } from "./goods";
 import { COUNTRIES, REGIONS } from "./places";
@@ -128,6 +129,8 @@ export type Page = {
   out: "" | "here" | "away";
   /** Where their Georgie's gone, if he's on a trip. */
   trip: string;
+  /** What's growing, for anybody dropping by. Nothing if there's no garden. */
+  garden?: Shown | null;
   name: string;
   owner: boolean;
   /** What Brent's given them, the one that counts first. */

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { play, readBag, START_BAG, type Bag, type Facts } from "./bag";
+import { LILY } from "./garden";
 import { BRIGHT, FULL, glowOf, GRAIN, hoursLeft, JAR, jarOpen, readFuel, roomFor, SPECK, SPECKS, spiritOf } from "./dust";
 
 const H = 3_600_000;
@@ -63,6 +64,6 @@ test("glowing gets him home sooner, and dark never keeps him in", () => {
 test("whatever's been saved, it reads", () => {
   assert.deepEqual(readFuel({ at: "x", n: 4 }), { at: 0, n: 0 });
   assert.deepEqual(readFuel({ at: now, n: 1e9 }), { at: now, n: FULL });
-  assert.deepEqual(readBag({ fuel: 4, specks: { day: "2026-12-29", n: 900 } }).specks, { day: "2026-12-29", n: SPECKS });
+  assert.deepEqual(readBag({ fuel: 4, specks: { day: "2026-12-29", n: 900 } }).specks, { day: "2026-12-29", n: SPECKS + LILY });
   assert.deepEqual(readBag({}).fuel, { at: 0, n: 0 });
 });

@@ -11,7 +11,7 @@ import type { Wall } from "../lib/home/board.server";
 import type { Gif, Pickable } from "../lib/home/gifs";
 import type { Ticket } from "../lib/home/tickets";
 import { countryName } from "../lib/home/places";
-import { DRESSED, MADE_UP, madeUpTie } from "./made-up";
+import { DRESSED, sample, MADE_UP, madeUpTie } from "./made-up";
 import { type KeptPocket, pretend, rolesOf, STANDING } from "./pretend";
 import type { Act, Arcade, Bag, Facts, Gave } from "../lib/home/bag";
 import type { Fire, Mark, Said } from "../lib/home/fire";
@@ -618,7 +618,7 @@ export const stage = {
   page(who: string): Page | null {
     const k = stage.read();
     const m = MADE_UP.find((x) => x.dot.u === who)?.dot;
-    if (m) return { roles: rolesOf(m.u), username: m.u, guests: MADE_UP.slice(2, 4).filter((x) => x.dot.u !== m.u).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })).concat(k?.sent === `${m.u}:${new Date().toDateString()}` ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini }] : []), out: !k?.sent?.endsWith(new Date().toDateString()) ? "" : k.sent.startsWith(`${m.u}:`) ? "here" : "away", trip: "", name: m.name, owner: m.owner, me: false, look: { ...EMPTY_LOOK, ink: m.ink, mini: m.mini, flair: { ...EMPTY_FLAIR, ...DRESSED[m.u] }, herd: ["porch-cat", "ladybug"], things: [...START_THINGS, { k: "swing", x: -2.4, z: -2.4, r: 30, s: 1 }, { k: "firepit", x: 0.6, z: -1.4, r: 0, s: 1 }], about: "Made up, so you can see what a page looks like." }, from: { country: "", region: m.where, city: "" }, links: { tiktok: m.u.replace("_", "."), instagram: m.u, youtube: m.u, epic: `${m.name} 64`, xbox: m.name }, standing: { ...STANDING, points: 640 }, starKey: m.u, birthday: { month: 1, day: 9 }, stars: null, fives: 3, fived: false, notes: [], since: "2026-12-01T00:00:00.000Z" };
+    if (m) return { roles: rolesOf(m.u), username: m.u, guests: MADE_UP.slice(2, 4).filter((x) => x.dot.u !== m.u).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })).concat(k?.sent === `${m.u}:${new Date().toDateString()}` ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini }] : []), out: !k?.sent?.endsWith(new Date().toDateString()) ? "" : k.sent.startsWith(`${m.u}:`) ? "here" : "away", trip: "", garden: MADE_UP.findIndex((x) => x.dot.u === m.u) % 3 === 2 ? null : sample(MADE_UP.findIndex((x) => x.dot.u === m.u) + 2), name: m.name, owner: m.owner, me: false, look: { ...EMPTY_LOOK, ink: m.ink, mini: m.mini, flair: { ...EMPTY_FLAIR, ...DRESSED[m.u] }, herd: ["porch-cat", "ladybug"], things: [...START_THINGS, { k: "swing", x: -2.4, z: -2.4, r: 30, s: 1 }, { k: "firepit", x: 0.6, z: -1.4, r: 0, s: 1 }], about: "Made up, so you can see what a page looks like." }, from: { country: "", region: m.where, city: "" }, links: { tiktok: m.u.replace("_", "."), instagram: m.u, youtube: m.u, epic: `${m.name} 64`, xbox: m.name }, standing: { ...STANDING, points: 640 }, starKey: m.u, birthday: { month: 1, day: 9 }, stars: null, fives: 3, fived: false, notes: [], since: "2026-12-01T00:00:00.000Z" };
     if (!k?.met || k.username !== who) return null;
     const p = k.profile;
     const links: Page["links"] = {};
@@ -655,6 +655,7 @@ export const stage = {
       const r = await pretend.act({ do: "visit" });
       return { ok: true, dust: r.ok ? r.gave.dust : 0 };
     }
+    if (b.do === "splash" || b.do === "give") { const r = await pretend.act(b.do === "splash" ? { do: "splash", who: String(b.who) } : { do: "give", k: String(b.k) }); return r.ok ? { ok: true, bag: r.bag, gave: r.gave } as Reply : { ok: false, error: r.error }; }
     if (b.do === "note") stage.write({ ...k, notes: [{ id: String(Date.now()), from: k.username, name: k.profile.callName, mini: k.look.mini, body: text, at: new Date().toISOString(), mine: true }, ...k.notes] });
     if (b.do === "drop") stage.write({ ...k, notes: k.notes.filter((n) => n.id !== b.id) });
     return { ok: true };

@@ -1,0 +1,259 @@
+/**
+ * The garden. What grows, how long it takes, and what each one does for you while it's out. Nothing in here ever dies: a plant
+ * that's dry stops where it is and droops, and the next drop of water starts it off again. Pure rules, no 3D and no database;
+ * bag.ts does what these say, and scene/flowers.js draws them.
+ */
+export const HOUR = 3600_000;
+export type Kind = {
+  id: string; name: string;
+  /** Hours of growing, from a seed to its first flower. */
+  hours: number;
+  /** What a packet costs in the Store, or which chapter of Georgie's journey it comes home from. */
+  dust?: number; leg?: number;
+  /** Opens when the sun's down. */
+  night?: boolean;
+  /** Moon Dust in it each day it's out. */
+  gives: number;
+  does: string; about: string; tint: string;
+};
+export const FLOWERS: Kind[] = [
+  { id: "fireweed", name: "Fireweed", hours: 20, dust: 10, gives: 1, tint: "#e02a9a", does: "Drops a seed every day. It could be any packet in the Store.", about: "First thing up after a fire, and there's no stopping it." },
+  { id: "poppy", name: "Ice poppy", hours: 24, dust: 12, gives: 1, tint: "#ffb52a", does: "Everything else in the garden grows a quarter faster.", about: "Crepe paper, more or less. It turns to follow the sun all day." },
+  { id: "rose", name: "Wild rose", hours: 30, dust: 14, gives: 1, tint: "#ff7ab0", does: "Give one to a friend and you both get 3 Moon Dust, once a day.", about: "Five petals and a lot of thorns. It's on the licence plates." },
+  { id: "bluebell", name: "Bluebells", hours: 36, dust: 16, gives: 1, tint: "#5a86ff", does: "Water lasts the whole garden two days, not one.", about: "Brush past and they ring. Quietly, but they do." },
+  { id: "moonflower", name: "Moonflower", hours: 36, dust: 20, night: true, gives: 3, tint: "#f0f6ff", does: "Three Moon Dust in it, every night.", about: "Furled up like an umbrella till the sun goes down." },
+  { id: "lavender", name: "Lavender", hours: 40, dust: 18, gives: 1, tint: "#8a5af0", does: "Every Moon Dust you pour lasts Georgie an hour longer.", about: "Bees think a lot of it. So does Georgie." },
+  { id: "peony", name: "Peony", hours: 60, dust: 28, gives: 2, tint: "#ff9ec2", does: "Georgie learns something every time he smells it.", about: "Too many petals to count, and it can hardly hold its head up." },
+  { id: "lily", name: "Stargazer lily", hours: 72, dust: 34, gives: 2, tint: "#f0407e", does: "Two more specks of Moon Dust come down on your Home Screen every day.", about: "It looks straight up, all day and all night." },
+  { id: "tulip", name: "Northern tulip", hours: 72, leg: 1, gives: 2, tint: "#3affa8", does: "Georgie gets home from trips a tenth sooner.", about: "There's a bit of the northern lights in it, and nobody knows how." },
+  { id: "dahlia", name: "Brass dahlia", hours: 84, leg: 2, gives: 2, tint: "#f0a83a", does: "One more thing to build with from every trip.", about: "Grown, not made, as far as anybody can tell. The middle ticks." },
+  { id: "desert", name: "Queen of the night", hours: 96, leg: 3, night: true, gives: 4, tint: "#fff6d8", does: "Four Moon Dust every night, and it only wants water once a week.", about: "Waits all year for one good night. Yours are all good." },
+  { id: "lantern", name: "Sea lantern", hours: 84, leg: 4, gives: 2, tint: "#6af0ff", does: "Whoever rides along on a trip learns half as much again.", about: "Out of the reef, and it seems to like it here. It breathes." },
+  { id: "orchid", name: "Cloud orchid", hours: 96, leg: 5, gives: 2, tint: "#e8c4ff", does: "Every seventh time you gather from it, there's an egg.", about: "Left up a mountain, and made friends with the weather." },
+  { id: "comet", name: "Comet lily", hours: 120, leg: 6, gives: 5, tint: "#8a7aff", does: "Five Moon Dust a day, and sometimes something else comes down with it.", about: "The night sky, folded up small. Mind the comet." },
+];
+export const flower = (id: string) => FLOWERS.find((f) => f.id === id);
+export const PACKETS = FLOWERS.filter((f) => f.dust !== undefined);
+
+/** What a plot costs, what's in the ground when you get it, and what each spot after that costs. */
+export const PLOT = 90;
+export const FIRST_SEEDS = ["moonflower", "rose", "fireweed"];
+export const SPOTS = 4;
+export const MOST_SPOTS = 9;
+export const spotCost = (have: number) => 30 + (have - SPOTS) * 20;
+/** How long the ground stays wet, in hours. */
+export const WET = 24;
+/** The most Moon Dust a garden gives in a day. */
+export const DAILY_DUST = 15;
+/** Cut a flower and the plant's already most of the way to the next one. */
+export const AGAIN = 0.55;
+export const VASE = 5;
+/** Flowers given away in a day, and gardens watered for friends. */
+export const GIVES = 3;
+export const SPLASHES = 5;
+export const SPLASH_DUST = 2;
+export const ROSE_DUST = 3;
+export const SMELL = 6;
+/** More room for specks on a day there's a lily out, and how many more hours a pour lasts with the lavender in flower. */
+export const LILY = 2;
+export const LAVENDER = 1;
+/** Flowers from friends that are still remembered. */
+const MOST_POST = 12;
+const MOST_CUT = 99;
+
+export type Bed = {
+  k: string;
+  /** So no two look the same. */
+  s: number;
+  /** Hours it had grown at `t`. */
+  g: number; t: number;
+  /** When the ground dries out. */
+  wet: number;
+  /** The last day its dust was gathered, and how many times it has been. */
+  got: string; n: number;
+};
+export type Garden = { own: boolean; spots: number; beds: (Bed | null)[]; seeds: Record<string, number>; cut: Record<string, number>; vase: string[]; /** Every kind that's ever flowered here, and the day it first did. */ book: Record<string, string>; took: { day: string; n: number }; gave: { day: string; n: number }; /** Friends' gardens watered today, and friends who watered this one. */ splash: { day: string; who: string[] }; by: { day: string; who: string[] }; /** The last day a rose paid out, and who's sent flowers lately. */ rosed: string; post: Post[] };
+export type Post = { from: string; k: string; day: string };
+export const NO_GARDEN: Garden = { own: false, spots: SPOTS, beds: [], seeds: {}, cut: {}, vase: [], book: {}, took: { day: "", n: 0 }, gave: { day: "", n: 0 }, splash: { day: "", who: [] }, by: { day: "", who: [] }, rosed: "", post: [] };
+
+const num = (v: unknown, max = 1e15) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(max, v)) : 0);
+const counts = (v: unknown, max: number) => Object.fromEntries(FLOWERS.flatMap((f) => { const n = Math.trunc(num((v as Record<string, unknown> | null)?.[f.id], max)); return n ? [[f.id, n]] : []; }));
+const tally = (v: unknown) => ({ day: String((v as { day?: string } | null)?.day ?? ""), n: Math.trunc(num((v as { n?: number } | null)?.n, 999)) });
+const names = (v: unknown, most: number) => { const o = v as { day?: string; who?: unknown } | null; return { day: String(o?.day ?? ""), who: Array.isArray(o?.who) ? o.who.filter((x): x is string => typeof x === "string").slice(0, most) : [] }; };
+export function readGarden(v: unknown): Garden {
+  const g = (v && typeof v === "object" ? v : {}) as Partial<Garden>;
+  const spots = Math.min(MOST_SPOTS, Math.max(SPOTS, Math.trunc(num(g.spots, MOST_SPOTS)) || SPOTS));
+  const beds = Array.from({ length: spots }, (_, i): Bed | null => {
+    const b = Array.isArray(g.beds) ? g.beds[i] : null;
+    return b && typeof b === "object" && flower(b.k) ? { k: b.k, s: Math.trunc(num(b.s, 1e9)) || 1, g: num(b.g, 9999), t: num(b.t), wet: num(b.wet), got: String(b.got ?? ""), n: Math.trunc(num(b.n, 1e6)) } : null;
+  });
+  return {
+    own: g.own === true, spots, beds, seeds: counts(g.seeds, 999), cut: counts(g.cut, MOST_CUT), vase: Array.isArray(g.vase) ? g.vase.filter((k) => typeof k === "string" && flower(k)).slice(0, VASE) : [],
+    book: Object.fromEntries(FLOWERS.flatMap((f) => { const d = g.book?.[f.id]; return typeof d === "string" && d ? [[f.id, d.slice(0, 10)]] : []; })), took: tally(g.took), gave: tally(g.gave), splash: names(g.splash, SPLASHES), by: names(g.by, 24), rosed: String(g.rosed ?? ""),
+    post: Array.isArray(g.post) ? g.post.filter((x): x is Post => Boolean(x && typeof x.from === "string" && flower(x.k) && typeof x.day === "string")).slice(-MOST_POST) : [],
+  };
+}
+
+// ---- growing ----
+export const wetAt = (b: Bed, now: number) => b.wet > now;
+/** Hours grown by now. Only time spent wet counts. */
+export const grownAt = (b: Bed, now: number, fast = false) => Math.min(flower(b.k)!.hours, b.g + (Math.max(0, Math.min(now, b.wet) - b.t) / HOUR) * (fast ? 1.25 : 1));
+/** 0 for a seed, 1 for a flower. */
+export const ageAt = (b: Bed, now: number, fast = false) => grownAt(b, now, fast) / flower(b.k)!.hours;
+/** Whether one of these is out right now, and not too dry to be any use. */
+export const out = (g: Garden, id: string, now: number) => g.beds.some((b) => b?.k === id && b.g >= flower(id)!.hours && wetAt(b, now)) || g.beds.some((b) => b?.k === id && wetAt(b, now) && ageAt(b, now) >= 1);
+const fastFor = (g: Garden, now: number) => out(g, "poppy", now);
+/** Writes down how far everything's got, so whatever changes next only counts from now. */
+export function settle(g: Garden, now: number, day: string): Garden {
+  const fast = fastFor(g, now);
+  const beds = g.beds.map((b) => (b ? { ...b, g: Math.round(grownAt(b, now, fast && b.k !== "poppy") * 1000) / 1000, t: now } : null));
+  const book = { ...g.book };
+  for (const b of beds) if (b && b.g >= flower(b.k)!.hours) book[b.k] ??= day;
+  return { ...g, beds, book };
+}
+/** What a bed looks like to somebody standing over it. */
+export type Look = { k: string; age: number; wet: boolean; ready: boolean; /** Hours of growing left. */ left: number; bloom: boolean; s: number; /** When the ground dries out. */ dry: number };
+export function lookAt(g: Garden, i: number, now: number, day: string): Look | null {
+  const b = g.beds[i];
+  if (!b) return null;
+  const fast = fastFor(g, now) && b.k !== "poppy";
+  const age = ageAt(b, now, fast);
+  const bloom = age >= 1;
+  return { k: b.k, age, bloom, wet: wetAt(b, now), ready: bloom && wetAt(b, now) && b.got !== day, left: Math.max(0, (flower(b.k)!.hours - grownAt(b, now, fast)) / (fast ? 1.25 : 1)), s: b.s, dry: b.wet };
+}
+export const dryBeds = (g: Garden, now: number) => g.beds.flatMap((b, i) => (b && !wetAt(b, now) ? [i] : []));
+/** Water on some of it, or all of it. Wet ground just stays wet longer. */
+export function water(g: Garden, at: number[] | "all", now: number): Garden {
+  const hours = WET * (out(g, "bluebell", now) ? 2 : 1);
+  return { ...g, beds: g.beds.map((b, i) => (b && (at === "all" || at.includes(i)) ? { ...b, wet: Math.max(b.wet, now + (b.k === "desert" ? 168 : hours) * HOUR) } : b)) };
+}
+const add = (r: Record<string, number>, k: string, n: number, max = 999) => { const v = Math.max(0, Math.min(max, (r[k] ?? 0) + n)); const { [k]: _, ...rest } = r; return v ? { ...rest, [k]: v } : rest; };
+
+export type Tend =
+  | { do: "plot" }
+  | { do: "spot" }
+  | { do: "packet"; k: string; n: number }
+  | { do: "plant"; i: number; k: string }
+  | { do: "water"; at: number[] | "all" }
+  | { do: "gather"; i: number }
+  | { do: "cut"; i: number }
+  | { do: "dig"; i: number }
+  | { do: "vase"; ks: string[] };
+export type Tended = { garden: Garden; dust: number; eggs?: number; xp?: number; seed?: string; bloom?: string; got?: number } | "already" | "nothing" | "dust" | "locked";
+/** Does one thing in the garden. `dust` is how much that's cost (below 0) or given. `all` is somebody who's got one of everything. */
+export function tend(was: Garden, a: Tend, dust: number, now: number, day: string, roll: number, all = false): Tended {
+  if (a.do === "plot") {
+    if (was.own) return "already";
+    if (dust < PLOT) return "dust";
+    let seeds = was.seeds;
+    for (const k of FIRST_SEEDS) seeds = add(seeds, k, 1);
+    return { garden: { ...was, own: true, beds: Array.from({ length: was.spots }, () => null), seeds }, dust: -PLOT };
+  }
+  if (a.do === "packet") {
+    const f = flower(a.k);
+    if (!f?.dust || !(a.n >= 1 && a.n <= 9)) return "locked";
+    if (dust < f.dust * a.n) return "dust";
+    return { garden: { ...was, seeds: add(was.seeds, a.k, a.n) }, dust: -f.dust * a.n };
+  }
+  if (!was.own) return "locked";
+  const g = settle(was, now, day);
+  switch (a.do) {
+    case "spot": {
+      if (g.spots >= MOST_SPOTS) return "already";
+      const cost = spotCost(g.spots);
+      if (dust < cost) return "dust";
+      return { garden: { ...g, spots: g.spots + 1, beds: [...g.beds, null] }, dust: -cost };
+    }
+    case "plant": {
+      if (!(a.i in g.beds) || !flower(a.k)) return "nothing";
+      if (g.beds[a.i]) return "already";
+      if (!g.seeds[a.k] && !all) return "locked";
+      const beds = [...g.beds];
+      beds[a.i] = { k: a.k, s: Math.floor(roll * 1e6) + 1, g: 0, t: now, wet: 0, got: "", n: 0 };
+      return { garden: { ...g, beds, seeds: g.seeds[a.k] ? add(g.seeds, a.k, -1) : g.seeds }, dust: 0 };
+    }
+    case "water": {
+      const on = a.at === "all" ? g.beds.map((_, i) => i) : a.at;
+      if (!on.some((i) => g.beds[i])) return "nothing";
+      return { garden: water(g, a.at, now), dust: 0 };
+    }
+    case "gather": {
+      const l = lookAt(g, a.i, now, day);
+      const b = g.beds[a.i];
+      if (!b || !l?.bloom) return "nothing";
+      if (!l.wet) return "locked";
+      if (b.got === day) return "already";
+      const f = flower(b.k)!;
+      const had = g.took.day === day ? g.took.n : 0;
+      const got = Math.max(0, Math.min(f.gives, DAILY_DUST - had));
+      const n = b.n + 1;
+      const beds = [...g.beds];
+      beds[a.i] = { ...b, got: day, n };
+      const seed = b.k === "fireweed" || (b.k === "comet" && roll < 0.2) ? PACKETS[Math.min(PACKETS.length - 1, Math.floor(((roll * 997) % 1) * PACKETS.length))].id : undefined;
+      const eggs = (b.k === "orchid" && n % 7 === 0) || (b.k === "comet" && roll > 0.9) ? 1 : 0;
+      return { garden: { ...g, beds, took: { day, n: had + got }, seeds: seed ? add(g.seeds, seed, 1) : g.seeds }, dust: got, got, ...(eggs ? { eggs } : {}), ...(b.k === "peony" ? { xp: SMELL } : {}), ...(seed ? { seed } : {}) };
+    }
+    case "cut": {
+      const b = g.beds[a.i];
+      if (!b || !lookAt(g, a.i, now, day)?.bloom) return "nothing";
+      const beds = [...g.beds];
+      beds[a.i] = { ...b, g: flower(b.k)!.hours * AGAIN };
+      return { garden: { ...g, beds, cut: add(g.cut, b.k, 1, MOST_CUT) }, dust: 0, bloom: b.k };
+    }
+    case "dig": {
+      const b = g.beds[a.i];
+      if (!b) return "nothing";
+      const beds = [...g.beds];
+      beds[a.i] = null;
+      // It comes up whole, so the seed's not lost.
+      return { garden: { ...g, beds, seeds: add(g.seeds, b.k, 1) }, dust: 0 };
+    }
+    case "vase": {
+      const ks = a.ks.filter((k) => flower(k)).slice(0, VASE);
+      let cut = g.cut;
+      for (const k of g.vase) cut = add(cut, k, 1, MOST_CUT);
+      for (const k of ks) { if (!cut[k]) return "locked"; cut = add(cut, k, -1); }
+      return { garden: { ...g, cut, vase: ks }, dust: 0 };
+    }
+  }
+}
+/** The seed that comes home from a trip somewhere in chapter `leg`: always with the chapter's last letter, and now and then after that. */
+export const seedFrom = (leg: number, done: boolean, roll: number) => { const f = FLOWERS.find((x) => x.leg === leg); return f && (done || roll < 0.22) ? f.id : undefined; };
+export const addSeed = (g: Garden, k: string): Garden => ({ ...g, seeds: add(g.seeds, k, 1) });
+export const addCut = (g: Garden, k: string, n: number): Garden => ({ ...g, cut: add(g.cut, k, n, MOST_CUT) });
+// ---- between friends ----
+/** You, watering somebody else's. Once a day each, and only so many. */
+export function splash(g: Garden, who: string, day: string): Garden | "already" | "nothing" {
+  const done = g.splash.day === day ? g.splash.who : [];
+  if (done.includes(who)) return "already";
+  if (done.length >= SPLASHES) return "nothing";
+  return { ...g, splash: { day, who: [...done, who] } };
+}
+/** Somebody watering yours. */
+export function rained(was: Garden, by: string, now: number, day: string): Garden | "locked" | "nothing" {
+  if (!was.own) return "locked";
+  if (!was.beds.some(Boolean)) return "nothing";
+  const g = settle(was, now, day);
+  const seen = g.by.day === day ? g.by.who : [];
+  return { ...water(g, "all", now), by: { day, who: seen.includes(by) ? seen : [...seen, by].slice(-24) } };
+}
+/** A flower out of your basket, for a friend. `dust` is a rose's thank you. */
+export function give(g: Garden, k: string, day: string): { garden: Garden; dust: number } | "locked" | "already" {
+  if (!g.cut[k]) return "locked";
+  const n = g.gave.day === day ? g.gave.n : 0;
+  if (n >= GIVES) return "already";
+  const dust = k === "rose" && g.rosed !== day ? ROSE_DUST : 0;
+  return { garden: { ...g, cut: add(g.cut, k, -1), gave: { day, n: n + 1 }, ...(dust ? { rosed: day } : {}) }, dust };
+}
+export function given(g: Garden, k: string, from: string, day: string): { garden: Garden; dust: number } {
+  const dust = k === "rose" && g.rosed !== day ? ROSE_DUST : 0;
+  return { garden: { ...addCut(g, k, 1), post: [...g.post, { from, k, day }].slice(-MOST_POST), ...(dust ? { rosed: day } : {}) }, dust };
+}
+/** What a visitor sees. No counts, no dust, nothing that's anybody's business. */
+export type Shown = { beds: (Look | null)[]; vase: string[]; dry: number };
+export function shown(g: Garden, now: number, day: string): Shown | null {
+  if (!g.own) return null;
+  return { beds: g.beds.map((_, i) => { const l = lookAt(g, i, now, day); return l && { ...l, ready: false }; }), vase: g.vase, dry: dryBeds(g, now).length };
+}
+/** Something's ready to gather, or wants water. For the dot on the icon. */
+export const calling = (g: Garden, now: number, day: string) => g.own && (g.beds.some((_, i) => lookAt(g, i, now, day)?.ready) && !(g.took.day === day && g.took.n >= DAILY_DUST)) || g.own && dryBeds(g, now).length > 0;

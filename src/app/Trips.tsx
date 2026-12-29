@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { crewOf, crewOut, keepsOf, patchesOf, type Act, type Bag, type Gave } from "../lib/home/bag";
 import { critter, item, owns, type Stats } from "../lib/home/goods";
+import { flower } from "../lib/home/garden";
 import { SKILL, type Skill } from "../lib/home/growth";
 import { FINDS, gearLevel, legDone, legOf, LEGS, nextStop, partsIn, STORY, suited, wornOf } from "../lib/home/journey";
 import { allDone, LAST, letterFor, LETTERS, nextPart, type Letter } from "../lib/home/letters";
@@ -10,6 +11,7 @@ import { away, CARDS, chance, charmLine, LENGTHS, oddsOf, PLACES, placeName, PRI
 import type { Move, Stage } from "../scene/mini.js";
 import { isPractice } from "./api";
 import { Icon, MiniPic, num, Sheet } from "./bits";
+import { Bloom } from "./Garden";
 import { sound, speak, type Mood, type Noise } from "./chirps";
 import type { Engine } from "./engine";
 import { Lever } from "./fields";
@@ -171,6 +173,7 @@ function Back({ got, bag, mini, kit, close }: { got: Gave; bag: Bag; mini: Mini;
           {got.xp && <li><MiniPic mini={mini} px={96} /><b>{`${got.xp} learned`}</b> <span>Spend it under Skills.</span></li>}
           {pal && <li><img src={`/critters/face/${pal.id}.webp`} alt="" /><b>{got.grew ? `Level ${got.grew} now` : `${got.kin} closer to growing`}</b> <span>{pal.name}</span></li>}
           {got.patch && <li><img className="patch" src={`/far/s/${got.patch}.webp`} alt="" /><b>A patch for his pack</b> <span>{placeName(got.patch)}</span></li>}
+          {got.seed && <li className="seedli"><Bloom id={got.seed} /><b>{flower(got.seed)?.name}</b> <span>A seed, for your garden.</span></li>}
           {got.opened && !leg && <li><img src={`/places/${got.opened}.webp`} alt="" /><b>{placeName(got.opened)}</b> <span>He can go there now.</span></li>}
         </ul>
         {got.stops && got.stops.length > 0 && <><h3>How it went</h3><ul className="told">{got.stops.map((s) => <Told key={s.m} s={s} />)}</ul></>}

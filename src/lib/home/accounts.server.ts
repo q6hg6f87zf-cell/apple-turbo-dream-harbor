@@ -5,6 +5,7 @@ import { dayOf } from "./bag";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { readPurse } from "./purse.server";
+import { shown } from "./garden";
 import { readSettings, type Settings } from "./settings";
 import { kinLevels } from "./growth";
 import { NO_BIRTH, chart } from "./stars";
@@ -260,6 +261,7 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
   for (const k of GAMES) if (show.has(k) && a.profile.games[k]) links[k] = a.profile.games[k];
   return {
     username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, face: faceFor(a.look, a.face), roles, look: { ...a.look, herd: outside(a.look, purse.stats) }, kin: kinLevels(purse.bag.kin, outside(a.look, purse.stats)), trip: purse.bag.trip && purse.bag.trip.back > Date.now() ? purse.bag.trip.to : "",
+    garden: shown(purse.bag.garden, Date.now(), today),
     from: { country: a.profile.country, region: show.has("region") ? a.profile.region : "", city: show.has("city") ? a.profile.city : "" },
     links, standing, starKey: a.personKey ?? sha(a.id).slice(0, 18), ...shownBirth(a.profile), fives: num(fives[0]?.n), fived: Boolean(fives[0]?.mine),
     notes: notes.map((n): Note => ({ id: n.id, from: n.username, name: readProfile(n.profile).callName, mini: readLook(n.page).mini, face: faceFor(readLook(n.page), n.face), body: n.body, at: new Date(n.at).toISOString(), mine: n.mine || viewer.owner })),
@@ -277,6 +279,11 @@ export async function readFolks(sql: Sql, find = ""): Promise<Folk[]> {
   return rows.map((r) => ({ ...account(r), roles: readWorn(r.roles) })).map((a) => ({ roles: a.roles, username: a.username, face: faceFor(a.look, a.face), name: a.profile.callName, country: a.profile.country, mini: a.look.mini, sky: a.look.sky, ink: a.look.ink, owner: a.owner }));
 }
 const idOf = async (sql: Sql, username: string) => (await sql.query<{ id: string }>("select id from squad_account where username = $1 and met_at is not null and not banned", [username]))[0]?.id ?? null;
+/** Somebody on the squad, by username. */
+export async function byName(sql: Sql, username: string): Promise<Account | null> {
+  const r = (await sql.query<Row>(`select ${COLS} from ${FROM} where a.username = $1 and a.met_at is not null and not a.banned`, [username]))[0];
+  return r ? account(r) : null;
+}
 export async function giveFive(sql: Sql, from: Account, username: string) {
   const to = await idOf(sql, username);
   if (!to || to === from.id) return false;

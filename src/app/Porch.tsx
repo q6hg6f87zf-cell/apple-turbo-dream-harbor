@@ -9,6 +9,7 @@ import { BRANDS } from "./brands";
 import { Air } from "./Flair";
 import { critter } from "../lib/home/goods";
 import { SquadCard } from "./cards";
+import { Bloom, GardenVisit } from "./Garden";
 import { Box, GAME_NAME, SOCIAL_NAME } from "./fields";
 import { tr } from "./lang";
 import { Ground, Meaning } from "./Playground";
@@ -40,6 +41,7 @@ export function PorchPage({ who, owner = false, say, go, onSky, children }: { wh
   const [trouble, setTrouble] = useState("");
   const [flagged, setFlagged] = useState("");
   const [wall, setWall] = useState(false);
+  const [plot, setPlot] = useState(false);
   const [spoken, setSpoken] = useState<Parameters<typeof Meaning>[0]["s"]>(null);
   const load = useCallback(async () => setPage(await getPage(who)), [who]);
   useEffect(() => {
@@ -83,6 +85,8 @@ export function PorchPage({ who, owner = false, say, go, onSky, children }: { wh
       {page.username !== "tyrone" && <Pinned who={page.me ? "" : page.username} me={page.me} open={() => { if (page.me) { door.open = true; go("play"); } else setWall(true); }} />}
       {wall && !page.me && <WallScreen who={page.username} owner={owner} say={say} go={go} close={() => setWall(false)} />}
       {page.guests.length > 0 && <section className="slab callers"><b>Stopping by today</b><ul>{page.guests.map((g) => <li key={g.u}><button onClick={() => go(`@${g.u}`)}><MiniPic mini={g.mini} kind="full" px={200} /><span>{`${g.name}'s Georgie`}</span></button></li>)}</ul></section>}
+      {page.garden && !page.me && <section className="slab plotlink"><span className="bunch" aria-hidden="true">{[...new Set(page.garden.beds.filter((b) => b?.bloom).map((b) => b!.k))].slice(0, 4).map((k) => <Bloom key={k} id={k} />)}</span><div><h3>{`${page.name}'s garden`}</h3><p>{!page.garden.beds.some(Boolean) ? "Freshly dug, and nothing in it yet." : page.garden.dry ? "Some of it could do with a drink." : "It's looking lovely."}</p><button className="b sec" onClick={() => setPlot(true)}>Have a look round</button></div></section>}
+      {plot && page.garden && <GardenVisit who={page.username} name={page.name} garden={page.garden} mini={look.mini} close={() => setPlot(false)} done={() => void load()} />}
       <Details page={page} where={where} />
       {Object.keys(page.links).length > 0 && (
         <section className="slab">

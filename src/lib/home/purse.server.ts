@@ -1,5 +1,5 @@
 import type { Sql } from "@/lib/db";
-import { faceFor, setting, standingOf, type Account } from "./accounts.server";
+import { byName, faceFor, setting, standingOf, type Account } from "./accounts.server";
 import { dayOf, GAME_TIME, play, readBag, statsOf, type Act, type Arcade, type Bag, type Facts, type Played } from "./bag";
 import { wornOf } from "./journey";
 import { readLook, readProfile, type Mini } from "./shape";
@@ -42,6 +42,32 @@ export async function doIt(sql: Sql, a: Account, act: Act, now = Date.now(), dic
     if (!r.ok || (await put(sql, a.id, r.bag, p.rev))) return r;
   }
   return { ok: false, error: "busy" };
+}
+// ---- the garden, between friends ----
+/** Only somebody who can be found. Yourself doesn't count. */
+async function friend(sql: Sql, me: Account, username: string) {
+  const a = await byName(sql, username);
+  return a && a.id !== me.id ? a : null;
+}
+/** Waters a friend's garden. Theirs first: if there's nothing to water, you haven't used up your turn. */
+export async function splashFor(sql: Sql, me: Account, username: string, now = Date.now()): Promise<Played | { ok: false; error: "busy" | "nobody" }> {
+  const to = await friend(sql, me, username);
+  if (!to) return { ok: false, error: "nobody" };
+  const mine = play((await readPurse(sql, me, now)).bag, { do: "splash", who: to.username }, await readFacts(sql, me, now), now, 0);
+  if (!mine.ok) return mine;
+  const theirs = await doIt(sql, to, { do: "rained", by: me.username }, now);
+  return theirs.ok ? doIt(sql, me, { do: "splash", who: to.username }, now) : theirs;
+}
+/** A flower from your basket into theirs. If it can't get there, it comes back. */
+export async function giveTo(sql: Sql, me: Account, username: string, k: string, now = Date.now()): Promise<Played | { ok: false; error: "busy" | "nobody" }> {
+  const to = await friend(sql, me, username);
+  if (!to) return { ok: false, error: "nobody" };
+  const mine = await doIt(sql, me, { do: "give", k }, now);
+  if (!mine.ok) return mine;
+  const theirs = await doIt(sql, to, { do: "given", k, from: me.username }, now);
+  if (theirs.ok) return mine;
+  await doIt(sql, me, { do: "given", k, from: "", back: true }, now);
+  return theirs;
 }
 export async function startGame(sql: Sql, a: Account, game: Arcade) {
   await sql.query("insert into squad_purse (account_id, game, game_at) values ($1, $2, now()) on conflict (account_id) do update set game = excluded.game, game_at = now()", [a.id, game]);

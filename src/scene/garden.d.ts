@@ -1,0 +1,21 @@
+import type { Look as Bed } from "../lib/home/garden";
+import type { Mini } from "../lib/home/shape";
+import type { Move } from "./mini.js";
+import type { Feeling } from "./roam.js";
+/** A bed by its number, or something else that's been touched. */
+export type Touched = number | "georgie" | "vase" | "pond" | "air" | "brush";
+export type GardenStage = {
+  set(s: { beds: (Bed | null)[]; vase: string[]; mine?: boolean }): void;
+  focus(i: number | null): void; readonly focused: number | null;
+  tool(k: "can" | null): void;
+  /** Lights up the empty beds. */
+  invite(on: boolean): void;
+  /** The hour to show, or null for whatever it really is. */
+  time(h: number | null): void; readonly hour: number;
+  /** How much of the top and bottom something else is covering. */
+  pad(top: number, bottom: number): void;
+  burst(i: number): void; sow(i: number): void; petals(i: number, colour: string): void; rain(then?: () => void): void;
+  act(m: Move): void; face(f: Feeling): void; glow(k: number): void;
+  spot(i: number): [number, number, number]; snap(): string; skip(sec: number): void; dispose(): void;
+};
+export function makeGarden(canvas: HTMLCanvasElement, o: { look: Mini; glow?: number; calm?: boolean; easy?: boolean; /** Whether it's theirs to work in. */ mine?: boolean; touched?(what: Touched, i?: number): void; wet?(i: number): void; lost?(): void }): Promise<GardenStage>;

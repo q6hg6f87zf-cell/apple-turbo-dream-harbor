@@ -230,6 +230,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
         <div className="pkeys">
           {!build && <button aria-label="Decorate" onClick={() => start(true)}><Icon d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" /></button>}
           {!build && <button aria-label="Bulletin board" onClick={() => setWall(true)}><Icon d="M4 5h16v12H4zM8 17l-1.500 4M16 17l1.500 4M8 9h4v4H8zM15 9h1.500M15 12h1.500" /></button>}
+          {!build && <button aria-label="Go to the garden" onClick={() => go("garden")}><Icon d="M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 14c0-3 2.500-5 7-5 0 4-3 5-7 5z" /></button>}
           {!build && <button aria-label="Take a photo" onClick={() => void snap()}><Icon d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 10.2a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z" /></button>}
           <Voice />
         </div>

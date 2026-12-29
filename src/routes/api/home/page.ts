@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
 import { allow, dropNote, flagNote, giveFive, leaveNote, readFolks, readPage, visit } from "@/lib/home/accounts.server";
 import { dayOf } from "@/lib/home/bag";
-import { doIt } from "@/lib/home/purse.server";
+import { doIt, giveTo, splashFor } from "@/lib/home/purse.server";
 import { members } from "@/lib/home/guard.server";
 import { readDoor, readNote, tidy } from "@/lib/home/shape";
 
@@ -25,6 +25,12 @@ export const Route = createFileRoute("/api/home/page")({
           if (r !== "ok") return json({ error: r }, r === "nobody" ? 404 : 409);
           const g = await doIt(sql, me, { do: "visit" });
           return json({ ok: true, dust: g.ok ? g.gave.dust : 0 });
+        }
+        // A drop of water on their garden, or a flower out of yours.
+        if (body.do === "splash" || body.do === "give") {
+          if (!(await allow(sql, `garden:${me.id}`, 30, 60))) return json({ error: "slow down" }, 429);
+          const r = body.do === "splash" ? await splashFor(sql, me, who) : await giveTo(sql, me, who, typeof body.k === "string" ? body.k : "");
+          return r.ok ? json({ ok: true, bag: r.bag, gave: r.gave }) : json({ error: r.error }, r.error === "nobody" ? 404 : 409);
         }
         if (body.do === "note") {
           const text = readNote(body.text);

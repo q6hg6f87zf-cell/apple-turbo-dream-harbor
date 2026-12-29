@@ -8,10 +8,11 @@ import type { Sql } from "../db";
 import { join, meet, openSession, readPage, renewSession, saveLook, saveProfile, sessionCookie, setBanned, whoIs } from "./accounts.server";
 import { dayOf, EGG_PRICE, fromEgg, PITY, play, readBag, START_BAG, tracksFor, type Bag, type Facts } from "./bag";
 import { dropNow } from "./drops";
+import { HOUR, PLOT, SPLASH_DUST } from "./garden";
 import { readFire, summons } from "./fire";
 import { hear, hush, listen, mark, report, seat, settle, speak } from "./fire.server";
 import { CRITTERS, GOODS, inSlot, MINI_SLOTS, CARD_SLOTS, ODDS, owns, toGet, WAYS } from "./goods";
-import { doIt, endGame, readPurse, startGame } from "./purse.server";
+import { doIt, endGame, giveTo, readPurse, splashFor, startGame } from "./purse.server";
 import { addPart, dropRing, editRing, finishRing, newRing, part, rings } from "./rings.server";
 import { PART, readRing } from "./rings";
 import { dress, EMPTY_LOOK, EMPTY_MINI, readLook, readMini } from "./shape";
@@ -256,4 +257,60 @@ test("keep me signed in: a long cookie that renews, or one that ends with the vi
   assert.ok((await left(r.token)) > 89);
   const brief = await openSession(sql, r.id, false);
   assert.ok((await left(brief)) <= 1);
+});
+
+test("a garden, all the way through the bag", () => {
+  const rich: Bag = { ...START_BAG, dust: 500 };
+  const go = (b: Bag, act: Parameters<typeof play>[1], now = NOW, roll = 0.5, f = F) => did(play(b, act, f, now, roll));
+  assert.ok(!play({ ...rich, dust: PLOT - 1 }, { do: "garden", act: { do: "plot" } }, F, NOW, 0).ok);
+  let b = go(rich, { do: "garden", act: { do: "plot" } }).bag;
+  assert.equal(b.dust, 500 - PLOT);
+  /** One of these, out and watered. */
+  const having = (k: string): Bag => ({ ...b, garden: { ...b.garden, beds: [{ k, s: 1, g: 500, t: NOW, wet: NOW + 30 * HOUR, got: "", n: 0 }, null, null, null] } });
+  assert.deepEqual(readBag(JSON.parse(JSON.stringify(b))).garden, b.garden);
+  const trip = { do: "trip", to: "pines", pal: "", h: 1, pack: "satchel" } as const;
+  const time = (x: Bag) => { const t = go({ ...x, trips: 5, been: { pines: 5 } }, trip).bag.trip!; return t.back - t.at; };
+  assert.ok(time(having("tulip")) < time(b) * 0.91);
+  const home = (x: Bag, been = {}, roll = 0.5) => { const out = go({ ...x, been }, trip, NOW - 30 * HOUR, roll).bag; return go(out, { do: "home" }, NOW, roll).gave; };
+  assert.equal(home(having("dahlia")).finds, home(b).finds! + 1);
+  const pour = (x: Bag) => go({ ...x, fuel: { at: NOW, n: 1 } }, { do: "pour", n: 2 }).bag.fuel.n;
+  assert.equal(pour(having("lavender")), pour(b) + 2);
+  const catchAll = (x: Bag) => { let n = 0; for (let y = x; n < 20; n += 1) { const r = play(y, { do: "speck" }, F, NOW, 0); if (!r.ok) break; y = r.bag; } return n; };
+  assert.equal(catchAll(having("lily")), catchAll(b) + 2);
+  // The last letter of a chapter always comes home with its seed.
+  const last = home(b, { pines: 2, lake: 3, village: 3, peaks: 3 }, 0.9);
+  assert.deepEqual([last.chapter, last.seed], [1, "tulip"]);
+  // Brent's never short, and only he can skip a day.
+  assert.ok(!play(b, { do: "skip" }, F, NOW, 0).ok);
+  const own = { ...F, owner: true };
+  let mine = go({ ...START_BAG, dust: 0 }, { do: "garden", act: { do: "plot" } }, NOW, 0, own).bag;
+  assert.equal(mine.dust, 0);
+  mine = go(mine, { do: "garden", act: { do: "plant", i: 0, k: "poppy" } }, NOW, 0.4, own).bag;
+  mine = go(mine, { do: "skip" }, NOW, 0, own).bag;
+  assert.ok(mine.garden.beds[0]!.g > 0 && mine.garden.book.poppy, "grown in a day, and in the book");
+});
+test("friends can water a garden and send flowers, and nobody ends up with more than was given", async () => {
+  const [a, z] = [await rider("jess"), await rider("wren")];
+  const [me, wren] = [await a.me(), await z.me()];
+  assert.deepEqual(await splashFor(sql, me, "wren"), { ok: false, error: "locked" });
+  assert.deepEqual(await splashFor(sql, me, "jess"), { ok: false, error: "nobody" });
+  const save = (id: string, bag: object) => sql.query("insert into squad_purse (account_id, bag) values ($1, $2::jsonb) on conflict (account_id) do update set bag = excluded.bag, rev = squad_purse.rev + 1", [id, JSON.stringify(bag)]);
+  const bed = { k: "poppy", s: 4, g: 3, t: Date.now(), wet: 0, got: "", n: 0 };
+  await save(z.id, { dust: 10, garden: { own: true, beds: [bed] } });
+  await save(a.id, { dust: 10, garden: { own: true, beds: [], cut: { rose: 1, peony: 1 } } });
+  const s = await splashFor(sql, me, "wren");
+  assert.ok(s.ok && s.gave.dust === SPLASH_DUST);
+  assert.deepEqual(await splashFor(sql, me, "wren"), { ok: false, error: "already" });
+  const page = (await readPage(sql, me, "wren"))!;
+  assert.ok(page.garden?.beds[0]?.wet && !("cut" in page.garden));
+  assert.deepEqual((await readPurse(sql, wren)).bag.garden.by.who, ["jess"]);
+  const g = await giveTo(sql, me, "wren", "rose");
+  assert.ok(g.ok && g.gave.dust === 3 && !g.bag.garden.cut.rose);
+  assert.deepEqual(await giveTo(sql, me, "wren", "rose"), { ok: false, error: "locked" });
+  const w = (await readPurse(sql, wren)).bag;
+  assert.deepEqual([w.dust, w.garden.cut, w.garden.post[0].from], [13, { rose: 1 }, "jess"]);
+  // Straight back again pays nobody twice.
+  const back = await giveTo(sql, wren, "jess", "rose");
+  assert.ok(back.ok && back.gave.dust === undefined);
+  assert.equal((await readPurse(sql, me)).bag.dust, 10 + SPLASH_DUST + 3);
 });

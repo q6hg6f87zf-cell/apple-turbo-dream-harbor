@@ -116,7 +116,7 @@ export function listenForHim(): () => void {
   return () => document.removeEventListener("click", tap);
 }
 /** Everything that isn't him: a bounce, a splash, a twang. */
-export type Noise = "boing" | "splash" | "pop" | "twang" | "whoosh" | "ding" | "thud" | "crackle" | "wind" | "bells" | "birds";
+export type Noise = "boing" | "splash" | "pop" | "twang" | "whoosh" | "ding" | "thud" | "crackle" | "wind" | "bells" | "birds" | "rustle" | "snip";
 export const sound = (kind: Noise) => soon(() => noise(kind));
 function noise(kind: Noise) {
   if (!audio || !out) return;
@@ -127,8 +127,9 @@ function noise(kind: Noise) {
   if (kind === "ding") { chirp(0, 1760, 1760, 0.5, 0.05); chirp(0, 2637, 2637, 0.4, 0.025); }
   if (kind === "thud") chirp(0, 150, 62, 0.16, 0.13, 0, "triangle");
   if (kind === "twang") [330, 415, 494, 659].forEach((f, i) => chirp(i * 0.05, f, f * 0.995, 0.7, 0.045, 5, "triangle"));
-  if (kind === "splash" || kind === "whoosh" || kind === "crackle" || kind === "wind") {
-    const long = kind === "crackle" ? 0.12 : kind === "wind" ? 1.6 : 0.45;
+  if (kind === "snip") { chirp(0, 3200, 2100, 0.03, 0.05); chirp(0.06, 2600, 3600, 0.03, 0.05); }
+  if (kind === "rustle" || kind === "splash" || kind === "whoosh" || kind === "crackle" || kind === "wind") {
+    const long = kind === "crackle" ? 0.12 : kind === "wind" ? 1.6 : kind === "rustle" ? 0.22 : 0.45;
     const b = audio.createBuffer(1, Math.round(audio.sampleRate * long), audio.sampleRate);
     const d = b.getChannelData(0);
     for (let i = 0; i < d.length; i += 1) d[i] = (Math.random() * 2 - 1) * (kind === "wind" ? Math.sin((i / d.length) * Math.PI) ** 2 : (1 - i / d.length) ** 2);
@@ -138,7 +139,7 @@ function noise(kind: Noise) {
     f.type = "bandpass";
     f.frequency.setValueAtTime(kind === "splash" ? 1800 : 500, audio.currentTime);
     f.frequency.exponentialRampToValueAtTime(kind === "splash" ? 600 : 1900, audio.currentTime + long);
-    g.gain.value = 0.22;
+    g.gain.value = kind === "rustle" ? 0.05 : 0.22;
     s.buffer = b;
     s.connect(f).connect(g).connect(out);
     s.start();
@@ -169,4 +170,56 @@ export function pouring(on: boolean) {
   const notes = [1568, 1760, 2093, 2349, 2637, 3136];
   const t = setInterval(() => { if (a.state === "running") chirp(0, notes[Math.floor(Math.random() * notes.length)], notes[Math.floor(Math.random() * notes.length)], 0.16, 0.012 + Math.random() * 0.01); }, 85);
   falling = { stop() { clearInterval(t); g.gain.cancelScheduledValues(a.currentTime); g.gain.setTargetAtTime(0.0001, a.currentTime, 0.12); s.stop(a.currentTime + 0.7); } };
+}
+
+let raining: { stop(): void } | null = null;
+/** Water out of a can: soft noise with drops in it. */
+export function watering(on: boolean) {
+  if (!on) { raining?.stop(); raining = null; return; }
+  if (raining || quiet || !audio || !out) return;
+  const a = audio;
+  const b = a.createBuffer(1, a.sampleRate * 2, a.sampleRate);
+  const d = b.getChannelData(0);
+  let low = 0;
+  for (let i = 0; i < d.length; i += 1) { low += (Math.random() * 2 - 1 - low) * 0.32; d[i] = low * (0.7 + (Math.random() < 0.004 ? 2 : 0)); }
+  const s = a.createBufferSource();
+  const f = a.createBiquadFilter();
+  const g = a.createGain();
+  s.buffer = b;
+  s.loop = true;
+  f.type = "bandpass";
+  f.frequency.value = 2300;
+  f.Q.value = 0.5;
+  g.gain.setValueAtTime(0.0001, a.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.11, a.currentTime + 0.25);
+  s.connect(f).connect(g).connect(out);
+  s.start();
+  const t = setInterval(() => { if (a.state === "running") { const p = r(700, 1500); chirp(0, p, p * 1.7, 0.035, 0.012); } }, 120);
+  raining = { stop() { clearInterval(t); g.gain.cancelScheduledValues(a.currentTime); g.gain.setTargetAtTime(0.0001, a.currentTime, 0.09); s.stop(a.currentTime + 0.6); } };
+}
+/** Notes that always sound right together, one for each thing that grows. */
+const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093, 2349, 2637, 3136];
+/** Dust coming off a flower: three notes going up from its own. */
+export const chime = (i: number) => soon(() => { for (const [k, n] of [0, 2, 4].entries()) chirp(k * 0.085, SCALE[Math.min(13, (i % 10) + n)], SCALE[Math.min(13, (i % 10) + n)] * 1.002, 0.55, 0.034); });
+/** Something brushed on the way past. Bluebells ring. */
+export const brush = (bells: boolean) => soon(() => { if (bells) { const n = SCALE[8 + Math.floor(Math.random() * 6)]; chirp(0, n, n * 0.999, 0.6, 0.016); } else noise("rustle"); });
+
+let outside: { stop(): void } | null = null;
+/** The garden when nobody's saying anything: the pond, birds while it's light and crickets once it's not. All very quiet. */
+export function evening(on: boolean, dark = false) {
+  outside?.stop();
+  outside = null;
+  if (!on) return;
+  let stop = false;
+  let t: ReturnType<typeof setTimeout>;
+  const next = () => {
+    if (stop) return;
+    if (audio?.state === "running" && !quiet && !document.hidden) {
+      if (dark) { const p = r(3900, 4500); for (let i = 0; i < 4; i += 1) chirp(i * 0.075, p, p * 0.99, 0.035, 0.006, 0); } else if (Math.random() < 0.6) { const p = r(2400, 3300); for (let i = 0; i < 2 + Math.floor(r(0, 3)); i += 1) chirp(i * r(0.1, 0.16), p * r(0.9, 1.2), p * r(0.9, 1.3), 0.07, 0.011, 40); }
+      if (Math.random() < 0.3) { const p = r(420, 760); chirp(0.2, p, p * 1.9, 0.07, 0.014); }
+    }
+    t = setTimeout(next, dark ? r(700, 2600) : r(1600, 5200));
+  };
+  t = setTimeout(next, 900);
+  outside = { stop() { stop = true; clearTimeout(t); } };
 }
