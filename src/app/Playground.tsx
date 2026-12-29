@@ -10,7 +10,7 @@ import { FREE_THINGS, MAX_HERD, MAX_THINGS, outside, SHOP_PROPS, SKIES, type Loo
 import { placeName } from "../lib/home/trips";
 import type { Playground as World, Told } from "../scene/play.js";
 import { change, isPractice, oops } from "./api";
-import { Icon, MiniPic, PetPic } from "./bits";
+import { EYE, Gazing, Icon, MiniPic, PetPic } from "./bits";
 import { arm, sound, speak, wake, type Mood } from "./chirps";
 import type { Engine } from "./engine";
 import { giveFile } from "./framing";
@@ -129,6 +129,8 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
   const [mode, setMode] = useState<"" | "yard" | "out" | "in">("");
   const build = mode !== "";
   const [indoors, setIndoors] = useState(false);
+  const [gazing, setGazing] = useState(false);
+  const gaze = (on: boolean) => { setGazing(on); ask((w) => w.gaze(on)); };
   /** Which piece of furniture they're holding, which one's shelves are open, and whether the chest is. */
   const [held, setHeld] = useState(-1);
   const [shelf, setShelf] = useState(-1);
@@ -260,13 +262,15 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
     <div className={`play${build ? " building" : ""}`}>
       <Ground who="" look={shown} herd={herd} kin={kin} glow={Math.ceil(glowOf(bag.fuel, Date.now()) * 40) / 40} pals={pals} habits={habits} visitors={visitors} away={Boolean(trip)} still={still} covered={wall || up || pouring} onWorld={ready} onTold={told} onSpoken={setSpoken}>
         <div className="pkeys">
-          {!build && <button aria-label="Decorate" onClick={() => start(indoors ? "in" : "yard")}><Icon d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" /></button>}
-          {!build && look.home.on && <button className={indoors ? "homekey on" : "homekey"} aria-label={indoors ? "Go outside" : "Go in the house"} aria-pressed={indoors} onClick={() => ask((w) => w.inside(!indoors))}><Icon d="M4 11.500L12 4.500l8 7M6 10v10h12V10M10 20v-6h4v6" /></button>}
-          {!build && <button aria-label="Bulletin board" onClick={() => setWall(true)}><Icon d="M4 5h16v12H4zM8 17l-1.500 4M16 17l1.500 4M8 9h4v4H8zM15 9h1.500M15 12h1.500" /></button>}
-          {!build && <button aria-label="Go to the garden" onClick={() => go("garden")}><Icon d="M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 14c0-3 2.500-5 7-5 0 4-3 5-7 5z" /></button>}
+          {!build && !indoors && <button aria-label="Look around" aria-pressed={gazing} onClick={() => gaze(!gazing)}><Icon d={EYE} /></button>}
+          {!build && !gazing && <button aria-label="Decorate" onClick={() => start(indoors ? "in" : "yard")}><Icon d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" /></button>}
+          {!build && !gazing && look.home.on && <button className={indoors ? "homekey on" : "homekey"} aria-label={indoors ? "Go outside" : "Go in the house"} aria-pressed={indoors} onClick={() => ask((w) => w.inside(!indoors))}><Icon d="M4 11.500L12 4.500l8 7M6 10v10h12V10M10 20v-6h4v6" /></button>}
+          {!build && !gazing && <button aria-label="Bulletin board" onClick={() => setWall(true)}><Icon d="M4 5h16v12H4zM8 17l-1.500 4M16 17l1.500 4M8 9h4v4H8zM15 9h1.500M15 12h1.500" /></button>}
+          {!build && !gazing && <button aria-label="Go to the garden" onClick={() => go("garden")}><Icon d="M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 14c0-3 2.500-5 7-5 0 4-3 5-7 5z" /></button>}
           {!build && <button aria-label="Take a photo" onClick={() => void snap()}><Icon d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 10.2a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z" /></button>}
           <Voice />
         </div>
+        {gazing && !build && <Gazing done={() => gaze(false)} />}
         {!build && !trip && glowOf(bag.fuel, Date.now()) <= 0 && <button className="wakeme inplay" onClick={pour}><DustJar glow={1} size={22} />{bag.fuel.at ? "He's out of dust" : "Wake him up"}</button>}
         {c && close && <div className="closer" role="status"><PetPic id={close.id} level={kin[close.id] ?? 1} px={128} /><div><b>{close.up ? CLOSE[closeness(close.days)] : c.name}</b><span>{close.up && closeness(close.days) > 1 ? `Georgie and the ${tr(c.name)}` : close.days === 1 ? "First day together" : `${close.days} days together`}</span></div>{close.dust > 0 && <em>{`+${close.dust} dust`}</em>}</div>}
         {mode === "in" && held >= 0 && look.home.items[held] && (
@@ -305,7 +309,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
             {tool === "sky" && <><Hours clock={look.clock} world={world} set={(clock) => set({ clock })} /><h3>Night sky</h3><div className="swatches">{SKIES.map((k) => <button key={k} data-sky={k} aria-pressed={look.sky === k} onClick={() => set({ sky: k })}><i /><span>{SKY_NAME[k]}</span></button>)}</div><h3>Weather</h3>{rack("air", () => "")}</>}
           </div>}
         </div>
-      ) : trip ? (
+      ) : gazing ? null : trip ? (
         <div className="pad isout"><p><b>{`Georgie's out: ${tr(placeName(trip.to))}`}</b><span>{until(trip.back - Date.now())}</span></p><button className="b sec" onClick={() => go("mini")}>See his trip</button><button className="b pri" onClick={async () => { if (await act({ do: "recall" })) say("He turned right around, partner. No hard feelings."); }}>Call him home</button></div>
       ) : (
         <div className="pad">

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { check, hands, shown, tidyEntries, type Deal, type Draw, type Entry, type Result, type Style } from "../lib/home/draws";
 import { drawing, getDraw, getDraws, type OneDraw } from "./api";
-import { ago, Face, Icon, num } from "./bits";
+import { ago, Face, Icon, Mug, num } from "./bits";
+import { PayWinners } from "./Bonus";
 import type { Engine } from "./engine";
 import { Box, Drop, Lever } from "./fields";
 import { draft } from "./now";
@@ -45,9 +46,9 @@ export function Draws({ owner, proven, start, say, go }: { owner: boolean; /** T
 }
 const Mark = ({ s }: { s: Style }) => (s === "balls" ? <i className="mark ballm"><u>7</u><u>14</u><u>3</u></i> : <img className="mark" src={s === "wheel" ? "/icons/draws.webp" : "/icons/hat.webp"} alt="" />);
 
-type Form = { title: string; about: string; prize: string; style: Style; knockout: boolean; winners: number; official: boolean; seen: boolean; live: boolean; gifted: boolean; min: string; gift: string; each: boolean; worded: boolean; word: string };
-const START: Form = { title: "", about: "", prize: "", style: "wheel", knockout: false, winners: 1, official: false, seen: true, live: false, gifted: true, min: "500", gift: "", each: false, worded: true, word: "moon me" };
-const sent = (f: Form) => ({ title: f.title, about: f.about, prize: f.prize, style: f.style, knockout: f.knockout, winners: f.winners, official: f.official, seen: f.seen, rule: f.live && (f.gifted || f.word.trim()) ? { min: f.gifted ? Math.max(1, Math.round(Number(f.min) || 0)) : 0, gift: f.gift, each: f.each, word: f.worded ? f.word : "" } : null });
+type Form = { title: string; about: string; prize: string; style: Style; knockout: boolean; winners: number; official: boolean; seen: boolean; live: boolean; gifted: boolean; min: string; gift: string; each: boolean; worded: boolean; word: string; site: boolean };
+const START: Form = { title: "", about: "", prize: "", style: "wheel", knockout: false, winners: 1, official: false, seen: true, live: false, gifted: true, min: "500", gift: "", each: false, worded: true, word: "moon me", site: false };
+const sent = (f: Form) => ({ title: f.title, about: f.about, prize: f.prize, style: f.style, knockout: f.knockout, winners: f.winners, official: f.official, seen: f.seen, rule: f.live && (f.gifted || f.word.trim()) ? { min: f.gifted ? Math.max(1, Math.round(Number(f.min) || 0)) : 0, gift: f.gift, each: f.each, word: f.worded ? f.word : "", site: f.site } : null });
 function Fields({ f, set, owner, gifts }: { f: Form; set(c: Partial<Form>): void; owner: boolean; gifts: string[] }) {
   return (
     <>
@@ -68,6 +69,8 @@ function Fields({ f, set, owner, gifts }: { f: Form; set(c: Partial<Form>): void
           </>}
           <Lever on={f.worded} flip={(worded) => set({ worded })}>Saying a word gets people in, for free</Lever>
           {f.worded && <Box label="The word they type in your LIVE chat" value={f.word} onChange={(word) => set({ word })} maxLength={24} placeholder="moon me" autoComplete="off" autoCapitalize="none" />}
+          <Lever on={f.site} flip={(site) => set({ site })}>Only people with an account here</Lever>
+          <p className="fine">{f.site ? "Good for prizes like Moon Dust. Anybody else who gets there is left out of the draw, and you'll see who they were, so you can tell them to come and join." : "Switch it on when the prize is something only somebody on the site could use, like Moon Dust."}</p>
           <p className="fine">{owner ? "Tyrone adds them the moment they get there, and knows them by their TikTok account, so a changed name can't fool him. Gifts from different LIVEs are never added together." : "Needs My LIVE switched on in the Live app. People are known by their TikTok account, so a changed name can't fool him. Gifts from different LIVEs are never added together."}</p>
           {f.gifted && <p className="fine">Giving away something real? Keep the free word on. Prize draws people can only pay to get into are against the law in many places, and TikTok has rules of its own about giveaways.</p>}
         </div>
@@ -92,7 +95,7 @@ function Make({ owner, gifts, back, done }: { owner: boolean; gifts: string[]; b
   );
 }
 
-const formOf = (w: Draw): Form => ({ title: w.title, about: w.about, prize: w.prize, style: w.style, knockout: w.knockout, winners: w.winners, official: w.official, seen: w.seen, live: Boolean(w.rule), gifted: !w.rule || w.rule.min > 0, min: String(w.rule?.min || 500), gift: w.rule?.gift ?? "", each: w.rule?.each ?? false, worded: Boolean(w.rule?.word), word: w.rule?.word ?? "" });
+const formOf = (w: Draw): Form => ({ title: w.title, about: w.about, prize: w.prize, style: w.style, knockout: w.knockout, winners: w.winners, official: w.official, seen: w.seen, live: Boolean(w.rule), gifted: !w.rule || w.rule.min > 0, min: String(w.rule?.min || 500), gift: w.rule?.gift ?? "", each: w.rule?.each ?? false, worded: Boolean(w.rule?.word), word: w.rule?.word ?? "", site: Boolean(w.rule?.site) });
 const WRONG: Record<string, string> = { empty: "Nobody's in it yet. Add some names first.", many: "That's more than 20,000 entries. Trim it a little.", closed: "This one's already been drawn." };
 function Table({ id, owner, proven, gifts, say, go, back, open }: { id: string; owner: boolean; proven: string; gifts: string[]; say: Say; go(p: string): void; back(): void; open(id: string): void }) {
   const [d, setD] = useState<OneDraw | null | undefined>(undefined);
@@ -175,6 +178,8 @@ function Table({ id, owner, proven, gifts, say, go, back, open }: { id: string; 
           )}
           {list.length ? <People d={d} list={list} total={total} held={held} near={nearest} go={go} doing={doing} /> : <p className="soft">{w.rule ? "Nobody yet. They'll appear by themselves while the LIVE's on." : "Nobody yet."}</p>}
           {!deal && d.close.length > 0 && w.rule && <><h3>Nearly in</h3><ul className="near">{d.close.map((c) => <li key={c.name + (c.at ?? "")}><b translate="no">{c.name}</b><i><u style={{ width: `${Math.min(100, (c.coins / w.rule!.min) * 100)}%` }} /></i><small translate="no">{num(c.coins)} / {num(w.rule!.min)}</small></li>)}</ul></>}
+          {!deal && w.mine && d.away.length > 0 && <><h3>Not on the site yet</h3><p className="fine">{d.away.length === 1 ? "They got there, but there's no account here with their TikTok on it, so they're not in it." : "They got there, but there's no account here with their TikTok on it, so they're not in it. The moment one of them joins and proves it, they are."}</p><ul className="away6">{d.away.slice(0, 60).map((a) => <li key={a.name + (a.at ?? "")} translate="no">{a.at ? `@${a.at}` : a.name}</li>)}</ul></>}
+          {res && w.mine && owner && !w.sentAt && <PayWinners names={res.winners} entries={deal?.entries ?? []} why={w.title} sent={() => void doing({ do: "sent", on: true })} />}
           <Proof w={w} />
           {w.mine && (
             <>
@@ -202,6 +207,7 @@ function Ways({ w }: { w: Draw }) {
     <div className="rulenote">
       {r.min > 0 && <p>{r.gift ? <>Send <b translate="no">{num(r.min)}</b> coins of <b translate="no">{r.gift}</b> in one of <span translate="no">{w.host}</span>'s LIVEs and you're in.</> : <>Send <b translate="no">{num(r.min)}</b> coins or more in one of <span translate="no">{w.host}</span>'s LIVEs and you're in.</>} {r.each && "Every time you reach it again is another entry."}</p>}
       {r.word && <p>Say <b translate="no">{r.word}</b> in <span translate="no">{w.host}</span>'s LIVE chat for a free entry.</p>}
+      {r.site && <p>This one's just for people with an account here. Prove your TikTok's yours in the Live app, so we know it's you.</p>}
     </div>
   );
 }
@@ -259,7 +265,7 @@ function People({ d, list, total, held, near, go, doing }: { d: OneDraw; list: E
           return (
             <li key={key} className={`${e.id === d.me ? "me" : ""}${won ? " won1" : ""}`}>
               <div className="r1">
-                {e.u ? <button className="facebtn" aria-label={e.name} onClick={() => go(`@${e.u}`)}><Face u={e.u} /></button> : <i className="mug star" />}
+                {e.u ? <button className="facebtn" aria-label={e.name} onClick={() => go(`@${e.u}`)}><Face u={e.u} /></button> : <Mug who={{ name: e.name, pic: e.at ? d.pics[e.at] : undefined }} />}
                 <span className="txt"><b translate="no">{e.name}</b><span>{e.at && <a href={`https://www.tiktok.com/@${encodeURIComponent(e.at)}`} target="_blank" rel="noopener noreferrer" translate="no">@{e.at}</a>}{e.at && " "}{e.u ? <em className="inn">In the squad</em> : !e.at && <em>Typed in</em>}{!w.deal && e.live && <em className="hot">From the LIVE</em>}</span></span>
                 <span className="odds"><b translate="no">{pct(e.tickets / total)}</b><small><b translate="no">{num(e.tickets)}</b> {e.tickets === 1 ? "entry" : "entries"}</small></span>
               </div>

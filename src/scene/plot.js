@@ -2,6 +2,7 @@
 // The ground everybody's Georgie plays on: a small floating island, the place it floats over, the border round its rim, the sky and the weather.
 import { bake, brass, cap, co, col, cy, G, GL, halo, iron, M, me, PI, R, seed, slab, sp, star, T, to, tube, W } from './kit.js';
 
+import { HIGH, NIGHTS } from './gaze.js';
 import { HX, HZ, LOT } from './house-size.js';
 
 export const RADIUS = 5.6;
@@ -63,14 +64,16 @@ function dome(sky, place, U) {
     vertexShader: 'varying vec3 v;void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: NO + `varying vec3 v;uniform float t,s,au,air,day,su,mu,st,cl,hz;uniform vec3 a,b,c,d,lo,top,mid,low,gl,sd,md,gain;
 float fb(vec2 p){return n1(p)*.52+n1(p*2.1+5.)*.28+n1(p*4.3+11.)*.14+n1(p*8.7)*.06;}
+${HIGH}${NIGHTS}
 void main(){vec3 n=normalize(v);float y=n.y,az=atan(n.x,-n.z),dy=day*air,sw=mix(1.,st,air);
 vec3 k=mix(c,b,smoothstep(-.02,.24,y));k=mix(k,a,smoothstep(.12,.72,y));k+=d*(.16-.1*step(.9,au))*exp(-abs(y)*9.);
 if(dy>.001){vec3 q=mix(low,mid,smoothstep(-.03,.26,y));q=mix(q,top,smoothstep(.14,.78,y));q+=gl*.26*exp(-abs(y)*8.);q=mix(q,q*(.55+d*1.1),.22);k=mix(k,q,dy);}
-vec2 g=vec2(az*26.,y*34.);vec2 id=floor(g);float r=h1(id);vec2 f=fract(g)-.5-.35*vec2(h1(id+3.)-.5,h1(id+7.)-.5);float sp=step(.86,r)*smoothstep(.10*(.4+r),.0,length(f*vec2(max(.25,sqrt(1.-y*y)),1.)));k+=vec3(.85,.92,1.)*sp*s*sw*smoothstep(.02,.3,y)*(.55+.45*sin(t*(1.+r*3.)+r*60.));
+if(sw*s>.01)k+=s*sw*nights(n,t)*smoothstep(-.01,.2,y);
 float w=n1(vec2(az*2.4+t*.02,1.7))*.5+n1(vec2(az*5.-t*.03,4.))*.25;float bn=y-.06-w*.46;float ray=.3+.7*n1(vec2(az*30.,t*.35))*(.6+.7*n1(vec2(az*7.+t*.05,9.)));float cu=smoothstep(0.,.025,bn)*exp(-max(0.,bn)*7.)*ray*(.25+.75*smoothstep(.2,.6,n1(vec2(az*1.7-t*.015,6.))+.12));k+=mix(d,vec3(.55,.35,1.),smoothstep(0.,.3,bn))*cu*au*1.25*sw*sw*(1.-cl*.8*air);
-if(mu>.002||air<.5){vec3 m=normalize(air<.5?vec3(.62,.46,-.72):md);float q=dot(n,m),up=mix(1.,mu,air);float dk=smoothstep(.99795,.99835,q)*up;vec2 uv=vec2(dot(n,normalize(cross(m,vec3(0,1,0)))),n.y-m.y)*18.;float sea=n1(uv*3.+5.)*.5+n1(uv*8.)*.3;k=mix(k,mix(vec3(1.,.95,.82),vec3(.92,.95,1.),dy)*(1.12-sea*.42),dk);k+=vec3(1.,.9,.7)*(pow(max(0.,q),900.)*.45+pow(max(0.,q),60.)*.16)*(1.-dk)*up*(1.-dy*.7);}
+if(mu>.002||air<.5){vec3 m=normalize(air<.5?vec3(.62,.46,-.72):md);float q=dot(n,m),up=mix(1.,mu,air);float dk=smoothstep(.99795,.99835,q)*up;if(dk>0.){vec3 X=normalize(cross(vec3(0.,1.,0.),m)),Y=cross(m,X);vec2 u2=vec2(dot(n,X),dot(n,Y))/.0605;float ma=fb(u2*1.7+3.)*.62+fb(u2*4.4+9.)*.38,cr=0.;for(int i=0;i<6;i++){float f=float(i);vec2 o=vec2(sin(f*2.4+1.),cos(f*3.7))*.62;float r=.09+.08*h1(vec2(f,2.)),l=length(u2-o)/r;cr+=smoothstep(1.15,1.,l)*smoothstep(.72,1.,l)*.18-smoothstep(1.,.2,l)*.07;}vec3 mc=mix(vec3(.60,.59,.62),vec3(1.14,1.08,.94),smoothstep(.34,.62,ma))+cr;mc*=.74+.42*sqrt(max(0.,1.-dot(u2,u2)));k=mix(k,mix(mc,vec3(.95,.97,1.)*(.9+.2*ma),dy),dk);}k+=vec3(1.,.9,.7)*(pow(max(0.,q),900.)*.45+pow(max(0.,q),60.)*.16)*(1.-dk)*up*(1.-dy*.7);}
 if(su>.002){float q=dot(n,normalize(sd));vec3 sc=mix(gl,vec3(1.,.97,.88),smoothstep(.05,.5,sd.y));float dk=smoothstep(.99755,.9982,q);k=mix(k,sc*2.6,dk*su);k+=sc*(pow(max(0.,q),420.)*.9+pow(max(0.,q),28.)*.30+pow(max(0.,q),5.)*.12*air)*su*(1.-dk);}
 float cv=cl*air;if(cv>.01&&y>-.02){vec2 p=vec2(az*3.2+t*.008,y*7.);float e=fb(p+fb(p*.7+t*.01)*.9);float th=mix(.66,.30,cv);float m=smoothstep(th,th+.24,e)*smoothstep(0.,.12,y)*smoothstep(1.05,.35,y);vec3 lit=mix(b*1.5+d*.05,mix(mid,vec3(1.),.62)+gl*.12,dy);vec3 un=mix(b*.8,mix(mid,low,.4)*.74,dy);k=mix(k,mix(un,lit,smoothstep(th,th+.5,e)*(.5+.5*smoothstep(.0,.6,y))),m*mix(.55,.93,cv));}
+float hc=high(n,t)*air*(1.-cv*.5);k=mix(k,mix(b*1.7+d*.06,mix(vec3(1.),gl,.18)*1.04,dy),hc*.88*dy);
 k=mix(k,mix(k,low,dy)*mix(1.,.98,dy),hz*air*exp(-max(0.,y)*7.)*dy);
 k=mix(k,mix(lo*gain,low,hz*.6*air),smoothstep(-.1,-.32,y));gl_FragColor=vec4(k,1.);
 #include <tonemapping_fragment>
@@ -82,7 +85,7 @@ k=mix(k,mix(lo*gain,low,hz*.6*air),smoothstep(-.1,-.32,y));gl_FragColor=vec4(k,1
 let loader = null;
 function far(place, done) {
   loader ??= new T.TextureLoader();
-  const S = 100 * PI / 180, r = 46, top = r * .4, bot = r * .72, arc = PI * 1.86, g = new T.CylinderGeometry(r, r, top + bot, 96, 1, true, PI - arc / 2, arc);
+  /* Four times round, every other one a mirror image, so it meets itself without a seam whichever way you're facing. */ const S = PI / 2, r = 46, top = r * .4, bot = r * .72, arc = PI * 2, g = new T.CylinderGeometry(r, r, top + bot, 96, 1, true, PI - arc / 2, arc);
   const m = new T.MeshBasicMaterial({ transparent: true, side: T.BackSide, depthWrite: false, fog: false, opacity: 0 }), o = new T.Mesh(g, m), air = AIRLESS.includes(place) ? 0 : 1;
   m.onBeforeCompile = (h) => { Object.assign(h.uniforms, { gain: D.gain, low: D.low, hz: D.hz, day: D.day }); h.fragmentShader = 'uniform vec3 gain,low;uniform float hz,day;\n' + h.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n#ifdef USE_MAP\n{vec3 q=mix(diffuseColor.rgb,pow(max(diffuseColor.rgb,vec3(0.)),vec3(.72,.70,.80)),day*.8)*gain;q=mix(q,q*(1.+.18*day)/(1.+q*.34*day),1.);float up=smoothstep(.22,.66,vMapUv.y);diffuseColor.rgb=mix(q,low*mix(.9,1.,up),hz*(.28+.72*up)*${air ? '1.' : '0.'});}\n#endif`); }; m.customProgramCacheKey = () => 'far' + air;
   const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, .5 + (uv.getX(i) - .5) * arc / S);

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, change, csv, daysIn, diamonds, MOST_DAYS, today, type Fan, type Sent, type Span, type Totals as All } from "../lib/home/totals";
 import { findings } from "../lib/home/coach";
 import { getLedger, getTotals } from "./api";
-import { Face, Fold, Icon, num } from "./bits";
+import { Fold, Icon, Mug, num } from "./bits";
 import { Box, Drop } from "./fields";
 import { tr } from "./lang";
 import { homeZone } from "../lib/home/zone";
@@ -140,17 +140,20 @@ function Fans({ fans, go }: { fans: Fan[]; go: Go }) {
   const [find, setFind] = useState("");
   const [most, setMost] = useState(10);
   const q = find.trim().toLowerCase().replace(/^@/, "");
-  const list = useMemo(() => [...fans].sort((a, b) => (by === "last" ? b.last.localeCompare(a.last) : b[by] - a[by]) || b.score - a.score).filter((f) => !q || f.name.toLowerCase().includes(q) || f.at.includes(q)), [fans, by, q]);
-  const says = (f: Fan) => ([[f.coins, "coins"], [f.comments, "comments"], [f.likes, "likes"], [f.lives, f.lives === 1 ? "LIVE" : "LIVEs"], [f.shares, "shares"]] as [number, string][]).filter(([v]) => v).map(([v, w]) => `${num(v)} ${w}`).join(", ");
+  const list = useMemo(() => [...fans].sort((a, b) => (by === "last" ? b.last.localeCompare(a.last) : b[by] - a[by]) || b.score - a.score).filter((f) => (by === "score" || by === "last" || f[by] > 0) && (!q || f.name.toLowerCase().includes(q) || f.at.includes(q))), [fans, by, q]);
+  const says = (f: Fan) => ([[f.coins, "coins"], [f.comments, "comments"], [f.likes, "likes"], [f.lives, f.lives === 1 ? "LIVE" : "LIVEs"], [f.shares, "shares"]] as [number, string][]).filter(([v]) => v).map(([v, w], i) => <span key={w}>{i > 0 && ", "}<span translate="no">{num(v)}</span> <span>{w}</span></span>);
   const big = (f: Fan) => (by === "last" ? say(f.last.slice(0, 10)) : num(f[by]));
+  // Asked for one thing, it's that one thing. "Most engaged" and "Seen last" have nothing else to go on, so they keep the lot.
+  const only = by !== "score" && by !== "last";
+  const unit = (f: Fan) => (by === "score" ? "points" : by === "last" ? "" : by === "best" ? "coins" : by === "lives" ? (f.lives === 1 ? "LIVE" : "LIVEs") : ({ coins: ["coin", "coins"], comments: ["comment", "comments"], likes: ["like", "likes"], shares: ["share", "shares"] } as const)[by][f[by] === 1 ? 0 : 1]);
   return (
     <>
       
       <Drop label="Sort by" blank={null} value={by} options={Object.entries(SORTS)} onPick={(v) => { setBy(v as keyof typeof SORTS); setMost(10); }} />
       {by === "score" && <p className="fine">A point for a comment, 3 for a share, 5 for following, 5 for every LIVE they turned up to, and one for each 100 likes. Coins don't come into it.</p>}
       {fans.length > 10 && <Box label="Find a name or an @" value={find} onChange={setFind} type="search" autoComplete="off" autoCapitalize="none" />}
-      <ol className="guests fans">{list.slice(0, most).map((f) => <li key={f.key}><button disabled={!f.u} onClick={() => go(`@${f.u}`)}><span className="rank" translate="no">{list.indexOf(f) + 1}</span>{f.mini ? <Face u={f.u!} face={f.face} mini={f.mini} /> : <i className="mug star" />}<span className="txt"><b translate="no">{f.name}</b><span translate="no">{f.at && `@${f.at} `}</span><span>{says(f)}</span></span><span className="sums"><b translate="no">{big(f)}</b>{f.fresh && <small>new</small>}</span></button></li>)}</ol>
-      {!list.length && <p className="soft">Nobody by that name.</p>}
+      <ol className="guests fans">{list.slice(0, most).map((f) => <li key={f.key}><button disabled={!f.u} onClick={() => go(`@${f.u}`)}><span className="rank" translate="no">{list.indexOf(f) + 1}</span><Mug who={f} /><span className="txt"><b translate="no">{f.name}</b><span translate="no">{f.at && `@${f.at} `}</span>{!only && <span>{says(f)}</span>}</span><span className="sums big1"><b translate="no">{big(f)}</b>{unit(f) && <small>{unit(f)}</small>}{f.fresh && <small className="new1">new</small>}</span></button></li>)}</ol>
+      {!list.length && <p className="soft">{q ? "Nobody by that name." : "Nobody yet, in those days."}</p>}
       {list.length > most && <button className="b sec wide-b" onClick={() => setMost(most + 40)}>Show more</button>}
     </>
   );
@@ -201,6 +204,7 @@ function Week({ week }: { week: All["week"] }) {
   return <><p className="fine">Coins in an average LIVE, by the day it started.</p><ul className="nights">{week.map((w) => <li key={w.wd} className={w === best ? "top1" : undefined}><b translate="no">{day(w.wd)}</b><i><u style={{ width: `${(w.coins / w.lives / most) * 100}%` }} /></i><span translate="no">{num(Math.round(w.coins / w.lives))}</span></li>)}</ul></>;
 }
 const LSORT = [["startedAt", "Newest first"], ["coins", "Most coins"], ["people", "Most people"], ["comments", "Most comments"], ["likes", "Most likes"], ["follows", "Most new followers"], ["minutes", "Longest"]] as [keyof All["lives"][number], string][];
+const LUNIT: Record<string, string> = { coins: "coins", people: "people", comments: "comments", likes: "likes", follows: "new followers" };
 function Lives({ lives, open }: { lives: All["lives"]; open(id: string): void }) {
   const [by, setBy] = useState<keyof All["lives"][number]>("startedAt");
   const [all, setAll] = useState(false);
@@ -209,7 +213,7 @@ function Lives({ lives, open }: { lives: All["lives"]; open(id: string): void })
     <>
       
       <Drop label="Order" blank={null} value={by} options={LSORT as [string, string][]} onPick={(v) => setBy(v as keyof All["lives"][number])} />
-      <ul className="rooms">{list.slice(0, all ? 400 : 6).map((l) => <li key={l.id}><button onClick={() => open(l.id)}><span className="txt"><b translate="no">{say(l.startedAt.slice(0, 10), true)}</b><span>{`${hours(l.minutes)}, ${num(l.comments)} comments, ${num(l.likes)} likes`}</span></span><span className="sums"><b translate="no">{num(l.people)}</b><small>people</small></span><span className="sums"><b translate="no">{num(l.coins)}</b><small>coins</small></span></button></li>)}</ul>
+      <ul className="rooms">{list.slice(0, all ? 400 : 6).map((l) => <li key={l.id}><button onClick={() => open(l.id)}><span className="txt"><b translate="no">{say(l.startedAt.slice(0, 10), true)}</b>{by === "startedAt" ? <span>{`${hours(l.minutes)}, ${num(l.comments)} comments, ${num(l.likes)} likes`}</span> : <span translate="no">{new Date(l.startedAt).toLocaleTimeString(lang(), { hour: "numeric", minute: "2-digit" })}</span>}</span>{by === "startedAt" ? <><span className="sums"><b translate="no">{num(l.people)}</b><small>people</small></span><span className="sums"><b translate="no">{num(l.coins)}</b><small>coins</small></span></> : <span className="sums big1"><b translate="no">{by === "minutes" ? hours(l.minutes) : num(Number(l[by]))}</b>{by !== "minutes" && <small>{LUNIT[by as string]}</small>}</span>}</button></li>)}</ul>
       {list.length > 6 && <button className="link" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${num(list.length)}`}</button>}
     </>
   );

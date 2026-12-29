@@ -2,6 +2,7 @@
 // The Store's display: one thing by itself, turning slowly. Drag it to look round the back.
 // Everything here is built by the same code that builds it for real, so what's in the window is what they get.
 import { fitter } from './fit.js';
+import { hands } from './hands.js';
 import { lightAt, newLight } from '../lib/home/hours';
 import { bench, light, makeMini, T, U } from './mini.js';
 
@@ -59,20 +60,42 @@ async function scenery(id, porch, sky, scene) {
   const key = new T.DirectionalLight(), rim = new T.DirectionalLight(), hemi = new T.HemisphereLight(); key.color.setRGB(...L.key); key.intensity = L.power; key.position.set(-5, 8, 6); rim.color.setRGB(...L.rim); rim.intensity = L.edge; rim.position.set(6, 5, -8); hemi.color.setRGB(...L.sky); hemi.groundColor.setRGB(...L.earth); hemi.intensity = L.fill; scene.add(key, rim, hemi);
   return { u, expose: L.expose, step(t) { u.t.value = t; plot.step(t, L.lamps); }, dispose: () => plot.dispose() };
 }
-/** Puts one thing on show. Only ever one of these at a time: a phone only has so many of them in it. */
-export async function makeShow(canvas, id, { look, kit, porch, sky, home, calm = false }) {
+/** How far in you can get. */
+export const CLOSEST = 6;
+/** Puts one thing on show. Only ever one of these at a time: a phone only has so many of them in it. `onZoom` hears how close in they are. */
+export async function makeShow(canvas, id, { look, kit, porch, sky, home, calm = false, onZoom = () => {} }) {
   const land = LAND.includes(id.split(':')[0]), hut = BUILT.includes(id.split(':')[0]), gl = B.renderer(canvas), scene = new T.Scene(), cam = new T.PerspectiveCamera(land ? 40 : 26, 1, .1, 140), fit = fitter(gl, canvas); light(gl, scene, land ? .4 : 1);
   if (land) scene.children.filter(o => o.isLight).forEach(o => { o.intensity *= .3; });
   let o, p; try { if (land) p = await scenery(id, porch, sky, scene); else o = hut ? await built(id, home, scene) : await single(id, look, kit); } catch (e) { gl.dispose(); gl.forceContextLoss(); throw e; }
   if (o) scene.add(o.root); if (p) gl.toneMappingExposure = p.expose;
   let raf = 0, last = 0, t = 2.4, yaw = o?.yaw ?? 0, spin = 0, held = false, dead = false, go = 0; const front = yaw;
+  // Up close: how far in (and where it's heading), what's in the middle, and how far you've tipped it.
+  let near = false, z = 1, to = 1, px = 0, py = 0, tip = 0, touched = false, D = 10, e0 = 0, wide = 1, tall = 1; const mid = new T.Vector3(), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const world = () => Math.tan(cam.fov * PI / 360) * D, hold = () => { const k = Math.min(1, (to - 1) * 1.3); px = clamp(px, -wide * k, wide * k); py = clamp(py, -tall * k, tall * k); };
+  const zoom = (v, x, y) => { const was = to; to = clamp(v, 1, CLOSEST); if (x !== undefined) { const r = canvas.getBoundingClientRect(), k = world(), nx = ((x - r.left) / r.width - .5) * 2 * k * cam.aspect, ny = -((y - r.top) / r.height - .5) * 2 * k; px += nx / was - nx / to; py += ny / was - ny / to; } hold(); onZoom(to); };
+  const [lo, hi] = hut ? [.02, 1.25] : land ? [.1, 1.2] : [-1.1, 1.35];
   const draw = (now) => {
-    raf = requestAnimationFrame(draw); if (document.hidden) return; const dt = Math.min(.05, (now - (last || now)) / 1000); last = now; const s = fit(Math.min(2, devicePixelRatio || 1)); if (!s) return;
-    if (s.fresh) { cam.aspect = s.w / s.h; if (hut) { cam.fov = 26; cam.near = .3; cam.far = 80; cam.updateProjectionMatrix(); } else if (o) stand(cam, o.size, 1.22); B.PX.value = canvas.height / 2; if (p) p.u.px.value = canvas.height / 2; }
-    if (!calm) t += dt; if (!held) { yaw += spin * dt; spin *= Math.exp(-dt * 2.2); if (Math.abs(spin) < .05 && !calm) { go = Math.min(1, go + dt); yaw += dt * (p ? .16 : .55) * go; } else go = 0; if (calm && Math.abs(spin) < .05) yaw += B.near(yaw, front) * Math.min(1, dt * 2); }
-    if (hut) { const d = o.wide / Math.min(1.1, Math.max(.7, cam.aspect)) * 1.02; o.root.rotation.y = 0; cam.position.set(Math.sin(-yaw) * Math.cos(o.tilt) * d, o.high + Math.sin(o.tilt) * d, Math.cos(yaw) * Math.cos(o.tilt) * d); cam.lookAt(0, o.high, 0); cam.updateProjectionMatrix(); U.t.value = t; o.step(t, yaw); } else if (o) { o.root.rotation.y = yaw; U.t.value = t; o.step(t); } else { const d = 15.5 / Math.min(1.15, Math.max(.62, cam.aspect)); cam.position.set(Math.sin(-yaw) * d, 5.4, Math.cos(yaw) * d); cam.lookAt(0, -.3, 0); cam.updateProjectionMatrix(); p.step(t); }
+    raf = requestAnimationFrame(draw); if (document.hidden) return; const dt = Math.min(.05, (now - (last || now)) / 1000); last = now; const s = fit(Math.min(near && !hut && !land ? 2.6 : 2, devicePixelRatio || 1)); if (!s) return;
+    if (s.fresh) {
+      cam.aspect = s.w / s.h; const slim = near ? .5 : 0;
+      if (hut) { cam.fov = 26; cam.near = .3; cam.far = 80; D = o.wide / clamp(cam.aspect, slim || .7, 1.1) * 1.02; e0 = o.tilt; mid.set(0, o.high, 0); wide = 2.6; tall = 1.8; }
+      else if (land) { D = 16.5 / clamp(cam.aspect, slim || .62, 1.15); e0 = .35; mid.set(0, -.3, 0); wide = 5; tall = 3; }
+      else { stand(cam, o.size, 1.22); mid.set(0, o.size.y, 0); D = cam.position.distanceTo(mid); e0 = Math.atan2(cam.position.y - o.size.y, cam.position.z); wide = (o.size.w ?? o.size.r * 2) / 2; tall = o.size.h / 2; }
+    }
+    if (!calm) t += dt; if (!held) { const idle = Math.abs(spin) < .05 && !calm && !(near && touched) && to < 1.1; yaw += spin * dt; spin *= Math.exp(-dt * 2.2); if (idle) { go = Math.min(1, go + dt); yaw += dt * (p ? .16 : .55) * go; } else go = 0; if (calm && !near && Math.abs(spin) < .05) yaw += B.near(yaw, front) * Math.min(1, dt * 2); }
+    z += (to - z) * (1 - Math.exp(-dt * 16)); if (!near) { const f = 1 - Math.exp(-dt * 6); tip -= tip * f; }
+    const e = clamp(e0 + tip, lo, hi), a = o && !hut ? 0 : yaw, B4 = canvas.height / 2 * z; cam.position.set(mid.x + Math.sin(-a) * Math.cos(e) * D, mid.y + Math.sin(e) * D, Math.cos(a) * Math.cos(e) * D); cam.lookAt(mid); cam.translateX(px); cam.translateY(py); cam.zoom = z; cam.updateProjectionMatrix(); B.PX.value = B4; if (p) p.u.px.value = B4;
+    if (hut) { o.root.rotation.y = 0; U.t.value = t; o.step(t, yaw); } else if (o) { o.root.rotation.y = yaw; U.t.value = t; o.step(t); } else p.step(t);
     gl.render(scene, cam);
   };
-  const off = B.spinner(canvas, { down: () => { held = true; spin = 0; }, turn: (d, v) => { yaw += d; spin = v; }, up: () => { held = false; } }); raf = requestAnimationFrame(draw);
-  return { dispose() { if (dead) return; dead = true; cancelAnimationFrame(raf); off(); if (o) scrub(o.root); p?.dispose(); scene.environment?.dispose(); gl.dispose(); gl.forceContextLoss(); } };
+  const off = hands(canvas, {
+    down: () => { held = true; spin = 0; touched = true; }, up: () => { held = false; }, grab: () => near,
+    turn: (dx, dy, secs) => { const k = .012 / Math.pow(z, .75), d = dx * k; yaw += d; spin = clamp(d / secs, -9, 9); if (near) tip = clamp(tip + dy * k * .8, lo - e0, hi - e0); },
+    pinch: (q, x, y) => zoom(to * q, x, y), pan: (dx, dy) => { if (to <= 1.02) return; const u = 2 * world() / (canvas.clientHeight * z); px -= dx * u; py += dy * u; hold(); }, twice: (x, y) => { if (near) to > 1.6 ? zoom(1) : zoom(2.8, x, y); },
+  }); raf = requestAnimationFrame(draw);
+  return {
+    /** The whole screen to itself, and back again. */
+    near(on) { near = on; touched = false; if (!on) { px = py = 0; zoom(1); } fit.again(); }, zoom: (v) => zoom(v), /** For testing: hold it still, turned this far. */ pose(y, up = 0) { yaw = y; tip = up; spin = 0; touched = held = true; },
+    dispose() { if (dead) return; dead = true; cancelAnimationFrame(raf); off(); if (o) scrub(o.root); p?.dispose(); scene.environment?.dispose(); gl.dispose(); gl.forceContextLoss(); },
+  };
 }

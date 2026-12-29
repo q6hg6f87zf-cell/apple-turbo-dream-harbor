@@ -3,7 +3,7 @@ import type { Guest, Moment, Receipt, RoomRow } from "../lib/home/receipts.serve
 import type { Home } from "../lib/home/shape";
 import type { Pulse } from "../lib/squad/contract";
 import { alerts, doc, getAbout, getReceipt, getRooms, isPractice, room as roomDo, type Watch } from "./api";
-import { ago, Face, Figures, Fold, Icon, num, Pick } from "./bits";
+import { ago, Face, Figures, Fold, Icon, Mug, num, Pick } from "./bits";
 import { TIKTOK } from "./content";
 import { buzz } from "./sound";
 import type { Engine } from "./engine";
@@ -64,6 +64,8 @@ export function Live({ pulse, home, eggs, claim, say, go, ask }: { /** Something
 }
 
 
+/** What somebody's called is left just as it is. When TikTok never said who it was, that part's ours, so it's translated. */
+const named = (n: string) => (n === "Somebody private" ? undefined : "no");
 function Row({ r, open }: { r: RoomRow; open(id: string): void }) {
   return (
     <li><button onClick={() => open(r.id)}>
@@ -158,22 +160,24 @@ function OneRoom({ id, owner, back, go, say, ask }: { ask(q: string): void; id: 
   const [d, setD] = useState<Receipt | null | undefined>(undefined);
   const [kind, setKind] = useState<"" | "c" | "g" | "f" | "s">("");
   const [find, setFind] = useState("");
-  const [by, setBy] = useState<"coins" | "comments" | "likes">("coins");
-  const [all, setAll] = useState(false);
+  const [by, setBy] = useState<By>("");
+  const [who, setWho] = useState("");
+  const [many, setMany] = useState(10);
   const [older, setOlder] = useState<Moment[]>([]);
   const [more, setMore] = useState(false);
   const [sure, setSure] = useState(false);
   const want = useRef("");
-  want.current = `${kind}|${find}`;
+  want.current = `${kind}|${find}|${by}|${who}|${many}`;
   const live = d?.room.on ?? false;
   const load = useCallback(async () => {
-    const mine = `${kind}|${find}`;
-    const r = await getReceipt(id, { kind, find });
+    const mine = `${kind}|${find}|${by}|${who}|${many}`;
+    const r = await getReceipt(id, { kind, find, by, who: who.trim(), many });
     if (want.current !== mine) return;
     setD((was) => r ?? was ?? null);
     if (r) setMore(r.more);
-  }, [id, kind, find]);
-  useEffect(() => { setOlder([]); const t = setTimeout(() => void load(), find ? 300 : 0); return () => clearTimeout(t); }, [load, find]);
+  }, [id, kind, find, by, who, many]);
+  useEffect(() => setOlder([]), [id, kind, find]);
+  useEffect(() => { const t = setTimeout(() => void load(), find || who ? 300 : 0); return () => clearTimeout(t); }, [load, find, who]);
   useEffect(() => { if (!live) return; const t = setInterval(() => { if (!document.hidden) void load(); }, 6000); return () => clearInterval(t); }, [live, load]);
   const Back = <button className="b sec backto" onClick={back}><Icon d="M15 5l-7 7 7 7" />All LIVEs</button>;
   if (d === undefined) return <Page className="live">{Back}<p className="soft" role="status">Unrolling the receipt.</p></Page>;
@@ -181,7 +185,8 @@ function OneRoom({ id, owner, back, go, say, ask }: { ask(q: string): void; id: 
   const r = d.room;
   const seen = new Set(d.moments.map((m) => m.id));
   const feed = [...d.moments, ...older.filter((m) => !seen.has(m.id))];
-  const guests = [...d.guests].sort((a, b) => b[by] - a[by] || b.comments - a.comments);
+  // What's on the page now is put in order straight away. The full answer lands a moment later.
+  const guests = by ? d.guests.filter((g) => g[by] > 0).sort((a, b) => b[by] - a[by]) : d.guests;
   const next = async () => { const last = feed.at(-1); if (!last) return; const g = await getReceipt(id, { kind, find, before: last.at }); if (!g) return; setOlder([...older, ...g.moments]); setMore(g.more); };
   return (
     <Page className="live receipt">
@@ -191,9 +196,12 @@ function OneRoom({ id, owner, back, go, say, ask }: { ask(q: string): void; id: 
       {d.crowd.length > 2 && <Crowd points={d.crowd} />}
       <div className="stack"><button className="b pri" onClick={() => ask(liveLine(tr("Give me a recap of this LIVE."), r.id))}>Get Tyrone's recap</button></div>
       <h3>Who showed up</h3>
-      <Pick label="Sort by" value={by} options={[["coins", "Gifts"], ["comments", "Comments"], ["likes", "Likes"]]} onPick={setBy} />
-      <ol className="guests">{guests.slice(0, all ? 500 : 10).map((g, i) => <One key={g.key} g={g} n={i + 1} go={go} />)}</ol>
-      {guests.length > 10 && <button className="b sec wide-b" onClick={() => setAll(!all)}>{all ? "Just the top ten" : "Show everybody"}</button>}
+      <div className="kinds"><Pick label="Show" value={by} options={[["", "Everything"], ["comments", "Comments"], ["coins", "Gifts"], ["likes", "Likes"], ["shares", "Shares"], ["follows", "Follows"]]} onPick={(v) => { setBy(v); setMany(10); }} /></div>
+      {(r.people > 12 || who) && <Box label="Find somebody" value={who} onChange={setWho} type="search" autoComplete="off" autoCapitalize="none" />}
+      {guests.length ? <ol className="guests">{guests.slice(0, many).map((g, i) => <One key={g.key + g.name} g={g} n={i + 1} by={by} go={go} />)}</ol> : <p className="soft">{who ? "Nobody by that name in this one." : by ? NONE[by] : "Nobody yet."}</p>}
+      {(d.guestsMore || guests.length > many) && <button className="b sec wide-b" onClick={() => setMany(many < 60 ? 60 : many + 100)}>Show more people</button>}
+      {many > 10 && <button className="link" onClick={() => setMany(10)}>Just the top ten</button>}
+      {d.sent && <p className="fine">{d.sent.shut ? `${num(d.sent.shut)} of the people here ${d.sent.shut === 1 ? "has" : "have"} a private TikTok. Only you can see that.` : "Nobody here had a private TikTok, as far as TikTok says. Only you can see that."}{d.sent.loose > 0 && <> <span>{`TikTok left the number off ${num(d.sent.loose)} of ${num(d.sent.said)} comments. They're all still in here.`}</span></>}</p>}
       {d.gifts.length > 0 && <><h3>What was sent</h3><ul className="gifts">{d.gifts.map((g) => <li key={g.name}>{g.pic && <img src={g.pic} alt="" loading="lazy" referrerPolicy="no-referrer" />}<b translate="no">{g.name}</b><span translate="no">×{num(g.many)}</span><small><span translate="no">{num(g.coins)}</span> coins</small></li>)}</ul></>}
       <h3>As it happened</h3>
       <Box label="Find a word or a name" value={find} onChange={setFind} type="search" autoComplete="off" />
@@ -201,7 +209,7 @@ function OneRoom({ id, owner, back, go, say, ask }: { ask(q: string): void; id: 
       {feed.length ? <ul className="tape">{feed.map((m) => (
         <li key={m.id} className={`m-${m.kind}`}>
           <time translate="no">{new Date(m.at).toLocaleTimeString(lang(), { hour: "numeric", minute: "2-digit" })}</time>
-          <p>{m.u ? <button className="link" translate="no" onClick={() => go(`@${m.u}`)}>{m.name}</button> : <b translate="no">{m.name}</b>}{m.host && <em>Host</em>} {m.kind === "c" ? <span translate="no">{m.body}</span> : m.kind === "g" ? <><span>sent</span> <b translate="no">{m.body}{m.many > 1 ? ` ×${num(m.many)}` : ""}</b> <small translate="no">{num(m.coins)}</small></> : m.kind === "f" ? <span>followed</span> : <span>shared it</span>}</p>
+          <p>{m.u ? <button className="link" translate="no" onClick={() => go(`@${m.u}`)}>{m.name}</button> : <b translate={named(m.name)}>{m.name}</b>}{m.host && <em>Host</em>} {m.kind === "c" ? <span translate="no">{m.body}</span> : m.kind === "g" ? <><span>sent</span> <b translate="no">{m.body}{m.many > 1 ? ` ×${num(m.many)}` : ""}</b> <small translate="no">{num(m.coins)}</small></> : m.kind === "f" ? <span>followed</span> : <span>shared it</span>}</p>
         </li>
       ))}</ul> : <p className="soft">Nothing like that in this one.</p>}
       {more && <button className="b sec wide-b" onClick={() => void next()}>Earlier</button>}
@@ -211,12 +219,17 @@ function OneRoom({ id, owner, back, go, say, ask }: { ask(q: string): void; id: 
     </Page>
   );
 }
-function One({ g, n, go }: { g: Guest; n: number; go: Go }) {
-  const what = [[g.coins, g.coins === 1 ? "coin" : "coins"], [g.comments, g.comments === 1 ? "comment" : "comments"], [g.likes, g.likes === 1 ? "like" : "likes"], [g.shares, g.shares === 1 ? "share" : "shares"]].filter(([v]) => v) as [number, string][];
+type By = "" | "coins" | "comments" | "likes" | "shares" | "follows";
+const NONE: Record<Exclude<By, "">, string> = { coins: "No gifts in this one.", comments: "Nobody's said anything yet.", likes: "No likes in this one.", shares: "Nobody shared this one.", follows: "No new followers in this one." };
+const UNIT: Record<Exclude<By, "">, [string, string]> = { coins: ["coin", "coins"], comments: ["comment", "comments"], likes: ["like", "likes"], shares: ["share", "shares"], follows: ["followed", "followed"] };
+/** One person. With a category picked it's that number and nothing else; without one it's all of them. */
+function One({ g, n, by, go }: { g: Guest; n: number; by: By; go: Go }) {
+  const what = by ? [] : [[g.coins, g.coins === 1 ? "coin" : "coins"], [g.comments, g.comments === 1 ? "comment" : "comments"], [g.likes, g.likes === 1 ? "like" : "likes"], [g.shares, g.shares === 1 ? "share" : "shares"]].filter(([v]) => v) as [number, string][];
   return (
     <li className={g.me ? "me" : undefined}><button disabled={!g.u} onClick={() => go(`@${g.u}`)}>
-      <span className="rank" translate="no">{n}</span>{g.mini ? <Face u={g.u!} face={g.face} mini={g.mini} /> : <i className="mug star" />}
-      <span className="txt"><b translate="no">{g.name}</b>{g.at && <span translate="no">@{g.at}</span>}<span>{what.map(([v, w], i) => <span key={w}>{i > 0 && ", "}<span translate="no">{num(v)}</span> <span>{w}</span></span>)}{g.follows > 0 && <span>{what.length > 0 && ", "}<span>followed</span></span>}</span></span>
+      <span className="rank" translate="no">{n}</span><Mug who={g} />
+      <span className="txt"><b translate={named(g.name)}>{g.name}</b>{g.at && <span translate="no">@{g.at}</span>}{!by && <span>{what.map(([v, w], i) => <span key={w}>{i > 0 && ", "}<span translate="no">{num(v)}</span> <span>{w}</span></span>)}{g.follows > 0 && <span>{what.length > 0 && ", "}<span>followed</span></span>}{!what.length && !g.follows && <span>watched</span>}</span>}</span>
+      {by && <span className="sums big1">{by !== "follows" && <b translate="no">{num(g[by])}</b>}<small>{UNIT[by][g[by] === 1 ? 0 : 1]}</small></span>}
     </button></li>
   );
 }

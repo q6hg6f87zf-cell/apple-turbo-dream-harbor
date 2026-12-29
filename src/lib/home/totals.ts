@@ -19,7 +19,7 @@ export function readSpan(q: { get(k: string): string | null }): Span | null {
   return { from, to, days, tz: zone(q.get("tz")), was: { from: addDays(from, -days), to: addDays(from, -1) } };
 }
 export type Sum = { lives: number; minutes: number; people: number; fresh: number; comments: number; likes: number; shares: number; follows: number; gifts: number; coins: number; givers: number; peak: number };
-export type Fan = { key: string; name: string; at: string; u?: string; mini?: import("./shape").Mini; face?: string; coins: number; gifts: number; comments: number; likes: number; shares: number; follows: number; lives: number; best: number; score: number; last: string; fresh: boolean };
+export type Fan = { key: string; name: string; at: string; u?: string; mini?: import("./shape").Mini; face?: string; pic?: string; coins: number; gifts: number; comments: number; likes: number; shares: number; follows: number; lives: number; best: number; score: number; last: string; fresh: boolean };
 export type Totals = {
   from: string; to: string; tz: string;
   sum: Sum;

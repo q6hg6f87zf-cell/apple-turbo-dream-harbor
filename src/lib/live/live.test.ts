@@ -8,12 +8,13 @@ import type { Sql } from "../db";
 import { join as signUp, meet, openSession, readHome, saveLook, saveProfile, whoIs } from "../home/accounts.server";
 import { answer, begin, facts, recent, say, think, threads, turnsOf, undo } from "../home/talk.server";
 import { apart, lightOf, loadFace, readFace, readTie, readWorld, saveFace } from "../home/world.server";
-import { ledger, totals } from "../home/receipts.server";
+import { ledger, receipt, totals } from "../home/receipts.server";
 import { change, csv, daysIn, readSpan } from "../home/totals";
 import { EMPTY_PROFILE } from "../home/shape";
 import { parseSync } from "../squad/contract";
 import { applySync, readBoard, readPulse } from "../squad/store";
 import { claim, deskOf, listen, readEar, relay, roomKnocks, watchMe } from "./ear.server";
+import { keepPics, loadPic } from "./faces.server";
 import { keyOf, Room } from "./hear";
 
 const MIGRATIONS = join(import.meta.dirname, "../../../migrations");
@@ -328,6 +329,75 @@ test("Tyrone: streams, remembers the thread, and knows only what pages show", as
   assert.equal(say("  a\u0000b\r\nc  "), "a b\nc");
 });
 
+test("somebody TikTok half hides still counts: no number, no @, or nothing at all", () => {
+  const r = new Room("fancybannock_");
+  const jess = { ...user(1, "jess", "Jess"), secret: 1 };
+  r.hear(frame({ type: "roomInfo", data: { roomInfo: { id: "777000777" } } }, chat(jess, "hi")));
+  // The same person, with the number left off this time. Then somebody with only an @, somebody with only a name, and nobody at all.
+  r.hear(frame(chat({ id: "0", displayId: "jess", nickname: "Jess" }, "still me"), chat({ displayId: "shy_one", nickname: "Shy" }, "hello"), chat({ nickname: "Just a name" }, "evening"), chat({}, "can you see this?")));
+  // A question, and a comment with no message number, heard by two listeners.
+  const bare = { type: "WebcastChatMessage", data: { common: { roomId: "777000777", createTime: String(Date.now()) }, user: user(3, "kat"), content: "no ticket" } };
+  r.hear(frame(msg("QuestionNew", { details: { text: "what's your sign?", user: user(4, "bo") } }), bare));
+  const got = r.take();
+  assert.deepEqual(got.moments.map((m) => [m.n, m.x]), [["Jess", "hi"], ["Jess", "still me"], ["Shy", "hello"], ["Just a name", "evening"], ["Somebody private", "can you see this?"], ["bo", "what's your sign?"], ["kat", "no ticket"]]);
+  assert.equal(got.moments[0].k, got.moments[1].k); // One Jess, not two.
+  assert.ok(got.moments.every((m) => /^moon_[0-9a-f]{18}$/.test(m.k)));
+  assert.deepEqual([...got.loose.keys()], ["shy_one"]);
+  assert.equal(got.shut.length, 3); // Jess says so herself, and two came with next to nothing.
+  const other = new Room("fancybannock_");
+  other.hear(frame({ type: "roomInfo", data: { roomInfo: { id: "777000777" } } }, bare));
+  assert.equal(other.take().moments[0].i, got.moments.at(-1)!.i);
+  assert.equal(r.heard.chat, 6);
+  assert.equal(r.heard["chat.at"] + r.heard["chat.name"], 4);
+});
+test("the people TikTok lists in the room are in it, even if they never say a word", () => {
+  const r = new Room("fancybannock_");
+  const seq = msg("RoomUserSeq", { total: "31", ranksList: [{ user: user(5, "lurker", "Lurker") }, { user: user(9, "fancybannock_") }, { user: {} }] });
+  r.hear(frame({ type: "roomInfo", data: { roomInfo: { id: "777000777" } } }, seq, seq));
+  assert.deepEqual(r.take().moments.map((m) => [m.n, m.t]), [["Lurker", "j"]]);
+  assert.equal(r.viewers, 31);
+});
+test("pictures: a copy of our own, fetched once, only from TikTok, and not for somebody hiding", async () => {
+  const at = (n: string, pass: string) => `https://p16-sign-va.tiktokcdn.com/tos-maliva-avt-0068/${n}~c5_100x100.webp?x-expires=${pass}`;
+  const r = new Room("fancybannock_");
+  r.hear(frame(chat({ ...user(1, "jess"), avatarThumb: { urlList: ["https://evil.example/a.webp", at("one", "1")] } }, "hi"), chat({ ...user(2, "kat"), profilePicture: { url: ["https://evil.example/b.webp"] } }, "hey")));
+  const first = r.take().pics;
+  assert.deepEqual(first.map((p) => [p.k, p.src]), [[K(1), "/tos-maliva-avt-0068/one"]]);
+  r.hear(frame(chat({ ...user(1, "jess"), avatarThumb: { urlList: [at("one", "2")] } }, "again")));
+  assert.equal(r.take().pics.length, 0); // Same picture, new pass.
+  let asked = 0;
+  const webp = Buffer.concat([Buffer.from("RIFF0000WEBP"), Buffer.alloc(80, 7)]);
+  const get = async () => { asked += 1; return webp; };
+  assert.equal(await keepPics(sql, first, get), 1);
+  assert.equal(await keepPics(sql, first, get), 0);
+  assert.equal(asked, 1);
+  assert.equal(await keepPics(sql, [{ k: K(3), src: "/x", url: "x" }], async () => Buffer.from("<html>".padEnd(90, " "))), 0); // Not a picture.
+  assert.equal((await loadPic(sql, K(1)))!.mime, "image/webp");
+  assert.equal(await loadPic(sql, "moon_nope"), null);
+  await sql.query("insert into squad_person (person_key, name) values ($1, 'JESS')", [K(1)]);
+  await sql.query("insert into squad_member (discord_id, person_key, name, active, hidden) values ('100000000000000001', $1, 'JESS', true, true)", [K(1)]);
+  assert.equal(await loadPic(sql, K(1)), null);
+});
+test("a receipt answers one question at a time, and finds anybody who was there", async () => {
+  await signUp(sql, { username: "brent", password: "a long password", email: "b@example.com" });
+  const me = (await sql.query<{ id: string }>("select id from squad_account"))[0];
+  const who = await sql.query<Record<string, unknown>>("select * from squad_account where id = $1", [me.id]);
+  await sql.query("insert into squad_person (person_key, name, handle) values ($1, 'Shy', 'shy_one')", [K(8)]);
+  const { open } = fake(async (ws) => {
+    ws.say(frame({ type: "roomInfo", data: { roomInfo: { id: "777000777", createTime: Math.floor(Date.now() / 1000) - 600, userCount: 12 } } }));
+    ws.say(frame(chat({ ...user(1, "jess", "JESS"), secret: 1 }, "one"), chat(user(1, "jess", "JESS"), "two"), chat({ displayId: "shy_one", nickname: "Shy" }, "hello"), msg("Like", { user: user(2, "kat", "KAT"), count: 40 }), msg("Member", { user: user(3, "bo", "BO") })));
+    await new Promise((ok) => setTimeout(ok, 150));
+    ws.shut(4005);
+  });
+  await listen(sql, { ...quick, open });
+  const acc = { ...who[0], id: me.id, owner: true, username: "brent" } as unknown as Parameters<typeof receipt>[1];
+  const all = (await receipt(sql, acc, "tt_777000777"))!;
+  assert.deepEqual(all.guests.map((g) => g.name).sort(), ["BO", "JESS", "KAT", "Shy"]);
+  assert.deepEqual((await receipt(sql, acc, "tt_777000777", { by: "comments" }))!.guests.map((g) => [g.name, g.comments]), [["JESS", 2], ["Shy", 1]]);
+  assert.deepEqual((await receipt(sql, acc, "tt_777000777", { by: "likes" }))!.guests.map((g) => g.name), ["KAT"]);
+  assert.deepEqual((await receipt(sql, acc, "tt_777000777", { who: "@bo" }))!.guests.map((g) => g.name), ["BO"]);
+  assert.ok((await sql.query("select 1 from live_guest where person_key = $1", [K(8)])).length, "an @ we know goes back to the person we know");
+});
 test("LIVE totals: any dates, the days before, and every gift by itself", async () => {
   const who = await member("host");
   await sql.query("update squad_account set proven = 'host_tt' where username = 'host'");

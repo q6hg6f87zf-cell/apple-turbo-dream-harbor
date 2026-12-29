@@ -14,7 +14,7 @@ export const Route = createFileRoute("/api/home/room")({
         const q = new URL(request.url).searchParams;
         const id = idIn(q.get("id"));
         if (id) {
-          const r = await receipt(sql, me, id, { before: q.get("before") ?? undefined, find: q.get("find") ?? undefined, kind: q.get("kind") ?? undefined });
+          const r = await receipt(sql, me, id, { before: q.get("before") ?? undefined, find: q.get("find") ?? undefined, kind: q.get("kind") ?? undefined, by: q.get("by") ?? undefined, who: q.get("who") ?? undefined, many: Number(q.get("many")) || 60 });
           return r ? json(r) : json({ error: "nobody" }, 404);
         }
         if (q.has("from")) {

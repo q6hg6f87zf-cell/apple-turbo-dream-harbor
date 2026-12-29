@@ -8,6 +8,8 @@ import { tr } from "./lang";
 import { draft } from "./now";
 import { Places } from "./Places";
 import { CheerCard, Clip, FileCard, FILES, GifPic, GifSheet, keep, MOST_FILE, Pic, PollCard, PollSheet, Recorder, Shared, shrink, StickerSheet, Voice, WHY } from "./share";
+import { atsIn, doorAt } from "../lib/home/doors";
+import { DoorCards, DoorWord, Offers, useOffers, type Art, type Offer } from "./Doors";
 import { season, type Backdrop } from "../lib/home/backdrop";
 import { homeDay } from "../lib/home/zone";
 import { Backdrop as Back } from "./Backdrop";
@@ -18,14 +20,18 @@ const MARK: Record<Mark, string> = { heart: "❤️", laugh: "😂", moon: "🌙
 const MARK_NAME: Record<Mark, string> = { heart: "Love", laugh: "Ha", moon: "Moon", fire: "Fire", wow: "Wow" };
 const NAMED = /((?:^|[^\p{L}\p{N}@])@?tyrone(?:bot)?(?![\p{L}\p{N}]))|(@[a-z0-9_]{3,20})|((?:https?:\/\/)?(?:[\w-]+\.)*(?:tiktok\.com|youtube\.com|youtu\.be|spotify\.com|thehollowrealm\.com)[^\s]*)/giu;
 /** Their words, with names you can tap and links that work. Everything else is left exactly as typed. */
-function Text({ body, go }: { body: string; go(p: string): void }) {
+function Text({ body, go, art, names, me }: { body: string; go(p: string): void; art: Art; /** What people we can see are called, by username. */ names: Map<string, string>; me: string }) {
   const out: ReactNode[] = [];
   let at = 0;
   for (const m of body.matchAll(NAMED)) {
     const i = m.index;
     if (i > at) out.push(body.slice(at, i));
     if (m[1]) { const lead = /^[^\p{L}@]/u.test(m[1]) ? m[1][0] : ""; out.push(lead, <b key={i} className="ty">{m[1].slice(lead.length)}</b>); }
-    else if (m[2]) out.push(<button key={i} className="link" onClick={() => go(m[2].toLowerCase())}>{m[2]}</button>);
+    else if (m[2]) {
+      const u = m[2].slice(1).toLowerCase();
+      const d = doorAt(u);
+      out.push(d ? <DoorWord key={i} d={d} art={art} go={go} /> : <button key={i} className={u === me ? "atname you" : "atname"} onClick={() => go(`@${u}`)}>@{names.get(u) ?? m[2].slice(1)}</button>);
+    }
     else out.push(<a key={i} href={/^https?:/i.test(m[3]) ? m[3] : `https://${m[3]}`} target="_blank" rel="noopener noreferrer nofollow">{m[3].replace(/^https?:\/\/(www\.)?/i, "")}</a>);
     at = i + m[0].length;
   }
@@ -39,7 +45,7 @@ type Held = { kind: "file"; url: string; blob: Blob; name: string } | { kind: "p
 /** A wallpaper nobody's arrived to late: it fades in over the plain fire once it's there. */
 const Hung = ({ b, spot, lang, still }: { b: Backdrop; spot: Spot | null; lang: string; still: boolean }) => <div className="hung"><Back b={b} spot={spot} lang={lang} still={still} /></div>;
 /** Everybody round one fire. Say Tyrone's name and he pulls up a chair. */
-export function Fire({ owner, me, go, say, onSeen, still = false, back, spot, lang, onCamp, onWallpaper, fresh }: { /** Their own wallpaper for it, if they've hung one. Only they see it. */ back: Backdrop | null; spot: Spot | null; lang: string; onCamp(c: { back: Backdrop | null; auto: boolean }): void; onWallpaper(): void; /** Goes up when Brent's just changed it. */ fresh: number; still?: boolean; owner: boolean; me: string; go(p: string): void; say: Engine["say"]; onSeen(id: number): void }) {
+export function Fire({ owner, me, go, art, live = false, say, onSeen, still = false, back, spot, lang, onCamp, onWallpaper, fresh }: { /** Their own wallpaper for it, if they've hung one. Only they see it. */ back: Backdrop | null; spot: Spot | null; lang: string; onCamp(c: { back: Backdrop | null; auto: boolean }): void; onWallpaper(): void; /** Goes up when Brent's just changed it. */ fresh: number; still?: boolean; owner: boolean; me: string; go(p: string): void; /** The picture on each app's icon. */ art: Art; live?: boolean; say: Engine["say"]; onSeen(id: number): void }) {
   const [said, setSaid] = useState<Said[] | null>(null);
   const [here, setHere] = useState<Room["here"] | null>(null);
   const [text, setText] = useState(() => draft.get("fire"));
@@ -246,9 +252,14 @@ export function Fire({ owner, me, go, say, onSeen, still = false, back, spot, la
     put(r.ok ? String(r.text ?? "") : "", r.ok ? "That's already in your language." : r.error === "slow down" ? "That's a lot of translating for one day. More tomorrow." : "Couldn't translate that just now. Try again in a minute.");
   };
   const reply = (s: Said) => { setTo(s); setPick(0); box.current?.focus(); };
-  // Names to finish for them, from whoever's about.
-  const half = /(?:^|\s)@([a-z0-9_]{0,20})$/i.exec(text)?.[1]?.toLowerCase();
-  const names = half === undefined ? [] : [...new Map([...(here?.faces ?? []), ...(said ?? []).flatMap((s) => (s.from ? [s.from] : []))].map((p) => [p.u, p])).values()].filter((p) => p.u !== me && (p.u.startsWith(half) || p.name.toLowerCase().startsWith(half))).slice(0, 5);
+  // An @ to finish for them: somebody who's about, an app, or anybody in the squad.
+  const half = /(?:^|[\s(])@([a-z0-9_]{0,20})$/i.exec(text)?.[1]?.toLowerCase();
+  const about = useMemo(() => [...(here?.faces ?? []), ...[...(said ?? [])].reverse().flatMap((s) => (s.from ? [s.from] : []))], [here, said]);
+  const offered = useOffers(change ? undefined : half, about, me, owner);
+  const [on, setOn] = useState(0);
+  useEffect(() => setOn(0), [half]);
+  const finish = (o: Offer) => { setText(text.replace(/@[a-z0-9_]*$/i, `@${o.at} `)); box.current?.focus(); };
+  const called = useMemo(() => new Map(about.map((p) => [p.u, p.name])), [about]);
   /** Georgies we've already got to hand, by whose they are. */
   const faces = new Map([...(here?.faces ?? []), ...(said ?? []).flatMap((s) => (s.from ? [s.from] : []))].map((p) => [p.u, p.mini]));
   const quickly = useMemo(() => fits(text), [text]);
@@ -296,7 +307,7 @@ export function Fire({ owner, me, go, say, onSeen, still = false, back, spot, la
             <div key={s.id} id={`s${s.id}`} className={`wrap${glow === s.id ? " glow" : ""}`}>
               {newDay && <h3 className="day" translate="no">{day(s.at)}</h3>}
               {s.event && !s.gone ? <article className="msg event"><CheerCard e={s.event} body={s.body} go={go} mini={faces.get(s.event.u ?? "") ?? s.event.mini} wave={s.event.u && s.event.u !== me ? () => { setTo(s); setText((t) => t || `@${s.event!.u} `); box.current?.focus(); } : undefined} /><button className="tap2" aria-label="React" aria-expanded={pick === s.id} onClick={() => setPick(pick === s.id ? 0 : s.id)}>{marks.length ? null : <Icon d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4c0 5.2-7 9.6-7 9.6z" />}</button>{marks.length > 0 && <div className="marks">{marks.map((m) => <button key={m} aria-pressed={s.marks[m]![1]} aria-label={`${MARK_NAME[m]}, ${s.marks[m]![0]}`} onClick={() => mark(s, m)}>{MARK[m]} {s.marks[m]![0]}</button>)}</div>}</article> : (
-              <article style={s.mine || s.from ? dye(s.from?.bubble) : undefined} className={`msg${s.from?.bubble ? " dyed" : ""}${(s.sticker || (s.gif && !s.body)) && !s.gone ? " stick" : ""}${s.mine ? " own" : ""}${run ? " run" : ""}${s.from ? "" : " tyrone"}`}>
+              <article style={s.mine || s.from ? dye(s.from?.bubble) : undefined} className={`msg${s.from?.bubble ? " dyed" : ""}${(s.sticker || (s.gif && !s.body)) && !s.gone ? " stick" : ""}${s.mine ? " own" : ""}${run ? " run" : ""}${s.from ? "" : " tyrone"}${!s.mine && !s.gone && atsIn(s.body).includes(me) ? " tome" : ""}`}>
                 {!s.mine && <button className="who" tabIndex={run ? -1 : 0} onClick={() => go(`@${s.from?.u ?? "tyrone"}`)} aria-label={s.from?.name ?? "Tyrone"}>{!run && <Face u={s.from?.u ?? "tyrone"} face={s.from?.face} mini={s.from?.mini} />}</button>}
                 <div className="bub">
                   {!run && !s.mine && <header><b translate="no" className={s.from ? plate(s.from.ink, s.from.mini) : "k-mint"}>{s.from?.name ?? "Tyrone"}</b>{s.from?.owner ? <em className="role founder">Founder</em> : s.from?.role && <RoleTag n={s.from.role.n} c={s.from.role.c} />}{!s.from && <em>Steward</em>}<time translate="no">{clock(s.at)}</time></header>}
@@ -309,7 +320,8 @@ export function Fire({ owner, me, go, say, onSeen, still = false, back, spot, la
                   {!s.gone && s.sticker && <img className="stk" src={mediaUrl(s.sticker.media)} alt={s.sticker.name} loading="lazy" />}
                   {!s.gone && s.gif && <GifPic g={s.gif} still={still} />}
                   {!s.gone && s.poll && <PollCard p={s.poll} mine={s.mine || owner} again={() => quick.current()} />}
-                  {!s.gone && !s.thinking && s.body && <Text body={s.body} go={go} />}
+                  {!s.gone && !s.thinking && s.body && <Text body={s.body} go={go} art={art} names={called} me={me} />}
+                  {!s.gone && !s.thinking && s.body && <DoorCards body={s.body} art={art} go={go} live={live} />}
                   {!s.gone && s.places && <Places from={s.places} />}
                   {tongues[s.id] && !s.gone && <div className="intongue" role="status">{tongues[s.id].text ? <p translate="no">{tongues[s.id].text}</p> : <p>{tongues[s.id].note}</p>}<small>{tongues[s.id].text ? "Translated by Tyrone" : ""}</small><button onClick={() => setTongues(({ [s.id]: _, ...rest }) => rest)}>Hide</button></div>}
                   {s.edited && !s.gone && <small className="fixed">Edited</small>}
@@ -346,7 +358,7 @@ export function Fire({ owner, me, go, say, onSeen, still = false, back, spot, la
           </div>
         )}
         {change && <div className="to"><span>Fixing your message</span><button type="button" aria-label="Leave it as it was" onClick={() => { setChange(null); setText(""); }}><Icon d="M5 5l14 14M19 5L5 19" /></button></div>}
-        {names.length > 0 && <div className="mentions">{names.map((p) => <button type="button" key={p.u} translate="no" onClick={() => { setText(text.replace(/@[a-z0-9_]*$/i, `@${p.u} `)); box.current?.focus(); }}><Face u={p.u} face={p.face} mini={p.mini} />{p.name}</button>)}</div>}
+        {offered.length > 0 && <Offers list={offered} at={on} pick={finish} art={art} />}
         {!held && !change && quickly.length > 0 && <div className="quickgifs">{quickly.map((id) => <button type="button" key={id} aria-label={tr(gifName(id))} onClick={() => { setText(""); hold({ kind: "gif", gif: { own: id }, url: `/gifs/${id}.webp` }); }}><img src={`/gifs/${id}${still ? "-0" : ""}.webp`} alt="" /></button>)}</div>}
         {tray === "more" && (
           <div className="bring">
@@ -365,7 +377,13 @@ export function Fire({ owner, me, go, say, onSeen, still = false, back, spot, la
           <button type="button" className="plus2" aria-label="Add something" aria-expanded={tray === "more"} onClick={() => setTray(tray ? "" : "more")}><Icon d="M12 5v14M5 12h14" /></button>
           <button type="button" className="call" aria-label="Call Tyrone over" onClick={() => { setText((t) => (/tyrone/i.test(t) ? t : `Tyrone, ${t}`)); box.current?.focus(); }}><img src="/icons/tyrone.webp" alt="" /></button>
           <textarea ref={box} rows={1} value={text} maxLength={MOST_SAID} aria-label="Say something to everybody" placeholder={held ? "Add some words" : "Say something"} enterKeyHint="send" onPaste={(e: { clipboardData: DataTransfer; preventDefault(): void }) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith("image/")); if (f) { e.preventDefault(); void photo(f); } }} onChange={(e: { target: { value: string } }) => { setText(e.target.value); setNote(""); }}
-            onKeyDown={(e: { key: string; shiftKey: boolean; nativeEvent: { isComposing?: boolean }; preventDefault(): void }) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
+            onKeyDown={(e: { key: string; shiftKey: boolean; nativeEvent: { isComposing?: boolean }; preventDefault(): void }) => {
+              if (offered.length && !e.nativeEvent.isComposing) {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); return setOn((n) => (n + (e.key === "ArrowDown" ? 1 : -1) + offered.length) % offered.length); }
+                // Enter finishes a name they've started. With a bare @, or one that's already whole, it sends.
+                if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && half && offered[on]?.at !== half)) { e.preventDefault(); return finish(offered[on] ?? offered[0]); }
+              }
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
           <button type="button" className="gifkey" aria-label="GIFs" onClick={() => setTray("gifs")} translate="no">GIF</button>
           <button className="go2" aria-label="Send" disabled={going || (!text.trim() && !held)}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
         </div>}

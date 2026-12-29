@@ -1,7 +1,8 @@
 // @ts-nocheck
 // How a critter changes as it grows. Ten levels, and every one adds something you can see from across the playground:
 //  2 bigger   3 a ruff   4 a collar and a moon charm   5 a fuller tail and a mane   6 its own constellation, lit up on its side
-//  7 glowing feet, brighter eyes, and it lights the ground   8 motes that follow it round   9 a crest of moon crystal   10 all of it, an aurora mane and a crescent overhead
+//  7 glowing feet, brighter eyes, and it lights the ground   8 a few slow sparks that follow it round   9 a crown of moonstones, floating
+//  10 the crown in gold, and an eclipse standing behind it with the northern lights coming off its edge
 import { cap, co, col, halo, PI, slab, sp, T, to, tube } from './kit.js';
 
 /** Each one's own light: the main colour, the second, and the leather on its collar. */
@@ -44,19 +45,54 @@ function motes(n, r, h, a, b, big) {
     fragmentShader: 'varying vec3 c;varying float f;void main(){vec2 u=gl_PointCoord*2.-1.;float d=dot(u,u);if(d>1.)discard;float s=max(0.,1.-abs(u.x*u.y)*26.)*pow(1.-d,3.);gl_FragColor=vec4(mix(c,vec3(1.),clamp(pow(1.-d,9.)+s*.6,0.,1.)),(pow(1.-d,3.5)*.8+s*.8)*max(0.,f));}' }));
   o.onBeforeRender = (gl) => { drift.px.value = gl.getDrawingBufferSize(size).y / 2; }; o.frustumCulled = false; o.renderOrder = 5; o.userData.live = true; return o;
 }
-/** Ribbons of northern lights, streaming off a back or a tail. `path` goes from where they start to where they end. */
-function aurora(path, wide, a, b, n = 3) {
-  const cu = new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p))), g = new T.Group(), N = 26;
-  for (let k = 0; k < n; k++) {
-    const P = [], V = [], I = [], v = new T.Vector3(), side = (k - (n - 1) / 2) * wide * .55;
-    for (let i = 0; i <= N; i++) { const u = i / N; cu.getPointAt(u, v); for (const e of [0, 1]) { P.push(v.x + side * (1 + u), v.y, v.z); V.push(u, e); } if (i < N) { const p = i * 2; I.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); } }
-    const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new T.Float32BufferAttribute(V, 2)); q.setIndex(I);
-    const m = new T.Mesh(q, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { t: drift.t, c1: { value: col(a) }, c2: { value: col(b) }, w: { value: wide }, k: { value: k * 2.1 } },
-      vertexShader: 'uniform float t,w,k;varying vec2 u;void main(){u=uv;vec3 p=position;float g=uv.x;float s=sin(g*5.-t*2.1+k)*g;p.x+=s*w*.55;p.y+=uv.y*w*(2.3+.8*sin(g*7.+t*1.3+k))*(1.-g*.3)*smoothstep(0.,.10,g+.05)+cos(g*4.-t*1.7+k)*w*.25*g;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',
-      fragmentShader: 'uniform float t,k;uniform vec3 c1,c2;varying vec2 u;void main(){float r=.62+.38*sin(u.x*22.+t*1.2+k*3.+sin(u.x*61.)*.8);float a=pow(1.-u.y,1.15)*smoothstep(0.,.04,u.y+.02)*smoothstep(0.,.07,u.x+.02)*(1.-pow(u.x,2.))*r;gl_FragColor=vec4(mix(c1,c2,clamp(u.y*1.1+u.x*.35,0.,1.))*1.5,a*.95);}' }));
-    m.frustumCulled = false; m.renderOrder = 5; g.add(m);
+/** Several shapes in one, each with its own colour, so a whole crown is a single thing to draw. */
+function fuse(list) {
+  const P = [], N = [], C = [], I = [], m4 = new T.Matrix4(), v = new T.Vector3(), n3 = new T.Matrix3(), e = new T.Euler(), k = new T.Color(); let at = 0;
+  for (const [g, c, x, y, z, r = [0, 0, 0], sc = 1] of list) {
+    m4.compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(e.set(...r)), Array.isArray(sc) ? new T.Vector3(...sc) : new T.Vector3(sc, sc, sc)); n3.getNormalMatrix(m4); k.set(c); const p = g.attributes.position, q = g.attributes.normal;
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m4); P.push(v.x, v.y, v.z); v.fromBufferAttribute(q, i).applyMatrix3(n3).normalize(); N.push(v.x, v.y, v.z); C.push(k.r, k.g, k.b); }
+    if (g.index) for (let i = 0; i < g.index.count; i++) I.push(g.index.getX(i) + at); else for (let i = 0; i < p.count; i++) I.push(i + at); at += p.count; g.dispose();
   }
-  g.userData.live = true; return g;
+  const o = new T.BufferGeometry(); o.setAttribute('position', new T.Float32BufferAttribute(P, 3)); o.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); o.setAttribute('color', new T.Float32BufferAttribute(C, 3)); o.setIndex(I); return o;
+}
+/** A cut stone, longer than it's wide. */
+const cut = (r) => { const g = new T.SphereGeometry(r, 6, 4); g.scale(1, 1.55, 1); return g; };
+let gilt = null;
+const gold = () => gilt ??= (() => { const m = new T.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: .9, roughness: .2, emissive: '#3a2208', emissiveIntensity: .5, envMapIntensity: 1.6 }); m.userData.own = 'gilt'; return m; })();
+/** A crown that floats a finger above its head. Moonstones to begin with, then all of it in gold with a crescent at the front. */
+function crown(r, a, b, full) {
+  const g = new T.Group(), n = full ? 7 : 5, stones = [], metal = [];
+  for (let i = 0; i < n; i++) {
+    const t = i / n * PI * 2, x = Math.sin(t) * r, z = Math.cos(t) * r;
+    if (!full) { /* A plain silver circlet, with the stones sat on it. */ if (!i) metal.push([to(r, r * .045, PI * 2, 48), '#dfe9ff', 0, 0, 0, [PI / 2, 0, 0]]); metal.push([to(r * (i ? .13 : .19), r * .03, PI * 2, 18), '#f2f6ff', x * 1.04, r * .03, z * 1.04, [0, t, 0]]); stones.push([cut(r * (i ? .1 : .15)), i % 2 ? a : b, x * 1.05, r * .03, z * 1.05, [0, t, 0]]); continue; }
+    if (!i) continue; // The crescent goes there.
+    // A pointed arch, broad at the band and leaning out a touch, with a stone sat right on the tip.
+    const tall = r * (i % 2 ? .38 : .54); metal.push([co(r * .2, tall, 14), '#ffc25a', x * 1.02, r * .1 + tall / 2, z * 1.02, [Math.cos(t) * .12, t, -Math.sin(t) * .12], [1, 1, .42]]); stones.push([cut(r * .075), i % 2 ? a : b, x * 1.08, r * .1 + tall + r * .06, z * 1.08]);
+  }
+  if (full) {
+    const band = new T.CylinderGeometry(r * 1.01, r, r * .22, 48, 1, true), inside = new T.CylinderGeometry(r * .97, r * .96, r * .22, 48, 1, true).scale(-1, 1, 1); inside.computeVertexNormals();
+    metal.push([band, '#ffb84e', 0, r * .02, 0], [inside, '#c98428', 0, r * .02, 0], [to(r * 1.01, r * .034, PI * 2, 48), '#ffdf98', 0, r * .13, 0, [PI / 2, 0, 0]], [to(r * 1.0, r * .034, PI * 2, 48), '#ffdf98', 0, -r * .09, 0, [PI / 2, 0, 0]], [slab(moonShape(r * .3), r * .07, r * .03), '#ffe3a4', 0, r * .46, r * 1.05, [-.1, 0, PI / 2]]);
+    for (let i = 0; i < 14; i++) { const t = (i + .5) / 14 * PI * 2; stones.push([sp(r * .042, 8), i % 2 ? a : '#ffffff', Math.sin(t) * r * 1.03, r * .02, Math.cos(t) * r * 1.03]); } stones.push([cut(r * .1), b, 0, r * .5, r * 1.08]);
+  }
+  g.add(new T.Mesh(fuse(stones), gem())); if (metal.length) g.add(new T.Mesh(fuse(metal), gold())); return g;
+}
+/**
+ * An eclipse, always face on however you're looking at it, so it never turns into a flat sheet. A thin bright ring, wider on one side the
+ * way a crescent is, with the northern lights coming softly off the top of it and a few stars caught in the edge.
+ */
+function eclipse(R, back, a, b) {
+  const q = new T.PlaneGeometry(1, 1), m = new T.Mesh(q, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, uniforms: { t: drift.t, R: { value: R }, bk: { value: back }, c1: { value: col(a).convertLinearToSRGB() }, c2: { value: col(b).convertLinearToSRGB() } },
+    vertexShader: 'uniform float R,bk;varying vec2 u;void main(){u=position.xy*2.*1.75;vec4 v=modelViewMatrix*vec4(0.,0.,0.,1.);float k=length(modelMatrix[0].xyz);vec3 e=normalize(v.xyz);v.xyz+=e*bk*k;v.xy+=position.xy*2.*1.75*R*k;gl_Position=projectionMatrix*v;}',
+    fragmentShader: `varying vec2 u;uniform float t;uniform vec3 c1,c2;float h(float n){return fract(sin(n*91.7)*4381.3);}float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(h(i),h(i+1.),f);}
+void main(){float d=length(u),an=atan(u.x,u.y);float side=.5+.5*cos(an-.7);float w=mix(.010,.070,side*side);float ring=smoothstep(w+.012,w*.25,abs(d-1.))*(.25+.95*side);
+float up=smoothstep(-.35,.75,u.y/max(d,.001));float ray=.45+.55*n1(an*7.+t*.25)*(.55+.9*n1(an*19.-t*.5));float reach=.10+.52*up*ray;float lights=d>1.?exp(-(d-1.)/reach*2.4)*(.12+.88*up)*ray:0.;
+float glow=exp(-abs(d-1.)*9.)*.34*(.3+.7*side);float inner=d<1.?pow(d,7.)*.20*(.35+.65*side):0.;
+float st=0.;for(int i=0;i<5;i++){float f=float(i),g=.7+(f-2.)*.62+.05*sin(t*.3+f);vec2 p=u-vec2(sin(g),cos(g))*(1.+.0*f);float z=(.030+.026*h(f+2.))*(.75+.25*sin(t*(1.1+f*.3)+f*4.));vec2 q=abs(p)/z;st+=max(0.,1.-q.x*q.y*1.6-dot(q,q)*.045)*step(max(q.x,q.y),4.5)*exp(-length(q)*.55)*1.8;}
+vec3 rim=mix(c1,vec3(1.,.97,.9),.30+.62*side*ring);vec3 sky=mix(c1,c2,clamp((d-1.)*2.4+.5*n1(an*4.+t*.2)-.1,0.,1.));
+float ar=clamp(ring,0.,1.),al=clamp(lights*.95,0.,1.),ag=clamp(glow*1.1+inner*.8,0.,1.),as=clamp(st,0.,1.);
+// Laid over one another, back to front, so it's the same colour on a photograph as it is in the playground.
+vec4 o=vec4(c1*ag,ag);o=vec4(sky,1.)*al+o*(1.-al);o=vec4(rim,1.)*ar+o*(1.-ar);o=vec4(vec3(1.),1.)*as+o*(1.-as);o*=smoothstep(1.75,1.3,d);gl_FragColor=o;}` }));
+  m.frustumCulled = false; m.renderOrder = -1; m.userData.live = true; return m;
 }
 
 /**
@@ -78,7 +114,13 @@ export function grow(b, kind, lv, m) {
   // 4: a collar, and a moon on it.
   if (lv >= 4) {
     const shine = lv >= 7, tag = shine ? g1 : '#ffd66a', M = { m: shine ? lit : gloss };
-    if (quad || bird) { const [ry0, rz0, tip, r0] = A.ring, r = r0 + long * .55, fy = ry0 - r * Math.cos(tip), fz = rz0 - r * Math.sin(tip); b.add(on, to(r, s * .02, PI * 2, 40), hide, 0, ry0, rz0, [tip, 0, 0], 1, { m: gloss }).add(on, to(r + s * .004, s * .0065, PI * 2, 40), '#ffcf6a', 0, ry0, rz0, [tip, 0, 0], 1, { m: gloss }).add(on, slab(moonShape(s * .05), s * .014, s * .006), tag, 0, fy - s * .045, fz + s * .022, [-.15, 0, -.35], 1, M); }
+    if (quad || bird) {
+      // It sits on top of the coat, not lost in it: a band, a gold edge either side, and a coin with a moon on.
+      const [ry0, rz0, tip, r0] = A.ring, r = r0 + long * 1.02, ax = Math.sin(tip), ay = Math.cos(tip), fy = ry0 - r * Math.cos(tip), fz = rz0 - r * Math.sin(tip), w = s * .019; void ax; void ay;
+      b.add(on, to(r, w, PI * 2, 44), hide, 0, ry0, rz0, [tip, 0, 0], [1, 1, 1.5], { m: gloss });
+      for (const e of [-1, 1]) b.add(on, to(r + s * .002, s * .0062, PI * 2, 44), '#ffcf6a', 0, ry0 - Math.sin(tip) * e * w * 1.35, rz0 + Math.cos(tip) * e * w * 1.35, [tip, 0, 0], 1, { m: gloss });
+      b.add(on, new T.CylinderGeometry(s * .058, s * .058, s * .016, 24).rotateX(PI / 2), '#ffcf6a', 0, fy - s * .052, fz + s * .03, [-.15, 0, 0], 1, { m: gloss }).add(on, slab(moonShape(s * .034), s * .01, s * .004), shine ? '#ffffff' : '#7a3a10', 0, fy - s * .053, fz + s * .042, [-.15, 0, -.35], 1, M);
+    }
     else if (kind !== 'little-moon') b.add(on, tube([skin(-1, .2, .1, 1), skin(-1, .2, .75, 1.2), [cx, cy + ry + long * 1.2, cz + rz * .2], skin(1, .2, .75, 1.2), skin(1, .2, .1, 1)], s * .016, 20, 7), hide, 0, 0, 0, [0, 0, 0], 1, { m: gloss }).add(on, slab(moonShape(s * .06), s * .014, s * .006), tag, cx, cy + ry + s * .06, cz + rz * .2, [-.4, 0, -.35], 1, M);
   }
   // 5: a mane down its back, and a tail to be proud of.
@@ -89,31 +131,28 @@ export function grow(b, kind, lv, m) {
   }
   // 6: its own constellation. The same one every time, because it's this animal's.
   if (lv >= 6) {
-    const n = 6 + Math.floor((lv - 6) * .8), pts = Array.from({ length: n }, (_, i) => [.6 - i / (n - 1) * 1.25 + (R() - .5) * .1, (A.dome ? .5 : bird ? .1 : .3) + Math.sin(i * 1.9 + R() * 2) * .27]);
+    const n = 5 + Math.floor((lv - 6) * .5), pts = Array.from({ length: n }, (_, i) => [.52 - i / (n - 1) * 1.1 + (R() - .5) * .08, (A.dome ? .5 : bird ? .05 : .28) + Math.sin(i * 1.9 + R() * 2) * .24]);
+    // Round, so they're as neat from the front as they are side on.
     for (const x of [-1, 1]) {
-      pts.forEach(([u, v], i) => { const p = skin(x, u, v, 1.1), big = i % 3 ? 1 : 1.7; b.add(on, slab(spark(s * .034 * big), s * .004, 0), i % 3 ? g1 : '#ffffff', ...p, [0, x * (PI / 2 - u * .9), 0], 1, { m: lit }); });
-      for (let i = 1; i < n; i++) { const [p, q] = [pts[i - 1], pts[i]]; b.add(on, tube([skin(x, p[0], p[1], 1.02), skin(x, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 1.05), skin(x, q[0], q[1], 1.02)], s * .0036, 8, 5), g1, 0, 0, 0, [0, 0, 0], 1, { m: lit }); }
+      pts.forEach(([u, v], i) => b.add(on, sp(s * (i % 2 ? .0105 : .017), 10), i % 2 ? g1 : '#ffffff', ...skin(x, u, v, .8), [0, 0, 0], 1, { m: lit }));
+      for (let i = 1; i < n; i++) { const [p, q] = [pts[i - 1], pts[i]]; b.add(on, tube([skin(x, p[0], p[1], .8), skin(x, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, .82), skin(x, q[0], q[1], .8)], s * .0024, 8, 4), g1, 0, 0, 0, [0, 0, 0], 1, { m: lit }); }
     }
   }
   // 7: the light gets into its coat. Feet first, then the tips of things, then everywhere.
   if (lv >= 7) {
     const k = (lv - 6) / 4, up = (y, a, z) => Math.min(1, Math.max(0, (y - a) / (z - a)));
-    if (quad) { for (const n of ['a', 'b', 'c', 'd']) paint(n, (v) => { const q = up(-v.y, A.lg * .1, A.lg * .95); return [g1, q * .62, q * (.42 + .42 * k)]; }); paint('head', (v) => { const q = up(v.y, A.hr * 1.3, A.hr * 2.6); return [g2, q * .75, q * (.3 + .6 * k)]; }); for (const n of ['el', 'er']) paint(n, (v) => { const q = up(v.y, A.hr * .35, A.hr * 1.5); return [g2, q * .8, q * k]; }); paint('tail', (v) => { const q = up(Math.hypot(v.y, v.z), .12 * s, .52 * s); return [q > .78 ? g2 : g1, q * .6, q * q * (.18 + .26 * k)]; }); if (lv >= 8) paint(on, (v) => { const q = up(v.y, cy + ry * .55, cy + ry * 1.25) * (.5 + .5 * Math.sin(v.z * 14 / s + v.x * 5)); return [g1, q * .6 * k, q * .5 * k]; }); }
+    if (quad) { for (const n of ['a', 'b', 'c', 'd']) paint(n, (v) => { const q = up(-v.y, A.lg * .1, A.lg * .95); return [g1, q * .62, q * (.42 + .42 * k)]; }); paint('head', (v) => { const q = up(v.y, A.hr * 1.3, A.hr * 2.6); return [g2, q * .75, q * (.3 + .6 * k)]; }); for (const n of ['el', 'er']) paint(n, (v) => { const q = up(v.y, A.hr * .35, A.hr * 1.5); return [g2, q * .8, q * k]; }); paint('tail', (v) => { const q = up(Math.hypot(v.y, v.z), .12 * s, .52 * s); return [q > .78 ? g2 : g1, q * .6, q * q * (.18 + .26 * k)]; }); if (lv >= 8) paint(on, (v) => { const q = up(v.y, cy + ry * .5, cy + ry * 1.3); return [g1, q * .42 * k, q * .3 * k]; }); }
     if (bird) { for (const n of ['wl', 'wr']) paint(n, (v) => { const q = up(-v.y, .06 * s, .3 * s); return [v.y < -.2 * s ? g2 : g1, q * .7, q * (.35 + .45 * k)]; }); paint('tail', (v) => { const q = up(-v.z, .1 * s, .42 * s); return [g1, q * .85, q * (.4 + .5 * k)]; }); if (lv >= 9) paint('head', (v) => { const q = up(v.y, A.top[2] * .7, A.top[2] * 1.3); return [g1, q * .6, q * .4]; }); }
-    if (!quad && !bird) for (const n of Object.keys(b.g)) paint(n, (v) => { const q = up(Math.sin(v.z * 26 / s + v.y * 17 / s + v.x * 6), .45, 1); return [g1, q * .55 * k, q * .7 * k]; });
-  }
-  // 9: a crest of moon crystal.
-  if (lv >= 9) {
-    const [j, x0, y0, z0] = A.top, big = lv >= 10 ? 1.25 : 1;
-    for (const [i, x] of [0, -1, 1, -2, 2].entries()) { if (i > 2 && lv < 10) break; const h = s * (.17 - Math.abs(x) * .035) * big; b.add(j, new T.CylinderGeometry(0, s * .026 * big, h * .8, 5), i % 2 ? g1 : g2, x0 + x * s * .042, y0 + h * .42 - Math.abs(x) * s * .012, z0 - Math.abs(x) * s * .016, [-.28, i, -x * .26], 1, { m: gem }).add(j, new T.CylinderGeometry(s * .026 * big, 0, h * .24, 5), i % 2 ? g1 : g2, x0 + x * s * .042, y0 - h * .06 - Math.abs(x) * s * .012, z0 - Math.abs(x) * s * .016, [-.28, i, -x * .26], 1, { m: gem }); }
+    if (!quad && !bird) for (const n of Object.keys(b.g)) { /* Out at the tips of it: feet, feelers, the ends of its wings. The body only warms up along the top. */ let far = 0; paint(n, (v) => { far = Math.max(far, v.length()); return null; }); paint(n, n === on ? (v) => { const q = up(v.y, cy + ry * .1, cy + ry * 1.05); return [g1, q * .34 * k, q * .4 * k]; } : (v) => { const q = up(v.length(), far * .45, far); return [g1, q * .7 * k, q * .75 * k]; }); }
   }
   return (o) => {
     const live = [], body = b.p.body, tall = cy + ry;
-    if (lv >= 7) { o.light ??= g1; const h = halo(g1, s * (1.5 + (lv - 7) * .2), .16 + (lv - 7) * .035); h.position.set(cx, cy, cz - rz * .6); h.renderOrder = -1; body.add(h); }
-    if (lv >= 8) { const q = motes(9 + (lv - 8) * 9, Math.max(rx, rz) * 1.2 + s * .16, tall + s * .4, g1, g2, s * .05); q.position.set(cx, Math.max(-.05, cy - ry - s * .1), cz); body.add(q); }
-    if (lv >= 10) {
-      const top = cy + ry * .9; body.add(aurora(quad || bird ? [[0, A.neck[1] + A.neckR * .7, A.neck[2]], [0, top + s * .06, cz - rz * .25], [0, top + s * .1, cz - rz * 1.1], [0, top + s * .3, cz - rz * 1.9 - s * .3]] : [[cx, cy + ry * .75, cz], [cx, cy + ry * .8, cz - rz * .8 - s * .1], [cx, cy + ry * 1.0, cz - rz * 1.5 - s * .3]], s * .19, g1, g2, 3));
-      const [j, x0, y0, z0] = A.top, c = new T.Mesh(slab(moonShape(s * .1), s * .022, s * .01), new T.MeshBasicMaterial({ color: '#fff2c4', toneMapped: false })), g = new T.Group(); c.rotation.z = -.35; g.add(c, halo(g1, s * .62, .55)); g.position.set(x0, y0 + s * .36, z0 - s * .03); b.p[j].add(g); live.push((t) => { g.position.y = y0 + s * .36 + Math.sin(t * 1.5) * s * .02; c.rotation.y = Math.sin(t * .8) * .6; });
+    if (lv >= 7) { o.light ??= g1; if (lv < 10) { const h = halo(g1, s * (1.5 + (lv - 7) * .2), .16 + (lv - 7) * .035); h.position.set(cx, cy, cz - rz * .6); h.renderOrder = -1; body.add(h); } }
+    if (lv >= 8) { const q = motes(8 + (lv - 8) * 4, Math.max(rx, rz) * 1.2 + s * .16, tall + s * .4, g1, g2, s * .045); q.position.set(cx, Math.max(-.05, cy - ry - s * .1), cz); body.add(q); }
+    if (lv >= 9) {
+      const [j, x0, y0, z0] = A.top, head = A.hr ?? (bird ? A.top[2] : Math.min(A.dome ? s * .19 : s * .2, .14)), r = head * (quad ? .56 : .66), g = crown(r, g1, g2, lv >= 10), y = y0 + r * (lv >= 10 ? .5 : .75) + s * .03; g.position.set(x0, y, z0); g.rotation.x = -.06; b.p[j].add(g);
+      live.push((t) => { g.position.y = y + Math.sin(t * 1.4) * s * .014; g.rotation.y = lv >= 10 ? Math.sin(t * .5) * .35 : t * .45; });
+      if (lv >= 10) { const e = eclipse(quad ? A.hr * 2.2 : bird ? A.R[1] * 1.75 : Math.max(rx, ry, rz) * 1.75, quad ? rz * 2.4 + A.hr * 1.6 : Math.max(rx, rz) * 2.2, g1, g2); if (quad) { e.position.set(0, A.hr * .28, 0); b.p.head.add(e); } else { e.position.set(cx, cy + ry * .35, cz); body.add(e); } }
     }
     return (t) => { drift.t.value = t; for (const f of live) f(t); };
   };

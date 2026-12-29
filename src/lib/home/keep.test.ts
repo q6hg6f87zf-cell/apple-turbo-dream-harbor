@@ -206,6 +206,27 @@ test("gifts turn into entries by themselves: enough in one LIVE, never added up 
   assert.equal(await entriesOf(sql, me, own), null);
 });
 
+test("a draw can be just for people on the site, and whoever runs it sees who missed out", async () => {
+  const boss = await rider("brent3");
+  await makeOwner(sql, boss.id);
+  const me = await boss.me();
+  const kat = await rider("katy2");
+  await sql.query("insert into squad_person (person_key, name) values ($1, 'KAT') on conflict do nothing", [keyOf("333")]);
+  await sql.query("update squad_account set person_key = $2, proven = 'kat' where id = $1", [kat.id, keyOf("333")]);
+  const rule = { min: 100, gift: "", each: true, word: "", site: true };
+  const id = (await newDraw(sql, me, { title: "Dust", prize: "100 Moon Dust", style: "wheel", official: true, rule }))!;
+  await live([gift(user("222", "bob"), "Lion", 300), gift(user("333", "kat"), "Rose", 250), gift(user("444", "sue"), "Rose", 40)]);
+  const d = (await entriesOf(sql, me, id))!;
+  assert.deepEqual(d.live.map((e) => [e.u, e.tickets]), [["katy2", 2]]);
+  assert.deepEqual(d.away, [{ name: "BOB", at: "bob" }], "sue never got there, so she's not on the list");
+  assert.deepEqual(d.close, [], "nobody's nearly in a draw they can't be in");
+  assert.deepEqual((await entriesOf(sql, await kat.me(), id))!.away, [], "nobody else sees that");
+  // Switch it off, and everybody's back in.
+  await editDraw(sql, me, id, { rule: { ...rule, site: false } });
+  const all = (await entriesOf(sql, me, id))!;
+  assert.deepEqual([all.live.length, all.away.length, all.close.length], [2, 0, 1]);
+});
+
 test("draws know who's who: same name, new name, typed or sent, on the site or not", async () => {
   const boss = await rider("brent2");
   await makeOwner(sql, boss.id);

@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
 import { allow } from "@/lib/home/accounts.server";
+import { callOver } from "@/lib/home/calls.server";
 import { MARKS } from "@/lib/home/fire";
+import { inBackground } from "@/lib/live/ear.server";
 import { splitNotes } from "@/lib/home/docs";
 import { jotDown } from "@/lib/home/docs.server";
 import { amend, dropSticker, endPoll, hear, hush, listen, mark, newPoll, newSticker, pin, report, search, seat, settle, shared, speak, stickers, vote } from "@/lib/home/fire.server";
@@ -41,6 +43,8 @@ export const Route = createFileRoute("/api/home/fire")({
         if (body.do === "say") {
           if (!me.owner && (!(await allow(sql, `fire:${me.id}`, 15, 1)) || !(await allow(sql, `fire-day:${me.id}`, 600, 1440)))) return json({ error: "slow down" }, 429);
           const r = await speak(sql, me, body.text, body.to, { media: uuid(body.media), sticker: uuid(body.sticker), gif: body.gif });
+          // Anybody they called over with an @. It never holds up the message.
+          if (r && typeof body.text === "string" && body.text.includes("@")) void inBackground(callOver(sql, me, body.text));
           return r ? json({ ok: true, ...r }) : json({ error: "text" }, 422);
         }
         if (body.do === "poll") {

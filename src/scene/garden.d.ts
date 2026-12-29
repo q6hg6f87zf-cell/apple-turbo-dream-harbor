@@ -3,13 +3,17 @@ import type { Mini } from "../lib/home/shape";
 import type { Move } from "./mini.js";
 import type { Feeling } from "./roam.js";
 /** A bed by its number, or something else that's been touched. */
-export type Touched = number | "georgie" | "vase" | "pond" | "air" | "brush";
+export type Touched = number | "georgie" | "vase" | "pond" | "air" | "brush" | "sky";
 export type GardenStage = {
   set(s: { beds: (Bed | null)[]; vase: string[]; mine?: boolean }): void;
   /** Gets the phone ready to draw it, a bit at a time, then starts it moving. `step` hears how far along it is. False if `stop` said they'd gone. */
   open(o?: { stop?(): boolean; step?(k: number): void }): Promise<boolean>;
   focus(i: number | null): void; readonly focused: number | null;
   tool(k: "can" | null): void;
+  /** One plant has a drink by itself. */
+  drink(i: number): void;
+  /** Standing on the path and looking anywhere: all the way round, and up. */
+  gaze(on: boolean): void;
   /** Lights up the empty beds. */
   invite(on: boolean): void;
   /** The hour to show, or null for whatever it really is. */

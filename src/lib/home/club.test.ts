@@ -6,7 +6,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "../db";
 import { join, meet, openSession, readPage, renewSession, saveLook, saveProfile, sessionCookie, setBanned, whoIs } from "./accounts.server";
-import { dayOf, EGG_PRICE, fromEgg, PITY, play, readBag, START_BAG, tracksFor, type Bag, type Facts } from "./bag";
+import { claimFor, dayOf, EGG_PRICE, fromEgg, PITY, play, readBag, START_BAG, tracksFor, type Bag, type Facts } from "./bag";
 import { dropNow } from "./drops";
 import { HOUR, PLOT, SPLASH_DUST } from "./garden";
 import { readFire, summons } from "./fire";
@@ -277,6 +277,12 @@ test("a garden, all the way through the bag", () => {
   assert.equal(pour(having("lavender")), pour(b) + 2);
   const catchAll = (x: Bag) => { let n = 0; for (let y = x; n < 20; n += 1) { const r = play(y, { do: "speck" }, F, NOW, 0); if (!r.ok) break; y = r.bag; } return n; };
   assert.equal(catchAll(having("lily")), catchAll(b) + 2);
+  const paid = (x: Bag, act: Parameters<typeof play>[1]) => go({ ...x, critters: x.critters }, act).gave.dust!;
+  assert.equal(paid(having("daisy"), { do: "daily" }), paid(b, { do: "daily" }) + 2);
+  assert.equal(paid(having("daisy"), { do: "daily" }), claimFor(having("daisy"), NOW), "the button says what it pays");
+  assert.equal(paid(having("iris"), { do: "visit" }), paid(b, { do: "visit" }) + 3);
+  const pal = CRITTERS[0].id;
+  assert.equal(paid({ ...having("bramble"), critters: { [pal]: 1 } }, { do: "play", critter: pal }), paid({ ...b, critters: { [pal]: 1 } }, { do: "play", critter: pal }) + 1);
   // The last letter of a chapter always comes home with its seed.
   const last = home(b, { pines: 2, lake: 3, village: 3, peaks: 3 }, 0.9);
   assert.deepEqual([last.chapter, last.seed], [1, "tulip"]);

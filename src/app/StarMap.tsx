@@ -8,6 +8,17 @@ import { buzz, note, Sound } from "./sound";
 /** Minutes and seconds, however long they took. */
 export const clock = (ms: number) => { const s = Math.floor(ms / 1000); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
+/** The arcade's own moving sky, behind whatever's in front. `at` picks which one it drifts towards. */
+export function Air({ at }: { at: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const sky = useRef<{ turn(i: number): void; dispose(): void } | null>(null);
+  const want = useRef(at); want.current = at;
+  useEffect(() => { let gone = false; void import("../scene/hop.js").then((m) => { if (gone || !ref.current) return; sky.current = m.makeSky(ref.current, { calm: matchMedia("(prefers-reduced-motion:reduce)").matches }); sky.current.turn(want.current); }).catch(() => undefined /* The painted one behind it will do. */); return () => { gone = true; sky.current?.dispose(); sky.current = null; }; }, []);
+  useEffect(() => sky.current?.turn(at), [at]);
+  return <canvas ref={ref} className="heavens" aria-hidden="true" />;
+}
+const STAR = "M0-4.350 1.250-1.720 4.140-1.340 2.020.66 2.560 3.520 0 2.110-2.560 3.520-2.020.66-4.140-1.340-1.250-1.720z";
+
 /** The day's Star Map: one line through every square, touching the stars in order. The same one for everybody. */
 export function StarMap({ bag, onBag, quiet, hush, onQuit, board }: { bag: Bag; onBag(b: Bag): void; quiet: boolean; hush(): void; onQuit(): void; board: ReactNode }) {
   const [open, setOpen] = useState<Opened | null | undefined>(undefined);
@@ -33,7 +44,7 @@ export function StarMap({ bag, onBag, quiet, hush, onQuit, board }: { bag: Bag; 
   useEffect(() => { if (won || !open) return; const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, [won, open]);
   const put = (p: number[]) => { live.current = p; setPath(p); };
   const keep = () => { if (map) draft.set("map", JSON.stringify([map.day, live.current])); };
-  if (!open || !map) return <div className="starmap"><p className="soft mid" role="status">{open === null ? "The map's stuck. Try again in a moment." : "Unrolling the map."}</p><button className="b sec" onClick={onQuit}>Arcade</button></div>;
+  if (!open || !map) return <div className="mapsky"><Air at={0} /><div className="starmap"><p className="soft mid" role="status">{open === null ? "The map's stuck. Try again in a moment." : "Unrolling the map."}</p><button className="b sec" onClick={onQuit}>Arcade</button></div></div>;
   const n = map.size;
   const done = path.length === n * n;
   /** Which star comes next, given the line so far. */
@@ -78,6 +89,7 @@ export function StarMap({ bag, onBag, quiet, hush, onQuit, board }: { bag: Bag; 
   };
   const mid = (a: number) => [(a % n) * 10 + 5, Math.floor(a / n) * 10 + 5];
   return (
+    <div className="mapsky"><Air at={won ? 3 : 0} />
     <div className="starmap">
       <div className="hud"><b translate="no">{clock(won ? won.ms : Date.now() - began.current)}</b><Sound quiet={quiet} hush={hush} /></div>
       <h3>Star Map</h3>
@@ -86,11 +98,16 @@ export function StarMap({ bag, onBag, quiet, hush, onQuit, board }: { bag: Bag; 
         onPointerMove={(e: PointerEvent<SVGSVGElement>) => { if (down.current) drag(where(e)); }}
         onPointerUp={() => { down.current = false; keep(); }} onPointerCancel={() => { down.current = false; keep(); }}
         onKeyDown={(e: { key: string; preventDefault(): void }) => { const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -n, ArrowDown: n }[e.key]; if (d) { e.preventDefault(); const l = live.current.at(-1); if (l === undefined) onto(map.stars[0]); else if (beside(l, l + d, n) && l + d >= 0 && l + d < n * n) onto(l + d); keep(); } else if (e.key === "Backspace") { e.preventDefault(); put(live.current.slice(0, -1)); keep(); } }}>
-        {Array.from({ length: n * n }, (_, a) => <rect key={a} x={(a % n) * 10 + 0.35} y={Math.floor(a / n) * 10 + 0.35} width="9.3" height="9.3" rx="1.6" className={path.includes(a) ? "sq on" : "sq"} />)}
-        {path.length > 1 && <polyline className="trail2" points={path.map((a) => mid(a).join()).join(" ")} />}
-        {path.length > 0 && !done && <circle className="tip" cx={mid(path[path.length - 1])[0]} cy={mid(path[path.length - 1])[1]} r="2.1" />}
-        {map.walls.map((w) => { const [a, b] = w.split("-").map(Number); const [x, y] = [(b % n) * 10, Math.floor(b / n) * 10]; return b - a === 1 ? <line key={w} className="mazewall" x1={x} x2={x} y1={y + 0.6} y2={y + 9.4} /> : <line key={w} className="mazewall" x1={x + 0.6} x2={x + 9.4} y1={y} y2={y} />; })}
-        {map.stars.map((s, i) => { const [x, y] = mid(s); return <g key={s} className={i < next ? "st on" : i === next ? "st next" : "st"}><circle cx={x} cy={y} r="3.1" /><text x={x} y={y + 1.35}>{i + 1}</text></g>; })}
+        <defs>
+          <linearGradient id="gold9" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#fff3b8" /><stop offset=".5" stopColor="#ffc93a" /><stop offset="1" stopColor="#e0820e" /></linearGradient>
+          <linearGradient id="pane9" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#cfc8ff" stopOpacity=".26" /><stop offset=".5" stopColor="#8f86ff" stopOpacity=".09" /><stop offset="1" stopColor="#8f86ff" stopOpacity=".16" /></linearGradient>
+          <linearGradient id="rock9" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#ffe0c0" /><stop offset=".45" stopColor="#ff7a4a" /><stop offset="1" stopColor="#c22a5a" /></linearGradient>
+        </defs>
+        {Array.from({ length: n * n }, (_, a) => { const k = path.indexOf(a); return <rect key={a} x={(a % n) * 10 + 0.4} y={Math.floor(a / n) * 10 + 0.4} width="9.2" height="9.2" rx="2" className={k >= 0 ? "sq on" : "sq"} style={won ? { animationDelay: `${k * 18}ms` } : undefined} />; })}
+        {path.length > 1 && ["trail2 wide", "trail2", "trail2 core", "trail2 spark"].map((c) => <polyline key={c} className={c} points={path.map((a) => mid(a).join()).join(" ")} />)}
+        {path.length > 0 && !done && <g className="tip" transform={`translate(${mid(path[path.length - 1]).join()})`}><circle r="3.4" /><circle r="1.7" /></g>}
+        {map.walls.map((w) => { const [a, b] = w.split("-").map(Number); const [x, y] = [(b % n) * 10, Math.floor(b / n) * 10]; return <path key={w} className="mazewall" transform={`translate(${b - a === 1 ? `${x} ${y + 5}` : `${x + 5} ${y}) rotate(90`})`} d="M0-4.700.8-3.400.8 3.400 0 4.700-.8 3.400-.8-3.400z" />; })}
+        {map.stars.map((s, i) => <g key={s} className={i < next ? "st on" : i === next ? "st next" : "st"} transform={`translate(${mid(s).join()})`}><path d={STAR} /><text y="1.45">{i + 1}</text></g>)}
       </svg>
       {won ? (
         <div className="solved" role="status">
@@ -106,6 +123,6 @@ export function StarMap({ bag, onBag, quiet, hush, onQuit, board }: { bag: Bag; 
           <div className="row2"><button className="b sec" disabled={!path.length} onClick={() => { put(live.current.slice(0, -1)); setTrouble(""); keep(); }}>Undo</button><button className="b sec" disabled={!path.length} onClick={() => { put([]); setTrouble(""); keep(); }}>Clear</button><button className="b sec" onClick={onQuit}>Arcade</button></div>
         </>
       )}
-    </div>
+    </div></div>
   );
 }

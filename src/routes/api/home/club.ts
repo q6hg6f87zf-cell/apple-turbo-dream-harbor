@@ -13,7 +13,7 @@ import { tallyOf } from "@/lib/home/habits.server";
 import { LENGTHS } from "@/lib/home/trips";
 import { doIt, endGame, openMap, readPurse, scores, solveMap, startGame } from "@/lib/home/purse.server";
 
-const PLAIN = ["daily", "live", "drop", "points", "egg", "hatch", "home", "recall", "made", "jar", "speck", "skip"] as const;
+const PLAIN = ["goal", "daily", "live", "drop", "points", "egg", "hatch", "home", "recall", "made", "jar", "speck", "skip"] as const;
 /** One thing in the garden, checked the same way. */
 function readTend(v: unknown): Tend | null {
   const b = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;

@@ -33,7 +33,7 @@ export function Rules() {
           <li>Your wallpapers and icon style. A photo you use as a wallpaper is only ever shown to you, and it's deleted when you take it down. The stars over your town are worked out from the town, region or country you gave, and nobody else is told which.</li>
           <li>Any roles Brent gives you, and the colour of your campfire messages. Everybody can see those.</li>
           <li>Goals and notes you put under his chat. Nobody but you and Tyrone sees them.</li>
-          <li>What happens in the public chat of a TikTok LIVE that the site is watching: names, TikTok handles, comments, likes, shares, follows, and each gift with its price and time.</li>
+          <li>What happens in the public chat of a TikTok LIVE that the site is watching: names, TikTok handles, comments, likes, shares, follows, and each gift with its price and time. A small copy of the picture each of them has on TikTok is kept too, and only members see it.</li>
           <li>Draws you run or are in: your name or handle, how many entries you had, and which numbers. The squad can see those, because that's how anybody can check a draw was fair.</li>
           <li>Your points, eggs and scores, where Georgie's been, who he's visited and what the two of them did, and how far you got in an episode.</li>
           <li>What you send in Help, with any picture you add and what device you're on if you leave that switched on. If you write from outside because you can't get in, your email address is kept with it so Brent can answer.</li>

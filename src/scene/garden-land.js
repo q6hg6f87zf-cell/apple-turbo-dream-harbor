@@ -1,6 +1,7 @@
 // @ts-nocheck
 // The garden itself, before anything's planted: three crescents of dry stone climbing from a round pond to a moon gate, with
 // the wisteria over it, the pines either side and the mountains behind. garden.js brings it to life.
+import { HIGH, NIGHTS } from './gaze.js';
 import { bench, T, U } from './mini.js';
 import { clamp, dice, ease, kit, mix, TAU } from './sewing.js';
 
@@ -176,17 +177,15 @@ export const skyU = () => ({ top: { value: col('#02040e') }, mid: { value: col('
 function sky(S) {
   const o = new T.Mesh(new T.SphereGeometry(90, 48, 28), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { t: U.t, ...S }, vertexShader: 'varying vec3 v;void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `${NO}varying vec3 v;uniform float t,st,moon,day,sun;uniform vec3 top,mid,low,gl,md,sd;${REFLECT}
-float star(vec3 d,float n,float cut){vec3 a=abs(d);vec2 p=a.y>max(a.x,a.z)?d.xz/a.y:a.x>a.z?d.zy/a.x+7.:d.xy/a.z+3.;p*=n;vec2 k=floor(p);float h=h1(k);if(h<cut)return 0.;vec2 o=vec2(h1(k+3.1),h1(k+8.7))*.6+.2;float r=length(fract(p)-o);float m=(h-cut)/(1.-cut);return smoothstep(.055+.07*m*m,0.,r)*(.35+.9*m)*(.72+.28*sin(t*(1.+h1(k+1.)*2.5)+h*90.));}
+${HIGH}${NIGHTS}
 void main(){vec3 d=normalize(v);vec3 c=sk(d);float up=max(0.,d.y);
-vec3 ax=normalize(vec3(.72,.42,.55));float b=exp(-pow(dot(d,ax)*2.7,2.));float dust=fb(d.xy*4.2+d.z*3.);float mw=b*(.35+.9*fb(d.xz*5.+d.y*3.))*smoothstep(.25,.75,dust+.22);
-float s=star(d,26.,.95)+star(d,44.,.94)*.7+star(d,80.,.9)*.5*(.35+b*1.5);
-c+=st*(vec3(.92,.95,1.)*s+mix(vec3(.16,.2,.42),vec3(.42,.3,.44),dust)*mw*.36)*smoothstep(-.02,.16,d.y);
+if(st>.01)c+=st*nights(d,t)*smoothstep(-.02,.16,d.y);
 float az=atan(d.x,-d.z);for(int i=0;i<2;i++){float f=float(i);float w=az*2.4+f*1.7+.55*sin(az*2.+t*.05+f*2.)+.2*n1(vec2(az*5.+t*.07,f));float cu=.075+.035*sin(w)+f*.055+.03*n1(vec2(az*9.,t*.11+f*4.));float a=smoothstep(cu,cu+.012,up)*exp(-(up-cu)*(8.-f*2.));float ra=.45+.75*pow(n1(vec2(az*(34.+f*12.)+t*.16,up*1.2+f*7.)),1.6);float en=smoothstep(.15,.7,n1(vec2(az*1.4+t*.03,f*5.+t*.02)));c+=st*a*ra*en*mix(vec3(.16,.95,.55),vec3(.52,.26,.95),clamp((up-cu)*5.,0.,1.))*.62;}
 float g=dot(d,md);float an=acos(clamp(g,-1.,1.));float R=.052;vec3 X=normalize(cross(vec3(0,1,0),md)),Y=cross(md,X);vec2 q=vec2(dot(d,X),dot(d,Y))/R;float disc=smoothstep(1.,.955,length(q));
 float ma=fb(q*1.7+3.)*.62+fb(q*4.4+9.)*.38;float cr=0.;for(int i=0;i<5;i++){float f=float(i);vec2 o=vec2(sin(f*2.4+1.),cos(f*3.7))*.62;float r=.10+.07*h1(vec2(f,2.));float l=length(q-o)/r;cr+=smoothstep(1.15,1.,l)*smoothstep(.72,1.,l)*.18-smoothstep(1.,.2,l)*.06;}
 vec3 mc=mix(vec3(.62,.63,.70),vec3(1.12,1.08,.98),smoothstep(.36,.62,ma))+cr;mc*=.80+.34*sqrt(max(0.,1.-dot(q,q)));c=mix(c,mc*1.05,disc*moon);c+=vec3(.62,.72,1.)*moon*(exp(-max(0.,an-R)*20.)*.24+exp(-an*5.)*.12)*(1.-disc);
 float sg=max(0.,dot(d,sd));c+=sun*(vec3(1.,.82,.55)*(pow(sg,900.)*3.+pow(sg,60.)*.34+pow(sg,8.)*.16));
-vec2 cq=vec2(az*2.2+t*.004,up*9.+az*.6);float cn=fb(cq+fb(cq*1.7)*.9),ce=fb(cq+vec2(.10,-.16)+fb(cq*1.7+.2)*.9);float cl=smoothstep(.44,.80,cn)*smoothstep(.015,.10,up)*smoothstep(.75,.30,up);vec3 cc=mix(low,vec3(1.),.35*day)*(.30+.80*day)+gl*(.10+1.25*day*clamp((cn-ce)*3.2+.22,0.,1.))+moon*vec3(.16,.19,.30)*clamp((cn-ce)*4.+.3,0.,1.);c=mix(c,cc,cl*(.34+.46*day));
+vec2 cq=vec2(az*2.2+t*.004,up*9.+az*.6);float cn=fb(cq+fb(cq*1.7)*.9),ce=fb(cq+vec2(.10,-.16)+fb(cq*1.7+.2)*.9);float cl=smoothstep(.44,.80,cn)*smoothstep(.015,.10,up)*smoothstep(.75,.30,up);vec3 cc=mix(low,vec3(1.),.35*day)*(.30+.80*day)+gl*(.10+1.25*day*clamp((cn-ce)*3.2+.22,0.,1.))+moon*vec3(.16,.19,.30)*clamp((cn-ce)*4.+.3,0.,1.);c=mix(c,cc,cl*(.34+.46*day));float hc=high(d,t);c=mix(c,mix(low*1.4+moon*.1,mix(vec3(1.),gl,.18)*1.04,day),hc*.88*day*(1.-sun*.25*pow(sg,40.)));
 gl_FragColor=vec4(c,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>

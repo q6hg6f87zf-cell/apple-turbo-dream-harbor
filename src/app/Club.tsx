@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { DAILY, EGG_PRICE, PITY, tracksFor, dayOf, waiting, type Act, type Gave } from "../lib/home/bag";
+import { claimFor, EGG_PRICE, PITY, tracksFor, dayOf, waiting, type Act, type Gave } from "../lib/home/bag";
 import { critter, CRITTERS, ODDS, RARITIES, WAYS, type Rarity, type Way } from "../lib/home/goods";
 import { kinOf, LOOKS, TOP_KIN } from "../lib/home/growth";
 import type { Look } from "../lib/home/shape";
@@ -40,10 +40,9 @@ export function MoonClub({ purse, act, look, onPet, say, go, start }: { purse: P
   const found = Object.keys(mine).length;
   const level = (id: string) => kinOf(purse.bag.kin[id] ?? 0).level;
   const pen = (c: (typeof CRITTERS)[number]) => (
-    <li key={c.id}><button className={`pen t-${c.rarity}${mine[c.id] ? "" : " dark"}`} onClick={() => setOpen(c.id)} aria-label={mine[c.id] ? `${c.name}, ${c.rarity}, you have ${mine[c.id]}` : `Not found yet: ${c.name}, ${c.rarity}`}>
+    <li key={c.id}><button className={`pen t-${c.rarity}${mine[c.id] ? "" : " dark"}`} onClick={() => setOpen(c.id)} aria-label={mine[c.id] ? `${c.name}, ${c.rarity}` : `Not found yet: ${c.name}, ${c.rarity}`}>
       {mine[c.id] ? <PetPic id={c.id} level={level(c.id)} /> : <img src={`/critters/face/${c.id}.webp`} alt="" loading="lazy" />}
       <b>{c.name}</b><small>{mine[c.id] ? <span>{level(c.id) === TOP_KIN ? "Grown" : `Level ${level(c.id)}`}</span> : cap(c.rarity)}</small>
-      {mine[c.id] > 1 && <em>{mine[c.id]}</em>}
     </button></li>
   );
   return (
@@ -86,7 +85,7 @@ function Lore({ id, level, count, follows, onPet, onClose, hunt, go }: { id: str
         <div><dt>Rarity</dt><dd>{cap(c.rarity)}, one of {same}</dd></div>
         <div><dt>Chance from an egg</dt><dd>{Math.round((c.weight / all) * 1000) / 10}%</dd></div>
         <div><dt>Leaves tracks</dt><dd>{c.rarity === "legendary" ? "Never. Eggs only" : `Yes. ${WAYS.find((w) => w.id === c.way)!.name}`}</dd></div>
-        <div><dt>You have</dt><dd>{count || "None yet"}</dd></div>
+        <div><dt>{count ? "If you find another" : "In your collection"}</dt><dd>{count ? `${c.dust} Moon Dust` : "Not yet"}</dd></div>
       </dl>
       <div className="stack">
         {count > 0 ? <button className="b pri" onClick={() => void onPet(follows ? "" : id)}>{follows ? "Let it stay in the club" : "Have it follow me home"}</button> : <button className="b pri" onClick={hunt}>How to find one</button>}
@@ -155,7 +154,7 @@ function Acquire({ purse, act, say, go, show }: { purse: Purse; act: Do; say: En
           {stage !== "open" ? <img className="whole" src="/icons/egg.webp" alt="" /> : <><img className="half b" src="/icons/egg-b.webp" alt="" /><img className="born" src={`/critters/${c!.id}.webp`} alt="" /><img className="half a" src="/icons/egg-a.webp" alt="" /></>}
         </button>
         <div aria-live="polite">
-          {c ? <><h3>{c.name}</h3><p><b>{cap(c.rarity)}.</b> {got!.fresh ? got!.line : `You already had one, so it left you ${got!.dust} Moon Dust.`}</p></>
+          {c ? <><h3>{c.name}</h3><p><b>{cap(c.rarity)}.</b> {got!.fresh ? got!.line : `You've already got one, so this one went back out there and left you ${got!.dust} Moon Dust.`}</p></>
             : stage === "shake" ? <><h3>Something's moving</h3><p>Stand back a little.</p></>
             : bag.eggs ? <><h3>{bag.eggs === 1 ? "One egg, still warm" : `${num(bag.eggs)} eggs, still warm`}</h3><p>Tap it. Nobody knows what's inside, Tyrone included.</p></>
             : <><h3>The nest is empty</h3><p>Trade {EGG_PRICE} Moon Dust for an egg, or earn one below.</p></>}
@@ -169,7 +168,7 @@ function Acquire({ purse, act, say, go, show }: { purse: Purse; act: Do; say: En
       <h3>Ways to earn</h3>
       <ul className="ways2">
         {left.drop && <Way icon="egg" name="Egg drop" text="It's open right now. One egg each." hot act={<button className="b pri" disabled={busy} onClick={() => void claim({ do: "drop" }, "Got one, partner. Don't sit on it.")}>Grab it</button>} />}
-        <Way icon="dust" name="Daily claim" hot={left.daily} text={left.daily ? `${DAILY(bag.day && bag.streak ? bag.streak + 1 : 1)} Moon Dust today. An egg every seventh day in a row.` : `Done for today. Day ${bag.streak}, and tomorrow pays more.`}
+        <Way icon="dust" name="Daily claim" hot={left.daily} text={left.daily ? `${claimFor(bag, Date.now())} Moon Dust today. An egg every seventh day in a row.` : `Done for today. Day ${bag.streak}, and tomorrow pays more.`}
           act={<button className="b pri" disabled={!left.daily || busy} onClick={() => void claim({ do: "daily" }, pick("claim", MOON.claim))}>{left.daily ? "Claim" : "Claimed"}</button>}>
           <ol className="week" aria-label={`Day ${step} of 7`}>{Array.from({ length: 7 }, (_, i) => <li key={i} className={i < step ? "on" : undefined}>{i === 6 ? <img src="/icons/egg.webp" alt="egg" /> : i + 1}</li>)}</ol>
         </Way>

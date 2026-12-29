@@ -11,8 +11,9 @@ function dice(seed: string) {
 export const beside = (a: number, b: number, n: number) => { const [ax, ay, bx, by] = [a % n, Math.floor(a / n), b % n, Math.floor(b / n)]; return Math.abs(ax - bx) + Math.abs(ay - by) === 1; };
 export const edge = (a: number, b: number) => `${Math.min(a, b)}-${Math.max(a, b)}`;
 const near = (a: number, n: number) => [a - n, a + n, a - 1, a + 1].filter((b) => b >= 0 && b < n * n && beside(a, b, n));
-/** Mondays are gentle, Sundays aren't. */
-export const sizeOn = (day: string) => [7, 5, 6, 6, 6, 6, 7][new Date(`${day}T12:00:00Z`).getUTCDay()];
+/** Mondays are gentle, Sundays aren't. From New Year's Day 2027 every one's a size bigger, with fewer stars to go by. (Older days keep the map people solved.) */
+const bigger = (day: string) => day >= "2027-01-01";
+export const sizeOn = (day: string) => (bigger(day) ? [8, 6, 7, 7, 7, 7, 8] : [7, 5, 6, 6, 6, 6, 7])[new Date(`${day}T12:00:00Z`).getUTCDay()];
 export function starMap(day: string): StarMap {
   const n = sizeOn(day);
   const r = dice(`star-map:${day}`);
@@ -25,7 +26,7 @@ export function starMap(day: string): StarMap {
     const at = path.indexOf(to[Math.floor(r() * to.length)]);
     path = [...path.slice(0, at + 1), ...path.slice(at + 1).reverse()];
   }
-  const many = n + 2 + Math.floor(r() * 2);
+  const many = n + (bigger(day) ? 0 : 2) + Math.floor(r() * 2);
   const stars = Array.from({ length: many }, (_, i) => {
     if (i === 0) return path[0];
     if (i === many - 1) return path[path.length - 1];

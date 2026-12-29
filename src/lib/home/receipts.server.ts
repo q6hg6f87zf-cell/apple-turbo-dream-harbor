@@ -1,18 +1,23 @@
 import type { Sql } from "@/lib/db";
 import { faceFor, tied, type Account } from "./accounts.server";
+import { PIC } from "@/lib/live/faces.server";
+import { SAID } from "@/lib/live/hear";
 import { readLook, readProfile, tidy, type Mini } from "./shape";
 import { engaged, type Fan, type Sent, type Span, type Sum, type Totals } from "./totals";
 
 /** What really happened in a LIVE: who came, what they said, what they sent. Members only. */
 export type RoomRow = { id: string; u: string | null; host: string; name: string; mini: Mini | null; face?: string; on: boolean; startedAt: string; endedAt: string | null; viewers: number; peak: number; likes: number; comments: number; shares: number; follows: number; gifts: number; coins: number; people: number; mine: boolean };
-export type Guest = { key: string; name: string; at?: string; u?: string; mini?: Mini; face?: string; comments: number; likes: number; shares: number; follows: number; gifts: number; coins: number; me: boolean };
+export type Guest = { key: string; name: string; at?: string; u?: string; mini?: Mini; face?: string; /** Their TikTok picture, if they've no page here. */ pic?: string; comments: number; likes: number; shares: number; follows: number; gifts: number; coins: number; me: boolean };
 /** `handle` is their @ on TikTok, so two people with the same display name are never mixed up. */
-export type Moment = { id: string; kind: "c" | "g" | "f" | "s"; name: string; at_?: string; u?: string; mini?: Mini; face?: string; host: boolean; body: string; coins: number; many: number; at: string };
-export type Receipt = { room: RoomRow; crowd: [minute: number, viewers: number][]; guests: Guest[]; gifts: { name: string; pic: string; each: number; many: number; coins: number }[]; moments: Moment[]; more: boolean; /** Only for whoever's LIVE it was: TikTok's own running total, when it gave one. */ theirs?: number };
+export type Moment = { id: string; kind: "c" | "g" | "f" | "s"; name: string; at_?: string; u?: string; mini?: Mini; face?: string; pic?: string; host: boolean; body: string; coins: number; many: number; at: string };
+export type Receipt = { room: RoomRow; crowd: [minute: number, viewers: number][]; guests: Guest[]; gifts: { name: string; pic: string; each: number; many: number; coins: number }[]; moments: Moment[]; more: boolean; /** There are more people than were sent. */ guestsMore: boolean; /** Only for whoever's LIVE it was: comments TikTok sent, how many had no name or number on them, and people here whose TikTok is private. */ sent?: { said: number; loose: number; shut: number }; /** Only for whoever's LIVE it was: TikTok's own running total, when it gave one. */ theirs?: number };
 const num = (v: unknown) => Number(v ?? 0);
 const iso = (v: string) => new Date(v).toISOString();
 type R = Record<string, unknown>;
-const ROOM = `select r.session_id as id, r.host, (r.is_live and r.observed_at > now() - interval '2 minutes') as on, r.started_at::text as s, coalesce(r.ended_at, case when r.observed_at < now() - interval '2 minutes' then r.observed_at end)::text as e, r.viewers, r.peak, r.likes, r.comments, r.shares, r.follows, r.gifts, r.coins, r.theirs,
+const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+/** Every shift keeps its own tally of what came down the line. This is the lot. */
+const tallied = (heard: Record<string, unknown>) => { let said = 0, loose = 0; for (const h of Object.values(heard)) for (const [k, v] of Object.entries(obj(h))) { const [kind, how] = k.split("."); if (!SAID.has(kind)) continue; if (how) loose += num(v); else said += num(v); } return { said, loose }; };
+const ROOM = `select r.session_id as id, r.host, (r.is_live and r.observed_at > now() - interval '2 minutes') as on, r.started_at::text as s, coalesce(r.ended_at, case when r.observed_at < now() - interval '2 minutes' then r.observed_at end)::text as e, r.viewers, r.peak, r.likes, r.comments, r.shares, r.follows, r.gifts, r.coins, r.theirs, r.heard, (select count(*) from live_guest g where g.session_id = r.session_id and g.shut) as shut,
     (select count(*) from live_guest g where g.session_id = r.session_id) as people, a.username, a.profile, a.page, (select f.stamp from squad_face f where f.account_id = a.id) as face, r.account_id is null as brent, r.account_id = $1 as mine
   from live_room r left join squad_account a on a.id = coalesce(r.account_id, (select id from squad_account where is_owner order by created_at limit 1))`;
 const room = (r: R, me: Account): RoomRow => {
@@ -28,25 +33,29 @@ export async function roomsOn(sql: Sql, me: Account): Promise<RoomRow[]> {
 // Somebody hiding from the boards is hidden here too, except from themselves and whoever's LIVE it was.
 const WHO = `left join squad_account a on ${tied("x.person_key")} and not a.banned`;
 const HID = "(coalesce(a.hidden, false) and a.id <> $2)";
-const shown = (r: R) => { const look = r.username && !r.hid ? readLook(r.page) : null; return { name: r.hid ? "A quiet star" : String(r.name), ...(r.handle && !r.hid ? { at: String(r.handle) } : {}), ...(look && { u: String(r.username), mini: look.mini, face: faceFor(look, r.face as string | null) }) }; };
-export async function receipt(sql: Sql, me: Account, id: string, q: { before?: string; find?: string; kind?: string; /** The biggest first, not the latest. */ big?: boolean } = {}): Promise<Receipt | null> {
+const shown = (r: R) => { const look = r.username && !r.hid ? readLook(r.page) : null; return { name: r.hid ? "A quiet star" : String(r.name), ...(r.handle && !r.hid ? { at: String(r.handle) } : {}), ...(look && { u: String(r.username), mini: look.mini, face: faceFor(look, r.face as string | null) }), ...(!look && r.pic && !r.hid ? { pic: String(r.pic) } : {}) }; };
+export async function receipt(sql: Sql, me: Account, id: string, q: { before?: string; find?: string; kind?: string; /** The biggest first, not the latest. */ big?: boolean; /** Who showed up: only this count, a name or an @ to look for, and how many to send. */ by?: string; who?: string; many?: number } = {}): Promise<Receipt | null> {
   const r = (await sql.query<R>(`${ROOM} where r.session_id = $2`, [me.id, id]))[0];
   if (!r) return null;
   const top = room(r, me);
   const all = top.mine;
   const hid = all ? "false" : HID;
+  const by = (["coins", "comments", "likes", "shares", "follows"] as const).find((x) => x === q.by);
+  const most = Math.max(10, Math.min(2000, Math.trunc(q.many ?? 300) || 300));
+  const seek = tidy(q.who, 40).replace(/^@/, "").replace(/[%_\\]/g, "");
   const kinds = q.kind === "c" || q.kind === "g" || q.kind === "f" || q.kind === "s" ? [q.kind] : ["c", "g", "f", "s"];
   const [crowd, guests, gifts, moments] = await Promise.all([
     q.before ? [] : sql.query<R>("select extract(epoch from at - $2::timestamptz) / 60 as m, viewers from live_crowd where session_id = $1 order by at", [id, top.startedAt]),
-    q.before ? [] : sql.query<R>(`select x.*, a.username, a.page, a.id = $2 as me, ${hid} as hid, (select f.stamp from squad_face f where f.account_id = a.id) as face from live_guest x ${WHO} where x.session_id = $1 and $2::uuid is not null order by x.coins desc, x.comments desc, x.likes desc limit 300`, [id, me.id]),
+    q.before ? [] : sql.query<R>(`select x.*, a.username, a.page, a.id = $2 as me, ${hid} as hid, (select f.stamp from squad_face f where f.account_id = a.id) as face, ${PIC("x.person_key")} from live_guest x ${WHO} where x.session_id = $1 and $2::uuid is not null and ($3 = '' or ((x.name ilike '%' || $3 || '%' or x.handle ilike '%' || $3 || '%') and not ${hid}))${by ? ` and x.${by} > 0` : ""} order by ${by ? `x.${by} desc, ` : ""}x.coins desc, x.comments desc, x.likes desc, x.shares desc, x.first_at limit ${most + 1}`, [id, me.id, seek]),
     q.before ? [] : sql.query<R>("select gift as name, max(pic) as pic, max(each) as each, sum(many) as many, sum(coins) as coins from live_gift where session_id = $1 and to_name is null group by gift order by sum(coins) desc, sum(many) desc limit 60", [id]),
-    sql.query<R>(`select x.*, x.at::text as t, a.username, a.page, ${hid} as hid, (select f.stamp from squad_face f where f.account_id = a.id) as face from live_moment x ${WHO}
+    sql.query<R>(`select x.*, x.at::text as t, a.username, a.page, ${hid} as hid, (select f.stamp from squad_face f where f.account_id = a.id) as face, ${PIC("x.person_key")} from live_moment x ${WHO}
       where x.session_id = $1 and x.kind = any($3::text[]) and ($4::timestamptz is null or x.at < $4::timestamptz) and ($5 = '' or (x.body ilike '%' || $5 || '%' or (x.name ilike '%' || $5 || '%' and not ${hid}))) and $2::uuid is not null order by ${q.big ? "x.coins desc, " : ""}x.at desc, x.id desc limit 81`,
     [id, me.id, kinds, q.before && !Number.isNaN(Date.parse(q.before)) ? q.before : null, tidy(q.find, 60).replace(/[%_\\]/g, "")]),
   ]);
   return {
     room: top, crowd: crowd.map((c) => [Math.round(num(c.m)), num(c.viewers)]),
-    guests: guests.map((g, i): Guest => ({ key: `${i}`, ...shown(g), comments: num(g.comments), likes: num(g.likes), shares: num(g.shares), follows: num(g.follows), gifts: num(g.gifts), coins: num(g.coins), me: Boolean(g.me) })),
+    guestsMore: guests.length > most, ...(all && Object.keys(obj(r.heard)).length && { sent: { ...tallied(obj(r.heard)), shut: num(r.shut) } }),
+    guests: guests.slice(0, most).map((g, i): Guest => ({ key: `${i}`, ...shown(g), comments: num(g.comments), likes: num(g.likes), shares: num(g.shares), follows: num(g.follows), gifts: num(g.gifts), coins: num(g.coins), me: Boolean(g.me) })),
     gifts: gifts.map((g) => ({ name: String(g.name), pic: String(g.pic ?? ""), each: num(g.each), many: num(g.many), coins: num(g.coins) })),
     moments: moments.slice(0, 80).map((m): Moment => ({ id: String(m.id), kind: m.kind as Moment["kind"], ...told(m), host: Boolean(m.host), body: String(m.body), coins: num(m.coins), many: num(m.many), at: iso(String(m.t)) })),
     more: moments.length > 80, ...(all && num(r.theirs) > 0 && { theirs: num(r.theirs) }),
@@ -90,7 +99,7 @@ export async function totals(sql: Sql, me: Account, s: Span): Promise<Totals> {
       sum((select count(*) from live_guest g where g.session_id = l.session_id)) as people from live_room l where ${MINE(me)} and ${IN} group by 1 order by 1`, a),
     sql.query<R>(`with x as (select g.person_key, (array_agg(g.name order by g.last_at desc))[1] as name, max(g.handle) as handle, sum(g.coins) as coins, sum(g.gifts) as gifts, sum(g.comments) as comments, sum(g.likes) as likes, sum(g.shares) as shares, sum(g.follows) as follows, count(*) as lives, max(g.best) as best, max(g.last_at)::text as last
         from live_guest g join live_room l on l.session_id = g.session_id where ${MINE(me)} and ${IN} group by g.person_key)
-      select x.*, a.username, a.page, false as hid, (select f.stamp from squad_face f where f.account_id = a.id) as face,
+      select x.*, a.username, a.page, false as hid, (select f.stamp from squad_face f where f.account_id = a.id) as face, ${PIC("x.person_key")},
         not exists (select 1 from live_guest g join live_room l on l.session_id = g.session_id where g.person_key = x.person_key and ${MINE(me)} and l.started_at < ($2::date)::timestamp at time zone $4) as fresh
       from x left join squad_account a on ${tied("x.person_key")} and not a.banned and not a.hidden order by x.coins desc, x.comments desc, x.likes desc limit 1000`, a),
     sql.query<R>(`select g.gift as name, max(g.pic) as pic, max(g.each) as each, sum(g.many) as many, sum(g.coins) as coins from live_gift g join live_room l on l.session_id = g.session_id where g.to_name is null and ${MINE(me)} and ${IN} group by g.gift order by sum(g.coins) desc, sum(g.many) desc limit 100`, a),

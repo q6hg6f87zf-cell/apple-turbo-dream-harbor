@@ -13,7 +13,7 @@ const draw = (r: Row, me: Account): Draw => ({ id: r.id, u: r.username, host: r.
 /** `n` is the line itself, `maybe` somebody here it could well be. Both are for whoever runs the draw. */
 export type Typed = Entry & { n: string; maybe?: { u: string; name: string } };
 export type Close = { name: string; at?: string; coins: number };
-export type OneDraw = { draw: Draw; typed: Typed[]; live: Entry[]; /** Sent something, not enough yet. */ close: Close[]; /** Which entry is yours. */ me: string; now: number };
+export type OneDraw = { draw: Draw; typed: Typed[]; live: Entry[]; /** Sent something, not enough yet. */ close: Close[]; /** They did enough to get in, but there's no account here for them. Only for whoever runs it. */ away: { name: string; at?: string }[]; /** Which entry is yours. */ me: string; now: number; /** TikTok pictures, by @. */ pics: Record<string, string> };
 
 export async function draws(sql: Sql, me: Account): Promise<Draw[]> {
   return (await sql.query<Row>(`select ${COLS} where not d.gone and not a.banned and (d.account_id = $1 or d.official or d.seen) order by d.closed_at is not null, coalesce(d.closed_at, d.opened_at) desc limit 80`, [me.id])).map((r) => {
@@ -34,13 +34,17 @@ const PAGE = "a.id::text as account, case when a.hidden then null else a.usernam
  * Entries that came from a LIVE. Worked out from the ledger every time, so nothing can be missed or counted twice. People are told
  * apart by their TikTok account, never by their name, and each LIVE stands on its own. Gifts to others in the room don't count.
  */
-async function fromLives(sql: Sql, r: Row): Promise<{ live: Entry[]; close: Close[] }> {
-  if (!r.rule) return { live: [], close: [] };
+async function fromLives(sql: Sql, r: Row): Promise<{ live: Entry[]; close: Close[]; away: { name: string; at?: string }[] }> {
+  if (!r.rule) return { live: [], close: [], away: [] };
   const mine = r.owner ? "l.account_id is null and $1::uuid is not null" : "l.account_id = $1";
   const when = (c: string) => `${c} >= $2::timestamptz and ${c} < coalesce($3::timestamptz, now() + interval '1 minute')`;
   const live: Entry[] = [];
   const close = new Map<string, Close>();
-  const { min, each } = r.rule;
+  const { min, each, site = false } = r.rule;
+  const away = new Map<string, { name: string; at?: string }>();
+  /** Nobody to give it to: they're on TikTok, but not here. */
+  const outside = (x: Who) => site && !x.account;
+  const leave = (x: Who) => void away.set(x.person ?? x.name, { name: x.name, ...(x.handle && { at: x.handle }) });
   if (min) {
     const rows = await sql.query<Who & { coins: unknown }>(
       `with x as (select g.session_id, g.person_key, (array_agg(g.name order by g.at desc))[1] as name, max(g.handle) as handle, sum(g.coins) as coins from live_gift g join live_room l on l.session_id = g.session_id
@@ -49,7 +53,8 @@ async function fromLives(sql: Sql, r: Row): Promise<{ live: Entry[]; close: Clos
       [r.account_id, r.o, r.c, r.rule.gift]);
     for (const x of rows) {
       const coins = Number(x.coins);
-      if (coins >= min) live.push(entry(x, each ? Math.floor(coins / min) : 1, true));
+      if (outside(x)) { if (coins >= min) leave(x); }
+      else if (coins >= min) live.push(entry(x, each ? Math.floor(coins / min) : 1, true));
       else if ((close.get(x.person!)?.coins ?? 0) < coins) close.set(x.person!, { name: x.name, ...(x.handle && { at: x.handle }), coins });
     }
     const inIt = new Set(live.map((e) => e.id));
@@ -62,9 +67,9 @@ async function fromLives(sql: Sql, r: Row): Promise<{ live: Entry[]; close: Clos
          where m.kind = 'c' and not m.host and ${mine} and ${when("m.at")} and position(' ' || $4 || ' ' in ' ' || regexp_replace(lower(m.body), '[^[:alnum:]]+', ' ', 'g') || ' ') > 0 group by m.person_key)
        select x.name, x.handle, x.person_key as person, ${PAGE} from x left join squad_account a on ${tied("x.person_key")} and not a.banned limit 5000`,
       [r.account_id, r.o, r.c, say]);
-    for (const x of rows) live.push(entry(x, 1, true));
+    for (const x of rows) if (outside(x)) leave(x); else live.push(entry(x, 1, true));
   }
-  return { live, close: [...close.values()].sort((a, b) => b.coins - a.coins).slice(0, 12) };
+  return { away: [...away.values()], live, close: [...close.values()].sort((a, b) => b.coins - a.coins).slice(0, 12) };
 }
 /**
  * Names the host typed. An @ is a TikTok name, and it's matched to a person only when we're sure: they've been seen in a LIVE with it, or
@@ -84,8 +89,14 @@ async function typedIn(sql: Sql, r: Row, host: boolean): Promise<Typed[]> {
 export async function entriesOf(sql: Sql, me: Account, id: string): Promise<OneDraw | null> {
   const r = await one(sql, id);
   if (!r || (r.account_id !== me.id && !r.official && !r.seen)) return null;
-  const got = r.deal ? { live: [], close: [] } : await fromLives(sql, r);
-  return { draw: draw(r, me), typed: r.deal ? [] : await typedIn(sql, r, r.account_id === me.id), ...got, me: idOf({ account: me.id, name: "" }), now: Date.now() };
+  const got = r.deal ? { live: [], close: [], away: [] } : await fromLives(sql, r);
+  if (r.account_id !== me.id) got.away = [];
+  const d = draw(r, me);
+  const typed = r.deal ? [] : await typedIn(sql, r, r.account_id === me.id);
+  // Kept beside the list and never in it, so a locked list stays exactly as it was locked.
+  const ats = [...new Set([...typed, ...got.live, ...(d.deal?.entries ?? [])].flatMap((e) => (e.at && !e.u ? [e.at] : [])))].slice(0, 3000);
+  const pics = ats.length ? Object.fromEntries((await sql.query<{ at: string; pic: string | null }>(`select distinct on (p.handle) p.handle as at, f.person_key || '.' || f.stamp as pic from squad_person p join live_face f on f.person_key = p.person_key where p.handle = any($1::text[]) order by p.handle, p.updated_at desc`, [ats])).map((x) => [x.at, x.pic ?? ""])) : {};
+  return { draw: d, typed, ...got, me: idOf({ account: me.id, name: "" }), now: Date.now(), pics };
 }
 export async function newDraw(sql: Sql, me: Account, raw: Record<string, unknown>): Promise<string | null> {
   const d = readDraw(raw);

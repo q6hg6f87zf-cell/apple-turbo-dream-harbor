@@ -11,12 +11,13 @@ import { craft, CRAFTS } from "./crafts";
 import { MOST_PIECES } from "./house";
 import { ROMP_DUST } from "./romp";
 import { COST, FINDS, legOf, LEGS, legsDone, nextStop, ROAD, type Find } from "./journey";
-import { MOST_BONUS } from "./bonus";
+import { MOST_BONUS, MOST_EGGS } from "./bonus";
 import { DAILY_DUST, FIRST_SEEDS, flower, FLOWERS, lookAt, MOST_SPOTS, PLOT, spotCost, SPOTS, WET } from "./garden";
 import { letterFor, lettersBrief } from "./letters";
 import { momentOf } from "./moments";
 import { A_DAY, FIXES_AN_HOUR } from "./images";
 import { FILMS_A_DAY } from "./films";
+import { GOALS, nextGoal, owed } from "./goals";
 import { MOST_FILE_MB, PAPERS_A_DAY } from "./papers";
 import { CARDS, charmLine, LENGTHS, packLine, PACKS, placeName } from "./trips";
 
@@ -49,6 +50,7 @@ export const MANUAL: Entry[] = [
     "The colour you talk in is for your messages at the campfire. Everybody sees it, and the words turn dark or light by themselves."),
   e("play", "Playground", "Georgie's own island. He lives here, and so does every critter you've found.",
     "Drag to look around and pinch to come closer. Tap the ground and he'll go there. Tap a thing and he'll use it.",
+    "The eye puts you in the middle of it all. Drag to look anywhere, right up to the sky, and pinch to bring something closer. The Milky Way's up there after dark. Tap the sky for a shooting star, and Done to go back.",
     "Tap a critter, or its picture at the bottom, and he'll go and see them. No two visits go the same way.",
     "The buttons are things he knows how to do. Tap Say something to ask in your own words. He understands about half.",
     "Play with the same critter on three different days and they're friends. Seven, and they're best friends.",
@@ -94,20 +96,23 @@ export const MANUAL: Entry[] = [
     "More in the Store has the rest. Whatever you get there goes straight in. It saves by itself."),
   e("garden", "Garden", "The old moon garden behind the playground. Plant it, water it, and every flower does something for you while it's out.",
     "The plot costs Moon Dust, once, and comes with four beds and three packets of seeds. More beds and more seeds are in the Store, on the Garden shelf, or right here under Seeds.",
-    "Tap a glowing bed and pick a seed. Then tap Water and drag the can over whatever's thirsty. Water everything calls a rain cloud over the lot.",
+    "Tap a glowing bed and pick a seed. Then tap Water, and tap each plant or drag the can over them. Water everything calls a rain cloud over the lot. There's a Water button on every plant's own card too.",
     "Things grow over real days, whether you're here or not, as long as the soil's wet. One watering lasts a day. When it dries out a plant stops and waits. Nothing ever dies.",
     `When something's in flower, tap it to gather its Moon Dust, once a day. The whole garden gives up to ${DAILY_DUST} a day.`,
     "Each kind has its own job, and it only works while that flower's out and its soil's wet. Two of the same don't add up.",
     "Cut one and it goes in your basket, and the plant grows another. Put up to five in the vase by the pond, or give one to a friend, three a day.",
     "On a friend's page, have a look round their garden and water it for them. It's worth 2 Moon Dust, once a day for each friend.",
     "The rarest seeds can't be bought. Georgie brings them home from his trips, a different one in every chapter.",
-    "Drag to look around, pinch to come closer, and tap the sun or moon to see it at another time of day. Moonflowers only open after dark."),
+    "Drag to look around, pinch to come closer, and tap the sun or moon to see it at another time of day. The eye puts you by the pond to look anywhere you like, all the way up. Moonflowers only open after dark."),
   e("live.now", "LIVE, right now", "Tells you when Brent or somebody from the squad is LIVE, and gets you counted.",
     "Switch on Holler at me and your phone tells you the second Brent goes LIVE.",
     "Connect your TikTok once, with the short code, so your comments, gifts and draw entries count as yours, whatever you change your name to.",
     "Coming to a LIVE is worth an egg. Pick it up here afterwards."),
   e("live.past", "LIVE receipts", "What happened in every LIVE that was counted.",
     "Tap one to see who came, who said what, and every gift: who sent it, how many, what it cost in coins and when.",
+    "Pick Comments, Gifts, Likes, Shares or Follows and you see only that, biggest first. Everything puts it all back. There's a box to find somebody by name.",
+    "Pictures are the ones people have on TikTok, or their Georgie if they've got an account here. Somebody TikTok sends no picture for gets a moon with their first letter on it.",
+    "People with private accounts count as well. TikTok sometimes leaves out who said something, and then it's down as Somebody private.",
     "A gift that's sent over and over in one go is one line that keeps growing. It counts from the first tap, so a dropped line can't lose it.",
     "Gifts to a guest or to the other side of a match show up, but they don't count for the host.",
     "Tap Get Tyrone's recap and he'll tell you how it went in a few lines.",
@@ -127,7 +132,8 @@ export const MANUAL: Entry[] = [
     "The squad can see your receipts, and only you can see your totals. You can delete any LIVE, whenever you like."),
   e("club.mine", "Your critters", "Every Moon Critter you've found, and the ones you haven't.",
     "Tap one for its story, its job, and how rare it is.",
-    "Critters change as they grow, up to level 10: thicker fur, a collar, a mane, a glow, a crown and more. Their card shows every level, turning round so you can look.",
+    "Critters change as they grow, up to level 10: thicker fur, a collar with a moon on it, a mane, a glow, a silver circlet, and at the very top a gold crown with an eclipse behind it. Their card shows every level, turning round so you can look.",
+    "You have one of each. Find one you've already got and it goes back out there, and leaves you Moon Dust instead.",
     "Take a critter on Georgie's trips and its job helps him out.",
     "Dark ones are still out there. Their card says how to find them."),
   e("club.more", "Finding critters", "Hatch eggs, follow tracks and pick up Moon Dust.",
@@ -135,11 +141,12 @@ export const MANUAL: Entry[] = [
     "Every night a new critter leaves tracks in the yard. You get one try, so read the hint before you choose.",
     "Eggs come from LIVEs, egg drops, and 40 Moon Dust, here or in the Store. The chances are printed under the egg.",
     "Already have the one that hatches? You get dust for it.",
-    "Now and then Brent gives somebody Moon Dust himself, with a reason. It turns up on your screen as a present to open, and everything he's given you is listed here, under From Brent."),
+    "Now and then Brent gives somebody Moon Dust or eggs himself, with a reason. It turns up on your screen as a present to open, and everything he's given you is listed here, under From Brent."),
   e("store", "Store", "Everything there is to get, in one place: for Georgie, your playground, your garden, your bulletin board, your page, your squad card and your screens. Eggs too.",
     "Your Moon Dust is at the top the whole time. Get more takes you to the ways to earn it.",
     "Pick a shelf, then a part of it. Things you can buy come first, cheapest first. After those are the ones you earn, and what's already yours is at the end.",
     "Tap anything to see just that thing, turning in 3D. Drag it to look round the back.",
+    "Look closer gives it the whole screen. Pinch, or use the slider, to get right up to the stitching. Drag to turn it any way you like, and two fingers move it about.",
     "Get it takes the dust straight away, and it's yours for good. Then one tap puts it on.",
     "Some things can't be bought. They say what it takes: points, LIVEs, a critter, a streak or a score, and how far along you are.",
     "The other apps only show what you own. Their More in the Store button opens the right shelf on top of what you're doing.",
@@ -193,15 +200,19 @@ export const MANUAL: Entry[] = [
     "It remembers where you stopped, on any device.",
     "Brent adds new episodes himself."),
   e("arcade", "Arcade", "Four games, a squad board for each, and dust for playing.",
-    "Star Map is new every day and the same for everybody. One line, every square, stars in order.",
-    "In Moon Hop you tap to jump. In Moon Run you swipe past rocks and logs. In Star Trail you copy the lights.",
+    "Star Map is new every day and the same for everybody. One line, every square, stars in order. From New Year's Day 2027 the maps are a size bigger, with fewer stars to go by.",
+    "In Moon Hop you tap to jump from world to world, the way the dots point. Fiery worlds don't last, thorns end it, and some crack once you've landed. Five stars fill the lasso, which saves him once. From eight moons up the dark starts to follow, so keep moving.",
+    "In Moon Run you swipe left and right to change lanes, up to jump the logs and down to duck under the striped beams. Crystals are too tall to jump. A shield takes one hit and a magnet pulls the stars in. Getting past something by a whisker is worth 8 metres. It only gets faster.",
+    "In Star Trail you copy the lights, one more every time and quicker. The sky changes shape as you go, and past seven it turns right before your go, so follow the colours and not the places.",
     "Playing earns up to 60 dust a day. Best scores unlock things for Georgie."),
   e("board", "Standings", "Moon Points, and who's got them.",
     "You get points by joining in at LIVEs: comments, shares, follows and gifts, with a limit on each.",
-    "Pick a stretch of time, from this LIVE to all time, or rank by something else.",
+    "Pick a stretch of time, from this LIVE to all time, or rank by something else. The top three each stand on a moon of their own: gold, silver and copper.",
+    "Moon goals are at the bottom: 18 of them, from 100 all-time points to a million. Each one pays you Moon Dust, once, and the higher you climb the more it pays. From 2,000 up there are eggs too. When you've reached one, there's a gold button to collect it. They're for people with an account here, with their TikTok proved in the Live app.",
     "You can hide your name in Settings and keep your points."),
   e("draws", "Draws", "Pick a winner with a wheel, a hat or numbered balls, where everybody can see it's fair.",
     "Start a draw, name it, and say how people get in: names you type, gifts in your LIVE, or a word said in your LIVE chat for free.",
+    "A draw that fills from your LIVE can be just for people with an account here. Switch that on for prizes like Moon Dust. Whoever runs it sees who got there and isn't on the site yet, and they're in the moment they join and prove their TikTok.",
     "People are known by their TikTok account, not their name. Type an @ and it's matched up. Prove your TikTok in the Live app and your entries show as yours.",
     "Everybody's entries and chance are on show. More entries, better chance, exactly in proportion.",
     "Lock the list and it's dealt. With the balls, everybody holds their own sets of numbers and can see them before anything drops, members or not.",
@@ -246,6 +257,8 @@ export const MANUAL: Entry[] = [
     "Lights show an area, never an address. Take yours off in Settings."),
   e("fire", "Campfire", "Where the whole squad talks.",
     "Say Tyrone's name and he'll answer. Reply to him and he'll keep going.",
+    "Type @ and the start of an app, like @draws or @garden, and pick it from the list. Under your message there's a button that takes anybody straight there. It works for every app.",
+    "Type @ and somebody's name to call them over. It's lit up for them, and their phone tells them if they've got alerts on and aren't here. @tyrone gets Tyrone. Only Brent can call everybody at once, with @everybody.",
     "The plus has photos, GIFs, files, stickers, voice messages and polls. Videos Tyrone made for you get here from his chat, with the Campfire button under them. Files can be PDFs, Word, Excel, PowerPoint, text or MP3s, up to 2.9 MB.",
     "Pick GIF from the plus to look through them. The search stays at the top, All of ours opens the whole squad set, and More at the bottom brings more. Only a few play at a time, so your phone keeps up.",
     "Open a picture and tap Save to keep it. The picture button at the top has everything anybody's shared.",
@@ -316,7 +329,7 @@ const CALLED: Record<string, RegExp> = {
   stories: /stor(y|ies)|episode|series|video|watch|historia|episodio|histoire|[eé]pisode/i,
   store: /\bstore\b|\bshop|\bbuy|\bprice|\bcosts?\b|for sale|tienda|comprar|precio|boutique|magasin|acheter|prix\b/i,
   arcade: /arcade|game|score|star map|moon hop|moon run|star trail|juego|jeux?\b/i,
-  board: /standing|rank|points?|leaderboard|place|tabla|puntos|tableau|classement/i,
+  board: /standing|rank|points?|leaderboard|place|tabla|puntos|tableau|classement|moon goals?|\bgoals?\b.*(standing|points)|\bclimb/i,
   draws: /draws?\b|balls?\b|my numbers|entries|entry|fair\b|odds|giveaway|loveaway|wheel|raffle|lottery|sorteo|tirage/i,
   calendar: /calendar|birthday|event|cumplea|anniversaire|calendrier/i,
   folks: /folks|members?|everybody|who's here|miembros|membres/i,
@@ -343,7 +356,7 @@ export function knows(said: string): string {
     up.length ? `MORE ON WHAT CAME UP\n${MANUAL.filter((m) => up.includes(m.id.split(".")[0])).map((m) => `${m.name}\n${m.how.map((h) => `- ${h}`).join("\n")}`).join("\n")}` : "",
     zoo ? [
       `MOON CRITTERS. There are ${CRITTERS.length}. Chances from an egg: ${RARITIES.map((r) => `${r} ${ODDS[r]}%`).join(", ")}. Nobody goes more than ${PITY} hatches without something rare or better. An egg costs ${EGG_PRICE} dust, or it's free from a LIVE, an egg drop, or seven check-ins in a row. Tracks in the yard: one try a day, and the right way depends on the critter (${WAYS.map((w) => w.name.toLowerCase()).join(", ")}). Give a hint if they ask, but don't hand them the answer.`,
-      `Brent can give any member 1 to ${MOST_BONUS} dust by hand, whenever he likes, from his desk in You or on their page. He writes the reason. They get a present to open, and an alert on their phone if alerts are on. You can't give any out, promise any, or ask him for it on somebody's behalf, so if they're after some, tell them the other ways to earn it.`,
+      `Brent can give any member up to ${MOST_BONUS} dust and ${MOST_EGGS} eggs by hand, whenever he likes, from his desk in You or on their page. He writes the reason. They get a present to open, and an alert on their phone if alerts are on. You can't give any out, promise any, or ask him for it on somebody's behalf, so if they're after some, tell them the other ways to earn it.`,
       `Checking in gives ${DAILY(1)} dust, up to ${DAILY(10)} on a long streak. The arcade gives up to ${ARCADE_DAILY} a day, a Star Map ${MAP_DUST(1)} or more, a visit to a friend ${VISIT_DUST}, playing with a critter ${PLAY_DUST} each for the first ${PLAYS} a day. ${FRIENDS} days of play makes friends, ${BEST} makes best friends. Nothing's for sale for real money.`,
       `Trips: ${LENGTHS.map((l) => `${l.name.toLowerCase()} is ${l.h} h for about ${l.dust} dust and a ${Math.round(l.egg * 100)}% chance of an egg`).join("; ")}. The first trip ever is ten minutes. While there's still a letter to deliver, chapter 1 takes half as long and chapter 2 three quarters. Each chapter further out pays about 15% more and is a little harder. ${CARDS.length} postcards. Something happens at 1, 2 or 3 points on the way depending on the length; each way of handling it works about half the time to begin with, up to 95%.`,
       `The journey, in order: ${LEGS.map((l) => `chapter ${l.n}, ${l.name}: ${l.places.map(placeName).join(", ")}. He finds ${FINDS[l.find].name.toLowerCase()} there, and finishing it gives the ${item(l.prize)?.name}`).join("; ")}. Letter Carrier is a title for finishing chapter 2, and Moon Mail for chapter 6.`,
@@ -356,6 +369,7 @@ export function knows(said: string): string {
     ].filter(Boolean).join("\n") : "",
     shop ? `WHAT THINGS TAKE (all of it's in the Store app)\n${(Object.keys(SLOT_NAME) as Slot[]).filter((s) => hut || !HUT.includes(s)).map((s) => `${SLOT_NAME[s]}: ${GOODS.filter((g) => g.slot === s && !g.need.free).map((g) => `${g.name} (${want(g)})`).join(", ")}`).join("\n")}${hut ? "" : "\nThere's a whole house to buy things for as well. Ask which part they mean before you quote a price."}` : "",
     up.includes("garden") ? `THE GARDEN, exactly. The plot is ${PLOT} dust with ${SPOTS} beds and seeds for ${FIRST_SEEDS.map((k) => flower(k)!.name).join(", ")}. Beds after that: ${Array.from({ length: MOST_SPOTS - SPOTS }, (_, i) => spotCost(SPOTS + i)).join(", ")} dust, up to ${MOST_SPOTS}; the last is the urn in the moon gate. Watering lasts ${WET} hours. Cutting a flower leaves the plant about halfway to the next one. Digging one up gives the seed back. The flowers: ${FLOWERS.map((f) => `${f.name} (${f.dust !== undefined ? `${f.dust} dust a packet` : `seed only from trips in chapter ${f.leg}, always when that chapter's finished and about one trip in five otherwise`}, ${f.hours} hours to flower${f.night ? ", opens at night" : ""}, ${f.gives} dust a day): ${f.does}`).join(" ")}` : "",
+    up.includes("board") ? `MOON GOALS, exactly, in all-time Moon Points: ${GOALS.map((g) => `${g.at.toLocaleString("en")} pays ${g.dust} dust${g.eggs ? ` and ${g.eggs} egg${g.eggs === 1 ? "" : "s"}` : ""}`).join("; ")}. Each pays once, collected at the bottom of the Standings app.` : "",
     up.includes("home") ? `A folder holds ${IN_FOLDER} apps.` : "",
   ].filter(Boolean).join("\n\n");
 }
@@ -367,6 +381,7 @@ export function carries(b: Bag, s: Stats, pet: string, now = Date.now()): string
   return [
     `WHAT THEY'RE CARRYING. ${b.dust} Moon Dust, ${b.eggs} egg${b.eggs === 1 ? "" : "s"}, checked in ${b.streak} days in a row.`,
     has.length ? `They've found ${has.length} of ${CRITTERS.length} critters: ${has.map((k) => critter(k)?.name).join(", ")}.${left.length ? ` Still out there: ${left.map((c) => c.name).join(", ")}.` : ""}` : "They haven't found any critters yet.",
+    ((g, due) => `Moon goals: ${b.goal ? `collected up to ${b.goal.toLocaleString("en")}` : "none collected yet"}. ${due.length ? `${due.length} waiting to be collected in the Standings app. ` : ""}${g.goal ? `Next is ${g.goal.at.toLocaleString("en")}, ${g.left.toLocaleString("en")} points away.` : "They've reached every one there is."}`)(nextGoal(s.points), owed(s.points, b.goal)),
     `Best scores: Moon Hop ${b.hop}, Moon Run ${b.run} m, Star Trail ${b.trail}, Star Maps solved ${b.maps}.`,
     b.trip ? (b.trip.back > now ? `Their Georgie's away right now: ${placeName(b.trip.to)}${b.trip.pal ? `, with the ${critter(b.trip.pal)?.name}` : ""}, home in about ${Math.max(1, Math.round((b.trip.back - now) / 60_000))} minutes.` : `Their Georgie's just back from ${placeName(b.trip.to)} and hasn't been let in yet. They can do that in the Georgie app.`) : `Their Georgie's at home.${b.trips ? ` He's been on ${b.trips} trip${b.trips === 1 ? "" : "s"}.` : ""}`,
     `Moon Dust in him: ${((g) => (g <= 0 ? (b.fuel.at ? "none. He's asleep till somebody pours some on his antenna" : "none yet. He's waiting for his very first pour, and it's on you") : `${Math.round(hoursLeft(b.fuel, now))} hours' worth, so he's ${{ out: "out", low: "running low", fine: "doing fine", bright: "glowing" }[spiritOf(g)]}`))(glowOf(b.fuel, now))}.`,

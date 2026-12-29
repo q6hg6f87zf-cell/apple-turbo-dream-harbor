@@ -2,8 +2,8 @@
 export type Style = "wheel" | "hat" | "balls";
 /** `id` is the person, whatever they're called today. `at` is their TikTok name, `u` their page here if they have one, `live` came in by itself. */
 export type Entry = { id?: string; name: string; tickets: number; at?: string; u?: string; live?: boolean };
-/** How a LIVE fills the list. `min` is coins in one LIVE, 0 for no gift rule; different LIVEs are never added together. `word` gets anybody who says it one entry, for free. */
-export type Rule = { min: number; gift: string; each: boolean; word: string };
+/** How a LIVE fills the list. `min` is coins in one LIVE, 0 for no gift rule; different LIVEs are never added together. `word` gets anybody who says it one entry, for free. `site` leaves out anybody with no account here, for prizes only somebody here could use. */
+export type Rule = { min: number; gift: string; each: boolean; word: string; site?: boolean };
 /** The list, frozen, and for the balls who holds what: `each` combinations an entry, of `k` balls out of `n`. */
 export type Deal = { at: string; entries: Entry[]; seed: string; n: number; k: number; each: number; /** How many times it was opened up again before this. */ again: number };
 export type Result = {
@@ -195,7 +195,7 @@ export function readRule(v: unknown): Rule | null {
   if (!r) return null;
   const min = typeof r.min === "number" && r.min >= 1 && r.min <= 1_000_000 ? Math.trunc(r.min) : 0;
   const say = word(r.word, 24).toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "").trim();
-  return min || say ? { min, gift: min ? word(r.gift, 40) : "", each: min > 0 && r.each === true, word: say } : null;
+  return min || say ? { min, gift: min ? word(r.gift, 40) : "", each: min > 0 && r.each === true, word: say, ...(r.site === true && { site: true }) } : null;
 }
 export function readDraw(v: Record<string, unknown>) {
   const title = word(v.title, 80);

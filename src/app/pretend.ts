@@ -271,7 +271,7 @@ export const pretend = {
     return { sent: g.slice(q.skip, q.skip + n), more: g.length > q.skip + n };
   },
   async onRoom(b: Record<string, unknown>): Promise<Reply> { if (typeof b.watch === "boolean") state.watch = b.watch; return { ok: true }; },
-  receipt(id: string, q: { find?: string; kind?: string }): Receipt | null {
+  receipt(id: string, q: { find?: string; kind?: string; by?: string; who?: string; many?: number }): Receipt | null {
     const all = pretend.rooms();
     const r = [...all.brent, ...all.squad].find((x) => x.id === id);
     if (!r) return null;
@@ -281,7 +281,15 @@ export const pretend = {
     const at = (i: number) => new Date(Date.parse(r.startedAt) + i * 97_000).toISOString();
     const moments = Array.from({ length: 60 }, (_, i) => { const p = people[(i * 7) % 12]; const g = i % 4 === 2 ? GIFTS[(i * 5) % 8] : null; const f = i % 15 === 7; return { id: `${i}`, kind: (g ? "g" : f ? "f" : i % 17 === 3 ? "s" : "c") as "c" | "g" | "f" | "s", name: p.name, u: p.u, mini: p.mini, host: false, body: g ? g[0] : f || i % 17 === 3 ? "" : TALK[(i * 3) % 10], coins: g ? g[1] * (1 + (i % 3)) : 0, many: g ? 1 + (i % 3) : 1, at: at(i) }; }).reverse();
     const tot = (n: string) => moments.filter((m) => m.kind === "g" && m.body === n).reduce((s, m) => s + m.many, 0);
-    return { room: r, crowd: Array.from({ length: 58 }, (_, i) => [i * 2, Math.round(r.peak * (0.35 + 0.6 * Math.sin(i / 19) + 0.08 * Math.sin(i * 1.7)))] as [number, number]).map(([a, b]) => [a, Math.max(3, Math.min(r.peak, b))]), guests: people.map((p, i) => ({ key: p.u, name: p.name, u: p.u, mini: p.mini, comments: 41 - i * 3, likes: 900 - i * 62, shares: i % 3, follows: i % 5 === 4 ? 1 : 0, gifts: Math.max(0, 9 - i), coins: Math.max(0, 1400 - i * i * 24), me: false })), gifts: GIFTS.map(([name, c]) => ({ name, pic: "", each: c, many: tot(name), coins: tot(name) * c })).filter((g) => g.many).sort((a, b) => b.coins - a.coins), moments: moments.filter((m) => (!q.kind || m.kind === q.kind) && (!q.find || `${m.name} ${m.body}`.toLowerCase().includes(q.find.toLowerCase()))), more: false };
+    return { room: r, crowd: Array.from({ length: 58 }, (_, i) => [i * 2, Math.round(r.peak * (0.35 + 0.6 * Math.sin(i / 19) + 0.08 * Math.sin(i * 1.7)))] as [number, number]).map(([a, b]) => [a, Math.max(3, Math.min(r.peak, b))]), ...(() => {
+      // Half of a real room has no page here, so half of this one doesn't either.
+      const came = [...people.map((p, i) => ({ key: p.u, name: p.name, at: p.u, u: p.u, mini: p.mini, comments: 41 - i * 3, likes: 900 - i * 62, shares: i % 3, follows: i % 5 === 4 ? 1 : 0, gifts: Math.max(0, 9 - i), coins: Math.max(0, 1400 - i * i * 24), me: false })),
+        ...["Kayleigh", "🌻 Rosa", "northern.nate", "Tía Lupe", "bigfootbarb", "Élodie", "Ty", "queen_of_coffee"].map((name, i) => ({ key: name, name, at: name.toLowerCase().replace(/[^a-z._]/g, ""), comments: [52, 3, 0, 18, 1, 0, 27, 6][i], likes: [40, 1200, 15, 0, 330, 2, 71, 0][i], shares: [0, 4, 0, 1, 0, 0, 0, 2][i], follows: i === 5 ? 1 : 0, gifts: i === 1 ? 2 : 0, coins: i === 1 ? 598 : 0, me: false }))];
+      const by = (["coins", "comments", "likes", "shares", "follows"] as const).find((x) => x === q.by);
+      const w = (q.who ?? "").toLowerCase().replace(/^@/, "");
+      const list = came.filter((g) => (!by || g[by] > 0) && (!w || g.name.toLowerCase().includes(w) || g.at.includes(w))).sort((a, b) => (by ? b[by] - a[by] : 0) || b.coins - a.coins || b.comments - a.comments || b.likes - a.likes);
+      return { guests: list.slice(0, q.many ?? 60), guestsMore: list.length > (q.many ?? 60) };
+    })(), gifts: GIFTS.map(([name, c]) => ({ name, pic: "", each: c, many: tot(name), coins: tot(name) * c })).filter((g) => g.many).sort((a, b) => b.coins - a.coins), moments: moments.filter((m) => (!q.kind || m.kind === q.kind) && (!q.find || `${m.name} ${m.body}`.toLowerCase().includes(q.find.toLowerCase()))), more: false };
   },
   checks: (): Check[] => [
     { id: "db", name: "Database", state: "good", note: "On the real site this says how fast it answers and how full it is." }, { id: "grok", name: "Tyrone's thinking", state: "off", note: "Add XAI_API_KEY in Vercel. Until then he only has his tricks." },
@@ -379,9 +387,10 @@ export const pretend = {
   draw(id: string): OneDraw | null {
     const d = (pretend.draws(), state.draws.find((x) => x.draw.id === id));
     if (!d) return null;
+    const site = Boolean(d.draw.rule?.site) && !d.draw.deal;
     // Maple Jo's starts by itself a little while after you sit down, so there's one to watch.
     if (d.auto && !d.draw.result) { if (d.auto < 1e6) d.auto += Date.now(); if (Date.now() > d.auto && d.draw.deal) { const r = run(d.draw, d.draw.deal, d.secret); Object.assign(d.draw, { result: r, closedAt: r.at }); } }
-    return { ...structuredClone({ draw: d.draw, typed: d.draw.deal ? [] : d.typed, live: d.draw.deal ? [] : d.live }), close: !d.draw.deal && d.draw.rule ? [{ name: "Heather", at: "heather.w", coins: 430 }, { name: "quietkev", at: "quietkev", coins: 212 }] : [], me: "me", now: Date.now() };
+    return { ...structuredClone({ draw: d.draw, typed: d.draw.deal ? [] : d.typed, live: d.draw.deal ? [] : site ? d.live.filter((e) => e.u) : d.live }), away: site && d.draw.mine ? d.live.filter((e) => !e.u).map((e) => ({ name: e.name, at: e.at })) : [], close: !d.draw.deal && d.draw.rule ? [{ name: "Heather", at: "heather.w", coins: 430 }, { name: "quietkev", at: "quietkev", coins: 212 }] : [], me: "me", now: Date.now(), pics: {} };
   },
   async onDraw(b: Record<string, unknown>): Promise<Reply> {
     const k = stage.read();
@@ -409,7 +418,7 @@ export const pretend = {
     if (b.do === "drop") state.draws = state.draws.filter((x) => x !== d);
     if (b.do === "lock" || b.do === "run") {
       if (d.draw.result) return { ok: false, error: "closed" };
-      if (!d.draw.deal) { const deal = lock(d.draw.style, [...d.typed, ...d.live].map(({ id, name, tickets, at, u, live }) => ({ id, name, tickets, ...(at && { at }), ...(u && { u }), ...(live && { live }) })), d.draw.seal, (d as { again?: number }).again ?? 0); if (typeof deal === "string") return { ok: false, error: deal }; d.draw.deal = deal; }
+      if (!d.draw.deal) { const deal = lock(d.draw.style, [...d.typed, ...(d.draw.rule?.site ? d.live.filter((e) => e.u) : d.live)].map(({ id, name, tickets, at, u, live }) => ({ id, name, tickets, ...(at && { at }), ...(u && { u }), ...(live && { live }) })), d.draw.seal, (d as { again?: number }).again ?? 0); if (typeof deal === "string") return { ok: false, error: deal }; d.draw.deal = deal; }
       if (b.do === "run") { const r = run(d.draw, d.draw.deal, d.secret); Object.assign(d.draw, { result: r, closedAt: r.at }); }
       return { ok: true, draw: structuredClone(d.draw), now: Date.now() };
     }
@@ -485,7 +494,7 @@ export const pretend = {
   dustDesk() {
     const k = stage.read();
     const people = [...(k ? [{ u: k.username, name: k.profile.callName, face: k.look.show === "photo" ? k.face : undefined, mini: k.look.mini, came: false, dust: readBag(k.bag).dust, me: true }] : []), ...MADE_UP.slice(1).map((m, i) => ({ u: m.dot.u, name: m.dot.name, mini: m.dot.mini, came: i % 3 === 0, dust: 25 + ((i * 37) % 180), me: false }))];
-    const given = (k?.bonus ?? []).map((g) => ({ batch: g.batch, dust: g.dust, why: g.why, at: g.at, people: g.who.slice(0, 12).map((u) => ({ u, name: people.find((p) => p.u === u)?.name ?? u })), n: g.who.length, seen: g.seen ? 1 : 0, thanked: g.thanked ? 1 : 0 })).reverse();
+    const given = (k?.bonus ?? []).map((g) => ({ batch: g.batch, dust: g.dust, eggs: g.eggs ?? 0, why: g.why, at: g.at, people: g.who.slice(0, 12).map((u) => ({ u, name: people.find((p) => p.u === u)?.name ?? u })), n: g.who.length, seen: g.seen ? 1 : 0, thanked: g.thanked ? 1 : 0 })).reverse();
     return { friends: people, given, month: given.reduce((t, g) => t + g.dust * g.n, 0) };
   },
   giveDust(raw: Handing): Reply {
@@ -495,12 +504,12 @@ export const pretend = {
     if (typeof h === "string") return { ok: false, error: h };
     if (k.bonus?.some((g) => g.batch === h.batch)) return { ok: true, n: 0, ...pretend.dustDesk() };
     const bag = readBag(k.bag);
-    stage.write({ ...k, ...(h.who.includes(k.username) && { bag: { ...bag, dust: bag.dust + h.dust } }), bonus: [...(k.bonus ?? []), { ...h, id: (k.bonus?.at(-1)?.id ?? 0) + 1, at: new Date().toISOString(), seen: false, thanked: false }] });
+    stage.write({ ...k, ...(h.who.includes(k.username) && { bag: { ...bag, dust: bag.dust + h.dust, eggs: bag.eggs + h.eggs } }), bonus: [...(k.bonus ?? []), { ...h, id: (k.bonus?.at(-1)?.id ?? 0) + 1, at: new Date().toISOString(), seen: false, thanked: false }] });
     return { ok: true, n: h.who.length, ...pretend.dustDesk() };
   },
   gifts(all: boolean): Bonus[] {
     const k = stage.read();
-    return (k?.bonus ?? []).filter((g) => g.who.includes(k!.username) && (all || !g.seen)).map(({ id, dust, why, at }) => ({ id, dust, why, at }));
+    return (k?.bonus ?? []).filter((g) => g.who.includes(k!.username) && (all || !g.seen)).map(({ id, dust, eggs, why, at }) => ({ id, dust, eggs: eggs ?? 0, why, at }));
   },
   company(who: string): Company | null {
     const p = stage.page(who || (stage.read()?.username ?? ""));

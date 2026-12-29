@@ -11,7 +11,7 @@ const TABLES: Record<string, string> = {
   squad_purse: "*", squad_doc: "*", squad_note: "*", squad_five: "*", squad_say: "*", squad_say_mark: "*", squad_poll: "*", squad_vote: "*", squad_sticker: "*", squad_event: "*", squad_event_in: "*", squad_draw: "*", squad_entry: "*",
   squad_story: "*", squad_episode: "*", squad_watch: "*", squad_score: "*", squad_puzzle: "*", squad_visit: "*", squad_romp: "*", squad_ticket: "*", squad_ticket_note: "*",
   squad_ring: "id, name, about, shelf, mime, side, bytes, sha, open, reach, shipped, ready, retired, at", squad_media: "id, account_id, mime, w, h, seconds, name, greatest(bytes, octet_length(body)) as bytes, kept, at",
-  squad_person: "*", squad_live: "*", live_visit: "*", live_tie: "*", live_base: "*", live_room: "*", live_guest: "*", live_moment: "*", live_crowd: "*", live_gift: "*", squad_goal: "*", squad_goal_tick: "*", squad_jot: "*", squad_ring_set: "*", squad_ring_worn: "*",
+  squad_person: "*", squad_live: "*", live_visit: "*", live_tie: "*", live_base: "*", live_room: "*", live_guest: "*", live_moment: "*", live_crowd: "*", live_gift: "*", live_face: "person_key, src, mime, stamp, octet_length(body) as bytes, at", squad_goal: "*", squad_goal_tick: "*", squad_jot: "*", squad_ring_set: "*", squad_ring_worn: "*",
   squad_image: "*", squad_film: "*", squad_film_scene: "*", squad_film_lesson: "*", squad_say_tongue: "*", squad_paper: "*", squad_team: "*", squad_spend: "*", squad_wall: "*", squad_wall_stamp: "*", squad_role: "*", squad_role_who: "*", squad_bonus: "*",
 };
 const PAGE = 2000;

@@ -1,4 +1,5 @@
 import { between, lightAt, newLight, NIGHT, readClock } from "./hours";
+import { GOALS } from "./goals";
 import { FIRST_SEEDS, FLOWERS, GIVES, SPLASH_DUST, SPOTS, VASE, WET } from "./garden";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -89,6 +90,8 @@ test("the manual covers every app, and its numbers are the real ones", () => {
   assert.deepEqual([SPOTS, FIRST_SEEDS.length, WET, VASE, GIVES, SPLASH_DUST], [4, 3, 24, 5, 3, 2], "and so does the garden");
   const beds = knows("what flowers can I plant in my garden?");
   for (const f of FLOWERS) assert.ok(beds.includes(f.name) && beds.includes(f.does), f.name);
+  const climb = knows("what do the moon goals on the standings pay?");
+  for (const g of GOALS) assert.ok(climb.includes(`${g.at.toLocaleString("en")} pays ${g.dust} dust`), String(g.at));
   assert.equal(new Set(MANUAL.map((m) => m.id)).size, MANUAL.length);
 });
 

@@ -18,11 +18,14 @@ export type Kind = {
 };
 export const FLOWERS: Kind[] = [
   { id: "fireweed", name: "Fireweed", hours: 20, dust: 10, gives: 1, tint: "#e02a9a", does: "Drops a seed every day. It could be any packet in the Store.", about: "First thing up after a fire, and there's no stopping it." },
+  { id: "daisy", name: "Yellow daisy", hours: 16, dust: 8, gives: 1, tint: "#ffc814", does: "Your daily claim pays 2 more Moon Dust.", about: "Up before anybody, and pleased to see you. It follows the sun about." },
   { id: "poppy", name: "Ice poppy", hours: 24, dust: 12, gives: 1, tint: "#ffb52a", does: "Everything else in the garden grows a quarter faster.", about: "Crepe paper, more or less. It turns to follow the sun all day." },
   { id: "rose", name: "Wild rose", hours: 30, dust: 14, gives: 1, tint: "#ff7ab0", does: "Give one to a friend and you both get 3 Moon Dust, once a day.", about: "Five petals and a lot of thorns. It's on the licence plates." },
   { id: "bluebell", name: "Bluebells", hours: 36, dust: 16, gives: 1, tint: "#5a86ff", does: "Water lasts the whole garden two days, not one.", about: "Brush past and they ring. Quietly, but they do." },
   { id: "moonflower", name: "Moonflower", hours: 36, dust: 20, night: true, gives: 3, tint: "#f0f6ff", does: "Three Moon Dust in it, every night.", about: "Furled up like an umbrella till the sun goes down." },
   { id: "lavender", name: "Lavender", hours: 40, dust: 18, gives: 1, tint: "#8a5af0", does: "Every Moon Dust you pour lasts Georgie an hour longer.", about: "Bees think a lot of it. So does Georgie." },
+  { id: "iris", name: "Iris", hours: 48, dust: 24, gives: 1, tint: "#a585ff", does: "Your visit to a friend pays 3 more Moon Dust.", about: "Three petals up and three down, with gold fur on their tongues. People used to send them as messages." },
+  { id: "bramble", name: "Wild blackberry", hours: 54, dust: 26, gives: 2, tint: "#b872d6", does: "Critters smell the berries. Playing with one pays 1 more Moon Dust.", about: "Hooks all the way along it, and worth every scratch." },
   { id: "peony", name: "Peony", hours: 60, dust: 28, gives: 2, tint: "#ff9ec2", does: "Georgie learns something every time he smells it.", about: "Too many petals to count, and it can hardly hold its head up." },
   { id: "lily", name: "Stargazer lily", hours: 72, dust: 34, gives: 2, tint: "#f0407e", does: "Two more specks of Moon Dust come down on your Home Screen every day.", about: "It looks straight up, all day and all night." },
   { id: "tulip", name: "Northern tulip", hours: 72, leg: 1, gives: 2, tint: "#3affa8", does: "Georgie gets home from trips a tenth sooner.", about: "There's a bit of the northern lights in it, and nobody knows how." },
@@ -57,6 +60,10 @@ export const SMELL = 6;
 /** More room for specks on a day there's a lily out, and how many more hours a pour lasts with the lavender in flower. */
 export const LILY = 2;
 export const LAVENDER = 1;
+/** What a daisy adds to the daily claim, an iris to the day's visit, and blackberries to playing with a critter. */
+export const DAISY = 2;
+export const IRIS = 3;
+export const BERRY = 1;
 /** Flowers from friends that are still remembered. */
 const MOST_POST = 12;
 const MOST_CUT = 99;

@@ -87,7 +87,7 @@ To add a thing: a line in `GOODS`, a model in `props.js` (or `things.js`, where 
 
 A plot bought once with Moon Dust. Seeds come from the Store or home with Georgie, and every flower does something while it's out.
 
-- `src/lib/home/garden.ts` is the rules and nothing else: fourteen flowers, what each does, what everything costs. `bag.garden` is `{beds, seeds, cut, vase, book, ...}`. A bed keeps how far it had grown and when, and when the ground dries out; growth is worked out from the clock and only counts while it's wet. Nothing ever dies. `settle()` writes down how far everything's got before anything changes.
+- `src/lib/home/garden.ts` is the rules and nothing else: seventeen flowers, what each does, what everything costs. `bag.garden` is `{beds, seeds, cut, vase, book, ...}`. A bed keeps how far it had grown and when, and when the ground dries out; growth is worked out from the clock and only counts while it's wet. Nothing ever dies. `settle()` writes down how far everything's got before anything changes.
 - Everything somebody does is one act, `{do: "garden", act}`, read by `readTend` in `routes/api/home/club.ts` and done by `tend()`. `splash`, `rained`, `give` and `given` are between two people, so only the server can do them (`splashFor` and `giveTo` in `purse.server.ts`). A visitor gets `shown()`: what's growing, and no counts.
 - What a flower does lives where it matters. The tulip shortens trips in `bag.ts`, lavender stretches a pour, the lily drops more specks, and so on. `out(garden, id, now)` is the question to ask.
 - `src/scene/garden.js` runs the place: the camera, the water, the can, the weather, and Georgie walking about. `garden-land.js` is the ground, the gate, the pond and the hills. `flowers.js` is every flower at every age. A phone that can't keep up gets fewer pixels first, then half the grass, then no bushes. On a test machine `garden.skip(seconds)` and `garden.focus(bed)` move things along.
@@ -98,7 +98,7 @@ To add a flower: a line in `FLOWERS`, a model in `flowers.js`, its two pictures,
 
 ## Moon Dust from Brent
 
-He picks people on his desk (or on their page), 1 to 200 each, and says why. `lib/home/bonus.ts` checks what the desk sent; `bonus.server.ts` does it. `handOut()` is one statement: it writes a `squad_bonus` row for each person and pays only the rows that were new, so the same tap sent twice pays once, and it bumps the purse's `rev` so anything they're in the middle of starts over with the new number. The dust is theirs straight away. The present on their screen (`app/Bonus.tsx`, fed by `gifts` in the heartbeat) is only the telling of it. Phones with alerts on hear about it afterwards, in their own language.
+He picks people on his desk (or on their page), up to 200 Moon Dust and four eggs each, and says why. When a draw he ran is over, `PayWinners` in `Bonus.tsx` sends the prize the same way. `lib/home/bonus.ts` checks what the desk sent; `bonus.server.ts` does it. `handOut()` is one statement: it writes a `squad_bonus` row for each person and pays only the rows that were new, so the same tap sent twice pays once, and it bumps the purse's `rev` so anything they're in the middle of starts over with the new number. The dust is theirs straight away. The present on their screen (`app/Bonus.tsx`, fed by `gifts` in the heartbeat) is only the telling of it. Phones with alerts on hear about it afterwards, in their own language.
 
 ## The house
 
@@ -144,6 +144,11 @@ To add something to wear: a line in `GOODS` (`src/lib/home/goods.ts`) with what 
 
 Four games. Moon Run (`scene/run.js`) and Moon Hop (`scene/hop.js`) are 3D and star the member's own Georgie; Star Trail is in `Arcade.tsx`. The Star Map (`starmap.ts`, `StarMap.tsx`) is one puzzle a day, worked out from the date, so everybody gets the same one and nothing is stored but how long it took. **The server keeps the clock and checks the line.** Best scores by day are in `squad_score`; anybody hiding from the boards shows as "A quiet star" there too. If a game gets a faster way to score, raise its limit in `GAME_TIME`, or honest scores get refused.
 
+- `scene/arcade-kit.js` is what the games share: the sky, planets, trails, and `steady()`, which counts frames and draws fewer pixels on a phone that can't keep up. Both games build their programs a few at a time before the start (`warm.js`).
+- `makeSky()` in `hop.js` is that game's sky by itself, drawn small and at half speed. It's behind Star Trail, the Star Map and the top three on the standings (`Air` in `StarMap.tsx`).
+- Getting harder: Moon Run goes from 11 to 33 metres a second and mixes things you jump, duck and go round. In Moon Hop the dark climbs from eight moons (`night`), a bit quicker each time. Star Trail speeds up and turns its sky before your go past seven. Star Maps are a size bigger from 2027-01-01, by date, so nobody's half-done map changed under them.
+- The pictures on the buttons (`public/arcade`) are stills from the games: `art()` in each one hides Georgie.
+
 ## Stories
 
 `stories.server.ts`, `Stories.tsx`. Brent adds a series, then episodes: a video file, or a YouTube or TikTok link. Files go **straight from his phone to a private Cloudflare R2 bucket** on a signed link (`video.server.ts`), and play from it on links that run out after six hours, so no video ever passes through Vercel. Without the R2 settings only links work. A link's cover picture is copied here once, so opening the app doesn't call YouTube or TikTok. Drafts are only his. The first time an episode goes up, Tyrone says so at the campfire. The bucket needs the CORS rule shown on Brent's desk, or uploads fail.
@@ -184,6 +189,25 @@ Links are refused except TikTok, YouTube, Spotify and this site. Writers take do
 - **Fair, and provable.** A secret is made with the draw and only its SHA-256 (`seal`) is shown. Afterwards the secret comes out, and "Check it now" works the whole draw out again in the reader's own browser. How many times a list was reopened is shown too.
 - An official winner goes to the campfire when the show ends.
 - Real prizes: the free word is on from the start, on purpose. Prize draws people can only pay to enter are against the law in many places, and TikTok has its own giveaway rules. The site can't decide that for a host.
+- `rule.site` keeps a draw to people with an account here, for prizes like Moon Dust. `fromLives()` checks it every time, so somebody's in the moment they join and prove their TikTok. Whoever runs it also gets `away`: who did enough but isn't here. Nobody else is sent that.
+
+## Moon goals
+
+`goals.ts` is the ladder: 18 numbers of all-time Moon Points, each with its Moon Dust and, from 2,000 up, eggs. `bag.goal` is the highest one that's been paid. `{do: "goal"}` pays everything between that and their points, which the server looks up itself, so it can't be asked for twice or early. `Board.tsx` shows it at the foot of the standings and in a sheet, and the dot on the Standings icon is how many are waiting. To change a reward, change the line. Anything already collected stays collected.
+
+## Calling people over at the campfire
+
+`doors.ts` is every app's names for @, in three languages, and what's an app and what's a person in a message. Nothing's stored but the words: `Doors.tsx` finds the doorways again when it shows the message. `calls.server.ts` rings the phones of anybody who was named, isn't at the fire and has alerts on; only Brent's @everybody rings everybody. App names can't be taken as usernames (`TAKEN` in `shape.ts`).
+
+## Pictures from TikTok
+
+TikTok sends a link to somebody's picture that stops working after a while, so `faces.server.ts` keeps a small copy (`live_face`) the first time it sees each one, and again when it changes. Only TikTok's own picture servers are ever asked. Members see it beside a name that has no account here; hidden and banned people have none. No picture means a moon with their first letter (`Mug`).
+
+People can turn up in a LIVE without a TikTok number, mostly private accounts. `person()` in `hear.ts` goes by the number, then the @, then the name, and `knowThem()` swaps it for the number when that turns up. `live_room.heard` keeps a count of what came without one, for whoever's LIVE it was.
+
+## Looking around, and looking closer
+
+`gaze.js` stands you in the middle of the playground or the garden and lets you look anywhere, with the shared night sky (`NIGHTS`) and high cloud (`HIGH`) both places use. `hands.js` is one finger to turn, two to pinch and push, for anything being looked at. The Store's close-up is the same display given the whole screen: 3D things zoom the camera, flat ones are drawn again at that size so they stay sharp.
 
 ## Soul and memory
 

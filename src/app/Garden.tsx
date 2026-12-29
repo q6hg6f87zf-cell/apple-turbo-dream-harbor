@@ -7,7 +7,7 @@ import { LEGS } from "../lib/home/journey";
 import type { Folk, Mini } from "../lib/home/shape";
 import type { GardenStage, Touched } from "../scene/garden.js";
 import { getClub, getFolks, onPage, oops } from "./api";
-import { Face, Icon, num, Sheet } from "./bits";
+import { EYE, Face, Gazing, Icon, num, Sheet } from "./bits";
 import { arm, brush, chime, evening, poke, sound, speak, wake, watering } from "./chirps";
 import { tr } from "./lang";
 import { roughly } from "./rough";
@@ -17,7 +17,7 @@ import { useSpot } from "./spot";
 export const Bloom = ({ id, kind = "bloom" }: { id: string; kind?: "bloom" | "plant" }) => <img className="bloom" src={`/flowers/${id}${kind === "plant" ? "-plant" : ""}.webp`} alt="" loading="lazy" draggable={false} />;
 const legOf = (n: number) => LEGS.find((l) => l.n === n)!;
 /** What somebody sees before they've got one: the same garden, a year on. */
-const SOMEDAY = ["peony", "rose", "moonflower", "lily", "lavender", "fireweed", "tulip", "orchid", "comet"];
+const SOMEDAY = ["peony", "iris", "moonflower", "lily", "daisy", "bramble", "tulip", "orchid", "comet"];
 const someday = (n: number): Bed[] => SOMEDAY.slice(0, n).map((k, i) => ({ k, s: i + 3, age: 1, bloom: true, wet: true, ready: false, left: 0, dry: 0 }));
 
 const TIMES = [{ id: "now", name: "Now", hour: null as number | null }, ...PRESETS];
@@ -212,6 +212,8 @@ export function Garden({ mini, bag, owner, act, onBag, earn, pour, store }: Prop
   const [time, setTime] = useState(0);
   const [note, setNote] = useState({ line: "", at: 0 });
   const [ready, setReady] = useState(false);
+  const [gazing, setGazing] = useState(false);
+  const gaze = (on: boolean) => { if (on) { setOn(null); setCan(false); setSowing(""); } stage.current?.gaze(on); setGazing(on); };
   useSpot("garden");
   const flash = useCallback((line: string) => setNote({ line, at: Date.now() }), []);
   useEffect(() => { if (!note.line) return; const t = setTimeout(() => setNote({ line: "", at: 0 }), 2600 + note.line.length * 45); return () => clearTimeout(t); }, [note]);
@@ -247,12 +249,13 @@ export function Garden({ mini, bag, owner, act, onBag, earn, pour, store }: Prop
   drink.current = () => { const at = [...wetted.current]; wetted.current.clear(); if (at.length) void act({ do: "garden", act: { do: "water", at } }); };
   const wetOne = (i: number) => { wetted.current.add(i); sound("pop"); clearTimeout(drying.current); drying.current = setTimeout(() => drink.current(), 700); };
   useEffect(() => () => { clearTimeout(drying.current); drink.current(); }, []);
-  const rain = async () => { setCan(false); setOn(null); stage.current?.rain(() => { sound("wind"); void act({ do: "garden", act: { do: "water", at: "all" } }); }); speak("happy"); watering(true); setTimeout(() => watering(false), 3000); };
+  const rain = async () => { setCan(false); setOn(null); stage.current?.rain(() => { sound("wind"); void act({ do: "garden", act: { do: "water", at: "all" } }); }); speak("happy"); watering(true); setTimeout(() => watering(false), 2200); };
 
   const touch = (w: Touched, i?: number) => {
     if (!g.own) return w === "georgie" ? void poke() : undefined;
     if (w === "brush") return brush(beds[i!]?.k === "bluebell");
     if (w === "georgie") { if (glowOf(bag.fuel, Date.now()) <= 0) return pour(); poke(); return; }
+    if (w === "sky") return sound("ding");
     if (w === "pond") return sound("splash");
     if (w === "vase") return setSheet("basket");
     if (w === "air") { if (on !== null) setOn(null); return; }
@@ -277,10 +280,12 @@ export function Garden({ mini, bag, owner, act, onBag, earn, pour, store }: Prop
         {g.own && <div className="gtop"><span className="gdust"><img src="/icons/dust.webp" alt="Moon Dust" /><b translate="no">{num(bag.dust)}</b></span></div>}
         <div className="gkeys">
           <button type="button" aria-label={`Time of day: ${tr(TIMES[time].name)}`} onClick={() => { const n = (time + 1) % TIMES.length; setTime(n); flash(TIMES[n].id === "now" ? "Back to right now" : TIMES[n].name); }}><Icon d={sunny(TIMES[time].hour ?? hourNow()) ? "M12 7.500a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zM12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M5 5l1.700 1.700M17.300 17.300L19 19M19 5l-1.700 1.700M6.700 17.300L5 19" : "M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"} />{time > 0 && <i />}</button>
+          <button type="button" aria-label="Look around" aria-pressed={gazing} disabled={!ready} onClick={() => gaze(!gazing)}><Icon d={EYE} /></button>
         </div>
+        {gazing && <Gazing done={() => gaze(false)} />}
         {note.line && <p className="gnote" key={note.at} role="status">{note.line}</p>}
       </Scene>
-      <div className={`gfoot${on !== null && g.own ? " up" : ""}`} ref={foot}>
+      <div className={`gfoot${on !== null && g.own ? " up" : ""}`} hidden={gazing} ref={foot}>
         {!g.own ? (
           <section className="gcard gwelcome">
             <h2>The old moon garden</h2>
@@ -293,7 +298,7 @@ export function Garden({ mini, bag, owner, act, onBag, earn, pour, store }: Prop
             {!owner && bag.dust < PLOT ? <><p className="fine">{`It's ${PLOT} Moon Dust, and you have ${num(bag.dust)}.`}</p><button type="button" className="b pri" onClick={earn}>Ways to get dust</button></> : <button type="button" className="b pri" disabled={busy} onClick={() => void tend({ do: "plot" }).then((r) => { if (r) { sound("bells"); speak("wow"); stage.current?.act("dance"); flash("It's all yours. Tap a glowing bed to plant something."); } })}>{owner ? "Take the plot" : `Get it for ${PLOT} Moon Dust`}</button>}
           </section>
         ) : can ? (
-          <section className="gcard gcan"><p>{thirsty ? "Drag the can over your plants." : "Everything's had a drink. You can still top them up."}</p><div className="row2"><button type="button" className="b sec" disabled={beds.every((b) => !b)} onClick={() => void rain()}>Water everything</button><button type="button" className="b pri" onClick={() => setCan(false)}>Done</button></div></section>
+          <section className="gcard gcan"><p>{thirsty ? "Tap a plant, or drag the can over them." : "Everything's had a drink. You can still top them up."}</p><div className="row2"><button type="button" className="b sec" disabled={beds.every((b) => !b)} onClick={() => void rain()}>Water everything</button><button type="button" className="b pri" onClick={() => setCan(false)}>Done</button></div></section>
         ) : sowing ? (
           <section className="gcard gcan"><p>{beds.some((b) => !b) ? tr("Tap a glowing bed to plant it: {0}").replace("{0}", tr(flower(sowing)!.name)) : "Every bed's full. Dig one up, or make room for another."}</p><button type="button" className="b sec" onClick={() => setSowing("")}>Not now</button></section>
         ) : on !== null ? (
@@ -306,7 +311,7 @@ export function Garden({ mini, bag, owner, act, onBag, earn, pour, store }: Prop
               {dig ? <><p className="fine">Dig it up? You get the seed back, and it starts again wherever you plant it.</p><div className="row2"><button type="button" className="b sec" onClick={() => setDig(false)}>Leave it</button><button type="button" className="b pri" disabled={busy} onClick={() => void tend({ do: "dig", i: on }).then((r) => { if (r) { sound("thud"); setDig(false); } })}>Dig it up</button></div></>
                 : <div className="gacts">
                   {l.ready && <button type="button" className="b pri" disabled={busy} onClick={() => void gather(on)}>{`Gather ${k.gives}`}</button>}
-                  <button type="button" className={`b ${l.wet ? "sec" : "pri"}`} onClick={() => setCan(true)}>Water</button>
+                  <button type="button" className={`b ${l.wet ? "sec" : "pri"}`} onClick={() => { watering(true); setTimeout(() => watering(false), 900); stage.current?.drink(on); }}>Water</button>
                   {l.bloom && <button type="button" className="b sec" disabled={busy} onClick={() => void tend({ do: "cut", i: on }).then((r) => { if (r) { sound("snip"); stage.current?.petals(on, k.tint); flash("One for the basket. There's another on the way."); } })}>Cut one</button>}
                   <button type="button" className="gdig" aria-label="Dig it up" onClick={() => setDig(true)}><Icon d="M14 4l6 6M17 7l-7.500 7.500M11 11.500l1.500 1.500-3.500 6.500c-2.500 1.500-5 .5-5 .5s-1-2.500.5-5z" /></button>
                 </div>}

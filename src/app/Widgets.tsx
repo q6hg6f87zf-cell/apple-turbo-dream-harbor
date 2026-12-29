@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { DAILY, type Act, type Bag, type waiting } from "../lib/home/bag";
+import { claimFor, type Act, type Bag, type waiting } from "../lib/home/bag";
 import type { Widget } from "../lib/home/settings";
 import type { Home } from "../lib/home/shape";
 import type { Happening, Now } from "../lib/home/town.server";
@@ -40,7 +40,7 @@ function Today({ bag, left, mini, name, until, act, open }: { bag: Bag; left: Re
   const [busy, setBusy] = useState(false);
   const hello = <>{hour()}, <span translate="no">{name}</span></>;
   const next: { b: ReactNode; t: ReactNode; k: string; a?: Act; line?: string } = left.drop ? { b: "Egg drop", t: `Closes in ${Math.max(1, Math.round(((until ?? 0) - Date.now()) / 60_000))} minutes`, k: "Grab it", a: { do: "drop" }, line: "Got one, partner. Don't sit on it." }
-    : left.daily ? { b: hello, t: `${DAILY(bag.streak ? bag.streak + 1 : 1)} Moon Dust waiting`, k: "Claim", a: { do: "daily" }, line: pick("claim", MOON.claim) }
+    : left.daily ? { b: hello, t: `${claimFor(bag, Date.now())} Moon Dust waiting`, k: "Claim", a: { do: "daily" }, line: pick("claim", MOON.claim) }
     : left.live ? { b: "You were there", t: "An egg for turning up", k: "Claim", a: { do: "live" }, line: "Attendance noted, partner. In egg form." }
     : left.eggs ? { b: left.eggs === 1 ? "You've got an egg" : `You've got ${left.eggs} eggs`, t: "Something's moving in there", k: "Hatch" }
     : left.tracks ? { b: "Tracks in the yard", t: "Something came through last night", k: "Look" }

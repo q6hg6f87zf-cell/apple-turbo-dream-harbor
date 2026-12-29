@@ -1,3 +1,4 @@
+import { hands } from "../scene/hands.js";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { EGG_PRICE, type Act, type Bag, type Gave } from "../lib/home/bag";
 import { START_BOARD, type Ink, type Note } from "../lib/home/board";
@@ -92,38 +93,75 @@ function Art({ g, who }: { g: Item; who: Who }) {
 }
 
 /** A flat thing with some thickness to it, swaying until somebody takes hold of it. */
-function Turner({ kind, children }: { kind: string; children: ReactNode }) {
+function Turner({ kind, free, children }: { kind: string; /** False while two fingers are on it, or it's too close to be turned. */ free: { current: boolean }; children: ReactNode }) {
   const el = useRef<HTMLDivElement>(null);
   const hold = useRef<null | { x: number; from: number }>(null);
   const at = useRef(0);
   const put = (deg: number) => { at.current = deg; el.current?.style.setProperty("--turn", `${deg}deg`); };
-  const down = (e: PointerEvent<HTMLDivElement>) => { hold.current = { x: e.clientX, from: at.current }; el.current?.classList.add("gripped"); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* A test finger. */ } };
+  const down = (e: PointerEvent<HTMLDivElement>) => { hold.current = { x: e.clientX, from: at.current }; el.current?.classList.add("gripped"); };
   const up = () => { if (!hold.current) return; hold.current = null; el.current?.classList.remove("gripped"); put(Math.round(at.current / 360) * 360); };
   return (
-    <div className={`turner tk-${kind}`} ref={el} style={{ "--tall": FH / FW } as CSSProperties} onPointerDown={down} onPointerMove={(e: PointerEvent<HTMLDivElement>) => hold.current && put(hold.current.from + (e.clientX - hold.current.x) * 0.9)} onPointerUp={up} onPointerCancel={up}>
+    <div className={`turner tk-${kind}`} ref={el} style={{ "--tall": FH / FW } as CSSProperties} onPointerDown={down} onPointerMove={(e: PointerEvent<HTMLDivElement>) => { if (!hold.current) return; if (free.current) put(hold.current.from + (e.clientX - hold.current.x) * 0.9); else hold.current = { x: e.clientX, from: at.current }; }} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}>
       <div className="spun3">{[-5, -3, -1, 1, 3].map((z) => <i key={z} className="core" style={{ transform: `translateZ(${z}px)` }} />)}<div className="tside">{children}</div><div className="tside rear"><img src="/icons/store.webp" alt="" /></div></div>
     </div>
   );
 }
-/** The display. Its small picture stands in until it's ready, and stays if this phone can't do 3D. */
+type Lens = { near(on: boolean): void; zoom(z: number): void; dispose(): void };
+/** The same thing for a flat one: it's on the page, so it's the page that gets bigger. */
+function flatLens(box: HTMLElement, free: { current: boolean }, onZoom: (z: number) => void): Lens {
+  const it = box.querySelector<HTMLElement>(".near5")!;
+  const card = it.querySelector<HTMLElement>(".turner")!;
+  let near = false, z = 1, x = 0, y = 0, base = 1;
+  const put = () => { const [w, h] = [box.clientWidth / 2, box.clientHeight / 2]; x = Math.min(w * (z - 1), Math.max(-w * (z - 1), x)); y = Math.min(h * (z - 1), Math.max(-h * (z - 1), y)); it.style.transform = `translate(${x}px,${y}px)`; /* Not a scale: that would blow up a picture of it. This draws it again at that size. */ card.style.setProperty("zoom", String(base * z)); free.current = z < 1.15; onZoom(z); };
+  const size = () => { card.style.removeProperty("zoom"); base = near ? Math.min((box.clientWidth * 0.84) / card.offsetWidth, (box.clientHeight * 0.62) / card.offsetHeight, 2.6) / (Number(getComputedStyle(card).scale) || 1) : 1; put(); };
+  const zoom = (v: number, cx?: number, cy?: number) => { const was = z; z = Math.min(CLOSEST, Math.max(1, v)); if (cx !== undefined && cy !== undefined) { const r = box.getBoundingClientRect(); const [a, b] = [cx - r.left - r.width / 2, cy - r.top - r.height / 2]; x = a - ((a - x) * z) / was; y = b - ((b - y) * z) / was; } put(); };
+  const off = hands(box, { turn: (dx, dy) => { if (z >= 1.15) { x += dx; y += dy; put(); } }, pinch: (q, cx, cy) => zoom(z * q, cx, cy), pan: (dx, dy) => { x += dx; y += dy; put(); }, twice: (cx, cy) => { if (near) zoom(z > 1.6 ? 1 : 2.6, z > 1.6 ? undefined : cx, z > 1.6 ? undefined : cy); }, grab: () => near });
+  const eye = new ResizeObserver(size); eye.observe(box);
+  return { near(on) { near = on; z = 1; x = y = 0; size(); }, zoom: (v) => zoom(v), dispose() { off(); eye.disconnect(); } };
+}
+const CLOSEST = 6;
+/** The display. Its small picture stands in until it's ready, and stays if this phone can't do 3D. The button gives it the whole screen. */
 function Show({ g, who }: { g: Item; who: Who }) {
   const c = useRef<HTMLCanvasElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const lens = useRef<Lens | null>(null);
+  const free = useRef(true);
   const [state, setState] = useState<"" | "on" | "flat">("");
+  const [near, setNear] = useState(false);
+  const [z, setZ] = useState(1);
   const solid = SOLID.includes(g.slot) || LAND.includes(g.slot) || HOUSE.includes(g.slot);
   const now = useRef(who.look);
   now.current = who.look;
   useEffect(() => {
-    if (!solid) return;
+    if (!solid) { if (!box.current?.querySelector(".near5")) return; const l = flatLens(box.current, free, setZ); lens.current = l; return () => { l.dispose(); lens.current = null; }; }
     let dead = false;
-    let show: { dispose(): void } | null = null;
     const { mini, kit, porch, sky, home } = now.current;
-    void import("../scene/shelf.js").then((m) => (dead || !c.current ? null : m.makeShow(c.current, g.id, { look: mini, kit, porch, sky, home, calm: matchMedia("(prefers-reduced-motion:reduce)").matches }))).then((s) => { if (dead) return s?.dispose(); show = s; setState("on"); }).catch((e: unknown) => { console.error("[store]", e); if (!dead) setState("flat"); });
-    return () => { dead = true; show?.dispose(); };
+    void import("../scene/shelf.js").then((m) => (dead || !c.current ? null : m.makeShow(c.current, g.id, { look: mini, kit, porch, sky, home, onZoom: setZ, calm: matchMedia("(prefers-reduced-motion:reduce)").matches }))).then((s) => { if (dead) return s?.dispose(); lens.current = s; setState("on"); }).catch((e: unknown) => { console.error("[store]", e); if (!dead) setState("flat"); });
+    return () => { dead = true; lens.current?.dispose(); lens.current = null; };
   }, [g.id, solid]);
+  const look = (on: boolean) => { const d = box.current?.closest("dialog"); if (on && d) d.scrollTop = 0; setNear(on); };
+  useEffect(() => {
+    lens.current?.near(near);
+    if (!near) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); setNear(false); } };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [near]);
   if (g.slot === "backdrop") return <div className="window3 sky3"><Backdrop b={{ k: keyOf(g) }} /></div>;
-  if (!solid) return <div className="window3"><Turner kind={g.slot}><Flat g={g} who={who} big /></Turner></div>;
-  return <div className={`window3${LAND.includes(g.slot) || HOUSE.includes(g.slot) ? " vista" : ""}`}>{state !== "on" && <div className="standin"><Art g={g} who={who} /></div>}{state !== "flat" && <canvas ref={c} className={state === "on" ? "lit3" : undefined} role="img" aria-label={`${tr(g.name)}. ${tr("Drag to turn it.")}`} />}</div>;
+  const ready = state === "on" || !solid;
+  const step = (q: number) => lens.current?.zoom(z * q);
+  return (
+    <div ref={box} className={`window3${LAND.includes(g.slot) || HOUSE.includes(g.slot) ? " vista" : ""}${near ? " near4" : ""}`}>
+      {solid ? <>{state !== "on" && <div className="standin"><Art g={g} who={who} /></div>}{state !== "flat" && <canvas ref={c} className={state === "on" ? "lit3" : undefined} role="img" aria-label={`${tr(g.name)}. ${tr("Drag to turn it.")}`} />}</> : <div className="near5"><Turner kind={g.slot} free={free}><Flat g={g} who={who} big /></Turner></div>}
+      {ready && !near && <button type="button" className="peerin" onClick={() => look(true)}><Icon d={LOUPE} /><span>Look closer</span></button>}
+      {near && <div className="nearbar">
+        <p>{z < 1.05 ? "Pinch to zoom in. Drag to turn it." : "Two fingers move it about."}</p>
+        <div><button type="button" aria-label="Further away" disabled={z <= 1.01} onClick={() => step(1 / 1.5)}><Icon d="M6 12h12" /></button><input type="range" min={0} max={100} aria-label="How close" value={Math.round((Math.log(z) / Math.log(CLOSEST)) * 100)} onChange={(e: { target: { value: string } }) => lens.current?.zoom(CLOSEST ** (Number(e.target.value) / 100))} /><button type="button" aria-label="Closer" disabled={z >= CLOSEST - 0.01} onClick={() => step(1.5)}><Icon d="M6 12h12M12 6v12" /></button><button type="button" className="b pri" onClick={() => look(false)}>Done</button></div>
+      </div>}
+    </div>
+  );
 }
+const LOUPE = "M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.300 15.300L20 20M8 10.500h5M10.500 8v5";
 
 /** Where to go for the ones dust won't buy. */
 const EARN = (g: Item): [App, string] => { const n = g.need; return n.run || n.hop || n.trail || n.maps ? ["arcade", "Open Arcade"] : n.lives ? ["live", "Open Live"] : n.points ? ["board", "Open Standings"] : n.trips ? ["mini", "Open Georgie"] : ["club", "Open Moon Club"]; };

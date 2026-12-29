@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { holler } from "@/lib/home/push.server";
+import { keepPics } from "./faces.server";
 import { Room } from "./hear";
 
 /**
@@ -163,6 +164,7 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
     let boards = 0;
     const began = Date.now();
     let proven = desk.proven;
+    const line = randomBytes(3).toString("hex");
     /** Heard but not written down yet. If the database hiccups they wait here, so nothing's lost, and writing one twice is harmless. */
     const waiting: ReturnType<Room["take"]>[] = [];
     let misses = 0;
@@ -175,6 +177,7 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
     };
     const write = async (got: ReturnType<Room["take"]>) => {
       const id = `tt_${room.id}`;
+      await knowThem(sql, got);
       const startedAt = room.startedAt || began;
       const all = { session: id, startedAt, viewers: room.viewers, likes: room.likes };
       if (!desk.id) await sql.query("select live_take($1::jsonb)", [JSON.stringify({ ...all, events: got.events, ties: got.ties })]);
@@ -183,6 +186,13 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
       // Nobody can point Tyrone at a stranger: a member's LIVE isn't kept until they've proved it's theirs.
       if (proven) await sql.query("select room_take($1::jsonb)", [JSON.stringify({ ...all, account: desk.id, host: desk.host, events: got.moments })]);
       if (proven && (got.gifts.length || room.theirs)) await sql.query("select gift_take($1::jsonb)", [JSON.stringify({ session: id, ours: !desk.id, theirs: room.theirs, gifts: got.gifts })]);
+      if (proven) {
+        // What came down the line, by kind, so "why isn't she in here?" has an answer. Shifts overlap, so each one writes its own column.
+        await sql.query("update live_room set heard = heard || jsonb_build_object($2::text, $3::jsonb) where session_id = $1", [id, line, JSON.stringify(room.heard)]);
+        if (got.shut.length) await sql.query("update live_guest set shut = true where session_id = $1 and person_key = any($2::text[])", [id, got.shut]);
+        // Pictures are nice to have. They never hold up the counting.
+        void keepPics(sql, got.pics).catch(() => 0);
+      }
       if (first) {
         first = false;
         await o.onFirst(id, startedAt);
@@ -230,6 +240,22 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
       void tick();
     };
   });
+}
+
+/** Somebody TikTok sent without their number this time may well be somebody we know by it. If so they get their own key back. */
+async function knowThem(sql: Sql, got: ReturnType<Room["take"]>) {
+  if (!got.loose.size) return;
+  const known = await sql.query<{ handle: string; person_key: string }>("select distinct on (handle) handle, person_key from squad_person where handle = any($1::text[]) order by handle, updated_at desc", [[...got.loose.keys()]]);
+  const swap = new Map(known.flatMap((r) => { const was = got.loose.get(r.handle); return was && was !== r.person_key ? [[was, r.person_key] as const] : []; }));
+  got.loose.clear();
+  if (!swap.size) return;
+  const to = (k: string) => swap.get(k) ?? k;
+  for (const c of got.moments) c.k = to(c.k);
+  for (const g of got.gifts) g.k = to(g.k);
+  for (const t of got.ties) { t.a = to(t.a); t.b = to(t.b); }
+  for (const c of got.claims) c.key = to(c.key);
+  for (const p of got.pics) p.k = to(p.k);
+  got.shut = got.shut.map(to);
 }
 
 /** They typed their code in the LIVE, so that TikTok really is theirs. */

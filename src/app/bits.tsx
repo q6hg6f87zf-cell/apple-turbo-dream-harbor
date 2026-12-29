@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Quirk } from "../lib/home/habits";
 import type { Kit, Mini } from "../lib/home/shape";
-import { faceOf } from "./api";
+import { faceOf, picOf } from "./api";
 import { LETTERS, MOON, TITLE_H, TITLE_W } from "../scene/title-letters";
 
 const whole = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 1 });
@@ -103,6 +103,17 @@ export function Face({ u, face, mini }: { u: string; face?: string; mini?: Mini 
   const pic = !url && mini ? <MiniPic mini={mini} className="mug" /> : <img className="mug" src={url || "/icons/you.webp"} alt="" loading="lazy" draggable={false} onError={() => !bad && setBad(true)} />;
   return mini?.perch ? <span className={`perched${url ? " round1" : ""}`}>{pic}<Perch k={mini.perch} /></span> : pic;
 }
+/** Eight moons, one of them always the same for the same name. */
+const MOONS = ["#ffc13a,#a4501c", "#7fd8ff,#24569c", "#ff9ec0,#93285e", "#9df0c0,#1c6e5c", "#c7a6ff,#5a2fa0", "#ffb08a,#9a2f2a", "#f3e6b0,#7a6420", "#a9c1ff,#33409c"];
+const moonFor = (name: string) => { let h = 7; for (const c of name) h = (h * 31 + c.codePointAt(0)!) >>> 0; return MOONS[h % MOONS.length]; };
+/** Somebody from a LIVE: their page's picture if they've one here, else the one on their TikTok, else their first letter on a moon. Never a blank. */
+export function Mug({ who }: { who: { name: string | null; u?: string; mini?: Mini; face?: string; pic?: string } }) {
+  const [bad, setBad] = useState("");
+  if (who.mini) return <Face u={who.u ?? ""} face={who.face} mini={who.mini} />;
+  if (who.pic && bad !== who.pic) return <img className="mug" src={picOf(who.pic)} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBad(who.pic!)} />;
+  const first = who.name ? [...who.name.replace(/^[\s@._-]+/, "")][0] ?? "" : "";
+  return <i className={`mug letter${first ? "" : " nofirst"}`} style={{ "--moon": moonFor(who.name ?? "") } as CSSProperties} aria-hidden="true" translate="no"><u>{/[\p{L}\p{N}]/u.test(first) ? first.toUpperCase() : first}</u></i>;
+}
 /** A critter from Moon Club, or something of their own, sat on the edge of a picture. */
 export function Perch({ k }: { k: string }) {
   if (k.startsWith("c-")) return <img className="pq pq-c" src={`/critters/${k.slice(2)}.webp`} alt="" loading="lazy" draggable={false} />;
@@ -117,6 +128,12 @@ export function Perch({ k }: { k: string }) {
 /** How a name's written: on the strip they picked, or in their own ink if it's plain. */
 export const plate = (ink: string, m?: Mini) => (m?.plate ? `np np-${m.plate}` : `k-${ink}`);
 
+/** An eye, with the sky in it. */
+export const EYE = "M2.500 12C5 7.500 8.300 5.500 12 5.500s7 2 9.500 6.500c-2.500 4.500-5.800 6.500-9.500 6.500S5 16.500 2.500 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z";
+/** Under the view while they're stood in the middle of it, looking about. */
+export function Gazing({ done }: { done(): void }) {
+  return <div className="gazebar"><p>Drag to look anywhere, right up to the sky. Pinch to bring it closer, tap for a shooting star.</p><button type="button" className="b pri" onClick={done}>Done</button></div>;
+}
 /** A number that rolls to its next value instead of jumping. */
 export function Count({ to }: { to: number }) {
   const [shown, setShown] = useState(to);

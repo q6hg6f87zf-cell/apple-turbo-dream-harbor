@@ -24,6 +24,7 @@ export function App() {
   }, [refresh]);
   useEffect(unshift, []);
   useEffect(keys, []);
+  useEffect(playing, []);
   useEffect(healChunks, []);
   useEffect(listenForTrouble, []);
   if (!home)
@@ -51,6 +52,17 @@ function keys() {
   const el = document.documentElement, off = new AbortController();
   addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key?.startsWith("Arrow")) el.dataset.keys = ""; }, { capture: true, signal: off.signal });
   addEventListener("pointerdown", () => { delete el.dataset.keys; }, { capture: true, passive: true, signal: off.signal });
+  return () => off.abort();
+}
+/**
+ * Holding a finger down on something you play with is playing with it. Left alone, an iPhone takes a long press on a picture for wanting to
+ * copy the words nearest to it, and turns half the screen blue. `pointerdown` can't stop that there; only this can.
+ */
+function playing() {
+  const off = new AbortController();
+  const ours = (e: Event) => e.target instanceof HTMLCanvasElement && getComputedStyle(e.target).touchAction === "none";
+  document.addEventListener("touchstart", (e) => { if (e.cancelable && ours(e)) e.preventDefault(); }, { passive: false, signal: off.signal });
+  document.addEventListener("contextmenu", (e) => { if (ours(e)) e.preventDefault(); }, { signal: off.signal });
   return () => off.abort();
 }
 /** When the keyboard goes away, put the page back where it was. iPhones don't always. */

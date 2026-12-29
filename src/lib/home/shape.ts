@@ -1,3 +1,4 @@
+import { ALL_NAMES, DOOR_NAMES } from "./doors";
 /**
  * What a member's account holds, and the only way anything gets into it.
  * The browser and the server share this file, so a form and the check behind it can't disagree.
@@ -352,4 +353,4 @@ export function readDoor(v: unknown) {
 /** Brent's own names. Only somebody with the owner code can sign up as one of these. */
 export const BRENTS = ["brent", "masterbrent", "fancybannock", "fancybannock_"];
 /** Names that would fool people. */
-export const TAKEN = ["tyrone", "tyronebot", ...BRENTS, "admin", "moonsquad", "moon_squad", "owner", "support", "staff", "mod", "help"];
+export const TAKEN = ["tyrone", "tyronebot", ...BRENTS, "admin", "moonsquad", "moon_squad", "owner", "support", "staff", "mod", ...ALL_NAMES, ...DOOR_NAMES];
