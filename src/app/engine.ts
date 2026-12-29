@@ -23,6 +23,8 @@ export class Engine {
   private sayW = 0;
   private sayH = 0;
   private heroEnd = 0;
+  /** Where the first card starts at home. Between that and heroEnd is Tyrone's. */
+  private cards = 0;
   private live = false;
   private still = false;
   private covered = false;
@@ -100,6 +102,7 @@ export class Engine {
     if (!this.world || !top || !h1 || !cta) return;
     const y = this.p.hero.offsetTop;
     this.heroEnd = y + top.offsetTop + top.offsetHeight;
+    this.cards = y + cta.offsetTop;
     this.world.resize(this.W, this.H, this.wide, this.wide ? this.panel + 24 : 0, [this.heroEnd + 8, y + cta.offsetTop - 14], this.H * 0.44, this.H * 0.4,
       { x: this.p.hero.offsetLeft + h1.offsetLeft, y: y + h1.offsetTop, w: h1.offsetWidth, h: h1.offsetHeight }, this.H * 0.4);
   }
@@ -216,10 +219,12 @@ export class Engine {
     if (this.sayShown < 0.02 || !this.world) return;
     // At home on a phone he speaks from his chest, so the big title stays clear.
     const low = this.view === "home" && !this.wide;
+    // With big letters and a card or two there can be no room left for him, and then he'd be talking all over the cards.
+    if (low && this.cards - this.heroEnd < this.sayH + 40) { s.opacity = "0"; return; }
     const [hx, hy] = this.world.headAt(low ? -1.42 : 0);
     const right = (this.wide && this.view !== "home" ? this.W - this.panel - 40 : this.W) - this.sayW - 16;
     const x = Math.min(right, Math.max(this.wide ? 136 : 16, hx - this.sayW / 2));
-    const y = low ? hy + 6 : Math.max(this.H < 480 ? 8 : 72, hy - this.sayH - 14);
+    const y = low ? Math.min(hy + 6, this.cards - this.sayH - 12) : Math.max(this.H < 480 ? 8 : 72, hy - this.sayH - 14);
     this.p.say.classList.toggle("low", low);
     s.setProperty("--tail", `${Math.min(this.sayW - 26, Math.max(26, hx - x))}px`);
     s.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${0.86 + 0.14 * this.sayShown})`;

@@ -168,7 +168,7 @@ const SIZE = [0, .84, .89, .93, .97, 1, 1.03, 1.06, 1.09, 1.12, 1.16];
 /** One of them, alive: `root` to put somewhere, `step(t, dt, going)` to move it. `level` is how grown it is, 1 to 10. */
 export function critter3d(k, level = 1, layers = 6) {
   now.k = k; now.n = layers; now.lv = Math.min(10, Math.max(1, Math.round(level) || 1)); now.len = .014; const o = make[k]?.(); if (!o) return null;
-  const z = SIZE[now.lv], step = o.step, inner = o.root, root = new T.Group(); inner.scale.setScalar(z); root.add(inner); Object.assign(o, { k, level: now.lv, root, h: o.h * z, r: o.r * z }); o.y0 ??= 0;
+  const z = SIZE[now.lv], step = o.step, inner = o.root, root = new T.Group(); inner.scale.setScalar(z); root.add(inner); Object.assign(o, { k, level: now.lv, root, h: o.h * z, r: o.r * z, /** All light and no surface, so a camera has to go by that. */ lit: k === 'little-moon' || k === 'antenna-wisp' }); o.y0 ??= 0;
   // A young one's all eyes.
   if (now.lv < 3 && o.p.head) o.p.head.scale.setScalar(1.1 - (now.lv - 1) * .05);
   o.step = (t, dt, go) => { step(t, dt, go); o.more?.(t); }; return o;

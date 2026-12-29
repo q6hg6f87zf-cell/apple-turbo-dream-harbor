@@ -12,6 +12,8 @@ import { SquadCard } from "./cards";
 import { Bloom, GardenVisit } from "./Garden";
 import { Box, GAME_NAME, SOCIAL_NAME } from "./fields";
 import { tr } from "./lang";
+import { Duo, useCompany } from "./Together";
+import type { Playground as World } from "../scene/play.js";
 import { Ground, Meaning } from "./Playground";
 import { WallScreen } from "./Wall";
 import { boardPicture, door, useWall } from "./walls";
@@ -45,6 +47,12 @@ export function PorchPage({ who, owner = false, say, go, onSky, children }: { wh
   const [plot, setPlot] = useState(false);
   const [spoken, setSpoken] = useState<Parameters<typeof Meaning>[0]["s"]>(null);
   const load = useCallback(async () => setPage(await getPage(who)), [who]);
+  // While your Georgie's over there, whatever either of you starts happens on both screens.
+  const [world, setWorld] = useState<World | null>(null);
+  const [doing, setDoing] = useState("");
+  const [won, setWon] = useState("");
+  const [indoors, setIndoors] = useState(false);
+  const { all: company, start } = useCompany(who, page?.out === "here", world);
   useEffect(() => {
     setPage(undefined);
     void load();
@@ -53,6 +61,7 @@ export function PorchPage({ who, owner = false, say, go, onSky, children }: { wh
   if (page === undefined) return <section><p className="soft" role="status">Knocking.</p></section>;
   if (!page) return <section><p>Nobody by that name lives here, partner. They may have changed it, or packed up.</p><div className="stack"><button className="b sec" onClick={() => go("folks")}>See who's around</button></div></section>;
   const { look } = page;
+  const mine = page.out === "here" ? company?.callers.find((x) => page.guests.some((y) => y.u === x.u) && x.u === company.callers[0].u) : undefined;
   const where = [page.from.city, page.from.region, page.from.country && countryName(page.from.country)].filter(Boolean).join(", ");
   const act = async (body: object, line: string, move: Move) => {
     setTrouble("");
@@ -65,10 +74,11 @@ export function PorchPage({ who, owner = false, say, go, onSky, children }: { wh
   return (
     <section className={`page p-${look.flair.panel}`}>
       <div className="yard">
-        <Ground who={page.me ? "" : page.username} onTold={(e) => { if (!e.board) return; if (page.me) { door.open = true; go("play"); } else setWall(true); }} look={look} herd={look.herd[0] === "none" ? [] : look.herd} kin={page.kin} visitors={page.guests} pals={look.pet ? [look.pet] : []} away={Boolean(page.trip)} mine={page.me} scrolls dist={6} up={0.35} onSpoken={setSpoken} />
+        <Ground who={page.me ? "" : page.username} onWorld={setWorld} onTold={(e) => { if (e.busy !== undefined) { setDoing(e.busy); if (e.busy) setWon(""); } if (e.won) setWon(e.won); if (e.inside !== undefined) setIndoors(e.inside); if (!e.board) return; if (page.me) { door.open = true; go("play"); } else setWall(true); }} look={look} herd={look.herd[0] === "none" ? [] : look.herd} kin={page.kin} visitors={page.guests} pals={look.pet ? [look.pet] : []} away={Boolean(page.trip)} mine={page.me} scrolls dist={6} up={0.35} onSpoken={setSpoken}>{look.home.on && world && <button className="goin" aria-pressed={indoors} onClick={() => world.inside(!indoors)}><Icon d="M4 11.500L12 4.500l8 7M6 10v10h12V10M10 20v-6h4v6" /><span>{indoors ? "Back outside" : "Go inside"}</span></button>}</Ground>
         <Sign look={look} name={page.name} />
         <Meaning s={spoken} />
       </div>
+      {mine && (page.trip ? <p className="fine mid">{`${page.name}'s Georgie is out, so yours is keeping the place warm.`}</p> : <section className="slab duoslab"><Duo c={mine} name={page.name} title={`Your Georgie and ${page.name}'s`} watching={Boolean(company?.host)} doing={doing} won={won === "host" ? `${page.name}'s Georgie won.` : won === mine.u ? "Your Georgie won." : won ? "Somebody else's Georgie won." : ""} start={(k) => start(mine.u, k)} /></section>)}
       {page.trip && <p className="fine mid">{`Georgie's out: ${tr(placeName(page.trip))}`}</p>}
       <Air fx={look.flair.fx} />
       <section className="slab ident">
@@ -81,7 +91,7 @@ export function PorchPage({ who, owner = false, say, go, onSky, children }: { wh
         {look.about && <p className="about" translate="no">{look.about}</p>}
         {page.me ? <div className="row2"><button className="b pri" onClick={() => go("style")}>Style my page</button><button className="b sec" onClick={() => go("play")}>Open my playground</button></div>
           : page.username !== "tyrone" && <div className="row2"><button className="b pri" disabled={page.fived} onClick={() => void act({ do: "five", who }, pick("five", MOON.five), "wave")}>{page.fived ? "High five given" : "High five"}</button>{!page.out && <button className="b sec" onClick={() => void act({ do: "visit", who }, "Georgie's gone over to say hello. He found some dust on the way.", "cheer")}>Send my Georgie over</button>}</div>}
-        {!page.me && page.out && <p className="soft">{page.out === "here" ? "Your Georgie's here until midnight." : "Your Georgie's out visiting somebody else today."}</p>}
+        {!page.me && page.out && <p className="soft">{page.out === "here" ? "Your Georgie's here until midnight. There's plenty for the two of them to do, up by the playground." : "Your Georgie's out visiting somebody else today."}</p>}
       </section>
       {page.username !== "tyrone" && <Pinned who={page.me ? "" : page.username} me={page.me} open={() => { if (page.me) { door.open = true; go("play"); } else setWall(true); }} />}
       {wall && !page.me && <WallScreen who={page.username} owner={owner} say={say} go={go} close={() => setWall(false)} />}

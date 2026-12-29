@@ -29,6 +29,7 @@ import type { Board, BoardRow, Category, Period } from "../lib/squad/contract";
 import { stage, type Case, type Club, type Done, type Page1, type Reply, type Watch } from "./api";
 import { readAsk, readWords, type State, type Ticket } from "../lib/home/tickets";
 import { SHELVES } from "../lib/home/shelves";
+import type { Company, Romp, Romped } from "../lib/home/romp";
 import { MADE_UP } from "./made-up";
 import { MOON, pick } from "./voice";
 
@@ -45,7 +46,7 @@ function remember(id: string, b: Blob) {
   r.onload = () => { let all = [...album().filter(([k]) => k !== id), [id, String(r.result)] as [string, string]].slice(-8); while (all.length) { try { localStorage.setItem(ALBUM, JSON.stringify(all)); return; } catch { all = all.slice(1); } } };
   r.readAsDataURL(b);
 }
-const state: { sets: RingSet[]; names: Map<string, { name: string; bytes: number }>; drop: Drop | null; live: boolean; said: Said[]; next: number; rings: { ring: Ring; blob: Blob; url: string }[]; bits: { id: string; ring: unknown; parts: Uint8Array[] } | null; edits: Record<string, Partial<Ring>>; files: Map<string, string>; stickers: Sticker[]; draws: { draw: Draw; typed: Typed[]; live: Entry[]; secret: string; auto?: number }[]; events: Happening[]; soul: string; skills: string; watch: boolean; stories: Story[]; films: Map<string, string>; opened: number; best: Record<string, number> } = { sets: [{ name: "The first two", about: "The ones that started it. Drawn the week the site went up.", openedAt: "2026-01-02T00:00:00Z", retiredAt: "", place: 0 }, { name: "Winter 2025", about: "Drawn in one long weekend with the power out. They were only ever going to be around for the season.", openedAt: "2025-12-01T00:00:00Z", retiredAt: "2026-03-20T00:00:00Z", place: 1 }], names: new Map(), drop: null, live: false, said: [], next: 100, rings: [], bits: null, edits: {}, files: new Map(), stickers: [], draws: [], events: [], soul: SOUL_MD, skills: SKILLS_MD, watch: false, stories: [], films: new Map(), opened: 0, best: {} };
+const state: { sets: RingSet[]; names: Map<string, { name: string; bytes: number }>; drop: Drop | null; live: boolean; said: Said[]; next: number; rings: { ring: Ring; blob: Blob; url: string }[]; bits: { id: string; ring: unknown; parts: Uint8Array[] } | null; edits: Record<string, Partial<Ring>>; files: Map<string, string>; stickers: Sticker[]; draws: { draw: Draw; typed: Typed[]; live: Entry[]; secret: string; auto?: number }[]; events: Happening[]; soul: string; skills: string; watch: boolean; stories: Story[]; films: Map<string, string>; opened: number; best: Record<string, number>; met?: boolean; romp?: { at: number; who: string; one: Romped } } = { sets: [{ name: "The first two", about: "The ones that started it. Drawn the week the site went up.", openedAt: "2026-01-02T00:00:00Z", retiredAt: "", place: 0 }, { name: "Winter 2025", about: "Drawn in one long weekend with the power out. They were only ever going to be around for the season.", openedAt: "2025-12-01T00:00:00Z", retiredAt: "2026-03-20T00:00:00Z", place: 1 }], names: new Map(), drop: null, live: false, said: [], next: 100, rings: [], bits: null, edits: {}, files: new Map(), stickers: [], draws: [], events: [], soul: SOUL_MD, skills: SKILLS_MD, watch: false, stories: [], films: new Map(), opened: 0, best: {} };
 /** A practice goal carries its own ticks. */
 export type KeptGoal = Pick<Goal, "id" | "title" | "kind" | "target" | "due" | "finished" | "by"> & { ticks: Record<string, number> };
 export type KeptPocket = { goals: KeptGoal[]; jots: Jot[] };
@@ -187,7 +188,7 @@ export const pretend = {
   stickers: () => state.stickers,
   media: (id: string) => state.files.get(id) ?? album().find(([k]) => k === id)?.[1] ?? "",
   keepMedia(b: Blob, name?: string) { const id = `${name ? "file" : b.type.startsWith("audio") ? "voice" : b.type.startsWith("video") ? "clip" : "pic"}${Date.now()}`; if (name) state.names.set(id, { name, bytes: b.size }); state.files.set(id, URL.createObjectURL(b)); if (!name && b.type.startsWith("image/") && b.size < 600_000) remember(id, b); return id; },
-  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [], draw: null, gifts: pretend.gifts(false), help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
+  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [], draw: null, gifts: pretend.gifts(false), door: state.met ? [] : (stage.page(stage.read()?.username ?? "")?.guests ?? []).slice(0, 1), help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
   calendar(): Happening[] {
     const day = (n: number, h = 12) => { const d = new Date(Date.now() + n * 864e5); d.setHours(h, 0, 0, 0); return d.toISOString(); };
     const who = (u: string, n: number): Happening => { const d = someone(u); return { id: `b:${u}`, kind: "birthday", title: d.name, about: "", link: "", at: day(n), going: 0, mine: false, u, mini: d.mini }; };
@@ -496,6 +497,17 @@ export const pretend = {
   gifts(all: boolean): Bonus[] {
     const k = stage.read();
     return (k?.bonus ?? []).filter((g) => g.who.includes(k!.username) && (all || !g.seen)).map(({ id, dust, why, at }) => ({ id, dust, why, at }));
+  },
+  company(who: string): Company | null {
+    const p = stage.page(who || (stage.read()?.username ?? ""));
+    if (p?.me) state.met = true;
+    return p && { callers: p.guests.map((g, i) => ({ ...g, here: i === 0, days: i ? 0 : 3, paid: false })), host: p.me || p.username.length % 2 === 0, last: state.romp && Date.now() - state.romp.at < 36e5 && state.romp.who === p.username ? { ...state.romp.one, ago: Date.now() - state.romp.at } : null };
+  },
+  romp(host: string, guest: string, kind: Romp): { ok: true; last: Romped; dust: number } {
+    const u = stage.read()?.username ?? "";
+    const last: Romped = { id: Date.now() % 1e9, kind, u: guest || u, by: u, ago: 0 };
+    state.romp = { at: Date.now(), who: host || u, one: last };
+    return { ok: true, last, dust: 0 };
   },
   openGift(id: number, thanks: boolean): Reply {
     const k = stage.read();

@@ -12,7 +12,7 @@ import { Backdrop } from "./Backdrop";
 import { Pour } from "./Pour";
 import { Roam } from "./Roam";
 import { Looks, type Where } from "./Looks";
-import { Face, Icon, num, snap, Wordmark } from "./bits";
+import { Face, Icon, MiniPic, num, snap, Wordmark } from "./bits";
 import { Standings } from "./Board";
 import { Calendar } from "./Calendar";
 import { Chat } from "./Chat";
@@ -124,6 +124,9 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
 
   const { now: town, stale } = useNow(place === "home" && !edit && !picking);
   // ---- something from Brent ----
+  const [met, setMet] = useState(false);
+  useEffect(() => { if (place === "play") setMet(true); }, [place]);
+  useEffect(() => setMet(false), [town]);
   const [unwrapped, setUnwrapped] = useState<number[]>([]);
   const [later, setLater] = useState(false);
   const [gift, setGift] = useState<Bonus | null>(null);
@@ -357,7 +360,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p === "arcade") return <Arcade purse={openPurse} mini={look.mini} onBag={bag} go={go} />;
     return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} onSaved={refresh} say={say} still={still} pour={() => setPouring(true)} />;
   };
-  const badge = (a: App): string => (a === "garden" ? (left?.garden ? "new" : "") : a === "play" ? (left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "fire" && Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : a === "mini" && left?.home ? "new" : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
+  const badge = (a: App): string => (a === "garden" ? (left?.garden ? "new" : "") : a === "play" ? (town?.door?.length && !met ? String(town.door.length) : left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "fire" && Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : a === "mini" && left?.home ? "new" : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
   const opened = place !== "home";
   // What Georgie would point at, if he's loose out there.
   const calls = purse ? ALL.filter((a) => a !== "you" && badge(a)) : [];
@@ -388,6 +391,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
         <div id="cta">
           {live && <LiveButton live={live} />}
           {!live && town?.draw && <button className="drawnow" onClick={() => { setToDraw(town.draw!.id); go("draws"); }}><img src="/icons/draws.webp" alt="" /><span><b translate="no">{town.draw.title}</b><small>{town.draw.starts ? "The draw's on right now" : "The draw's about to start"}</small></span><em>Watch</em></button>}
+          {!live && !town?.draw && town?.door?.[0] && !met && <button className="drawnow atdoor" onClick={() => { setMet(true); go("play"); }}><MiniPic mini={town.door[0].mini} px={176} /><span><b>{`${town.door[0].name}'s Georgie`}</b><small>{town.door.length > 1 ? "Come over to play, and he's not the only one" : "Come over to play. He's in your playground."}</small></span><em>Go see</em></button>}
           <HomeGrid layout={placed} edit={edit} setEdit={setEdit} save={(l) => void keepLayout(l)} art={face} badge={badge} open={launch} onWidgets={() => setPicking(true)} onWallpaper={() => setLooks("home")} hidden={opened}
             widgets={<Widgets on={placed.widgets} home={home} now={town} pulse={pulse} bag={purse?.bag ?? null} left={left} act={async (a, line) => { const g = await act(a); if (g) say(line, "cheer"); }} go={go} club={() => { setClubTab("more"); go("club"); }} />} />
         </div>

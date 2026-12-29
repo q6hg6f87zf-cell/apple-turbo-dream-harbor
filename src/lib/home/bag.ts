@@ -151,7 +151,7 @@ export function readBag(v: unknown): Bag {
     xp: int(b.xp), skills: readSkills(b.skills), kin: readKin(b.kin), been: readBeen(b.been), finds: readFinds(b.finds), gear: readGear(b.gear, (id) => id in PACKS), tales: readTales(b.tales), making: readMaking(b.making), made: readMade(b.made), fuel: readFuel(b.fuel), specks: { day: String(b.specks?.day ?? ""), n: int(b.specks?.n, SPECKS + LILY) }, garden: readGarden(b.garden),
   };
 }
-export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, maps: b.maps, got: b.got, patches: patchesOf(b), letters: ROAD.filter((p) => told(b.been, p)), chapters: legsDone(b.been), gear: b.gear });
+export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, maps: b.maps, got: b.got, patches: patchesOf(b), letters: ROAD.filter((p) => told(b.been, p)), chapters: legsDone(b.been), gear: b.gear, trips: b.trips, grown: Object.keys(b.garden.book) });
 /** The places he's been to often enough to wear their patch. */
 export const patchesOf = (b: Pick<Bag, "been">) => PLACES.filter((p) => (b.been[p.id] ?? 0) >= PATCH_AFTER).map((p) => p.id);
 /** Whoever's going, as the trip sees them. */

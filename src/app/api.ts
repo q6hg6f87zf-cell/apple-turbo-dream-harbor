@@ -5,6 +5,7 @@ import { MOST_FILE_MB, PIECE, type Paper } from "../lib/home/papers";
 import type { Kind, Made, Making, Order, Quota, Why } from "../lib/home/images";
 import type { Ledger } from "../lib/home/images.server";
 import { practicePictures } from "./pretend-pictures";
+import type { Company, Romp, Romped } from "../lib/home/romp";
 import { onWall, wallOf } from "./pretend-wall";
 import type { Board as Corkboard } from "../lib/home/board";
 import type { Wall } from "../lib/home/board.server";
@@ -81,6 +82,9 @@ const others = () => MADE_UP.map((m) => ({ u: m.dot.u, name: m.dot.name, mini: m
 export async function getWall(who = ""): Promise<Wall | null | undefined> { if (practice) { const w = stage.read() ? wallOf(who, myself(), others()) : null; return w?.me ? { ...w, board: { ...w.board, all: w.board.all.filter((u) => u.k !== "pic" || pretend.media(u.m)) } } : w; } const r = await call(`wall${who ? `?who=${encodeURIComponent(who)}` : ""}`); return r.ok ? (r.wall as Wall) : r.error === "nobody" ? null : undefined; }
 type WallAct = { do: "save"; board: Corkboard; rev: number } | { do: "stick"; who: string; stamp: string } | { do: "unstick"; who: string } | { do: "down"; who: string; id: number };
 export const onBoard = async (body: WallAct): Promise<Reply & { rev?: number }> => (practice ? (onWall(body as Record<string, unknown>, myself(), others()) as Reply & { rev?: number }) : (call("wall", body) as Promise<Reply & { rev?: number }>));
+/** Who's over at a playground, and the last thing any of them did. Empty is your own. */
+export const getCompany = async (who: string): Promise<Company | null> => { if (practice) return pretend.company(who); const r = await call(`visits${who ? `?who=${encodeURIComponent(who)}` : ""}`); return r.ok ? (r as unknown as Company) : null; };
+export const romp = async (b: { host: string; guest: string; kind: Romp }): Promise<{ ok: boolean; last?: Romped; dust?: number }> => (practice ? pretend.romp(b.host, b.guest, b.kind) : ((await call("visits", b)) as { ok: boolean; last?: Romped; dust?: number }));
 export const onPage = (body: object) => (practice ? stage.onPage(body as Record<string, unknown>) : call("page", body));
 /** Where to find somebody's picture. In practice there's only yours, and it's kept right here. */
 export const faceOf = (username: string, face?: string) => (!face ? "" : face.startsWith("data:") ? face : `/api/home/face?who=${encodeURIComponent(username)}&v=${face}`);

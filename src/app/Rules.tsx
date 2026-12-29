@@ -22,7 +22,7 @@ export function Rules() {
         <ul>
           <li>What you told Tyrone when you joined, and anything you add later. Your password is scrambled, so nobody can read it.</li>
           <li>What you post: campfire messages, photos, files, stickers, voice messages, notes, votes and high fives.</li>
-          <li>Your playground, your card, what you're carrying in Moon Club, and which critters Georgie has made friends with.</li>
+          <li>Your playground, Georgie's house and what's on his shelves, your card, what you're carrying in Moon Club, and which critters Georgie has made friends with.</li>
           <li>Your conversations with Tyrone, and the notes he keeps about you. You can read, fix or wipe those notes in the Memory app.</li>
           <li>Pictures you make in the Nightkiln, what you asked for, and any photo or sketch you gave it to go by. They're private till you share them or pin them up. Brent can see who asked for what, at which size and what it cost, because he pays for each one.</li>
           <li>Videos Tyrone writes for you: what you asked for and the code he wrote. The video itself is filmed on your phone and stays there until you save or share it. Brent can see who asked for what and what it cost. If you say what you thought of one, that's kept with it, and Tyrone uses it to make better ones.</li>
@@ -34,7 +34,7 @@ export function Rules() {
           <li>Goals and notes you put under his chat. Nobody but you and Tyrone sees them.</li>
           <li>What happens in the public chat of a TikTok LIVE that the site is watching: names, TikTok handles, comments, likes, shares, follows, and each gift with its price and time.</li>
           <li>Draws you run or are in: your name or handle, how many entries you had, and which numbers. The squad can see those, because that's how anybody can check a draw was fair.</li>
-          <li>Your points, eggs and scores, where Georgie's been and who he's visited, and how far you got in an episode.</li>
+          <li>Your points, eggs and scores, where Georgie's been, who he's visited and what the two of them did, and how far you got in an episode.</li>
           <li>What you send in Help, with any picture you add and what device you're on if you leave that switched on. If you write from outside because you can't get in, your email address is kept with it so Brent can answer.</li>
           <li>A record of errors, so they can be fixed. It says what kind of device it was, not whose.</li>
         </ul>

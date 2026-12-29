@@ -15,6 +15,8 @@ import { boardBrief } from "./board";
 import { readWall } from "./board.server";
 import { imagesOn, quota } from "./images.server";
 import { giftBrief } from "./bonus.server";
+import { describeHouse } from "./house";
+import { companyBrief } from "./romp.server";
 import { carries, knows } from "./manual";
 import { readPurse } from "./purse.server";
 import type { Sql } from "@/lib/db";
@@ -26,6 +28,7 @@ import type { Lang } from "./settings";
 import { readFolks, readPage, type Account } from "./accounts.server";
 import { countryName } from "./places";
 import { tidy, type Thread, type Turn } from "./shape";
+import { dayOf } from "./bag";
 import { readToday } from "./pocket";
 import { pocketBrief } from "./pocket.server";
 import { totals } from "./receipts.server";
@@ -89,11 +92,11 @@ const NO_PICTURES = "PICTURES, VIDEOS AND DOCUMENTS. You can't make those out he
 /** Everything he needs before he opens his mouth: who he is, the rules, where he is, what he remembers and what's going on. */
 export async function brief(sql: Sql, me: Account, said: string, where: "chat" | "fire", today = readToday(null), look: Look = NO_LOOK): Promise<string> {
   const alone = where === "chat";
-  const [soul, memory, known, purse, pockets, lives, left, reels, wall, library, gifts] = await Promise.all([readSoul(sql), readMemory(sql, me.id), facts(sql, me, said), alone ? readPurse(sql, me) : null, alone ? pocketBrief(sql, me.id, today) : "", wantsRecap(said) ? recapBrief(sql, me, said, where) : alone ? liveBrief(sql, me, said) : "", alone && imagesOn() ? quota(sql, me) : null, alone && imagesOn() ? filmQuota(sql, me) : null, alone && WALL.test(said) ? readWall(sql, me).catch(() => null) : null, readLibrary(sql), alone ? giftBrief(sql, me) : ""]);
+  const [soul, memory, known, purse, pockets, lives, left, reels, wall, library, gifts, over] = await Promise.all([readSoul(sql), readMemory(sql, me.id), facts(sql, me, said), alone ? readPurse(sql, me) : null, alone ? pocketBrief(sql, me.id, today) : "", wantsRecap(said) ? recapBrief(sql, me, said, where) : alone ? liveBrief(sql, me, said) : "", alone && imagesOn() ? quota(sql, me) : null, alone && imagesOn() ? filmQuota(sql, me) : null, alone && WALL.test(said) ? readWall(sql, me).catch(() => null) : null, readLibrary(sql), alone ? giftBrief(sql, me) : "", alone ? companyBrief(sql, me, dayOf(Date.now())).then((c) => [c, `GEORGIE'S HOUSE, as they've done it up: ${describeHouse(me.look.home)}.`].filter(Boolean).join("\n\n")) : ""]);
   // At the campfire he only gets the lines they've marked as fine to say out loud. The rest isn't in the room with him.
   const kept = alone ? (isBlank(memory) ? "" : memory) : openHalf(memory);
   // What's the same for everybody comes first, so xAI only has to read it once. See `nest`.
-  return [soul, house(look.web || look.x), alone ? CHAT : CAMPFIRE, GIF_NOTE, left && PICTURE_NOTE, reels && FILM_NOTE, alone && DOC_NOTE, !alone && NO_PICTURES, me.settings.remember ? (alone ? REMEMBER : REMEMBER_FIRE) : alone ? NO_NOTES : "", TONGUE[me.settings.lang], alone && me.owner && LIBRARY_NOTE, lookNote(look), left && leftNote(left), reels && filmsLeft(reels), wall && boardBrief(wall.board, wall, wall.stuck), kept && `WHAT YOU REMEMBER ABOUT ${me.profile.callName.toUpperCase()} (${alone ? "their memory.md, written by the two of you" : "only what's fine to say here"})\n${kept}`, birthdayNote(me, today), knows(said), libraryBrief(library, said, where), known, lives, pockets, purse && carries(purse.bag, purse.stats, me.look.pet), gifts].filter(Boolean).join("\n\n");
+  return [soul, house(look.web || look.x), alone ? CHAT : CAMPFIRE, GIF_NOTE, left && PICTURE_NOTE, reels && FILM_NOTE, alone && DOC_NOTE, !alone && NO_PICTURES, me.settings.remember ? (alone ? REMEMBER : REMEMBER_FIRE) : alone ? NO_NOTES : "", TONGUE[me.settings.lang], alone && me.owner && LIBRARY_NOTE, lookNote(look), left && leftNote(left), reels && filmsLeft(reels), wall && boardBrief(wall.board, wall, wall.stuck), kept && `WHAT YOU REMEMBER ABOUT ${me.profile.callName.toUpperCase()} (${alone ? "their memory.md, written by the two of you" : "only what's fine to say here"})\n${kept}`, birthdayNote(me, today), knows(said), libraryBrief(library, said, where), known, lives, pockets, purse && carries(purse.bag, purse.stats, me.look.pet), gifts, over].filter(Boolean).join("\n\n");
 }
 /**
  * He's sent his own earlier lines along with every message, and he'll stand by them, even when the page they came from has changed since.

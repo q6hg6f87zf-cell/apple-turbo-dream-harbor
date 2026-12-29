@@ -1,12 +1,14 @@
 import { glowOf, hoursLeft, spiritOf } from "./dust";
 import { LOOKS_A_DAY, X_A_DAY } from "./look";
 import { ARCADE_DAILY, BEST, DAILY, EGG_PRICE, FRIENDS, MAP_DUST, PITY, PLAY_DUST, PLAYS, VISIT_DUST, dayOf, type Bag } from "./bag";
-import { CRITTERS, critter, GOODS, item, ODDS, RARITIES, SLOT_NAME, WAYS, type Item, type Slot, type Stats } from "./goods";
+import { CRITTERS, critter, GOODS, HOUSE_SLOTS, item, ODDS, RARITIES, SLOT_NAME, WAYS, type Item, type Slot, type Stats } from "./goods";
 import { IN_FOLDER } from "./settings";
 import { MAX_HERD, MAX_THINGS } from "./shape";
 import { perkLine, TALES } from "./tales";
 import { kinOf, levelOf, LOOKS, SKILL, SKILLS, spare, TOP_KIN } from "./growth";
 import { craft, CRAFTS } from "./crafts";
+import { MOST_PIECES } from "./house";
+import { ROMP_DUST } from "./romp";
 import { COST, FINDS, legOf, LEGS, legsDone, nextStop, ROAD, type Find } from "./journey";
 import { MOST_BONUS } from "./bonus";
 import { DAILY_DUST, FIRST_SEEDS, flower, FLOWERS, lookAt, MOST_SPOTS, PLOT, spotCost, SPOTS, WET } from "./garden";
@@ -49,7 +51,25 @@ export const MANUAL: Entry[] = [
     "Tap a critter, or its picture at the bottom, and he'll go and see them. No two visits go the same way.",
     "The buttons are things he knows how to do. Tap Say something to ask in your own words. He understands about half.",
     "Play with the same critter on three different days and they're friends. Seven, and they're best friends.",
+    "His house is at the back. Tap it, or the house button, and in he goes. Best friends and visitors go in with him.",
     "The bulletin board is yours. Tap it to open it, and move it like anything else when you decorate. Everybody has one, and visitors can look at yours."),
+  e("play.house", "Georgie's house", "Everybody gets one, for nothing. It stands in his playground, you can go in it, and every bit of it can be changed.",
+    "Tap the house, or the button with a house on it, and Georgie goes in. The roof lifts off so you can see. Drag to look at the room from any side, and pinch to come closer. The same button takes him back out.",
+    "The pencil does it up. Yard is the playground, House is the outside, and Inside is the room. It all saves by itself.",
+    "House has the kind of house, the walls, the roof and what's on top of it, the door, the windows and what's under them, the porch, and the lights outside. A lot of it takes any colour of paint you like.",
+    "Inside has the furniture, the walls and panelling, the floor, the light over the middle, and the curtains.",
+    `Tap a piece of furniture to add it. Tap something in the room to pick it up, then drag it. Near a wall it backs up against it by itself. The arrows turn it, or take it to the next wall. The room holds ${MOST_PIECES} pieces.`,
+    "Shelves, tables, cabinets, hat stands and racks hold your own things. Tap one and pick what goes on it: keepsakes from Georgie's trips, critters, hats, packs, wheels, antennas, flowers you've grown and little things from the yard. Each thing's only ever out in one place.",
+    "The chest holds everything he owns that isn't out. Open it and tap something, and it goes on the first free shelf. The chest always stays in the house.",
+    "Tap the bed and he'll have a sleep. He sits in the chairs, warms up at the fire, plays the piano and looks at the fish. He's got a use for all of it.",
+    "Anybody who visits your page can go in and have a look. They can't move anything.",
+    "Start with what's free. The rest is in the Store, under House and Inside the house, for Moon Dust, and some of it's earned."),
+  e("play.visits", "Georgies visiting", "Send yours over to a friend's playground for the day, and the two of them can get up to things.",
+    "On a friend's page, tap Send my Georgie over. He's there until midnight, and there's one visit a day.",
+    "Your friend gets told. It's on their home screen, and on their phone if they've got alerts on. He's really there, in their own playground.",
+    "Either of you can start something: a high five, a game of catch, a dance, a race round the island, or sitting by the fire. On your own playground tap his picture or tap him. On theirs it's under the playground.",
+    "If you're both looking, you both see the same thing happen, and the same one wins the race. A green dot means the other person's there right now.",
+    `The first thing they do together each day is worth ${ROMP_DUST} Moon Dust to both of you.`),
   e("play.wall", "Bulletin board", "A board of your own in the playground. Anybody in the squad can come and look at it.",
     "Tap anything on it to see it up close.",
     "Change it opens the workshop: notes, photos, sketches, pictures from the Nightkiln, and everything Georgie's made or brought home.",
@@ -279,7 +299,7 @@ const CALLED: Record<string, RegExp> = {
   page: /\broles?\b|badges?\b|founder|moderator|steward|insignia|fundador|r[oô]les?\b|fondateur/i,
   home: /home ?screen|on my apps|sitting on|specks?\b|folder|widget|rearrang|move (my|the|an) app|pantalla|carpeta|[eé]cran d'accueil|dossier/i,
   garden: /garden|flowers?\b|seeds?\b|\bplant|\bwater(ing|ed)?\b|grow(s|ing)?\b|bloom|blossom|petal|vase|bouquet|peon(y|ies)|\brose|lil(y|ies)\b|tulip|poppy|poppies|lavender|fireweed|bluebell|moonflower|dahlia|orchid|jard[ií]n|\bflor(es)?\b|semilla|regar|\briego|fleurs?\b|graines?\b|arros|bouton/i,
-  play: /bulletin|\bboard\b|pin (it|this|up)|cork|chalk|sticky note|tabl[oó]n|pizarra|babillard|tableau d|craft|makes? (me )?something|playground|island|porch|yard|decorat|studio|time of day|night ?time|day ?time|sunset|sunrise|weather|\bclima\b|atardecer|m[eé]t[eé]o|coucher|patio|parque|isla|terrain de jeu|\bile\b|î(le|les)\b/i,
+  play: /\bhouse\b|\broof\b|\bdoors?\b|windows?\b|curtain|furnitur|\bbeds?\b|\bcouch|armchair|\bshel(f|ves)\b|\bchest\b|wallpaper|\bfloors?\b|\brugs?\b|fireplace|visit|high ?five|\brace\b|\bcasa\b|tejado|puerta|ventana|mueble|\bcama\b|estante|cofre|visita|maison|\btoit|\bporte\b|fen[eê]tre|meuble|\blit\b|[eé]tag[eè]re|coffre|visite|bulletin|\bboard\b|pin (it|this|up)|cork|chalk|sticky note|tabl[oó]n|pizarra|babillard|tableau d|craft|makes? (me )?something|playground|island|porch|yard|decorat|studio|time of day|night ?time|day ?time|sunset|sunrise|weather|\bclima\b|atardecer|m[eé]t[eé]o|coucher|patio|parque|isla|terrain de jeu|\bile\b|î(le|les)\b/i,
   live: /\blives?\b|tiktok|gifts?\b|diamonds?|coins?\b|followers?|totals?\b|regalos?|monedas?|cadeaux?|pi[eè]ces?|alert|receipt|notif|recibo|re[cç]u/i,
   club: /critter|egg|hatch|moon club|dust|tracks?|animal|collect|rar[eo]|legendary|beetle|spider|bug|huevo|bicho|criatura|polvo|œuf|oeuf|bestiole|poussi[eè]re/i,
   mini: /georgie|mini|trip|antenna|antena|antenne|\bdust\b|polvo|poussi[eè]re|out of|asleep|dormido|endormi|wake|journey|chapter|cap[ií]tulo|chapitre|upgrade|build (it|this|him) up|mejorar|am[eé]liorer|amber|brass|sun ?glass|pearls?|silk|star iron|[áa]mbar|perl[ae]s?|laiton|lat[oó]n|soie|\bseda\b|pocket|bolsillo|poche|\bletters?\b|deliver|keepsake|carta|lettre|postcard|dress|hat\b|outfit|back ?pack|\bpacks?\b|patch|skill|level|speed|courage|curio|kindness|knowledge|mochila|parche|habilidad|sac\b|[eé]cusson|comp[eé]tence|viaje|postal|voyage|carte postale/i,
@@ -303,6 +323,9 @@ export function knows(said: string): string {
   const named = CRITTERS.filter((c) => low.includes(c.name.toLowerCase()) || c.name.toLowerCase().split(/[\s-]+/).some((w) => w.length > 3 && !["porch", "moon", "little", "great", "creek", "river", "field", "northern", "lights"].includes(w) && new RegExp(`\\b${w}s?\\b`).test(low)));
   const zoo = up.includes("club") || up.includes("mini") || up.includes("play") || named.length > 0;
   const shop = /\b(buy|cost|price|unlock|get the|how (do|can) i get|earn|shop|store|hat|border|frame|cuesta|co[uû]te|obtenir|conseguir)\b/i.test(said);
+  /** There are a couple of hundred things for a house, so he only reads the price of every one when that's what they're after. */
+  const hut = /\bhouse|roof|door|window|curtain|furnitur|\bbeds?\b|couch|chair|shel(f|ves)|floor|\brugs?\b|fireplace|stove|lamp|piano|porch|chimney|\bwalls?\b|table|casa|mueble|maison|meuble/i.test(said);
+  const HUT: Slot[] = [...HOUSE_SLOTS, "furn"];
   const line = (c: (typeof CRITTERS)[number]) => `- ${c.name}: ${c.rarity}, ${TALES[c.id]?.job.toLowerCase()}, ${perkLine(c.id).toLowerCase()}`;
   return [
     "HOW THE SITE WORKS (you know all of this first-hand; explain it in your own words, and never invent a button or a rule that isn't here)",
@@ -321,7 +344,7 @@ export function knows(said: string): string {
       `Georgie can make these for the bulletin board, one at a time: ${CRAFTS.map((c) => `${c.name.toLowerCase()} (${c.dust ? `${c.dust} dust` : "free"}, ${c.mins} min)`).join(", ")}.`,
       named.length ? `THE ONES THEY MENTIONED\n${named.slice(0, 4).map((c) => `- ${c.name}. How it behaves when you track it: "${c.hint}" What you say when somebody finds one: "${c.line}" Your story about it: "${TALES[c.id]?.tale}" ${c.rarity === "legendary" ? "Legendary, about as rare as it gets." : ""}`).join("\n")}` : "",
     ].filter(Boolean).join("\n") : "",
-    shop ? `WHAT THINGS TAKE (all of it's in the Store app)\n${(Object.keys(SLOT_NAME) as Slot[]).map((s) => `${SLOT_NAME[s]}: ${GOODS.filter((g) => g.slot === s && !g.need.free).map((g) => `${g.name} (${want(g)})`).join(", ")}`).join("\n")}` : "",
+    shop ? `WHAT THINGS TAKE (all of it's in the Store app)\n${(Object.keys(SLOT_NAME) as Slot[]).filter((s) => hut || !HUT.includes(s)).map((s) => `${SLOT_NAME[s]}: ${GOODS.filter((g) => g.slot === s && !g.need.free).map((g) => `${g.name} (${want(g)})`).join(", ")}`).join("\n")}${hut ? "" : "\nThere's a whole house to buy things for as well. Ask which part they mean before you quote a price."}` : "",
     up.includes("garden") ? `THE GARDEN, exactly. The plot is ${PLOT} dust with ${SPOTS} beds and seeds for ${FIRST_SEEDS.map((k) => flower(k)!.name).join(", ")}. Beds after that: ${Array.from({ length: MOST_SPOTS - SPOTS }, (_, i) => spotCost(SPOTS + i)).join(", ")} dust, up to ${MOST_SPOTS}; the last is the urn in the moon gate. Watering lasts ${WET} hours. Cutting a flower leaves the plant about halfway to the next one. Digging one up gives the seed back. The flowers: ${FLOWERS.map((f) => `${f.name} (${f.dust !== undefined ? `${f.dust} dust a packet` : `seed only from trips in chapter ${f.leg}, always when that chapter's finished and about one trip in five otherwise`}, ${f.hours} hours to flower${f.night ? ", opens at night" : ""}, ${f.gives} dust a day): ${f.does}`).join(" ")}` : "",
     up.includes("home") ? `A folder holds ${IN_FOLDER} apps.` : "",
   ].filter(Boolean).join("\n\n");

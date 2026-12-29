@@ -29,7 +29,7 @@ export const grain = (a, b, n = 60, v = false) => { const key = [a, b, n, v].joi
 export const W = (a = '#a8693a', b = '#5a3018', v = false) => M('#fff', .68, 0, { map: grain(a, b, 60, v) });
 export const brass = '#e8a83a', iron = '#4a4f60', cream = '#fff3da';
 
-const sign = (m) => [m.type, m.color?.getHexString(), m.roughness?.toFixed(2), m.metalness?.toFixed(2), m.map?.uuid, m.emissive?.getHexString(), m.emissiveIntensity, m.opacity, m.transparent, m.side, m.blending, m.toneMapped, m.vertexColors, m.userData.own].join('|');
+export const sign = (m) => [m.type, m.color?.getHexString(), m.roughness?.toFixed(2), m.metalness?.toFixed(2), m.map?.uuid, m.emissive?.getHexString(), m.emissiveIntensity, m.opacity, m.transparent, m.side, m.blending, m.toneMapped, m.vertexColors, m.userData.own].join('|');
 /** Many small meshes in, one mesh for each material out. Anything marked userData.live is left alone to move by itself. */
 export function bake(g) {
   g.updateMatrixWorld(true);
@@ -58,6 +58,21 @@ export function bake(g) {
     const o = new T.Mesh(q, list[0].material); o.castShadow = list[0].castShadow; o.receiveShadow = list[0].receiveShadow; o.renderOrder = list[0].renderOrder; out.add(o);
   }
   for (const o of live) { m4.multiplyMatrices(back, o.matrixWorld); m4.decompose(o.position, o.quaternion, o.scale); out.add(o); }
+  return out;
+}
+/**
+ * The same trick without using anything up: a copy of a lot of still things as a few big ones, for when nobody's moving them about.
+ * `same` says which ones can share. `root` is what they're measured from. The originals stay where they were.
+ */
+export function melt(list, root, same = (o) => sign(o.material) + (o.castShadow ? 1 : 0) + o.renderOrder) {
+  root.updateWorldMatrix(true, false); const back = root.matrixWorld.clone().invert(), by = new Map(), out = new T.Group(), m4 = new T.Matrix4(), nm = new T.Matrix3(), v = new T.Vector3();
+  for (const o of list) { o.updateWorldMatrix(true, false); const k = same(o) + (o.geometry.attributes.color ? 'c' : ''); if (!by.has(k)) by.set(k, []); by.get(k).push(o); }
+  for (const l of by.values()) {
+    let n = 0, ni = 0; for (const o of l) { const c = o.geometry.attributes.position.count; n += c; ni += o.geometry.index ? o.geometry.index.count : c; }
+    const P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), I = n > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), C = l[0].geometry.attributes.color && new Float32Array(n * 3); let a = 0, b = 0;
+    for (const o of l) { const q = o.geometry, p = q.attributes.position, w = q.attributes.normal, u = q.attributes.uv, c = q.attributes.color; m4.multiplyMatrices(back, o.matrixWorld); nm.getNormalMatrix(m4); const flip = m4.determinant() < 0; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m4).toArray(P, (a + i) * 3); if (w) v.fromBufferAttribute(w, i).applyMatrix3(nm).normalize().toArray(N, (a + i) * 3); if (u) { U[(a + i) * 2] = u.getX(i); U[(a + i) * 2 + 1] = u.getY(i); } if (C && c) { C[(a + i) * 3] = c.getX(i); C[(a + i) * 3 + 1] = c.getY(i); C[(a + i) * 3 + 2] = c.getZ(i); } } const x = q.index, k = x ? x.count : p.count; for (let i = 0; i < k; i += 3) { const t = [0, 1, 2].map(j => a + (x ? x.getX(i + j) : i + j)); if (flip) t.reverse(); I[b++] = t[0]; I[b++] = t[1]; I[b++] = t[2]; } a += p.count; }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3)); g.setAttribute('uv', new T.BufferAttribute(U, 2)); if (C) g.setAttribute('color', new T.BufferAttribute(C, 3)); g.setIndex(new T.BufferAttribute(I, 1)); const o = new T.Mesh(g, l[0].material); o.castShadow = l[0].castShadow; o.receiveShadow = l[0].receiveShadow; o.renderOrder = l[0].renderOrder; out.add(o);
+  }
   return out;
 }
 /** Everything in it, gone from the graphics card. Shared pictures stay. */

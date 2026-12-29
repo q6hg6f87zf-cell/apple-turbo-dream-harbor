@@ -4,7 +4,9 @@ import { allow, dropNote, flagNote, giveFive, leaveNote, readFolks, readPage, vi
 import { dayOf } from "@/lib/home/bag";
 import { doIt, giveTo, splashFor } from "@/lib/home/purse.server";
 import { members } from "@/lib/home/guard.server";
+import { ringBell } from "@/lib/home/romp.server";
 import { readDoor, readNote, tidy } from "@/lib/home/shape";
+import { inBackground } from "@/lib/live/ear.server";
 
 /** Members' pages: read one, look through them all, give a high five, leave a note on the porch. */
 export const Route = createFileRoute("/api/home/page")({
@@ -23,6 +25,7 @@ export const Route = createFileRoute("/api/home/page")({
         if (body.do === "visit") {
           const r = await visit(sql, me, who, dayOf(Date.now()));
           if (r !== "ok") return json({ error: r }, r === "nobody" ? 404 : 409);
+          void inBackground(ringBell(sql, me, who));
           const g = await doIt(sql, me, { do: "visit" });
           return json({ ok: true, dust: g.ok ? g.gave.dust : 0 });
         }

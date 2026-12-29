@@ -90,6 +90,28 @@ To add a flower: a line in `FLOWERS`, a model in `flowers.js`, its two pictures,
 
 He picks people on his desk (or on their page), 1 to 200 each, and says why. `lib/home/bonus.ts` checks what the desk sent; `bonus.server.ts` does it. `handOut()` is one statement: it writes a `squad_bonus` row for each person and pays only the rows that were new, so the same tap sent twice pays once, and it bumps the purse's `rev` so anything they're in the middle of starts over with the new number. The dust is theirs straight away. The present on their screen (`app/Bonus.tsx`, fed by `gifts` in the heartbeat) is only the telling of it. Phones with alerts on hear about it afterwards, in their own language.
 
+## The house
+
+Everybody's playground has a house at the back, and it's the same scene: Georgie walks in at the door, the outside lifts off, and the camera comes in after him. Nothing loads in between.
+
+- `src/lib/home/house.ts` is the rules: what a house is made of, which paints a surface takes, how big each piece of furniture is, what fits on it, and `fitOut()`, which takes out anything they don't own and anything in two places at once. It's saved as `look.home` with the rest of the look, so there's no table and no route of its own. The browser and the server run the same file.
+- What's for sale is in `goods.ts` like everything else: `HOUSE_SLOTS` for the building, `furn` for what goes in it. Nothing here does anything in the game. It's all for looks, and the shelves are for showing what they've already got.
+- `src/scene/house.js` builds one (`makeHouse(plan)`): eight shapes, ten window shapes, and the inside walls with holes cut to match the windows outside. `house-paint.js` paints every surface, so any of them can be any colour. `furnish.js` is the furniture. `home3d.js` is the one the playground talks to: it puts the pieces in, opens the door, works the lamps, and says what a finger's on. `house-size.js` is the few numbers they all share, and `house.test.ts` checks they agree with the rules.
+- **Things on shelves are small copies.** `figure.js` takes any item in the shop, a critter or a keepsake, and turns it into a few small meshes with the colour in the corners. A shelf of the real models was 569 draws. Furniture that never moves is joined up as well (`melt` in `kit.js`), so a full house is about two hundred.
+- `src/scene/plot.js` grows the island a spur at the back for it to stand on. Somebody who takes their house down gets the round island back.
+- `src/app/HouseKit.tsx` is the doing up. Yard, House and Inside are one editor in `Playground.tsx`. Everything's saved a moment after it changes.
+- Pictures of every house and every piece are files in `public/house`, taken from the same models.
+
+To add a piece of furniture: a line in `GOODS`, a line in `FITS` in `house.ts`, a model in `furnish.js`, a picture, a line in `MEANT` (`h:id`), and what he does with it in `dwell` in `play.js`. `house.test.ts` fails if one's missing.
+
+## Two Georgies
+
+A Georgie who's visiting is really there, for both people. `squad_visit` has when each of them last looked, and `squad_romp` is what the two have done together.
+
+- `src/lib/home/romp.ts` is the list (high five, catch, dance, race, fire). `romp.server.ts` is the rest: `ringBell` tells the host, on their phone too if they've asked for alerts; `company` says who's there; `romp` starts something. Both screens ask every few seconds, and the row's id is the seed, so both see the same race with the same winner.
+- The first thing they do in a day pays both of them. A unique row per pair per day is what stops it paying twice, whoever taps first.
+- `app/Together.tsx` is the panel, on your own playground and on theirs.
+
 ## One manual
 
 `src/lib/home/manual.ts` says how every app and every part of one works. The `?` in the bar opens the page for exactly where somebody is (`spot.ts` keeps track), and Tyrone reads the same words before he answers (`knows()`), plus every critter with its job and odds. In private he also knows what the person he's talking to is carrying (`carries()`); at the campfire he doesn't. Change an app, change its page there.

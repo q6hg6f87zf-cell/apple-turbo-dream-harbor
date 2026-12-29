@@ -143,7 +143,7 @@ test("everybody has exactly one board in their playground, and it can't be throw
   const moved = readLook({ things: [{ k: "board", x: 2, z: 1, r: 90, s: 1.2 }] }).things[0];
   assert.deepEqual(moved, { k: "board", x: 2, z: 1, r: 90, s: 1.2 });
   assert.equal(readLook({ things: Array.from({ length: 40 }, () => ({ k: "rocks", x: 0, z: 0, r: 0, s: 1 })) }).things.length <= 26, true);
-  assert.notDeepEqual(withBoard([{ k: "rocks", x: -1.5, z: -2.7, r: 0, s: 1 }]).at(-1), withBoard([]).at(-1));
+  assert.notDeepEqual(withBoard([{ k: "rocks", x: -3.1, z: -1.3, r: 0, s: 1 }]).at(-1), withBoard([]).at(-1));
 });
 test("every surface, keepsake and craft has what it needs to be drawn", async () => {
   const src = await readFile(path(ROOT, "src/app/wallpaint.ts"), "utf8");
