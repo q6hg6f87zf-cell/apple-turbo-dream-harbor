@@ -144,3 +144,29 @@ function noise(kind: Noise) {
     s.start();
   }
 }
+
+let falling: { stop(): void } | null = null;
+/** Moon Dust pouring: a soft hiss with little bells in it, for as long as it's coming out. */
+export function pouring(on: boolean) {
+  if (!on) { falling?.stop(); falling = null; return; }
+  if (falling || quiet || !audio || !out) return;
+  const a = audio;
+  const b = a.createBuffer(1, a.sampleRate, a.sampleRate);
+  const d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i += 1) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.03 ? 1 : 0.25);
+  const s = a.createBufferSource();
+  const f = a.createBiquadFilter();
+  const g = a.createGain();
+  s.buffer = b;
+  s.loop = true;
+  f.type = "bandpass";
+  f.frequency.value = 3900;
+  f.Q.value = 0.7;
+  g.gain.setValueAtTime(0.0001, a.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.055, a.currentTime + 0.5);
+  s.connect(f).connect(g).connect(out);
+  s.start();
+  const notes = [1568, 1760, 2093, 2349, 2637, 3136];
+  const t = setInterval(() => { if (a.state === "running") chirp(0, notes[Math.floor(Math.random() * notes.length)], notes[Math.floor(Math.random() * notes.length)], 0.16, 0.012 + Math.random() * 0.01); }, 85);
+  falling = { stop() { clearInterval(t); g.gain.cancelScheduledValues(a.currentTime); g.gain.setTargetAtTime(0.0001, a.currentTime, 0.12); s.stop(a.currentTime + 0.7); } };
+}

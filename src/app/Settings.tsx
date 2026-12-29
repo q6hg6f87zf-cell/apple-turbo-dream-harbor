@@ -43,6 +43,7 @@ export function Settings({ onWallpaper, home, widgets, setWidgets, resetHome, st
       <p className="fine">Hold any app on the home screen to move it, or drop one on another to make a folder.</p>
       <div className="stack"><button className="b sec" onClick={() => { if (sure !== "home") return setSure("home"); setSure(""); resetHome(); say("Back to how it came, partner.", "nod"); }}>{sure === "home" ? "Put every app back?" : "Reset my home screen"}</button></div>
       <Lever on={!still} flip={pause}>Moving background</Lever>
+      <Lever on={home.settings.roam} flip={(roam) => void set({ roam }, roam ? "He's out, partner. Mind your apps." : "He'll stay in his playground, partner.")}>Georgie on my home screen</Lever>
       <GeorgieSounds />
       <h3>Tyrone</h3>
       <Lever on={home.settings.cheer} flip={(cheer) => void set({ cheer }, cheer ? "I'll make a fuss, partner." : "Quiet as a mouse, partner.")}>Celebrate my milestones at the campfire</Lever>

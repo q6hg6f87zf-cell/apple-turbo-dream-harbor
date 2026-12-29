@@ -259,5 +259,5 @@ export function makeTyrone({ metal, aniso }) {
     L.up.rotation.set(-.04 + Math.sin(t * 1.3) * .06 * amp + lx, 0, .14 + lift * .9 + bal + wave * 2.25 + cheer * 2.25 + lz); L.lo.rotation.set(fore + (-.26 - lift * .3) * (1 - wave), 0, .02 + wave * (.30 + Math.sin(t * 9) * .34) - cheer * .25); L.hand.rotation.y = -.25 + Math.sin(t * .8) * .25 * amp; R.hand.rotation.y = .25 + Math.sin(t * .7) * .25 * amp;
     return { air: y, jets, burn };
   }
-  return { root, update, act, state: st, head: head.g, body: body.g, vents };
+  return { root, update, act, state: st, head: head.g, body: body.g, vents, /** Shoulder, elbow and wrist, for anything he has to hold. */ arms: { R, L } };
 }

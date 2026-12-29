@@ -8,6 +8,8 @@ import { change, club as clubDo, getClub, listen, type Club as Purse } from "./a
 import { isPale, TWO_TONE, type Backdrop as Back } from "../lib/home/backdrop";
 import { Arcade } from "./Arcade";
 import { Backdrop } from "./Backdrop";
+import { Pour } from "./Pour";
+import { Roam } from "./Roam";
 import { Looks, type Where } from "./Looks";
 import { Face, Icon, num, snap, Wordmark } from "./bits";
 import { Standings } from "./Board";
@@ -339,12 +341,15 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p === "store") return <StorePage {...till(openPurse)} />;
     if (p === "club") return <MoonClub key={clubTab} purse={openPurse} act={act} look={look} start={clubTab} say={say} go={go} onPet={async (pet) => { const r = await change({ look: { ...look, pet } }); if (r.ok) say(pet ? "It's decided you're its person, partner." : "Back to the club it goes."); await refresh(); }} />;
     if (p === "cards") return <Studio look={look} name={name} birthday={home.profile.show.includes("birthday") && home.profile.birth.month ? home.profile.birth : null} stars={home.profile.show.includes("stars") ? home.stars : null} seed={home.starKey ?? home.username} standing={home.standing} stats={stats} onSaved={refresh} say={say} go={go} />;
-    if (p === "play") return <Playground look={look} bag={openPurse.bag} stats={stats} act={act} say={say} onSaved={refresh} still={still} go={go} />;
+    if (p === "play") return <Playground look={look} bag={openPurse.bag} stats={stats} act={act} say={say} onSaved={refresh} still={still} go={go} pour={() => setPouring(true)} pouring={pouring} />;
     if (p === "arcade") return <Arcade purse={openPurse} mini={look.mini} onBag={bag} go={go} />;
-    return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} onSaved={refresh} say={say} still={still} />;
+    return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} onSaved={refresh} say={say} still={still} pour={() => setPouring(true)} />;
   };
   const badge = (a: App): string => (a === "play" ? (left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "fire" && Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : a === "mini" && left?.home ? "new" : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
   const opened = place !== "home";
+  // What Georgie would point at, if he's loose out there.
+  const calls = purse ? ALL.filter((a) => a !== "you" && badge(a)) : [];
+  const [pouring, setPouring] = useState(false);
   // "My Georgie" wears your own.
   const [mine, setMine] = useState("/icons/you.webp");
   useEffect(() => { let old = false; void snap({ ...look.mini, aura: "none" }, "face", 208).then((u) => !old && setMine(u), () => undefined); return () => { old = true; }; }, [look.mini]);
@@ -377,6 +382,8 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
         </div>
       </main>
       <div id="shelf" data-icons={icons} style={{ "--tint": tint } as CSSProperties} />
+      {openPurse && home.settings.roam && <Roam mini={look.mini} bag={openPurse.bag} hidden={opened || pouring} edit={edit} still={still} live={isLive} calls={calls} act={act} pour={() => setPouring(true)} trips={() => go("mini")} home={() => go("mini")} />}
+      {pouring && openPurse && <Pour mini={look.mini} bag={openPurse.bag} act={act} still={still} close={() => setPouring(false)} earn={() => { setClubTab("more"); go("club"); }} />}
       {party && <Party id={party} mini={look.mini} />}
       {picking && <WidgetSheet close={() => setPicking(false)}><WidgetPicker on={placed.widgets} set={setWidgets} /></WidgetSheet>}
       <div id="say" ref={bubble} hidden={!moonUp} role="status" aria-live="polite"><b /></div>

@@ -73,7 +73,9 @@ export async function makePlayground(canvas, opts) {
   /** Runs a generator. It yields seconds to wait, or a question that ends the wait when it's true. */
   const play = (it, who) => { const s = { it, wait: 0, ask: null, who, over: 0 }; running.add(s); return s; };
   const stopScript = () => { if (g.hiding) { g.hiding = false; on({ hiding: false }); } g.hidden = false; if (g.script) { running.delete(g.script); g.script = null; } g.tiltX = 0; g.spinY = 0; g.lift = 0; g.ride = null; g.pal = null; g.free = false; if (g.mini) { Object.assign(g.mini.pose, { lean: 0, nod: 0, turn: 0, squash: 0 }); g.mini.root.scale.setScalar(1); } for (const c of cast.values()) { c.busy = false; c.o.look = undefined; c.o.nod = 0; c.tip = 0; } for (const p of props) p.busy = 0; ball.held = false; };
-  const act = (gen, name = '') => { stopScript(); g.goal = null; g.doing = name; g.script = play(gen, 'g'); on({ busy: name }); return g.script; };
+  /** How much Moon Dust he's got in him. With none he's asleep where he stands, and whatever he's asked, it's dust he needs. */
+  const dusty = (k) => { const was = g.out; g.glow = k; g.out = k <= 0; g.mini?.dust(k, true); if (g.out && !was) { stopScript(); g.goal = null; g.follow = false; } if (g.out) g.mini?.face('off'); else if (was) { g.mini?.face(''); act(function* () { yield* turnTo(g, toCam(), .4); feel('wide', 1.2); g.mini.act('hop'); say('wow', ''); yield 1.2; g.mini.act('wave'); yield 1; }(), ''); } };
+  const act = (gen, name = '') => { if (g.out) { if (name && name !== 'walk') on({ asleep: true }); return null; } stopScript(); g.goal = null; g.doing = name; g.script = play(gen, 'g'); on({ busy: name }); return g.script; };
   function tick(dt) { for (const s of [...running]) { s.over += dt; if (s.wait > 0) { s.wait -= dt; continue; } if (s.ask && !s.ask(dt) && s.over < 14) continue; s.ask = null; s.over = 0; const r = s.it.next(); if (r.done) { running.delete(s); if (g.script === s) { g.script = null; g.doing = ''; g.idle = rnd(2, 5); feel(''); on({ busy: '' }); } } else if (typeof r.value === 'number') s.wait = r.value; else s.ask = r.value; } }
   const feel = (kind, secs = 0) => { g.mini?.face(kind); g.until = secs ? t + secs : 0; };
   const say = (mood, line, who = 'georgie') => on({ say: line ?? '', mood, who });
@@ -235,10 +237,10 @@ export async function makePlayground(canvas, opts) {
   }
   function georgie(dt) {
     const m = g.mini; if (!m) return; m.root.visible = !g.away; if (g.away) { U.gp.value.set(99, 0, 99); return; }
-    if (!g.script && !g.goal && !editing) { g.idle -= dt; if (g.idle < 0) { g.idle = rnd(2.5, 6); ponder(); } }
+    if (!g.script && !g.goal && !editing && !g.out) { g.idle -= dt; if (g.idle < 0) { g.idle = rnd(2.5, 6); ponder(); } }
     if (g.until && t > g.until) { m.face(''); g.until = 0; }
     step(g, dt); if (g.ride) { g.x = g.ride.x; g.z = g.ride.z; g.yaw = g.ride.yaw; g.lift = .72 + Math.abs(Math.sin(t * 11)) * .03; }
-    m.root.position.set(g.x, ground(g.x, g.z) + g.lift, g.z); m.root.rotation.set(g.tiltX, g.yaw + g.spinY, 0, 'YXZ'); m.roll = g.go * 9; if (g.go > .1 && !g.script) m.pose.lean = g.bank ?? 0; else if (!g.script) m.pose.lean = mix(m.pose.lean, 0, Math.min(1, dt * 6)); if (g.go > .1) m.pose.nod = mix(m.pose.nod, .1 * g.go, Math.min(1, dt * 5)); else if (!g.script) m.pose.nod = mix(m.pose.nod, 0, Math.min(1, dt * 5));
+    m.root.position.set(g.x, ground(g.x, g.z) + g.lift, g.z); m.root.rotation.set(g.tiltX, g.yaw + g.spinY, 0, 'YXZ'); m.roll = g.go * 9; if (g.go > .1 && !g.script) m.pose.lean = g.bank ?? 0; else if (!g.script) m.pose.lean = mix(m.pose.lean, g.out ? .2 : 0, Math.min(1, dt * 6)); if (g.go > .1) m.pose.nod = mix(m.pose.nod, .1 * g.go, Math.min(1, dt * 5)); else if (!g.script) m.pose.nod = mix(m.pose.nod, g.out ? .16 : 0, Math.min(1, dt * 5));
     m.ant.rotation.x = -g.go * .22 + Math.sin(t * 6) * .04 * (1 + g.go); m.step(t); U.gp.value.set(g.x, 0, g.z);
     if (ball.held) { const a = g.yaw; ball.position.set(g.x + Math.sin(a) * .34, ground(g.x, g.z) + .34 + g.lift, g.z + Math.cos(a) * .34); }
   }
@@ -274,10 +276,11 @@ export async function makePlayground(canvas, opts) {
   let coming = 0;
   const api = {
     /** The whole look: place, border, sky, weather, things, who's out, how he's dressed. Only what changed is rebuilt. */
-    async set({ look: l, herd: h = [], visitors = [], pals = [], away = false, kin = {} }) {
+    async set({ look: l, herd: h = [], visitors = [], pals = [], away = false, kin = {}, glow }) {
+      if (glow !== undefined && glow !== g.glow) dusty(glow);
       if (away !== g.away) { g.away = away; stopScript(); g.goal = null; g.follow = false; }
       const turn = ++coming, first = !g.mini; const jobs = [new Promise(ok => { plot.set({ place: l.porch.place, border: l.porch.border, air: l.porch.air, sky: l.sky }, ok); air = l.porch.air; const c0 = l.clock ?? NIGHT; if (first) hour = c0.mode === 'real' ? hourNow() : c0.hour; clock = c0; setTimeout(ok, first ? 3500 : 1); })];
-      if (same(l.mini) !== g.look) { g.look = same(l.mini); g.top = l.mini.top; jobs.push(makeMini(l.mini).then(m => { if (dead || turn !== coming) return m.dispose(); m.root.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; }); if (g.mini) { scene.remove(g.mini.root); g.mini.dispose(); } g.mini = m; m.root.visible = !away; scene.add(m.root); })); }
+      if (same(l.mini) !== g.look) { g.look = same(l.mini); g.top = l.mini.top; jobs.push(makeMini(l.mini).then(m => { if (dead || turn !== coming) return m.dispose(); m.root.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; }); if (g.mini) { scene.remove(g.mini.root); g.mini.dispose(); } g.mini = m; if (g.glow !== undefined) { m.dust(g.glow, true); if (g.out) m.face('off'); } m.root.visible = !away; scene.add(m.root); })); }
       const k = h.slice(0, 7).map(id => `${id}${kin[id] ?? 1}`).join(); if (k !== herd) { herd = k; const was = new Map(); for (const [id, c] of cast) if (!h.includes(id) || c.o.level !== (kin[id] ?? 1)) { scene.remove(c.o.root); scrap2(c.o.root); cast.delete(id); if (h.includes(id)) was.set(id, c); } h.slice(0, 7).forEach((id, i) => { if (cast.has(id)) return; const o = critter3d(id, kin[id] ?? 1, easy ? 0 : 5); if (!o) return; if (bald) shorn(o.root, true); const a = i * 2.4 + .8; const c = Object.assign(mover(Math.cos(a) * 2.4, Math.sin(a) * 2.1, rnd(0, 6)), { k: id, o, off: i * 3.7, think: rnd(.5, 4), r: o.r }); const old = was.get(id); if (old) { c.x = old.x; c.z = old.z; c.yaw = old.yaw; c.party = 3; } cast.set(id, c); scene.add(o.root); if (first) arrive(o.root); }); }
       for (const [id, c] of cast) c.pal = pals.includes(id);
       const want = same(l.things); if (want !== same(plain()) && want !== same(list)) { list = l.things; for (const p of props.splice(0)) { scene.remove(p.o); scrap(p.o); } sel = -1; for (const q of l.things) { const p = put(q); if (p && first) arrive(p.o); } light3(); } else for (const p of props) seat(p, p.o.position.x, p.o.position.z);
@@ -285,7 +288,7 @@ export async function makePlayground(canvas, opts) {
       await Promise.all(jobs); if (dead) return; if (first) {
         // The phone gets its drawing instructions ready in the background, so the page still answers while it does.
         fit(ratio); await Promise.race([gl.compileAsync(scene, cam).catch(() => {}), new Promise(ok => setTimeout(ok, 2500))]); if (dead) return;
-        if (!raf) raf = requestAnimationFrame(frame); setTimeout(() => !dead && !g.away && !g.script && act(function* () { yield* turnTo(g, toCam(), .4); feel('happy', 2); g.mini.act('wave'); say('hello', mine ? 'x:hello' : 'x:visitor'); yield 1.4; }(), ''), 500);
+        if (!raf) raf = requestAnimationFrame(frame); setTimeout(() => !dead && !g.away && !g.out && !g.script && act(function* () { yield* turnTo(g, toCam(), .4); feel('happy', 2); g.mini.act('wave'); say('hello', mine ? 'x:hello' : 'x:visitor'); yield 1.4; }(), ''), 500);
       }
     },
     /** One of the things he knows how to do. */

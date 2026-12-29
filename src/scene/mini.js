@@ -130,6 +130,7 @@ const WHEELS = { wood: (g) => { const m = flat('#a8693a', .7), d = flat('#5a321c
 function eyes(kind, c, P, tick) {
   const g = new T.Group(), m = glow(c.glow, 1.25), arc = (up) => new T.TorusGeometry(.034, .0095, 10, 28, PI).rotateZ(up ? 0 : PI), dot = (x) => put(P.eye, m, x, 0, 0), each = (f) => [-.07, .07].forEach((x, i) => { const o = f(x, i); o.position.x += o.position.x ? 0 : x; g.add(o); });
   const Z = .006, blink = []; g.position.set(0, .035, .205);
+  if (kind === 'off') return g; // Nothing on it at all.
   if (kind === 'shades') { const m2 = flat('#0c0a14', .08, .3), s = new T.Shape(); s.moveTo(-.062, .036); s.lineTo(.062, .036); s.quadraticCurveTo(.066, -.045, 0, -.046); s.quadraticCurveTo(-.066, -.045, -.062, .036); for (const x of [-1, 1]) g.add(put(slab(s, .012, .005), m2, x * .078, 0, .012), put(new T.BoxGeometry(.05, .008, .002), glow('#8fe0ff', .9), x * .078 - .012, .014, .026, [0, 0, .5])); g.add(put(new T.BoxGeometry(.05, .012, .012), m2, 0, .03, .012)); return g; }
   if (kind === 'cat') each((x, i) => put(slab((() => { const s = new T.Shape(); s.moveTo(-.042, -.012); s.quadraticCurveTo(0, .055, .046, .024); s.quadraticCurveTo(.02, -.045, -.042, -.012); return s; })(), .005, .004), m, 0, 0, Z, [0, i ? 0 : PI, 0])), each((x) => put(ball(.012, 12), flat('#04100a', .3), x, .004, Z + .008, [0, 0, 0], [.45, 2.1, .6]));
   else if (kind === 'wide') each((x) => { const w = new T.Group(); w.add(put(P.eye, m, 0, 0, 0, [0, 0, 0], 1.5), put(ball(.013, 12), glow('#ffffff', 1.1), .014, .018, .014)); w.position.x = x; blink.push(w); return w; });
@@ -161,6 +162,23 @@ function aura(kind, tick) {
 }
 const PX = { value: 300 };
 
+/** His antenna, by how much Moon Dust there is on it: dull with none, a soft light with some, and with plenty it's got its own little weather. */
+function shining(top, tick) {
+  let k = 1, seen = 1, set = null; const G = { value: 0 }, mats = new Map();
+  const start = () => {
+    top.traverse(o => { if (o.isMesh && !mats.has(o.material)) mats.set(o.material, { c: o.material.color.clone(), e: o.material.emissive?.clone(), i: o.material.emissiveIntensity ?? 0 }); });
+    const q = new T.BufferGeometry(), n = 26, a = new Float32Array(n * 4); for (let i = 0; i < a.length; i++) a[i] = (Math.sin(i * 91.7 + 3.1) * 43758.5) % 1; for (let i = 0; i < a.length; i++) a[i] = Math.abs(a[i]);
+    q.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3)); q.setAttribute('a', new T.BufferAttribute(a, 4)); q.boundingSphere = new T.Sphere(new T.Vector3(), .4);
+    const air = new T.Points(q, new T.ShaderMaterial({ uniforms: { t: U.t, g: G, px: PX }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      vertexShader: 'attribute vec4 a;uniform float t,g,px;varying float k;void main(){float u=fract(a.z+t*(.09+.1*a.y)),z=a.x*6.2832+t*(.5+a.y);float d=.05+.075*a.w;vec3 p=vec3(cos(z)*d,mix(.1,-.13,u),sin(z)*d);k=smoothstep(0.,.18,u)*smoothstep(1.,.6,u)*(.5+.5*sin(t*5.+a.y*40.))*smoothstep(a.w*.8,a.w*.8+.2,g*1.15);vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=(.018+.02*a.y)*px*projectionMatrix[1][1]/-v.z;}',
+      fragmentShader: 'varying float k;void main(){float r=length(gl_PointCoord*2.-1.);if(r>1.)discard;float f=pow(1.-r,2.)+.8*pow(1.-r,9.);gl_FragColor=vec4(mix(vec3(1.,.78,.36),vec3(1.,.97,.85),pow(1.-r,3.)),f*k);}' }));
+    const halo = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ uniforms: { g: G, t: U.t }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: 'uniform float g;varying vec2 u;void main(){u=uv*2.-1.;vec4 v=modelViewMatrix*vec4(0.,0.,.01,1.);v.xy+=position.xy*(.34+.6*g);gl_Position=projectionMatrix*v;}', fragmentShader: 'uniform float g,t;varying vec2 u;void main(){float d=length(u);if(d>1.)discard;float f=pow(1.-d,3.2)*.7+pow(max(0.,1.-d*2.8),2.)*.5;gl_FragColor=vec4(1.,.8,.42,f*g*(.92+.08*sin(t*2.3)));}' }));
+    const glow = new T.PointLight('#ffd27a', 0, .9, 1.7); glow.position.set(0, .02, .07); top.add(halo, air, glow); return { halo, air, glow };
+  };
+  const show = () => { G.value = seen; const dim = .24 + .76 * Math.min(1, seen * 2.6); for (const [m, w] of mats) { m.color.copy(w.c).multiplyScalar(dim); if (w.e) { m.emissive.copy(w.e.r + w.e.g + w.e.b > .02 ? w.e : w.c); m.emissiveIntensity = w.i * dim + seen * .4; } } set.glow.intensity = seen * .5; set.air.visible = set.halo.visible = seen > .004; };
+  tick.push(() => { if (set && Math.abs(k - seen) > .002) { seen += (k - seen) * .09; show(); } });
+  return (to, now) => { k = Math.min(1, Math.max(0, to)); if (!set) { set = start(); now = true; } if (now) { seen = k; show(); } };
+}
 /** One mini, dressed. `look` has every slot by its short name plus paint, trim, metal and glow colours. */
 export async function makeMini(look) {
   const P = await parts(), c = { paint: look.paint, trim: look.trim, metal: look.metal, glow: look.glow }, tick = [], root = new T.Group(), rig = new T.Group(), body = new T.Group();
@@ -170,7 +188,7 @@ export async function makeMini(look) {
   // Whatever's on his screen. A feeling can take over for a moment, then it goes back to the eyes he's wearing.
   const own = eyes(look.eyes, c, P, tick), moods = {}; let shown = own; body.add(own);
   const full = look.hat && look.hat !== 'none' && !['phones', 'fox', 'antlers', 'halo', 'flowers'].includes(look.hat), ant = new T.Group(); ant.position.set(full ? -.185 : -.08, .27, full ? -.1 : 0); if (full) ant.rotation.z = .22; ant.add(put(P.antenna, metal));
-  const top = new T.Group(); top.position.y = .1; (TOPS[look.top] ?? TOPS.ball)(top, c, tick, P); ant.add(top); body.add(ant);
+  const top = new T.Group(); top.position.y = .1; (TOPS[look.top] ?? TOPS.ball)(top, c, tick, P); ant.add(top); body.add(ant); const lamp = shining(top, tick);
   const hat = new T.Group(); hat.position.set(0, .196, .01); HATS[look.hat]?.(hat, c, tick); body.add(hat);
   const back = new T.Group(); back.position.z = -.18; const packed = Boolean(look.kit); if (!packed) BACKS[look.back]?.(back, c, tick); body.add(back);
   // Only loaded for somebody who's wearing one.
@@ -187,6 +205,10 @@ export async function makeMini(look) {
     /** Leaning, looking and squashing on top of whatever he's doing. */
     pose: { lean: 0, nod: 0, turn: 0, squash: 0 }, get busy() { return Boolean(act); }, ant,
     /** Rolling speed, for the games. */
+    /** The very tip of his antenna, for anybody pouring dust on it. */
+    tip: top,
+    /** How much Moon Dust he's got in him, 0 to 1. It shows on his antenna, and nowhere until this is called. */
+    dust: lamp,
     get roll() { return roll; }, set roll(v) { roll = v; },
     step(t) {
       const dt = Math.min(.05, Math.max(0, t - last)); last = t; at += dt; let y = Math.sin(t * 2.1) * .006, rz = Math.sin(t * 1.3) * .025, rx = 0, ry = 0, sq = 0;

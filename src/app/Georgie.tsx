@@ -5,6 +5,7 @@ import type { Look } from "../lib/home/shape";
 import { change } from "./api";
 import { Pick } from "./bits";
 import type { Engine } from "./engine";
+import { DustLine } from "./Roam";
 import { useSpot } from "./spot";
 import { Growing } from "./Growing";
 import { Album, Trips } from "./Trips";
@@ -13,7 +14,7 @@ import { Workshop } from "./Workshop";
 
 type Tab = "dress" | "trips" | "skills" | "cards";
 /** Everything Georgie does: dress up, travel, get better at things, write home. */
-export function Georgie({ bag, act: doIt, ...w }: { bag: Bag; act(a: Act): Promise<Gave | null>; look: Look; stats: Stats; onSaved(): Promise<void>; say: Engine["say"]; still: boolean }) {
+export function Georgie({ bag, act: doIt, pour, ...w }: { /** Moon Dust on his antenna. */ pour(): void; bag: Bag; act(a: Act): Promise<Gave | null>; look: Look; stats: Stats; onSaved(): Promise<void>; say: Engine["say"]; still: boolean }) {
   const [tab, setTab] = useState<Tab>(bag.trip ? "trips" : "dress");
   const [first, setFirst] = useState<"colours" | "pack" | "hat">("colours");
   useSpot(`mini.${tab}`);
@@ -22,7 +23,7 @@ export function Georgie({ bag, act: doIt, ...w }: { bag: Bag; act(a: Act): Promi
   const act = async (a: Act) => { const g = await doIt(a); if (g?.built === `pack:${kit.pack}` && kit.home) { await change({ look: w.look }); void w.onSaved(); } return g; };
   return (
     <>
-      <div className="over"><Pick label="Georgie" value={tab} options={[["dress", "Dress up"], ["trips", "Trips"], ["skills", "Skills"], ["cards", "Album"]]} onPick={(t) => { setFirst("colours"); setTab(t); }} /></div>
+      <div className="over"><Pick label="Georgie" value={tab} options={[["dress", "Dress up"], ["trips", "Trips"], ["skills", "Skills"], ["cards", "Album"]]} onPick={(t) => { setFirst("colours"); setTab(t); }} />{!bag.trip && <DustLine fuel={bag.fuel} pour={pour} />}</div>
       {tab === "dress" ? <Workshop {...w} first={first} /> : <Page className="georgie">{tab === "trips" ? <Trips bag={bag} stats={w.stats} mini={mini} kit={kit} act={act} say={w.say} paint={() => { setFirst("pack"); setTab("dress"); }} dress={() => { setFirst("hat"); setTab("dress"); }} /> : tab === "cards" ? <Album bag={bag} mini={mini} kit={kit} toTrips={() => setTab("trips")} /> : <Growing bag={bag} mini={mini} act={act} still={w.still} />}</Page>}
     </>
   );

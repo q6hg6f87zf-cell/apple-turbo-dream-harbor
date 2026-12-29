@@ -1,3 +1,4 @@
+import { glowOf, hoursLeft, spiritOf } from "./dust";
 import { LOOKS_A_DAY, X_A_DAY } from "./look";
 import { ARCADE_DAILY, BEST, DAILY, EGG_PRICE, FRIENDS, MAP_DUST, PITY, PLAY_DUST, PLAYS, VISIT_DUST, type Bag } from "./bag";
 import { CRITTERS, critter, GOODS, item, ODDS, RARITIES, SLOT_NAME, WAYS, type Item, type Slot, type Stats } from "./goods";
@@ -26,7 +27,9 @@ export const MANUAL: Entry[] = [
     "Drop one app on another to make a folder. A folder holds four. Tap its name to change it.",
     "While they wobble, Wallpaper at the top changes what's behind them and what the icons look like.",
     "Swipe sideways for more pages. The four at the bottom stay put on every page.",
-    "Your layout's saved to your account, so it's the same on any phone and after every update."),
+    "Your layout's saved to your account, so it's the same on any phone and after every update.",
+    "Georgie's loose out here too. He sits on your apps, peeks over them, naps on the dock and points at anything that's waiting for you. When Brent goes LIVE he runs for the Live app.",
+    "Tap him and he'll answer. Pick him up and drop him anywhere. He never gets in the way of an app: tap one and it opens. Settings has a switch to keep him in his playground."),
   e("looks", "Wallpaper and icons", "What's behind your home screen, Tyrone's chat and the campfire, how the app icons look, and the colour you talk in.",
     "It's in Settings, under Wallpaper and icons. You can also hold an app on the home screen and tap Wallpaper, or use the plus in Tyrone's chat and at the campfire (there it's called Colours).",
     "Pick the screen at the top, then a wallpaper. It saves the moment you tap it. The home screen and Tyrone's chat can have different ones, or the same.",
@@ -110,6 +113,11 @@ export const MANUAL: Entry[] = [
     "Colours are free, always. Tap a part, then pick or mix one.",
     "Pack is what he carries on trips. Pick one, paint it, and sew on a patch from somewhere he's been. He can wear it at home too.",
     "Everything here is yours already. More in the Store has the rest, and what you pick there comes back on him, ready to save."),
+  e("mini.dust", "What he runs on", "Moon Dust, poured over his antenna, the way Tyrone does it in the series.",
+    "Moon Dust goes on his antenna, poured, and it lasts him four days. One Moon Dust is eight hours, and twelve fills him right up. Hold the button and Tyrone pours. Nothing's spent until you let go.",
+    "The brighter his antenna, the livelier he is. Glowing, he leaves a trail behind him and gets home from trips a tenth sooner. Running low, he slows down and yawns.",
+    "With none left he's asleep, and that's all. Nothing's lost and he still goes on trips. Pour some on his antenna and he wakes up. His very first pour is on Tyrone, and so is any time he's out and your pockets are empty.",
+    "Specks of Moon Dust drift down on your Home Screen, up to five a day, and they're free. He chases them himself. Flick one his way and he'll catch it. Each one's worth six hours, or one Moon Dust in your pocket if he's already full."),
   e("mini.trips", "Georgie's trips", "His journey: six chapters, four places in each, and a letter to deliver at every one.",
     "The map shows a chapter at a time. Tap a number at the top to look at another one. A lock means it's further on.",
     "Places open in order. Three parts tell each place's story, and when the letter's delivered, the road opens to the next place. Overnight trips get through two parts.",
@@ -253,11 +261,11 @@ export const entry = (spot: string): Entry | undefined => MANUAL.find((m) => m.i
 const CALLED: Record<string, RegExp> = {
   looks: /wall ?paper|background|backdrop|\bicons?\b|\btint|\bglass\b|constellation|shooting star|bubble|(message|chat) colou?r|colou?rs?\b|\bthemes?\b|\bstars over|season|valentine|patrick|easter|master brent|fondo|[ií]conos?|constelaci|color|burbuja|fond d|ic[oô]nes?|couleur|bulle|pascua|p[aâ]ques|san valent[ií]n|saint-valentin/i,
   page: /\broles?\b|badges?\b|founder|moderator|steward|insignia|fundador|r[oô]les?\b|fondateur/i,
-  home: /home ?screen|folder|widget|rearrang|move (my|the|an) app|pantalla|carpeta|[eé]cran d'accueil|dossier/i,
+  home: /home ?screen|on my apps|sitting on|specks?\b|folder|widget|rearrang|move (my|the|an) app|pantalla|carpeta|[eé]cran d'accueil|dossier/i,
   play: /bulletin|\bboard\b|pin (it|this|up)|cork|chalk|sticky note|tabl[oó]n|pizarra|babillard|tableau d|craft|makes? (me )?something|playground|island|porch|yard|decorat|studio|time of day|night ?time|day ?time|sunset|sunrise|weather|\bclima\b|atardecer|m[eé]t[eé]o|coucher|patio|parque|isla|terrain de jeu|\bile\b|î(le|les)\b|jardin/i,
   live: /\blives?\b|tiktok|gifts?\b|diamonds?|coins?\b|followers?|totals?\b|regalos?|monedas?|cadeaux?|pi[eè]ces?|alert|receipt|notif|recibo|re[cç]u/i,
   club: /critter|egg|hatch|moon club|dust|tracks?|animal|collect|rar[eo]|legendary|beetle|spider|bug|huevo|bicho|criatura|polvo|œuf|oeuf|bestiole|poussi[eè]re/i,
-  mini: /georgie|mini|trip|journey|chapter|cap[ií]tulo|chapitre|upgrade|build (it|this|him) up|mejorar|am[eé]liorer|amber|brass|sun ?glass|pearls?|silk|star iron|[áa]mbar|perl[ae]s?|laiton|lat[oó]n|soie|\bseda\b|pocket|bolsillo|poche|\bletters?\b|deliver|keepsake|carta|lettre|postcard|dress|hat\b|outfit|back ?pack|\bpacks?\b|patch|skill|level|speed|courage|curio|kindness|knowledge|mochila|parche|habilidad|sac\b|[eé]cusson|comp[eé]tence|viaje|postal|voyage|carte postale/i,
+  mini: /georgie|mini|trip|antenna|antena|antenne|\bdust\b|polvo|poussi[eè]re|out of|asleep|dormido|endormi|wake|journey|chapter|cap[ií]tulo|chapitre|upgrade|build (it|this|him) up|mejorar|am[eé]liorer|amber|brass|sun ?glass|pearls?|silk|star iron|[áa]mbar|perl[ae]s?|laiton|lat[oó]n|soie|\bseda\b|pocket|bolsillo|poche|\bletters?\b|deliver|keepsake|carta|lettre|postcard|dress|hat\b|outfit|back ?pack|\bpacks?\b|patch|skill|level|speed|courage|curio|kindness|knowledge|mochila|parche|habilidad|sac\b|[eé]cusson|comp[eé]tence|viaje|postal|voyage|carte postale/i,
   stories: /stor(y|ies)|episode|series|video|watch|historia|episodio|histoire|[eé]pisode/i,
   store: /\bstore\b|\bshop|\bbuy|\bprice|\bcosts?\b|for sale|tienda|comprar|precio|boutique|magasin|acheter|prix\b/i,
   arcade: /arcade|game|score|star map|moon hop|moon run|star trail|juego|jeux?\b/i,
@@ -309,6 +317,7 @@ export function carries(b: Bag, s: Stats, pet: string, now = Date.now()): string
     has.length ? `They've found ${has.length} of ${CRITTERS.length} critters: ${has.map((k) => critter(k)?.name).join(", ")}.${left.length ? ` Still out there: ${left.map((c) => c.name).join(", ")}.` : ""}` : "They haven't found any critters yet.",
     `Best scores: Moon Hop ${b.hop}, Moon Run ${b.run} m, Star Trail ${b.trail}, Star Maps solved ${b.maps}.`,
     b.trip ? (b.trip.back > now ? `Their Georgie's away right now: ${placeName(b.trip.to)}${b.trip.pal ? `, with the ${critter(b.trip.pal)?.name}` : ""}, home in about ${Math.max(1, Math.round((b.trip.back - now) / 60_000))} minutes.` : `Their Georgie's just back from ${placeName(b.trip.to)} and hasn't been let in yet. They can do that in the Georgie app.`) : `Their Georgie's at home.${b.trips ? ` He's been on ${b.trips} trip${b.trips === 1 ? "" : "s"}.` : ""}`,
+    `Moon Dust in him: ${((g) => (g <= 0 ? (b.fuel.at ? "none. He's asleep till somebody pours some on his antenna" : "none yet. He's waiting for his very first pour, and it's on you") : `${Math.round(hoursLeft(b.fuel, now))} hours' worth, so he's ${{ out: "out", low: "running low", fine: "doing fine", bright: "glowing" }[spiritOf(g)]}`))(glowOf(b.fuel, now))}.`,
     `Georgie's level ${levelOf(b.xp).level}: ${SKILLS.map((k) => `${SKILL[k].name.toLowerCase()} ${b.skills[k]}`).join(", ")}.${spare(b.xp, b.skills) ? ` They have ${spare(b.xp, b.skills)} skill points to spend, under Georgie, Skills.` : ""}`,
     Object.keys(b.kin).length ? `Critters that have grown: ${Object.entries(b.kin).map(([k, n]) => [critter(k)?.name, kinOf(n).level] as const).filter(([, l]) => l > 1).map(([n, l]) => `${n} level ${l}`).join(", ") || "none past level 1 yet"}.` : "",
     `His journey: ${legsDone(b.been).length ? `chapters done ${legsDone(b.been).join(", ")}. ` : ""}${nextStop(b.been) ? `Next stop is ${placeName(nextStop(b.been)!)}, in chapter ${legOf(nextStop(b.been)!).n}, ${legOf(nextStop(b.been)!).name}.` : "Every letter's delivered."}${Object.keys(b.finds).length ? ` He's found ${(Object.entries(b.finds) as [Find, number][]).map(([k, n]) => `${n} ${FINDS[k].name.toLowerCase()}`).join(", ")}.` : ""}${Object.keys(b.gear).length ? ` Built up so far: ${Object.entries(b.gear).map(([k, n]) => `${k.startsWith("pack:") ? item(k)?.name : letterFor(k.slice(5))?.keep.name} level ${n}`).join(", ")}.` : ""}`,
