@@ -70,7 +70,7 @@ const boltS = (k) => { const s = new T.Shape(); [[.2, 1], [-.55, -.12], [-.05, -
 /** What he's built with, for the files that build what he wears. */
 const TOOLS = { T, PI, U, PX: null, col, put, flat, glow, ball, lathe, tube, slab, paint, starS, heartS, moonS };
 /** Hats. In a file of their own, for whoever's got one on. */
-const hatOn = async (g, kind, c, tick) => { if (kind && kind !== 'none') (await import('./hats.js')).makeHat(TOOLS, kind, c, tick, g); };
+const hatOn = async (g, kind, c, tick) => { if (kind && kind !== 'none') await (await import('./hats.js')).makeHat(TOOLS, kind, c, tick, g); };
 /** What's on his back. */
 const backOn = async (g, kind, c, tick) => { if (kind && kind !== 'none') await (await import('./backs.js')).makeBack(TOOLS, kind, c, tick, g); };
 /** What's on the end of his antenna. */
@@ -250,5 +250,5 @@ export function shoot(look, kind = 'face', px = 192, wanted = () => true) {
   });
 }
 /** For the Store's display (shelf.js), which shows one thing by itself. */
-export const bench = { hatOn, topOn, backOn, wheelOf, PX, parts, paint, flat, put, glow, ball, lathe, tube, slab, col, eyes, aura, renderer, spinner, next, develop, near };
+export const bench = { moonS: TOOLS.moonS, starS: TOOLS.starS, hatOn, topOn, backOn, wheelOf, PX, parts, paint, flat, put, glow, ball, lathe, tube, slab, col, eyes, aura, renderer, spinner, next, develop, near };
 export { T, U };

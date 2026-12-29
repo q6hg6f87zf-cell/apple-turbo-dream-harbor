@@ -1,4 +1,5 @@
 import { between, lightAt, newLight, NIGHT, readClock } from "./hours";
+import { FIRST_SEEDS, FLOWERS, GIVES, SPLASH_DUST, SPOTS, VASE, WET } from "./garden";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
@@ -77,14 +78,17 @@ test("who's out to play", () => {
 
 test("the manual covers every app, and its numbers are the real ones", () => {
   const apps = [.../APPS = \{([\s\S]*?)\} as const/.exec(readFileSync(path(ROOT, "src/app/content.tsx"), "utf8"))![1].matchAll(/(\w+): "/g)].map((m) => m[1]);
-  assert.equal(apps.length, 21);
+  assert.equal(apps.length, 22);
   for (const a of apps) if (a !== "help") assert.ok(entry(a), a);
-  for (const spot of ["home", "page", "play.build", "club.more", "live.past", "mini.trips"]) assert.equal(entry(spot)?.id, spot);
+  for (const spot of ["home", "page", "garden", "play.build", "club.more", "live.past", "mini.trips"]) assert.equal(entry(spot)?.id, spot);
   assert.equal(entry("club")?.id, "club.mine");
   const all = MANUAL.map((m) => m.how.join(" ")).join(" ");
   assert.match(all, new RegExp(`${EGG_PRICE} Moon Dust`));
   assert.match(all, new RegExp(`up to ${ARCADE_DAILY} dust`));
   assert.deepEqual([FRIENDS, BEST], [3, 7], "the words say three and seven");
+  assert.deepEqual([SPOTS, FIRST_SEEDS.length, WET, VASE, GIVES, SPLASH_DUST], [4, 3, 24, 5, 3, 2], "and so does the garden");
+  const beds = knows("what flowers can I plant in my garden?");
+  for (const f of FLOWERS) assert.ok(beds.includes(f.name) && beds.includes(f.does), f.name);
   assert.equal(new Set(MANUAL.map((m) => m.id)).size, MANUAL.length);
 });
 

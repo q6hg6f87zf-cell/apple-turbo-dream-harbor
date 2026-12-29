@@ -125,3 +125,5 @@ export async function makeBack(H, kind, c, tick, g) {
   h.position.set(0, MID, -r.flat - .012); h.rotation.z = TILT; const pad = K.leather(r.col, 3, 3); for (const [y, w] of r.at) h.add(add(K.slab(shape([[-w * .8, -.02], [w * .8, -.02], [w * .92, 0], [w * .8, .02], [-w * .8, .02], [-w * .92, 0]], 40), r.flat * .7, .003), pad, 0, y, r.flat * .55 + .004));
 }
 export const BACK_IDS = Object.keys(BACKS);
+/** Just the guitar, for leaning against something. */
+export const guitarOnly = (H, trim) => { K = kit(H); T = H.T; return BACKS.guitar(null, { trim }, []).o; };

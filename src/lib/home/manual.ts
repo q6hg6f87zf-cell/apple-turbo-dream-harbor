@@ -1,6 +1,6 @@
 import { glowOf, hoursLeft, spiritOf } from "./dust";
 import { LOOKS_A_DAY, X_A_DAY } from "./look";
-import { ARCADE_DAILY, BEST, DAILY, EGG_PRICE, FRIENDS, MAP_DUST, PITY, PLAY_DUST, PLAYS, VISIT_DUST, type Bag } from "./bag";
+import { ARCADE_DAILY, BEST, DAILY, EGG_PRICE, FRIENDS, MAP_DUST, PITY, PLAY_DUST, PLAYS, VISIT_DUST, dayOf, type Bag } from "./bag";
 import { CRITTERS, critter, GOODS, item, ODDS, RARITIES, SLOT_NAME, WAYS, type Item, type Slot, type Stats } from "./goods";
 import { IN_FOLDER } from "./settings";
 import { MAX_HERD, MAX_THINGS } from "./shape";
@@ -8,6 +8,7 @@ import { perkLine, TALES } from "./tales";
 import { kinOf, levelOf, LOOKS, SKILL, SKILLS, spare, TOP_KIN } from "./growth";
 import { craft, CRAFTS } from "./crafts";
 import { COST, FINDS, legOf, LEGS, legsDone, nextStop, ROAD, type Find } from "./journey";
+import { DAILY_DUST, FIRST_SEEDS, flower, FLOWERS, lookAt, MOST_SPOTS, PLOT, spotCost, SPOTS, WET } from "./garden";
 import { letterFor, lettersBrief } from "./letters";
 import { momentOf } from "./moments";
 import { A_DAY, FIXES_AN_HOUR } from "./images";
@@ -68,6 +69,16 @@ export const MANUAL: Entry[] = [
     "Sky has the time of day, the night sky and the weather. Slide to any hour and hold it there, let the days go round by themselves, or keep it the same as outside. Lamps and glowing borders come on when it gets dark.",
     "Critters is who's out to play, up to six at a time. The heart picks Georgie's best friend.",
     "More in the Store has the rest. Whatever you get there goes straight in. It saves by itself."),
+  e("garden", "Garden", "The old moon garden behind the playground. Plant it, water it, and every flower does something for you while it's out.",
+    "The plot costs Moon Dust, once, and comes with four beds and three packets of seeds. More beds and more seeds are in the Store, on the Garden shelf, or right here under Seeds.",
+    "Tap a glowing bed and pick a seed. Then tap Water and drag the can over whatever's thirsty. Water everything calls a rain cloud over the lot.",
+    "Things grow over real days, whether you're here or not, as long as the soil's wet. One watering lasts a day. When it dries out a plant stops and waits. Nothing ever dies.",
+    `When something's in flower, tap it to gather its Moon Dust, once a day. The whole garden gives up to ${DAILY_DUST} a day.`,
+    "Each kind has its own job, and it only works while that flower's out and its soil's wet. Two of the same don't add up.",
+    "Cut one and it goes in your basket, and the plant grows another. Put up to five in the vase by the pond, or give one to a friend, three a day.",
+    "On a friend's page, have a look round their garden and water it for them. It's worth 2 Moon Dust, once a day for each friend.",
+    "The rarest seeds can't be bought. Georgie brings them home from his trips, a different one in every chapter.",
+    "Drag to look around, pinch to come closer, and tap the sun or moon to see it at another time of day. Moonflowers only open after dark."),
   e("live.now", "LIVE, right now", "Tells you when Brent or somebody from the squad is LIVE, and gets you counted.",
     "Switch on Holler at me and your phone tells you the second Brent goes LIVE.",
     "Connect your TikTok once, with the short code, so your comments, gifts and draw entries count as yours, whatever you change your name to.",
@@ -101,7 +112,7 @@ export const MANUAL: Entry[] = [
     "Every night a new critter leaves tracks in the yard. You get one try, so read the hint before you choose.",
     "Eggs come from LIVEs, egg drops, and 40 Moon Dust, here or in the Store. The chances are printed under the egg.",
     "Already have the one that hatches? You get dust for it."),
-  e("store", "Store", "Everything there is to get, in one place: for Georgie, your playground, your bulletin board, your page, your squad card and your screens. Eggs too.",
+  e("store", "Store", "Everything there is to get, in one place: for Georgie, your playground, your garden, your bulletin board, your page, your squad card and your screens. Eggs too.",
     "Your Moon Dust is at the top the whole time. Get more takes you to the ways to earn it.",
     "Pick a shelf, then a part of it. Things you can buy come first, cheapest first. After those are the ones you earn, and what's already yours is at the end.",
     "Tap anything to see just that thing, turning in 3D. Drag it to look round the back.",
@@ -265,7 +276,8 @@ const CALLED: Record<string, RegExp> = {
   looks: /wall ?paper|background|backdrop|\bicons?\b|\btint|\bglass\b|constellation|shooting star|bubble|(message|chat) colou?r|colou?rs?\b|\bthemes?\b|\bstars over|season|valentine|patrick|easter|master brent|fondo|[ií]conos?|constelaci|color|burbuja|fond d|ic[oô]nes?|couleur|bulle|pascua|p[aâ]ques|san valent[ií]n|saint-valentin/i,
   page: /\broles?\b|badges?\b|founder|moderator|steward|insignia|fundador|r[oô]les?\b|fondateur/i,
   home: /home ?screen|on my apps|sitting on|specks?\b|folder|widget|rearrang|move (my|the|an) app|pantalla|carpeta|[eé]cran d'accueil|dossier/i,
-  play: /bulletin|\bboard\b|pin (it|this|up)|cork|chalk|sticky note|tabl[oó]n|pizarra|babillard|tableau d|craft|makes? (me )?something|playground|island|porch|yard|decorat|studio|time of day|night ?time|day ?time|sunset|sunrise|weather|\bclima\b|atardecer|m[eé]t[eé]o|coucher|patio|parque|isla|terrain de jeu|\bile\b|î(le|les)\b|jardin/i,
+  garden: /garden|flowers?\b|seeds?\b|\bplant|\bwater(ing|ed)?\b|grow(s|ing)?\b|bloom|blossom|petal|vase|bouquet|peon(y|ies)|\brose|lil(y|ies)\b|tulip|poppy|poppies|lavender|fireweed|bluebell|moonflower|dahlia|orchid|jard[ií]n|\bflor(es)?\b|semilla|regar|\briego|fleurs?\b|graines?\b|arros|bouton/i,
+  play: /bulletin|\bboard\b|pin (it|this|up)|cork|chalk|sticky note|tabl[oó]n|pizarra|babillard|tableau d|craft|makes? (me )?something|playground|island|porch|yard|decorat|studio|time of day|night ?time|day ?time|sunset|sunrise|weather|\bclima\b|atardecer|m[eé]t[eé]o|coucher|patio|parque|isla|terrain de jeu|\bile\b|î(le|les)\b/i,
   live: /\blives?\b|tiktok|gifts?\b|diamonds?|coins?\b|followers?|totals?\b|regalos?|monedas?|cadeaux?|pi[eè]ces?|alert|receipt|notif|recibo|re[cç]u/i,
   club: /critter|egg|hatch|moon club|dust|tracks?|animal|collect|rar[eo]|legendary|beetle|spider|bug|huevo|bicho|criatura|polvo|œuf|oeuf|bestiole|poussi[eè]re/i,
   mini: /georgie|mini|trip|antenna|antena|antenne|\bdust\b|polvo|poussi[eè]re|out of|asleep|dormido|endormi|wake|journey|chapter|cap[ií]tulo|chapitre|upgrade|build (it|this|him) up|mejorar|am[eé]liorer|amber|brass|sun ?glass|pearls?|silk|star iron|[áa]mbar|perl[ae]s?|laiton|lat[oó]n|soie|\bseda\b|pocket|bolsillo|poche|\bletters?\b|deliver|keepsake|carta|lettre|postcard|dress|hat\b|outfit|back ?pack|\bpacks?\b|patch|skill|level|speed|courage|curio|kindness|knowledge|mochila|parche|habilidad|sac\b|[eé]cusson|comp[eé]tence|viaje|postal|voyage|carte postale/i,
@@ -307,6 +319,7 @@ export function knows(said: string): string {
       named.length ? `THE ONES THEY MENTIONED\n${named.slice(0, 4).map((c) => `- ${c.name}. How it behaves when you track it: "${c.hint}" What you say when somebody finds one: "${c.line}" Your story about it: "${TALES[c.id]?.tale}" ${c.rarity === "legendary" ? "Legendary, about as rare as it gets." : ""}`).join("\n")}` : "",
     ].filter(Boolean).join("\n") : "",
     shop ? `WHAT THINGS TAKE (all of it's in the Store app)\n${(Object.keys(SLOT_NAME) as Slot[]).map((s) => `${SLOT_NAME[s]}: ${GOODS.filter((g) => g.slot === s && !g.need.free).map((g) => `${g.name} (${want(g)})`).join(", ")}`).join("\n")}` : "",
+    up.includes("garden") ? `THE GARDEN, exactly. The plot is ${PLOT} dust with ${SPOTS} beds and seeds for ${FIRST_SEEDS.map((k) => flower(k)!.name).join(", ")}. Beds after that: ${Array.from({ length: MOST_SPOTS - SPOTS }, (_, i) => spotCost(SPOTS + i)).join(", ")} dust, up to ${MOST_SPOTS}; the last is the urn in the moon gate. Watering lasts ${WET} hours. Cutting a flower leaves the plant about halfway to the next one. Digging one up gives the seed back. The flowers: ${FLOWERS.map((f) => `${f.name} (${f.dust !== undefined ? `${f.dust} dust a packet` : `seed only from trips in chapter ${f.leg}, always when that chapter's finished and about one trip in five otherwise`}, ${f.hours} hours to flower${f.night ? ", opens at night" : ""}, ${f.gives} dust a day): ${f.does}`).join(" ")}` : "",
     up.includes("home") ? `A folder holds ${IN_FOLDER} apps.` : "",
   ].filter(Boolean).join("\n\n");
 }
@@ -327,6 +340,7 @@ export function carries(b: Bag, s: Stats, pet: string, now = Date.now()): string
     lettersBrief(b.been, b.trip?.to),
     b.making ? `Georgie's making something for their board: ${craft(b.making.k)?.name.toLowerCase()}, ${b.making.back > now ? `done in about ${Math.max(1, Math.round((b.making.back - now) / 60_000))} minutes` : "and it's done. They can pick it up under Bulletin board, Change it, Georgie"}.` : "",
     b.tales.length ? `His last trip: ${placeName(b.tales[b.tales.length - 1].to)}. ${b.tales[b.tales.length - 1].stops.map((x) => { const m = momentOf(x.m); return m && x.pick !== undefined ? `${m.text} He chose "${m.ways[x.pick].say}". ${x.ok ? m.ways[x.pick].good : m.miss}` : ""; }).join(" ")}` : "",
+    b.garden.own ? `Their garden has ${b.garden.spots} beds: ${b.garden.beds.map((x, i) => { const l = lookAt(b.garden, i, now, dayOf(now)); return !x || !l ? "one empty" : `${flower(x.k)!.name.toLowerCase()} ${l.bloom ? `in flower${l.ready ? ", ready to gather" : ""}` : `${Math.round(l.age * 100)}% grown, about ${Math.round(l.left)} h of watered growing left`}${l.wet ? "" : ", and dry"}`; }).join("; ")}. Seeds in their pocket: ${Object.entries(b.garden.seeds).map(([k, n]) => `${n} ${flower(k)!.name.toLowerCase()}`).join(", ") || "none"}. Cut flowers: ${Object.entries(b.garden.cut).map(([k, n]) => `${n} ${flower(k)!.name.toLowerCase()}`).join(", ") || "none"}. Kinds grown so far: ${Object.keys(b.garden.book).length} of ${FLOWERS.length}.` : `They haven't taken the garden plot yet${Object.keys(b.garden.seeds).length ? `, but there are seeds in their pocket: ${Object.keys(b.garden.seeds).map((k) => flower(k)!.name.toLowerCase()).join(", ")}` : ""}.`,
     pals.length ? `Friends in the playground: ${pals.join(", ")}.` : "",
     pet && (has.includes(pet) || s.owner) ? `Their Georgie's best friend is the ${critter(pet)?.name}.` : "",
   ].filter(Boolean).join("\n");

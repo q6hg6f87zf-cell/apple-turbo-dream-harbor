@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Everything you can put in a playground, in the round. The first two dozen are the same models the shop pictures were taken of.
+import { PROPS } from './props.js';
 import { bake, box, brass, cap, co, cream, cy, draw, G, GL, grain, halo, iron, la, M, me, PI, R, rr, seed, slab, sp, star, T, to, tube, W } from './kit.js';
 
 const make = {
@@ -83,7 +84,7 @@ export const THING = {
 export function thing(k) {
   const spec = THING[k], g = new T.Group();
   if (!make[k]) return null;
-  seed(7 + k.length); make[k](g); g.rotation.set(0, 0, 0);
+  seed(7 + k.length); (PROPS[k] ?? make[k])(g); g.rotation.set(0, 0, 0);
   let o = bake(g);
   const b = new T.Box3().setFromObject(o), s = spec.h / Math.max(.01, b.max.y - b.min.y), root = new T.Group(), c = b.getCenter(new T.Vector3());
   o.scale.setScalar(s); o.position.set(-c.x * s, -b.min.y * s + (spec.up ?? 0), -c.z * s);
