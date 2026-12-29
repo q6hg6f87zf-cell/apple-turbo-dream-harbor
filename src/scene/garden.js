@@ -7,6 +7,7 @@ import { fitter } from './fit.js';
 import { makeBloom, makePlant, NIGHT } from './flowers.js';
 import { bench, clamp, col, dice, ease, high, HOME, K, makeLand, mix, mossy, PI, PLACES, POND, pool, put, PX, ss, stones, T, TAU, U, V, VASE, wind } from './garden-land.js';
 import { makeMini } from './mini.js';
+import { breath, ready, warm } from './warm.js';
 
 const URN = 8, BIG = 1.14, far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), rnd = (a, b) => a + Math.random() * (b - a);
 /** How far along it is, in steps small enough to see but not so small it's always being rebuilt. */
@@ -64,8 +65,8 @@ function koi(i) {
 export async function makeGarden(canvas, { look, glow = 1, calm = false, easy = false, mine = true, touched, wet, lost } = {}) {
   const gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }), fit = fitter(gl, canvas), scene = new T.Scene(), cam = new T.PerspectiveCamera(46, 1, .08, 200);
   gl.toneMapping = T.ACESFilmicToneMapping; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap; gl.shadowMap.autoUpdate = false; gl.setClearColor('#070e2a');
-  const mini = await makeMini({ ...look, aura: 'none' }), land = makeLand(), S = land.S; scene.add(land.root);
-  const sun = new T.DirectionalLight('#fff', 1), rim = new T.DirectionalLight('#fff', 1), sky = new T.HemisphereLight('#fff', '#fff', 1); sun.target.position.set(0, .8, -1); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -6.4, right: 6.4, top: 6.6, bottom: -5.6, near: 1, far: 30 }); sun.shadow.mapSize.setScalar(easy ? 1024 : 2048); sun.shadow.normalBias = .03; sun.shadow.bias = -.0004; rim.position.set(1.5, 5, -9); scene.add(sun, sun.target, rim, sky);
+  const mini = await makeMini({ ...look, aura: 'none' }), land = await makeLand(breath), S = land.S, small = matchMedia('(pointer:coarse)').matches; if (easy) land.thin(1); else if (small) land.thin(0); scene.add(land.root);
+  const sun = new T.DirectionalLight('#fff', 1), rim = new T.DirectionalLight('#fff', 1), sky = new T.HemisphereLight('#fff', '#fff', 1); sun.target.position.set(0, .8, -1); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -6.4, right: 6.4, top: 6.6, bottom: -5.6, near: 1, far: 30 }); sun.shadow.mapSize.setScalar(easy ? 1024 : small ? 1536 : 2048); sun.shadow.normalBias = .03; sun.shadow.bias = -.0004; rim.position.set(1.5, 5, -9); scene.add(sun, sun.target, rim, sky);
   const lamps = [land.lampAt[0], land.lampAt[1], V(0, 1.95, -3.0)].map(p => { const l = new T.PointLight('#ffb45a', 0, 4.6, 1.8); l.position.copy(p); scene.add(l); return l; });
 
   // ---- the light ----
@@ -74,7 +75,7 @@ export async function makeGarden(canvas, { look, glow = 1, calm = false, easy = 
   const env = () => { const s = new T.Scene(), box = (c, k, p, w, h) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(...c).multiplyScalar(k), side: T.DoubleSide })); m.position.set(...p); m.lookAt(0, 0, 0); s.add(m); }; s.background = new T.Color(...L.mid).multiplyScalar(.8); box(L.top, 1.4, [0, 6, 0], 9, 9); box(L.low, 1.5, [0, .6, -6], 12, 3); box(L.key, 3.4 + L.day * 2, [-3, 4, 4], 3, 2.6); box(L.rim, 2.2, [5, 2, -1], 2, 4); box(L.earth, .8, [0, -4, 0], 10, 10); const pm = new T.PMREMGenerator(gl), e = pm.fromScene(s, .03).texture; pm.dispose(); scrap(s); scene.environment?.dispose(); scene.environment = e; };
   function daylight() {
     lightAt(hour, 'clear', L); set(S.top, L.top); set(S.mid, L.mid); set(S.low, L.low); set(S.gl, L.glow); set(S.key, L.key, L.power * .42); set(S.amb, L.sky, L.fill * 1.2); S.st.value = L.stars; S.moon.value = clamp(1.12 - L.day * 1.2); S.day.value = L.day; S.haze.value = L.haze; S.lamps.value = L.lamps; S.sd.value.set(...L.sunAt).normalize(); S.sun.value = L.sunUp; S.sv.value.set(...L.from).normalize();
-    sun.color.setRGB(...L.key); sun.intensity = L.power; sun.position.set(...L.from).multiplyScalar(12).add(sun.target.position); sun.shadow.radius = L.soft; rim.color.setRGB(...L.rim); rim.intensity = L.edge * .8; sky.color.setRGB(...L.sky); sky.groundColor.setRGB(...L.earth); sky.intensity = L.fill * 1.6; for (const l of lamps) l.intensity = 2.1 * L.lamps; land.fire.emissiveIntensity = .2 + 3.2 * L.lamps; land.wisteria.emissiveIntensity = .05 + .16 * L.lamps; NIGHT.value = clamp(1 - L.day); scene.environmentIntensity = .5 + .2 * L.day; gl.toneMappingExposure = L.expose;
+    sun.color.setRGB(...L.key); sun.intensity = L.power; sun.position.set(...L.from).multiplyScalar(12).add(sun.target.position); sun.shadow.radius = L.soft; rim.color.setRGB(...L.rim); rim.intensity = L.edge * .8; sky.color.setRGB(...L.sky); sky.groundColor.setRGB(...L.earth); sky.intensity = L.fill * 1.6; for (const l of lamps) l.intensity = 2.1 * L.lamps; land.fire.emissiveIntensity = .2 + 3.2 * L.lamps; land.wisteria.emissiveIntensity = .05 + .16 * L.lamps; NIGHT.value = clamp(1 - L.day); scene.environmentIntensity = .5 + .2 * L.day; gl.toneMappingExposure = pool.ex.value = L.expose;
     if (Math.abs(between(envAt, hour)) > .8) { env(); envAt = hour; } lit = hour; fresh = true;
   }
 
@@ -84,17 +85,19 @@ export async function makeGarden(canvas, { look, glow = 1, calm = false, easy = 
   const dropG = K.turn([[0, 0], [.035, .008], [.052, .04], [.046, .075], [.02, .125], [0, .16]], 22, 20), dropM = new T.MeshPhysicalMaterial({ color: '#7cc8ff', transparent: true, opacity: .72, roughness: .04, clearcoat: 1, emissive: '#3a9af0', emissiveIntensity: .5 });
   /** Thirsty things fade a little. They're never gone. */
   const fade = (q, on) => { if (q.faded === on) return; q.faded = on; q.m.root.traverse(o => { for (const m of [o.material].flat()) if (m?.color && !m.isShaderMaterial) { m.userData.was ??= m.color.clone(); m.color.copy(m.userData.was); if (on) m.color.lerp(col('#b8925e').multiply(m.userData.was), .5); } }); };
-  function build(i) {
-    const l = state.beds[i], had = plants[i]; if (had) { scene.remove(had.m.root); had.m.dispose(); plants[i] = null; }
-    if (!l) return; const f = flower(l.k), p = midway(l), m = makePlant(l.k, { p, seed: l.s }), q = { m, key: `${l.k}|${l.s}|${stage(l)}`, k: l.k, night: f.night, bloom: l.bloom, open: 0, grow: calm ? 1 : had ? .86 : .05, born: 0, faded: false, back: 0 };
-    m.root.position.copy(PLACES[i]); m.root.rotation.y = i === URN ? 0 : (i % 2 ? -.3 : .3) + ((l.s % 7) - 3) * .06; m.root.traverse(o => { if (o.isMesh && !o.material.isShaderMaterial) o.castShadow = o.receiveShadow = true; }); m.root.scale.setScalar(BIG * q.grow); scene.add(m.root); plants[i] = q; fresh = true;
+  const keyOf = (l) => (l ? `${l.k}|${l.s}|${stage(l)}` : ''), making = new Map(), pull = (i) => { const q = plants[i]; if (q) { scene.remove(q.m.root); q.m.dispose(); plants[i] = null; fresh = true; } };
+  /** The old one stays till the phone's ready to draw the new one, unless there's no time to wait. */
+  function build(i, now = mute) {
+    const l = state.beds[i], had = plants[i]; if (!l) { making.delete(i); return pull(i); } const f = flower(l.k), p = midway(l), m = makePlant(l.k, { p, seed: l.s, fine: easy ? .6 : small ? .8 : 1 }), q = { m, key: keyOf(l), k: l.k, night: f.night, bloom: l.bloom, open: 0, grow: calm ? 1 : had ? .86 : .05, born: 0, faded: false, back: 0 };
+    m.root.position.copy(PLACES[i]); m.root.rotation.y = i === URN ? 0 : (i % 2 ? -.3 : .3) + ((l.s % 7) - 3) * .06; m.root.traverse(o => { if (o.isMesh && !o.material.isShaderMaterial) o.castShadow = o.receiveShadow = true; }); m.root.scale.setScalar(BIG * q.grow);
+    const plant = () => { if (dead || (!now && making.get(i) !== q.key)) return m.dispose(); making.delete(i); pull(i); scene.add(m.root); plants[i] = q; fresh = true; }; if (now) return plant(); making.set(i, q.key); void ready(gl, scene, cam, m.root).then(plant);
   }
   function sync(next) {
     if (next.mine !== undefined) mine = next.mine; state = next; const n = next.beds.length;
     for (let i = 0; i < 9; i++) {
       const l = next.beds[i]; if (i < n && !beds[i]) { beds[i] = makeBed(i); scene.add(beds[i].g); fresh = true; } if (slabs[i] && i < n) { scene.remove(slabs[i]); scrap(slabs[i]); slabs[i] = null; } if (i >= n && mine && !slabs[i]) { slabs[i] = makeSlab(i); scene.add(slabs[i]); fresh = true; }
-      if (i >= n) { if (beds[i]) { scene.remove(beds[i].g); scrap(beds[i].g); beds[i] = null; fresh = true; } if (plants[i] && !jobs.includes(i)) jobs.push(i); for (const o of [drops, gold]) if (o[i]) { scene.remove(o[i]); o[i] = null; } continue; } const b = beds[i]; b.want = l?.wet ? 1 : 0; if (first) b.wet = b.want; b.stake.visible = Boolean(l && l.age < .5); if (l) b.dot.color.set(flower(l.k).tint);
-      const key = l ? `${l.k}|${l.s}|${stage(l)}` : ''; if ((plants[i]?.key ?? '') !== key && !jobs.includes(i)) jobs.push(i);
+      if (i >= n) { if (beds[i]) { scene.remove(beds[i].g); scrap(beds[i].g); beds[i] = null; fresh = true; } if ((plants[i] || making.has(i)) && !jobs.includes(i)) jobs.push(i); for (const o of [drops, gold]) if (o[i]) { scene.remove(o[i]); o[i] = null; } continue; } const b = beds[i]; b.want = l?.wet ? 1 : 0; if (first) b.wet = b.want; b.stake.visible = Boolean(l && l.age < .5); if (l) b.dot.color.set(flower(l.k).tint);
+      if ((making.get(i) ?? plants[i]?.key ?? '') !== keyOf(l) && !jobs.includes(i)) jobs.push(i);
       const thirsty = Boolean(l && !l.wet); if (thirsty && !drops[i] && mine) { drops[i] = put(dropG, dropM); drops[i].renderOrder = 6; scene.add(drops[i]); } if (!thirsty && drops[i]) { scene.remove(drops[i]); drops[i] = null; }
       const ready = Boolean(l?.ready && mine); if (ready && !gold[i]) { gold[i] = lights(44, 'float z=a.x*6.2832+t*(.5+a.y*.5);float u=fract(a.z+t*(.09+.07*a.w));float d=.16+.22*a.w;p=at+vec3(cos(z)*d,u*hh-.1,sin(z)*d);s=.022+.03*a.y;k=on*sin(u*3.1416)*(.55+.45*sin(t*3.+a.x*40.));', '#ffc45a', { at: { value: PLACES[i].clone() }, hh: { value: 1.2 }, on: { value: 0 } }, i + 4); scene.add(gold[i]); } if (!ready && gold[i]) { scene.remove(gold[i]); scrap(gold[i]); gold[i] = null; }
     }
@@ -139,8 +142,12 @@ export async function makeGarden(canvas, { look, glow = 1, calm = false, easy = 
   const wings = [flier('fly', 0), flier('fly', 1), flier('fly', 2), flier('moth', 0), flier('moth', 1)], fish = [koi(0), koi(1), koi(2)]; for (const q of wings) scene.add(q.g); for (const q of fish) scene.add(q.o);
 
   // ---- the pond gives it all back ----
-  const mirror = new T.WebGLRenderTarget(easy ? 256 : 512, easy ? 256 : 512, { type: T.HalfFloatType }), back = new T.PerspectiveCamera(), flat = [new T.Plane(V(0, 1, 0), -.02)], none = []; back.matrixAutoUpdate = false; pool.mirror.value = mirror.texture; pool.on.value = 1; const look3 = V();
-  function reflect() { if (!easy && !pondSeen()) return; const hide = [...land.plain, flies, stream, spray, ...fish.map(q => q.o), shade]; const was = hide.map(o => o.visible); hide.forEach(o => { o.visible = false; }); back.projectionMatrix.copy(cam.projectionMatrix); back.projectionMatrixInverse.copy(cam.projectionMatrixInverse); back.position.set(cam.position.x, -cam.position.y, cam.position.z); back.updateMatrix(); back.updateMatrixWorld(true); look3.set(0, 0, -1).applyQuaternion(cam.quaternion); look3.y *= -1; back.lookAt(look3.add(back.position)); back.updateMatrix(); back.updateMatrixWorld(true); gl.clippingPlanes = flat; gl.setRenderTarget(mirror); gl.setClearColor(0, 0); gl.clear(); gl.render(scene, back); gl.setRenderTarget(null); gl.setClearColor('#070e2a', 1); gl.clippingPlanes = none; pool.m4.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(back.projectionMatrix).multiply(back.matrixWorldInverse); hide.forEach((o, i) => { o.visible = was[i]; }); }
+  const mirror = new T.WebGLRenderTarget(easy ? 256 : 512, easy ? 256 : 512, { generateMipmaps: false }), back = new T.PerspectiveCamera(), flat = new T.Plane(), cut = new T.Vector4(), corner = new T.Vector4(); /* Drawn just the way the screen is, so every material's one program does for both. The pond takes the camera's colours back out. */ mirror.isXRRenderTarget = true; mirror.texture.colorSpace = T.SRGBColorSpace; mirror.texture.internalFormat = 'RGBA8'; back.matrixAutoUpdate = false; pool.mirror.value = mirror.texture; pool.on.value = 1; const look3 = V(), up1 = V(0, 1, 0);
+  const unseen = () => [...land.plain, flies, stream, spray, ...fish.map(q => q.o), shade];
+  function reflect() { if (!easy && !pondSeen()) return; const hide = unseen(); const was = hide.map(o => o.visible); hide.forEach(o => { o.visible = false; }); back.projectionMatrix.copy(cam.projectionMatrix); back.projectionMatrixInverse.copy(cam.projectionMatrixInverse); back.position.set(cam.position.x, -cam.position.y, cam.position.z); back.updateMatrix(); back.updateMatrixWorld(true); look3.set(0, 0, -1).applyQuaternion(cam.quaternion); look3.y *= -1; back.lookAt(look3.add(back.position)); back.updateMatrix(); back.updateMatrixWorld(true);
+    // Nothing under the water. The near edge of the picture is tipped to lie along it, which costs nothing.
+    flat.set(up1, -.02).applyMatrix4(back.matrixWorldInverse); cut.set(flat.normal.x, flat.normal.y, flat.normal.z, flat.constant); const e = back.projectionMatrix.elements; corner.set((Math.sign(cut.x) + e[8]) / e[0], (Math.sign(cut.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); cut.multiplyScalar(2 / cut.dot(corner)); e[2] = cut.x; e[6] = cut.y; e[10] = cut.z + 1; e[14] = cut.w; back.projectionMatrixInverse.copy(back.projectionMatrix).invert();
+    gl.setRenderTarget(mirror); gl.setClearColor(0, 0); gl.clear(); gl.render(scene, back); gl.setRenderTarget(null); gl.setClearColor('#070e2a', 1); pool.m4.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(back.projectionMatrix).multiply(back.matrixWorldInverse); hide.forEach((o, i) => { o.visible = was[i]; }); }
   const pondSeen = () => { for (const a of [0, 1.57, 3.14, 4.71]) { const [x, y, z] = screen(tmp2.set(POND.x + Math.cos(a) * POND.r, 0, POND.z + Math.sin(a) * POND.r)); if (z < 1 && x > -40 && x < w + 40 && y > -40 && y < h + 40) return true; } return false; };
 
   // ---- fingers ----
@@ -155,11 +162,11 @@ export async function makeGarden(canvas, { look, glow = 1, calm = false, easy = 
   let nth = 0; const ripple = (x, z) => { pool.drops.value[nth++ % 6].set(x, z, U.t.value); };
 
   // ---- every frame ----
-  const Q = { cap: easy ? 1.5 : 2, k: 1, slow: 0, n: 0, sum: 0, was: 0, done: false }; let raf = 0, last = 0, t = 40, count = 0, still = 0, mute = false;
+  const Q = { cap: easy ? 1.25 : small ? 1.75 : 2, k: 1, slow: 0, n: 0, sum: 0, was: 0, done: false }; let raf = 0, last = 0, t = 40, count = 0, still = 0, mute = false;
   const drawn = (now) => {
     if (dead) return; raf = requestAnimationFrame(drawn); if (document.hidden && !mute) { last = 0; return; } const raw = last ? now - last : 16; last = now; const dt = Math.min(.05, raw / 1000); if (!size()) return; t += dt; count++;
     // If the phone's struggling, it's drawn a little softer. Better that than a garden that stutters.
-    if (raw < 400) { Q.sum += raw; if (++Q.n === 50) { const ms = Q.sum / 50; Q.n = Q.sum = 0; /* A phone saving its battery runs at half speed whatever it's given. If drawing less didn't help, put it back and leave it. */ if (Q.was && ms > Q.was * .94 && !Q.done && ms < 40) { Q.k = Math.min(1, Q.k / .84); Q.done = true; } else if (ms > 25 && !Q.done && Q.slow < 6) { Q.was = ms; Q.slow++; Q.k = Math.max(.5, Q.k * .84); if (Q.slow === 2 || Q.slow === 4) land.thin(Q.slow / 2); } } }
+    if (count > 5) { Q.sum += Math.min(raw, 800); if (++Q.n === 50 || (Q.n > 3 && Q.sum > 1600)) { const ms = Q.sum / Q.n; Q.n = Q.sum = 0; /* Badly behind: don't go down a step at a time. */ if (ms > 90 && Q.slow < 4) { Q.slow = 4; Q.k = .56; land.thin(1); land.thin(2); } else /* A phone saving its battery runs at half speed whatever it's given. If drawing less didn't help, put it back and leave it. */ if (Q.was && ms > Q.was * .94 && !Q.done && ms < 40) { Q.k = Math.min(1, Q.k / .84); Q.done = true; } else if (ms > 25 && !Q.done && Q.slow < 6) { Q.was = ms; Q.slow++; Q.k = Math.max(.5, Q.k * .84); if (Q.slow === 2 || Q.slow === 4) land.thin(Q.slow / 2); } } }
     const want = aim ?? hourNow(), gap = between(hour, want); if (Math.abs(gap) > .01) { hour = calm ? want : (hour + clamp(gap, -dt * 5.5, dt * 5.5) + 24) % 24; } if (Math.abs(between(lit, hour)) > .02) daylight();
     if (jobs.length && count > 2) build(jobs.shift());
     U.t.value = t; PX.value = canvas.height / 2; wind.value = calm ? .12 : .5 + .3 * Math.sin(t * .23); const moving = place(dt); land.step(t); spots = [];
@@ -187,14 +194,20 @@ export async function makeGarden(canvas, { look, glow = 1, calm = false, easy = 
     if (mute) return; if (fresh) { fresh = false; gl.shadowMap.needsUpdate = true; } still = moving ? 0 : still + 1; const every = Q.slow > 2 ? 12 : moving ? 2 : 4; if (count % every === 0 || count < 3) { cam.updateMatrixWorld(); reflect(); } gl.render(scene, cam);
   };
   // The moon stands in the gate, from where you come in.
-  size(); C.d = base * (calm ? 1 : 1.32); C.pitch = calm ? basePitch : .34; W.pitch = basePitch; glide = 2.6; daylight(); raf = requestAnimationFrame(drawn);
+  size(); C.d = base * (calm ? 1 : 1.32); C.pitch = calm ? basePitch : .34; W.pitch = basePitch; glide = 2.6; daylight();
   return {
-    set: sync, focus, get focused() { return on; },
+    set: sync, focus,
+    /** Plants what's there and gets the phone ready to draw it all, a few things at a time. Nothing moves till this is done. False if they've gone. */
+    async open({ stop, step } = {}) {
+      const gone = () => dead || stop?.(); while (jobs.length) { build(jobs.shift(), true); await breath(); if (gone()) return false; }
+      const never = new Set(); for (const o of unseen()) o.traverse(q => never.add(q)); if (!await warm(gl, scene, cam, { stop: gone, step, also: { target: mirror, has: (o) => !never.has(o) } })) return false;
+      cam.updateMatrixWorld(); reflect(); await breath(); if (gone()) return false; if (!raf) raf = requestAnimationFrame(drawn); return true;
+    }, get focused() { return on; },
     /** `null`, or 'can' to have it in your hand. */
     tool(k) { tool = k; J.on = false; held.fill(0); if (k) J.at.copy(cam.position).add(V(0, -1, -2)); },
     invite(k) { inviting = k; },
     /** The hour to show, or null for whatever it really is. */
-    time(q) { aim = q; }, get hour() { return hour; }, pad(top, bottom, right = 0) { pads.top = top; pads.bottom = bottom; pads.right = right; }, get cost() { return { tris: gl.info.render.triangles, calls: gl.info.render.calls, sharp: Q.k }; },
+    time(q) { aim = q; }, get hour() { return hour; }, pad(top, bottom, right = 0) { pads.top = top; pads.bottom = bottom; pads.right = right; }, get cost() { return { tris: gl.info.render.triangles, calls: gl.info.render.calls, sharp: Q.k, programs: gl.info.programs.length }; },
     burst, rain, sow(i) { const c = flower(state.beds[i]?.k ?? '')?.tint ?? '#ffe6a0'; ringAt(PLACES[i], c, .6); burst(i, c, true); }, petals(i, c) { burst(i, c, true); },
     act(m) { if (!asleep) mini.act(m); }, face(f) { if (!asleep) { mini.face(f); G.nose = 2.6; } }, glow(k) { mini.dust.value = k; },
     /** Where a bed is on the canvas, for a label over it. */

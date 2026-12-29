@@ -37,9 +37,9 @@ const FLAGS = [[0, -2.98, .34], [-.42, -3.05, .22], [.44, -3.02, .24], [-1.36, .
 // ---- what things are made of ----
 /** Moss, on whatever's facing up. */
 const mossy = (m, k = 1, c = '#4f7a34') => { m.onBeforeCompile = (s) => {
-  s.uniforms.mossC = { value: col(c) }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWn,vWq;').replace('#include <begin_vertex>', '#include <begin_vertex>\nmat4 im_=mat4(1.);\n#ifdef USE_INSTANCING\nim_=instanceMatrix;\n#endif\nvWn=normalize(mat3(modelMatrix)*mat3(im_)*normal);vWq=(modelMatrix*im_*vec4(position,1.)).xyz;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWn,vWq;uniform vec3 mossC;${NO}`).replace('#include <color_fragment>', `#include <color_fragment>\nfloat ms_=fb(vWq.xz*3.1+vWq.y*2.);float mk_=smoothstep(.35,.9,normalize(vWn).y+(ms_-.5)*1.3)*${k.toFixed(2)};diffuseColor.rgb*=.8+.42*fb(vWq.xy*9.+vWq.z*7.);diffuseColor.rgb=mix(diffuseColor.rgb,mossC*(.55+.9*n1(vWq.xz*46.)),clamp(mk_,0.,1.));`);
-}; m.customProgramCacheKey = () => `moss${k}`; return m; };
+  s.uniforms.mossC = { value: col(c) }; s.uniforms.mossK = { value: k }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWn,vWq;').replace('#include <begin_vertex>', '#include <begin_vertex>\nmat4 im_=mat4(1.);\n#ifdef USE_INSTANCING\nim_=instanceMatrix;\n#endif\nvWn=normalize(mat3(modelMatrix)*mat3(im_)*normal);vWq=(modelMatrix*im_*vec4(position,1.)).xyz;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWn,vWq;uniform vec3 mossC;uniform float mossK;${NO}`).replace('#include <color_fragment>', `#include <color_fragment>\nfloat ms_=fb(vWq.xz*3.1+vWq.y*2.);float mk_=smoothstep(.35,.9,normalize(vWn).y+(ms_-.5)*1.3)*mossK;diffuseColor.rgb*=.8+.42*fb(vWq.xy*9.+vWq.z*7.);diffuseColor.rgb=mix(diffuseColor.rgb,mossC*(.55+.9*n1(vWq.xz*46.)),clamp(mk_,0.,1.));`);
+}; m.customProgramCacheKey = () => 'moss'; return m; };
 /** Leaves and grass, moving. Everything off the ground goes with the wind, further the higher it is. */
 export const wind = { value: .5 };
 const swaying = (m, k = .05, up = 1) => { m.onBeforeCompile = (s) => { s.uniforms.t = U.t; s.uniforms.wd = wind; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float t,wd;').replace('#include <begin_vertex>', `#include <begin_vertex>\n#ifdef USE_INSTANCING\nvec3 ip_=instanceMatrix[3].xyz;float sw_=(sin(t*1.5+ip_.x*1.9+ip_.z*1.3)+.45*sin(t*3.3+ip_.x*5.+ip_.y*3.))*wd*${k.toFixed(3)}*${up ? 'max(0.,position.y)' : '1.'};transformed.x+=sw_;transformed.z+=sw_*.6;\n#endif`); }; m.customProgramCacheKey = () => `sway${k}${up}`; return m; };
@@ -145,16 +145,16 @@ function bushes() {
 
 // ---- water ----
 /** The pond. It gives back whatever sky there is, and `mirror` is what's standing round it. */
-export const pool = { mirror: { value: null }, m4: { value: new T.Matrix4() }, on: { value: 0 }, drops: { value: Array.from({ length: 6 }, () => new T.Vector3(0, 0, -9)) } };
+export const pool = { mirror: { value: null }, m4: { value: new T.Matrix4() }, on: { value: 0 }, /** How bright the camera's set. */ ex: { value: 1 }, drops: { value: Array.from({ length: 6 }, () => new T.Vector3(0, 0, -9)) } };
 const REFLECT = `vec3 sk(vec3 d){float y=max(0.,d.y);vec3 c=mix(low,mid,smoothstep(0.,.3,y));c=mix(c,top,smoothstep(.25,.85,y));return c+gl*.16*exp(-y*7.);}`;
 function water(S) {
   const g = new T.Group(), m = new T.ShaderMaterial({ transparent: true, uniforms: { t: U.t, ...S, ...pool, tMirror: pool.mirror }, vertexShader: 'varying vec3 w;varying vec4 q;uniform mat4 m4;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;q=m4*p;gl_Position=projectionMatrix*viewMatrix*p;}',
-    fragmentShader: `${NO}varying vec3 w;varying vec4 q;uniform float t,on,st,moon,lamps;uniform vec3 top,mid,low,gl,key,md;uniform sampler2D tMirror;uniform vec3 drops[6];${REFLECT}
+    fragmentShader: `${NO}varying vec3 w;varying vec4 q;uniform float t,on,st,moon,lamps,ex;uniform vec3 top,mid,low,gl,key,md;uniform sampler2D tMirror;uniform vec3 drops[6];${REFLECT}
 float hh(vec2 p){float h=n1(p*3.+t*.22)*.5+n1(p*7.-t*.31)*.22+n1(p*15.+vec2(t*.5,-t*.4))*.08;for(int i=0;i<6;i++){float a=t-drops[i].z,d=length(p-drops[i].xy);h+=a>0.&&a<3.?sin(d*42.-a*13.)*exp(-a*1.7)*exp(-abs(d-a*.31)*9.)*.55:0.;}return h;}
 void main(){vec2 p=w.xz;float e=.012,h=hh(p);vec3 n=normalize(vec3((h-hh(p+vec2(e,0.)))*.055/e,1.,(h-hh(p+vec2(0.,e)))*.055/e));vec3 v=normalize(w-cameraPosition),r=reflect(v,n);r.y=abs(r.y);
 float f=.05+.95*pow(1.-max(0.,dot(-v,n)),4.2);float d=length(p-vec2(${POND.x.toFixed(2)},${POND.z.toFixed(2)}))/${POND.r.toFixed(2)};
 vec3 bed=mix(vec3(.02,.09,.10),vec3(.10,.17,.11),smoothstep(.55,1.,d))*(.35+.9*dot(key,vec3(.33))*.5+.2)+vec3(.01,.03,.035);float ca=pow(1.-abs(n1(p*5.+t*.35+n1(p*9.-t*.2))*2.-1.),6.);bed+=key*ca*.06*(1.-d*.4);
-vec3 s=sk(r);vec2 z=q.xy/q.w+n.xz*.055;vec4 im=texture2D(tMirror,clamp(z,.002,.998));s=mix(s,im.rgb,on*im.a);
+vec3 s=sk(r);vec2 z=q.xy/q.w+n.xz*.055;vec4 im=texture2D(tMirror,clamp(z,.002,.998));{vec3 y=min(pow(im.rgb,vec3(2.2)),vec3(.96)),A=1.-.9837*y,B=.0246-.433*y;im.rgb=.6/ex*(-B+sqrt(B*B+.952*A*y))/(2.*A);}s=mix(s,im.rgb,on*im.a);
 float g=max(0.,dot(r,md));s+=vec3(1.,.95,.82)*(smoothstep(.9990,.9996,g)*1.6+pow(g,260.)*.9)*moon*(1.-on*im.a);
 vec2 c=r.xz/(r.y+.2)*24.;vec2 k=floor(c);float hs=h1(k);s+=vec3(.8,.9,1.)*step(.965,hs)*smoothstep(.32,.0,length(fract(c)-.5))*st*.7*(1.-on*im.a);
 vec3 o=mix(bed,s,clamp(f*1.25+.18,0.,1.));o+=key*pow(max(0.,dot(r,normalize(vec3(.3,.75,.5)))),240.)*.5;o*=mix(.72,1.,smoothstep(1.,.86,d));gl_FragColor=vec4(o,smoothstep(1.02,.985,d));
@@ -250,14 +250,14 @@ function furniture(S) {
 export const stair = (i) => [.12 + i * .1533, .06 - i * .315];
 
 /** All of it. `S` is the light, `step` keeps it moving. */
-export function makeLand() {
+export async function makeLand(breath = async () => {}) {
   const g = new T.Group(), R = dice(9), S = skyU(), wallM = mossy(K.std('#ffffff', { roughness: .92, bumpMap: K.grain('felt', 1, 1), bumpScale: 1.2 }), .8), walls = [];
   const dome = sky(S), far = peaks(S), floor = ground(), w = water(S), top = wisteria(), extra = furniture(S);
   for (let i = 0; i < 3; i++) { const [r] = STEP[i], e = ENDS[i][1] * RAD * .93; const sum = (n, a) => { let q = 0; for (let k = 0; k < n; k++) q += rise(k, a); return q; }; walls.push(...arcWall(r - .1, -e, e, (a) => sum(i, a) - .04, (a) => sum(i + 1, a) + .02, { seed: i + 2, skip: (a) => Math.abs(Math.sin(a) * r) < .5 })); }
-  const sea = lake(S), ivy = creepers(), mat = carpet(), fern = ferns(), bush = bushes(), trees = pines(R); g.add(dome, far, sea, floor, stones(walls, wallM, 2), gate(R), top, ivy, mat, fern, bush, w, extra, trees);
+  await breath(); const sea = lake(S), ivy = creepers(), mat = carpet(), fern = ferns(); await breath(); const bush = bushes(), trees = pines(R); await breath(); g.add(dome, far, sea, floor, stones(walls, wallM, 2), gate(R), top, ivy, mat, fern, bush, w, extra, trees);
   const grass = tufts(4300, (r) => { const front = r() < .62, a = front ? PI + (r() - .5) * 2.2 : r() * TAU, d = POND.r + .3 + r() ** (front ? .8 : .7) * (front ? 4.6 : 7), [x, z] = at(d, a), q = polar(x, z)[1]; if ((Math.abs(x) < .6 && z < .2 && z > -3.6) || FLAGS.some(([p, q2, w]) => Math.hypot(p - x, (q2 - z) * 1.15) < w * .96) || PLACES.some(p => Math.hypot(p.x - x, p.z - z) < .5) || STEP.some(([s], i) => Math.abs(d - s + .08) < .16 && rise(i, q) > .05)) return null; return V(x, high(x, z) - .008, z); }); g.add(grass);
   /** Everything that shows up in the pond. The rest of the country's too far off to matter. */
   const lampAt = extra.lamps;
-  return { root: g, S, wind, lampAt, fire: extra.fire, wisteria: top.bloom, water: w, dome, far, /** What there's no need to draw twice. */ plain: [w, dome, far, sea, floor, grass, ivy, mat, fern, bush, trees], /** What goes first if the phone can't keep up. */ thin(k) { grass.count = Math.round(grass.count * .5); if (k > 1) { bush.visible = false; mat.visible = false; } }, step(t) { for (let i = 0; i < w.lotus.length; i++) { const l = w.lotus[i]; l.position.y = .03 + Math.sin(t * .8 + i * 2) * .004; l.rotation.z = Math.sin(t * .6 + i) * .03; } } };
+  return { root: g, S, wind, lampAt, fire: extra.fire, wisteria: top.bloom, water: w, dome, far, /** What there's no need to draw twice. */ plain: [w, dome, far, sea, floor, grass, ivy, mat, fern, bush, trees], /** What goes first if the phone can't keep up. */ thin(k) { grass.count = Math.round(grass.count * (k ? .5 : .62)); if (k > 1) { bush.visible = false; mat.visible = false; } }, step(t) { for (let i = 0; i < w.lotus.length; i++) { const l = w.lotus[i]; l.position.y = .03 + Math.sin(t * .8 + i * 2) * .004; l.rotation.z = Math.sin(t * .6 + i) * .03; } } };
 }
 export { mossy, stones, K, V, PX, U, T, put, col, bench, TAU, PI, clamp, mix, ease, ss, dice };

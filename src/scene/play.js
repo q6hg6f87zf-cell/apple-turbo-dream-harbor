@@ -7,6 +7,7 @@ import { light, makeMini, U as MT } from './mini.js';
 import { between, hourNow, lightAt, NIGHT, newLight, PACE } from '../lib/home/hours';
 import { ground, makePlot, rim, shining, turn } from './plot.js';
 import { thing, THING } from './things.js';
+import { warm } from './warm.js';
 
 const TAU = PI * 2, V = (x, y, z) => new T.Vector3(x, y, z), mix = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), any = (a) => a[Math.floor(Math.random() * a.length)], rnd = (a, b) => a + Math.random() * (b - a);
 const near = (a, b) => ((b - a + PI) % TAU + TAU) % TAU - PI, ease = (k) => k * k * (3 - 2 * k), far2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -287,7 +288,7 @@ export async function makePlayground(canvas, opts) {
       const vs = same(visitors.map(v => v.u)); if (vs !== api.vs) { api.vs = vs; for (const q of guests.splice(0)) { scene.remove(q.mini.root); q.mini.dispose(); } visitors.slice(0, 3).forEach((v, i) => jobs.push(makeMini(v.mini).then(m => { if (dead) return m.dispose(); const a = 2.2 + i * 1.9; m.root.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; }); guests.push(Object.assign(mover(Math.cos(a) * 2.2, Math.sin(a) * 2), { mini: m, u: v.u, off: i * 5.1, think: rnd(1, 5) })); scene.add(m.root); }))); }
       await Promise.all(jobs); if (dead) return; if (first) {
         // The phone gets its drawing instructions ready in the background, so the page still answers while it does.
-        fit(ratio); await Promise.race([gl.compileAsync(scene, cam).catch(() => {}), new Promise(ok => setTimeout(ok, 2500))]); if (dead) return;
+        fit(ratio); if (!await warm(gl, scene, cam, { stop: () => dead })) return;
         if (!raf) raf = requestAnimationFrame(frame); setTimeout(() => !dead && !g.away && !g.out && !g.script && act(function* () { yield* turnTo(g, toCam(), .4); feel('happy', 2); g.mini.act('wave'); say('hello', mine ? 'x:hello' : 'x:visitor'); yield 1.4; }(), ''), 500);
       }
     },

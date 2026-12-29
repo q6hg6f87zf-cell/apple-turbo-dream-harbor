@@ -10,6 +10,7 @@ import { getClub, getFolks, onPage, oops } from "./api";
 import { Face, Icon, num, Sheet } from "./bits";
 import { arm, brush, chime, evening, poke, sound, speak, wake, watering } from "./chirps";
 import { tr } from "./lang";
+import { roughly } from "./rough";
 import { useSpot } from "./spot";
 
 /** One flower's portrait, or the whole plant's. scripts/flower-pics.js takes them. */
@@ -24,29 +25,35 @@ const TIMES = [{ id: "now", name: "Now", hour: null as number | null }, ...PRESE
 const sunny = (h: number) => h > 6.5 && h < 19;
 
 type SceneProps = { mini: Mini; glow: number; beds: (Bed | null)[]; vase: string[]; mine: boolean; still?: boolean; stage: { current: GardenStage | null }; onTouch(w: Touched, i?: number): void; onWet?(i: number): void; onReady?(): void; label: string; children?: ReactNode };
+const rough = roughly("garden");
 /** The garden, in 3D. Phones take the graphics back when they're short of room, so it knows how to be planted again. */
 function Scene({ mini, glow, beds, vase, mine, stage, onTouch, onWet, onReady, label, children }: SceneProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const bar = useRef<HTMLElement>(null);
   const [state, setState] = useState<"" | "ready" | "flat">("");
   const [round, setRound] = useState(0);
   const now = useRef({ beds, vase, mine, onTouch, onWet, onReady });
   now.current = { beds, vase, mine, onTouch, onWet, onReady };
   useEffect(() => {
     let dead = false;
+    rough.start();
     arm();
     void import("../scene/garden.js").then((m) => m.makeGarden(canvas.current!, {
-      look: JSON.parse(JSON.stringify(mini)) as Mini, glow, mine, calm: matchMedia("(prefers-reduced-motion:reduce)").matches, easy: round > 0 || (navigator.hardwareConcurrency || 8) < 5,
+      look: JSON.parse(JSON.stringify(mini)) as Mini, glow, mine, calm: matchMedia("(prefers-reduced-motion:reduce)").matches, easy: round > 0 || rough.is(),
       touched: (w, i) => now.current.onTouch(w, i), wet: (i) => now.current.onWet?.(i),
-      lost: () => { oops("garden", "The phone took the graphics back."); if (dead) return; if (round < 3) { setState(""); setTimeout(() => !dead && setRound(round + 1), 400); } else setState("flat"); },
-    })).then((g) => {
+      lost: () => { oops("garden", "The phone took the graphics back."); if (dead) return; rough.on(); if (round < 3) { setState(""); setTimeout(() => !dead && setRound(round + 1), 400); } else setState("flat"); },
+    })).then(async (g) => {
       if (dead) return g.dispose();
       stage.current = g;
       if (/^(localhost|127\.)/.test(location.hostname)) (window as unknown as { garden?: GardenStage }).garden = g;
       g.set({ beds: now.current.beds, vase: now.current.vase, mine: now.current.mine });
+      // A bit at a time, so the page still answers while the phone gets it all ready.
+      if (!(await g.open({ stop: () => dead, step: (k) => { if (bar.current) bar.current.style.transform = `scaleX(${k.toFixed(3)})`; } })) || dead) return;
       setState("ready");
+      setTimeout(rough.done, 4000);
       now.current.onReady?.();
     }).catch((e: unknown) => { console.error("[garden]", e); if (!dead) { oops("garden", e); setState("flat"); } });
-    return () => { dead = true; stage.current?.dispose(); stage.current = null; };
+    return () => { dead = true; rough.done(); stage.current?.dispose(); stage.current = null; };
     // Once, unless the phone drops it.
   }, [round]); // eslint-disable-line react-hooks/exhaustive-deps
   const all = JSON.stringify([beds, vase]);
@@ -56,7 +63,7 @@ function Scene({ mini, glow, beds, vase, mine, stage, onTouch, onWet, onReady, l
   return (
     <div className={`plotview${state === "ready" ? " in" : ""}`} onPointerDown={wake}>
       {state !== "flat" && <canvas key={round} ref={canvas} role="img" aria-label={label} />}
-      {state === "" && <p className="wait" role="status">Opening the gate.</p>}
+      {state === "" && <p className="wait" role="status">Opening the gate.<span className="opening"><i ref={bar} /></span></p>}
       {state === "flat" && <p className="wait">This device can't draw the garden, partner. Everything in it's safe, and still growing.</p>}
       {children}
     </div>

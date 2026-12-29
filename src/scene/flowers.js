@@ -132,7 +132,8 @@ export const FLOWER_IDS = Object.keys(PLANT);
 function seedling(F, p, tint) { const s = ease(clamp(p / .3)), h = .02 + s * .16, lm = leafMat('sprout', '#5a9a3a', '#a8dc6a'), g = blade(.085, .05, { w: v => Math.sin(Math.min(1, v * .86 + .06) * PI) ** .6, cup: .2, curl: .5, nu: 6, nv: 10 }); if (p > .02) { F.stem([[0, -.01, 0], [.006, h * .6, 0], [0, h, 0]], .0062, .0046, tone('#8ac05a', tint, .2)); F.g.add(leaves(g, lm, [[[0, h, 0], .4, mix(.12, 1.05, s), .35 + s * .75], [[0, h, 0], .4 + PI, mix(.12, 1.05, s), .35 + s * .75], ...(p > .17 ? [[[0, h + .004, 0], 1.97, .5, (p - .17) * 5], [[0, h + .004, 0], 1.97 + PI, .5, (p - .17) * 5]] : [])])); } }
 const EARTH = K.std('#ffffff', { roughness: 1, bumpScale: 2 });
 /** One plant, at age `p`. `step(t, dt, wind, sun)` moves it and `set(open)` opens it. `tint` is what colour its flower's going to be. */
-export function makePlant(id, { p = 1, seed = 1, tint = '#ffffff', /** Just enough for a vase. */ cut = false } = {}) {
+export function makePlant(id, o = {}) { const was = FINE; FINE = o.fine ?? was; try { return grow(id, o); } finally { FINE = was; } }
+function grow(id, { p = 1, seed = 1, tint = '#ffffff', /** Just enough for a vase. */ cut = false } = {}) {
   const root = new T.Group(), g = new T.Group(), R = dice(seed * 7919 + 13); root.add(g); const heads = [], sticks = new Map(), F = { g, R, cut, opens: [], spots: [], bells: null, sun: false, motes: null, puffs: false, comet: false,
     stem(pts, r0, r1, c) { const q = K.loft(pts, v => mix(r0, r1, v), 18, 6); sticks.has(c) ? sticks.get(c).push(q) : sticks.set(c, [q]); },
     /** Flowers on the ends of things. Before `from` there's nothing, then a bud, and at 1 they open. */

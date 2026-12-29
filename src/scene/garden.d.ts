@@ -6,6 +6,8 @@ import type { Feeling } from "./roam.js";
 export type Touched = number | "georgie" | "vase" | "pond" | "air" | "brush";
 export type GardenStage = {
   set(s: { beds: (Bed | null)[]; vase: string[]; mine?: boolean }): void;
+  /** Gets the phone ready to draw it, a bit at a time, then starts it moving. `step` hears how far along it is. False if `stop` said they'd gone. */
+  open(o?: { stop?(): boolean; step?(k: number): void }): Promise<boolean>;
   focus(i: number | null): void; readonly focused: number | null;
   tool(k: "can" | null): void;
   /** Lights up the empty beds. */
@@ -13,7 +15,7 @@ export type GardenStage = {
   /** The hour to show, or null for whatever it really is. */
   time(h: number | null): void; readonly hour: number;
   /** How much of the top and bottom something else is covering. */
-  pad(top: number, bottom: number, right?: number): void; readonly cost: { tris: number; calls: number; sharp: number };
+  pad(top: number, bottom: number, right?: number): void; readonly cost: { tris: number; calls: number; sharp: number; programs: number };
   burst(i: number): void; sow(i: number): void; petals(i: number, colour: string): void; rain(then?: () => void): void;
   act(m: Move): void; face(f: Feeling): void; glow(k: number): void;
   spot(i: number): [number, number, number]; snap(): string; skip(sec: number): void; dispose(): void;

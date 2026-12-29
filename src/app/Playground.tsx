@@ -23,18 +23,10 @@ import { MOON, pick } from "./voice";
 import { mine as theirs, More, useStore } from "./till";
 import { Voice } from "./Workshop";
 import { homeDay } from "../lib/home/zone";
+import { roughly } from "./rough";
 
 const SKY_NAME: Record<Sky, string> = { aurora: "Aurora", ember: "Ember", violet: "Violet", neon: "Neon", frost: "Frost", dawn: "Dawn", deep: "Deep water", storm: "Storm" };
-/**
- * Whether this phone has had trouble with the playground. If a visit starts and never gets going (the browser gave up on the page),
- * or the graphics are taken away, the next one is built lighter. It tries the full thing again a day later.
- */
-const rough = {
-  is() { try { const at = Number(localStorage.getItem("play-rough") ?? 0); return Date.now() - at < 86_400_000; } catch { return false; } },
-  on() { try { localStorage.setItem("play-rough", String(Date.now())); } catch { /* It just tries the full one next time. */ } },
-  start() { try { if (localStorage.getItem("play-starting")) rough.on(); localStorage.setItem("play-starting", "1"); } catch { /* Same. */ } },
-  done() { try { localStorage.removeItem("play-starting"); } catch { /* Same. */ } },
-};
+const rough = roughly("play");
 type Spoken = { line: string; mood: Mood; at: number };
 /** What floats over his head: a little sign for how he sounds. The words are Tyrone's, underneath. */
 const PUFF: Partial<Record<Mood, string>> = { what: "?", wow: "!", oops: "!", love: "♥", hum: "♪", proud: "★", sleepy: "z", look: "?" };
