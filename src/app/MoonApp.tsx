@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import type { Bonus } from "../lib/home/bonus";
 import { statsOf, waiting, type Act, type Bag, type Gave } from "../lib/home/bag";
 import { fitLayout, type Layout, type Widget } from "../lib/home/settings";
 import type { Slot } from "../lib/home/goods";
 import type { Home } from "../lib/home/shape";
 import type { Pulse } from "../lib/squad/contract";
-import { change, club as clubDo, getClub, listen, type Club as Purse } from "./api";
+import { change, club as clubDo, getClub, listen, openGift, type Club as Purse } from "./api";
 import { isPale, TWO_TONE, type Backdrop as Back } from "../lib/home/backdrop";
 import { Arcade } from "./Arcade";
 import { Backdrop } from "./Backdrop";
@@ -28,6 +29,7 @@ import { HomeGrid } from "./HomeGrid";
 import { tr, useLanguage } from "./lang";
 import { Live } from "./Live";
 import { Memory } from "./Memory";
+import { Present, PresentWaiting } from "./Bonus";
 import { useNow } from "./now";
 import { chirp, PARTIES, Party } from "./Party";
 import { listenForHim } from "./chirps";
@@ -90,6 +92,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   const [ask, setAsk] = useState("");
   const [read, setRead] = useState(0);
   /** The Store, on top of whatever they were doing, at the shelf they came from. */
+  const [pouring, setPouring] = useState(false);
   const [shelf, setShelf] = useState<{ slot: Slot; use?(id: string): void } | null>(null);
   const openStore = useCallback<OpenStore>((slot, use) => setShelf({ slot, use }), []);
   const doorway = useMemo(() => ({ open: openStore, up: Boolean(shelf) }), [openStore, shelf]);
@@ -120,6 +123,13 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   useEffect(() => { const r = document.documentElement; r.classList.toggle("papered", Boolean(paper)); r.classList.toggle("pale", isPale(paper)); r.classList.toggle("clean", Boolean(paper && TWO_TONE.includes(paper.k))); return () => r.classList.remove("papered", "pale", "clean"); }, [paper]);
 
   const { now: town, stale } = useNow(place === "home" && !edit && !picking);
+  // ---- something from Brent ----
+  const [unwrapped, setUnwrapped] = useState<number[]>([]);
+  const [later, setLater] = useState(false);
+  const [gift, setGift] = useState<Bonus | null>(null);
+  const waits = town?.gifts?.find((g) => !unwrapped.includes(g.id)) ?? null;
+  // On the home screen it opens itself up. Anywhere else it waits at the top till they're done.
+  useEffect(() => { if (waits && !gift && !later && place === "home" && !edit && !picking && !pouring && !looks) setGift(waits); }, [waits, gift, later, place, edit, picking, pouring, looks]);
   /** Tickets with an answer they haven't seen, less any they've opened since we last asked. */
   const answers = Math.max(0, (town?.help.mine ?? 0) - read);
   useEffect(() => setRead(0), [town]);
@@ -351,7 +361,6 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   const opened = place !== "home";
   // What Georgie would point at, if he's loose out there.
   const calls = purse ? ALL.filter((a) => a !== "you" && badge(a)) : [];
-  const [pouring, setPouring] = useState(false);
   // "My Georgie" wears your own.
   const [mine, setMine] = useState("/icons/you.webp");
   useEffect(() => { let old = false; void snap({ ...look.mini, aura: "none" }, "face", 208).then((u) => !old && setMine(u), () => undefined); return () => { old = true; }; }, [look.mini]);
@@ -396,6 +405,8 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
         </Win>
       ))}
       {ask && <HelpHere spot={ask} close={() => setAsk("")} tell={(app) => { setAsk(""); setStuckIn(app); go("help"); }} tyrone={(q) => { setAsk(""); tyrone(q); }} />}
+      {gift ? <Present key={gift.id} gift={gift} open={() => { setUnwrapped((u) => [...u, gift.id]); void openGift(gift.id, false).then(load); }} thank={() => { void openGift(gift.id, true); say("Told him, partner. He'll like that.", "nod"); }} close={() => { if (!unwrapped.includes(gift.id)) setLater(true); setGift(null); }} />
+        : waits && (place !== "home" || later) && !pouring && place !== "arcade" && <PresentWaiting open={() => setGift(waits)} />}
       {toast && <div className="toast" key={toast.id} role="status"><img src="/icons/tyrone.webp" alt="" /><b>{toast.line}</b></div>}
       {looks && <Looks at={looks} close={() => setLooks("")} settings={home.settings} look={look} owner={home.owner} name={name} stats={stats} spot={home.spot} still={still} art={face} refresh={refresh} toStore={(use) => openStore("backdrop", use)} go={go} camp={camp} campChanged={() => setCamped((n) => n + 1)} />}
       {shelf && openPurse && <StoreSheet {...till(openPurse)} at={shelf.slot} use={shelf.use} close={() => setShelf(null)} />}

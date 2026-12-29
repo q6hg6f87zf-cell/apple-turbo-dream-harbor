@@ -8,6 +8,7 @@ import { perkLine, TALES } from "./tales";
 import { kinOf, levelOf, LOOKS, SKILL, SKILLS, spare, TOP_KIN } from "./growth";
 import { craft, CRAFTS } from "./crafts";
 import { COST, FINDS, legOf, LEGS, legsDone, nextStop, ROAD, type Find } from "./journey";
+import { MOST_BONUS } from "./bonus";
 import { DAILY_DUST, FIRST_SEEDS, flower, FLOWERS, lookAt, MOST_SPOTS, PLOT, spotCost, SPOTS, WET } from "./garden";
 import { letterFor, lettersBrief } from "./letters";
 import { momentOf } from "./moments";
@@ -111,7 +112,8 @@ export const MANUAL: Entry[] = [
     "Check in every day for dust. Seven days in a row gets you an egg.",
     "Every night a new critter leaves tracks in the yard. You get one try, so read the hint before you choose.",
     "Eggs come from LIVEs, egg drops, and 40 Moon Dust, here or in the Store. The chances are printed under the egg.",
-    "Already have the one that hatches? You get dust for it."),
+    "Already have the one that hatches? You get dust for it.",
+    "Now and then Brent gives somebody Moon Dust himself, with a reason. It turns up on your screen as a present to open, and everything he's given you is listed here, under From Brent."),
   e("store", "Store", "Everything there is to get, in one place: for Georgie, your playground, your garden, your bulletin board, your page, your squad card and your screens. Eggs too.",
     "Your Moon Dust is at the top the whole time. Get more takes you to the ways to earn it.",
     "Pick a shelf, then a part of it. Things you can buy come first, cheapest first. After those are the ones you earn, and what's already yours is at the end.",
@@ -308,6 +310,7 @@ export function knows(said: string): string {
     up.length ? `MORE ON WHAT CAME UP\n${MANUAL.filter((m) => up.includes(m.id.split(".")[0])).map((m) => `${m.name}\n${m.how.map((h) => `- ${h}`).join("\n")}`).join("\n")}` : "",
     zoo ? [
       `MOON CRITTERS. There are ${CRITTERS.length}. Chances from an egg: ${RARITIES.map((r) => `${r} ${ODDS[r]}%`).join(", ")}. Nobody goes more than ${PITY} hatches without something rare or better. An egg costs ${EGG_PRICE} dust, or it's free from a LIVE, an egg drop, or seven check-ins in a row. Tracks in the yard: one try a day, and the right way depends on the critter (${WAYS.map((w) => w.name.toLowerCase()).join(", ")}). Give a hint if they ask, but don't hand them the answer.`,
+      `Brent can give any member 1 to ${MOST_BONUS} dust by hand, whenever he likes, from his desk in You or on their page. He writes the reason. They get a present to open, and an alert on their phone if alerts are on. You can't give any out, promise any, or ask him for it on somebody's behalf, so if they're after some, tell them the other ways to earn it.`,
       `Checking in gives ${DAILY(1)} dust, up to ${DAILY(10)} on a long streak. The arcade gives up to ${ARCADE_DAILY} a day, a Star Map ${MAP_DUST(1)} or more, a visit to a friend ${VISIT_DUST}, playing with a critter ${PLAY_DUST} each for the first ${PLAYS} a day. ${FRIENDS} days of play makes friends, ${BEST} makes best friends. Nothing's for sale for real money.`,
       `Trips: ${LENGTHS.map((l) => `${l.name.toLowerCase()} is ${l.h} h for about ${l.dust} dust and a ${Math.round(l.egg * 100)}% chance of an egg`).join("; ")}. The first trip ever is ten minutes. While there's still a letter to deliver, chapter 1 takes half as long and chapter 2 three quarters. Each chapter further out pays about 15% more and is a little harder. ${CARDS.length} postcards. Something happens at 1, 2 or 3 points on the way depending on the length; each way of handling it works about half the time to begin with, up to 95%.`,
       `The journey, in order: ${LEGS.map((l) => `chapter ${l.n}, ${l.name}: ${l.places.map(placeName).join(", ")}. He finds ${FINDS[l.find].name.toLowerCase()} there, and finishing it gives the ${item(l.prize)?.name}`).join("; ")}. Letter Carrier is a title for finishing chapter 2, and Moon Mail for chapter 6.`,

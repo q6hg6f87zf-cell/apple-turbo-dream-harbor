@@ -16,6 +16,7 @@ import { Ground, Meaning } from "./Playground";
 import { WallScreen } from "./Wall";
 import { boardPicture, door, useWall } from "./walls";
 import { RoleTag } from "./Looks";
+import { GiveDust } from "./Bonus";
 import { GiveRoles } from "./Roles";
 import { Signs } from "./Stars";
 import { MOON, pick } from "./voice";
@@ -76,7 +77,7 @@ export function PorchPage({ who, owner = false, say, go, onSky, children }: { wh
           <div><b className={plate(look.ink, look.mini)} translate="no">{page.name}</b><span><span translate="no">@{page.username}</span>{page.owner && <em>Founder</em>}</span></div>
         </div>
         {page.roles.length > 0 && <p className="worn">{page.roles.map((r) => <RoleTag key={r.n} n={r.n} c={r.c} />)}</p>}
-        {owner && !page.owner && page.username !== "tyrone" && <GiveRoles who={page.username} done={load} />}
+        {owner && !page.owner && page.username !== "tyrone" && <div className="fromdesk"><GiveRoles who={page.username} done={load} /><GiveDust who={page.username} /></div>}
         {look.about && <p className="about" translate="no">{look.about}</p>}
         {page.me ? <div className="row2"><button className="b pri" onClick={() => go("style")}>Style my page</button><button className="b sec" onClick={() => go("play")}>Open my playground</button></div>
           : page.username !== "tyrone" && <div className="row2"><button className="b pri" disabled={page.fived} onClick={() => void act({ do: "five", who }, pick("five", MOON.five), "wave")}>{page.fived ? "High five given" : "High five"}</button>{!page.out && <button className="b sec" onClick={() => void act({ do: "visit", who }, "Georgie's gone over to say hello. He found some dust on the way.", "cheer")}>Send my Georgie over</button>}</div>}

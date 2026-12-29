@@ -279,6 +279,8 @@ export async function readFolks(sql: Sql, find = ""): Promise<Folk[]> {
   return rows.map((r) => ({ ...account(r), roles: readWorn(r.roles) })).map((a) => ({ roles: a.roles, username: a.username, face: faceFor(a.look, a.face), name: a.profile.callName, country: a.profile.country, mini: a.look.mini, sky: a.look.sky, ink: a.look.ink, owner: a.owner }));
 }
 const idOf = async (sql: Sql, username: string) => (await sql.query<{ id: string }>("select id from squad_account where username = $1 and met_at is not null and not banned", [username]))[0]?.id ?? null;
+/** Everybody on the squad, for Brent's desk. */
+export const everybody = async (sql: Sql): Promise<Account[]> => (await sql.query<Row>(`select ${COLS} from ${FROM} where a.met_at is not null and not a.banned order by a.seen_at desc limit 5000`)).map(account);
 /** Somebody on the squad, by username. */
 export async function byName(sql: Sql, username: string): Promise<Account | null> {
   const r = (await sql.query<Row>(`select ${COLS} from ${FROM} where a.username = $1 and a.met_at is not null and not a.banned`, [username]))[0];

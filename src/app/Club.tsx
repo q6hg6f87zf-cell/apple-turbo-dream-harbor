@@ -5,6 +5,7 @@ import { kinOf, LOOKS, TOP_KIN } from "../lib/home/growth";
 import type { Look } from "../lib/home/shape";
 import { perkLine, TALES } from "../lib/home/tales";
 import type { Club as Purse } from "./api";
+import { FromBrent } from "./Bonus";
 import type { PetStage } from "../scene/mini.js";
 import { Count, Fold, num, PetPic, Pick } from "./bits";
 import { FoilCard } from "./cards";
@@ -181,6 +182,7 @@ function Acquire({ purse, act, say, go, show }: { purse: Purse; act: Do; say: En
         <Way icon="arcade" name="The arcade" text="Up to 60 dust a day for playing." act={<button className="b sec" onClick={() => go("arcade")}>Play</button>} />
       </ul>
 
+      <FromBrent />
       <Fold title="What's in an egg">
       <dl className="facts">{RARITIES.map((r) => <div key={r}><dt>{cap(r)}</dt><dd>{ODDS[r]}%</dd></div>)}</dl>
       <p className="fine">Go {PITY - 1} eggs without a rare one and the next is rare for sure. A critter you already have turns into dust. Nothing here can be bought with real money.</p>

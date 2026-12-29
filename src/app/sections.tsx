@@ -14,6 +14,7 @@ import type { Engine } from "./engine";
 import { Box, countryOptions, Games, Lever, Socials, toggle, Wheel } from "./fields";
 import { Words } from "./Porch";
 import { Portrait } from "./Portrait";
+import { DeskDust } from "./Bonus";
 import { DeskRoles } from "./Roles";
 import { DeskTickets } from "./Tickets";
 import { Page } from "./Win";
@@ -221,6 +222,8 @@ function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
       <h3>Egg drop</h3>
       <p>Opens one egg each for everybody on the site, for 15 minutes. While you're LIVE they also open by themselves: 20 minutes in, then every hour.</p>
       <div className="stack"><button className="b sec" onClick={() => void act({ eggs: true }, "Eggs away, boss. Fifteen minutes.")}>Drop eggs now</button></div>
+      <h3 id="dust">Give Moon Dust</h3>
+      <DeskDust go={go} />
       <h3>Profile rings</h3>
       <p>Add, describe and put away rings in the Rings app.</p>
       <div className="stack"><button className="b sec" onClick={() => go("rings")}>Open Rings</button></div>

@@ -7,6 +7,7 @@ import { solves, starMap } from "../lib/home/starmap";
 import type { Episode, Story } from "../lib/home/stories.server";
 import { STORIES } from "./content";
 import { dayOf, play, readBag, statsOf, type Act, type Facts } from "../lib/home/bag";
+import { readHanding, type Bonus, type Handing } from "../lib/home/bonus";
 import { DROP_MINUTES, type Drop } from "../lib/home/drops";
 import { SKILLS_MD } from "../lib/home/coach";
 import { BLANK_MEMORY, withBasics } from "../lib/home/docs";
@@ -186,7 +187,7 @@ export const pretend = {
   stickers: () => state.stickers,
   media: (id: string) => state.files.get(id) ?? album().find(([k]) => k === id)?.[1] ?? "",
   keepMedia(b: Blob, name?: string) { const id = `${name ? "file" : b.type.startsWith("audio") ? "voice" : b.type.startsWith("video") ? "clip" : "pic"}${Date.now()}`; if (name) state.names.set(id, { name, bytes: b.size }); state.files.set(id, URL.createObjectURL(b)); if (!name && b.type.startsWith("image/") && b.size < 600_000) remember(id, b); return id; },
-  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [], draw: null, help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
+  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [], draw: null, gifts: pretend.gifts(false), help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
   calendar(): Happening[] {
     const day = (n: number, h = 12) => { const d = new Date(Date.now() + n * 864e5); d.setHours(h, 0, 0, 0); return d.toISOString(); };
     const who = (u: string, n: number): Happening => { const d = someone(u); return { id: `b:${u}`, kind: "birthday", title: d.name, about: "", link: "", at: day(n), going: 0, mine: false, u, mini: d.mini }; };
@@ -475,6 +476,32 @@ export const pretend = {
     return { ok: true, ...(b.do === "answer" ? { told: t.from === null ? "nobody" : "site" } : {}) };
   },
   drop: () => (state.drop && state.drop.until > Date.now() ? state.drop : null),
+  // ---- dust from Brent ----
+  dustDesk() {
+    const k = stage.read();
+    const people = [...(k ? [{ u: k.username, name: k.profile.callName, face: k.look.show === "photo" ? k.face : undefined, mini: k.look.mini, came: false, dust: readBag(k.bag).dust, me: true }] : []), ...MADE_UP.slice(1).map((m, i) => ({ u: m.dot.u, name: m.dot.name, mini: m.dot.mini, came: i % 3 === 0, dust: 25 + ((i * 37) % 180), me: false }))];
+    const given = (k?.bonus ?? []).map((g) => ({ batch: g.batch, dust: g.dust, why: g.why, at: g.at, people: g.who.slice(0, 12).map((u) => ({ u, name: people.find((p) => p.u === u)?.name ?? u })), n: g.who.length, seen: g.seen ? 1 : 0, thanked: g.thanked ? 1 : 0 })).reverse();
+    return { friends: people, given, month: given.reduce((t, g) => t + g.dust * g.n, 0) };
+  },
+  giveDust(raw: Handing): Reply {
+    const k = stage.read();
+    const h = readHanding(raw);
+    if (!k?.owner) return { ok: false, error: "not yours" };
+    if (typeof h === "string") return { ok: false, error: h };
+    if (k.bonus?.some((g) => g.batch === h.batch)) return { ok: true, n: 0, ...pretend.dustDesk() };
+    const bag = readBag(k.bag);
+    stage.write({ ...k, ...(h.who.includes(k.username) && { bag: { ...bag, dust: bag.dust + h.dust } }), bonus: [...(k.bonus ?? []), { ...h, id: (k.bonus?.at(-1)?.id ?? 0) + 1, at: new Date().toISOString(), seen: false, thanked: false }] });
+    return { ok: true, n: h.who.length, ...pretend.dustDesk() };
+  },
+  gifts(all: boolean): Bonus[] {
+    const k = stage.read();
+    return (k?.bonus ?? []).filter((g) => g.who.includes(k!.username) && (all || !g.seen)).map(({ id, dust, why, at }) => ({ id, dust, why, at }));
+  },
+  openGift(id: number, thanks: boolean): Reply {
+    const k = stage.read();
+    if (k) stage.write({ ...k, bonus: k.bonus?.map((g) => (g.id === id ? { ...g, seen: true, thanked: g.thanked || thanks } : g)) });
+    return { ok: true };
+  },
   async desk(b?: Record<string, unknown>): Promise<Reply> {
     const k = stage.read();
     if (b?.do && k) {

@@ -29,6 +29,7 @@ import { START_SETTINGS, readSettings } from "../lib/home/settings";
 import { chart } from "../lib/home/stars";
 import { PART, type Ring, type RingSet } from "../lib/home/rings";
 import type { Board, Category, Period } from "../lib/squad/contract";
+import type { Bonus, Friend, Given, Handing } from "../lib/home/bonus";
 import { dress, outside, START_THINGS, EMPTY_FLAIR, EMPTY_LOOK, EMPTY_MINI, EMPTY_PROFILE, editProfile, GAMES, SOCIALS, missing, readDoor, readLook, readNote, readProfile, shownBirth, type Folk, type Home, type Look, type Note, type Page, type Profile, type Thread, type Tie, type Turn, type World } from "../lib/home/shape";
 
 /**
@@ -515,6 +516,11 @@ export async function ask(text: string, id: string | null, onWords: (t: string) 
   return { id: kept, error, noted, did, from, fire: make, film };
 }
 export const alerts = (body?: object): Promise<Reply> => (practice ? Promise.resolve({ ok: false, error: "practice" }) : call("alerts", body));
+/** Moon Dust from Brent: his list, handing some out, and what somebody's had. */
+export const dustDesk = async (): Promise<{ friends: Friend[]; given: Given[]; month: number } | null> => { if (practice) return pretend.dustDesk(); const r = await call("desk?dust=1"); return r.ok ? (r as unknown as { friends: Friend[]; given: Given[]; month: number }) : null; };
+export const giveDust = (h: Handing): Promise<Reply> => (practice ? Promise.resolve(pretend.giveDust(h)) : call("desk", { do: "dust", ...h }));
+export const myGifts = async (): Promise<Bonus[] | null> => { if (practice) return pretend.gifts(true); const r = await call("now?gifts=1"); return r.ok ? (r.gifts as Bonus[]) : null; };
+export const openGift = (id: number, thanks: boolean): Promise<Reply> => (practice ? Promise.resolve(pretend.openGift(id, thanks)) : call("now", { do: "opened", id, thanks }));
 export const desk = (body?: object, only?: "roles"): Promise<Reply> => (practice ? pretend.desk(body as Record<string, unknown> | undefined) : call(only ? `desk?${only}=1` : "desk", body));
 
 /** Tyrone keeps a page too. It doubles as an example of what a page can be. */
@@ -532,7 +538,7 @@ export const TYRONE: Page = {
 
 /** Near enough for a practice run. The real map works it out on the server. */
 const HOMES: Record<string, [number, number]> = { CA: [54.6, -115.4], US: [39.2, -96.6], GB: [52.9, -1.4], IE: [53.2, -7.9], AU: [-27.2, 133.4], BR: [-14.4, -51.9], NZ: [-39.8, 175.2], ZA: [-29.4, 24.7], DE: [50.9, 10.1], PH: [13.7, 122.4] };
-export type Kept = { /** What they said their LIVEs are like. */ about?: string; /** Where Georgie dropped in, and the day. */ sent?: string; /** Came in with Discord. */ pal?: boolean; proved?: boolean; settings?: unknown; /** What Brent's hung at the campfire, and the roles he's made, while trying it as him. */ camp?: { back: Backdrop | null }; roles?: { id: number; name: string; color: string; who: { u: string; name: string }[] }[]; docs?: Page1[]; owner?: boolean; /** Just joined, so the campfire has their welcome up. */ hello?: boolean; pocket?: KeptPocket; bag?: unknown; username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[]; face?: string };
+export type Kept = { /** What they said their LIVEs are like. */ about?: string; /** Where Georgie dropped in, and the day. */ sent?: string; /** Came in with Discord. */ pal?: boolean; proved?: boolean; settings?: unknown; /** What Brent's hung at the campfire, and the roles he's made, while trying it as him. */ camp?: { back: Backdrop | null }; roles?: { id: number; name: string; color: string; who: { u: string; name: string }[] }[]; /** Dust he's handed out while trying it as himself. */ bonus?: { id: number; batch: string; dust: number; why: string; at: string; who: string[]; seen: boolean; thanked: boolean }[]; docs?: Page1[]; owner?: boolean; /** Just joined, so the campfire has their welcome up. */ hello?: boolean; pocket?: KeptPocket; bag?: unknown; username: string; email: string; profile: Profile; look: Look; met: boolean; in: boolean; hidden: boolean; notes: Note[]; face?: string };
 /** Nothing's really sent from the practice copy, so this is always the code. */
 export const PRACTICE_CODE = "246810";
 export const stage = {

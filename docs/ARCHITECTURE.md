@@ -86,6 +86,10 @@ A plot bought once with Moon Dust. Seeds come from the Store or home with Georgi
 
 To add a flower: a line in `FLOWERS`, a model in `flowers.js`, its two pictures, and wherever its job gets done.
 
+## Moon Dust from Brent
+
+He picks people on his desk (or on their page), 1 to 200 each, and says why. `lib/home/bonus.ts` checks what the desk sent; `bonus.server.ts` does it. `handOut()` is one statement: it writes a `squad_bonus` row for each person and pays only the rows that were new, so the same tap sent twice pays once, and it bumps the purse's `rev` so anything they're in the middle of starts over with the new number. The dust is theirs straight away. The present on their screen (`app/Bonus.tsx`, fed by `gifts` in the heartbeat) is only the telling of it. Phones with alerts on hear about it afterwards, in their own language.
+
 ## One manual
 
 `src/lib/home/manual.ts` says how every app and every part of one works. The `?` in the bar opens the page for exactly where somebody is (`spot.ts` keeps track), and Tyrone reads the same words before he answers (`knows()`), plus every critter with its job and odds. In private he also knows what the person he's talking to is carrying (`carries()`); at the campfire he doesn't. Change an app, change its page there.
