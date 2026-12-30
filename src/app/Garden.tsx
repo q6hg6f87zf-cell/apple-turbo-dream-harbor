@@ -89,7 +89,7 @@ export function Packets({ bag, act, owner = false, earn }: { bag: Bag; act(a: Ac
   const [note, setNote] = useState("");
   const g = bag.garden;
   const k = flower(open);
-  const buy = async (id: string, n: number) => { setBusy(true); setNote(""); const got = await act({ do: "garden", act: { do: "packet", k: id, n } }); setBusy(false); if (got) sound("bells"); setNote(got ? (n > 1 ? "Three packets, in your pocket." : "One packet, in your pocket.") : "That didn't go through. No dust was taken."); };
+  const buy = async (id: string, n: number) => { setBusy(true); setNote(""); const got = await act({ do: "garden", act: { do: "packet", k: id, n } }); setBusy(false); if (got) sound("bought"); setNote(got ? (n > 1 ? "Three packets, in your pocket." : "One packet, in your pocket.") : "That didn't go through. No dust was taken."); };
   return (
     <>
       <div className="racks wares packets">
@@ -124,7 +124,7 @@ export function GardenShelf({ bag, act, owner, earn, go }: { bag: Bag; act(a: Ac
   const cost = g.own ? spotCost(g.spots) : PLOT;
   const full = g.own && g.spots >= MOST_SPOTS;
   const short = !owner && bag.dust < cost;
-  const get = async () => { setBusy(true); const r = await act({ do: "garden", act: { do: g.own ? "spot" : "plot" } }); setBusy(false); if (r) sound("bells"); };
+  const get = async () => { setBusy(true); const r = await act({ do: "garden", act: { do: g.own ? "spot" : "plot" } }); setBusy(false); if (r) sound("bought"); };
   return (
     <>
       <section className="plotcard">
@@ -176,7 +176,7 @@ function Basket({ bag, act, onBag, close, flash }: { bag: Bag; act(a: Act): Prom
   const [to, setTo] = useState("");
   const [busy, setBusy] = useState(false);
   const cut = FLOWERS.filter((f) => g.cut[f.id]);
-  const put = async (ks: string[]) => { setBusy(true); const r = await act({ do: "garden", act: { do: "vase", ks } }); setBusy(false); if (r) sound("pop"); };
+  const put = async (ks: string[]) => { setBusy(true); const r = await act({ do: "garden", act: { do: "vase", ks } }); setBusy(false); if (r) sound("rustle"); };
   const left = GIVES - (g.gave.day === dayOf(Date.now()) ? g.gave.n : 0);
   return (
     <Sheet title="Flowers" className="basket" close={close}>
@@ -241,13 +241,13 @@ export function Garden({ mini, bag, owner, act, onBag, earn, pour, store }: Prop
     flash(bits.length ? bits.join(". ") : `That's all ${DAILY_DUST} for today. It'll have more tomorrow.`);
     if (r.seed || r.eggs) { speak("wow"); stage.current?.act("flip"); } else { speak("happy"); stage.current?.act("hop"); }
   };
-  const sow = async (i: number, k: string) => { const r = await tend({ do: "plant", i, k }); if (!r) return; setSowing(""); setOn(i); sound("thud"); setTimeout(() => { stage.current?.sow(i); chime(2); stage.current?.act("hop"); }, 60); };
+  const sow = async (i: number, k: string) => { const r = await tend({ do: "plant", i, k }); if (!r) return; setSowing(""); setOn(i); sound("dig"); setTimeout(() => { stage.current?.sow(i); chime(2); stage.current?.act("hop"); }, 60); };
   // Everything the can's gone over goes in one go, once they've stopped.
   const wetted = useRef(new Set<number>());
   const drying = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const drink = useRef(() => undefined as void);
   drink.current = () => { const at = [...wetted.current]; wetted.current.clear(); if (at.length) void act({ do: "garden", act: { do: "water", at } }); };
-  const wetOne = (i: number) => { wetted.current.add(i); sound("pop"); clearTimeout(drying.current); drying.current = setTimeout(() => drink.current(), 700); };
+  const wetOne = (i: number) => { wetted.current.add(i); sound("drip"); clearTimeout(drying.current); drying.current = setTimeout(() => drink.current(), 700); };
   useEffect(() => () => { clearTimeout(drying.current); drink.current(); }, []);
   const rain = async () => { setCan(false); setOn(null); stage.current?.rain(() => { sound("wind"); void act({ do: "garden", act: { do: "water", at: "all" } }); }); speak("happy"); watering(true); setTimeout(() => watering(false), 2200); };
 
@@ -255,8 +255,8 @@ export function Garden({ mini, bag, owner, act, onBag, earn, pour, store }: Prop
     if (!g.own) return w === "georgie" ? void poke() : undefined;
     if (w === "brush") return brush(beds[i!]?.k === "bluebell");
     if (w === "georgie") { if (glowOf(bag.fuel, Date.now()) <= 0) return pour(); poke(); return; }
-    if (w === "sky") return sound("ding");
-    if (w === "pond") return sound("splash");
+    if (w === "sky") return sound("twinkle", Math.floor(Math.random() * 8));
+    if (w === "pond") return sound("splash", 0.7);
     if (w === "vase") return setSheet("basket");
     if (w === "air") { if (on !== null) setOn(null); return; }
     if (can) return;
@@ -295,7 +295,7 @@ export function Garden({ mini, bag, owner, act, onBag, earn, pour, store }: Prop
               <li><Icon d="M12 3l2.200 5.300 5.800.5-4.400 3.800 1.300 5.600L12 15.200l-4.900 3 1.300-5.600L4 8.800l5.800-.5z" /><span>Every flower does something for you while it's out</span></li>
               <li><Icon d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z" /><span>It grows over real days. Nothing ever dies, it just waits for water</span></li>
             </ul>
-            {!owner && bag.dust < PLOT ? <><p className="fine">{`It's ${PLOT} Moon Dust, and you have ${num(bag.dust)}.`}</p><button type="button" className="b pri" onClick={earn}>Ways to get dust</button></> : <button type="button" className="b pri" disabled={busy} onClick={() => void tend({ do: "plot" }).then((r) => { if (r) { sound("bells"); speak("wow"); stage.current?.act("dance"); flash("It's all yours. Tap a glowing bed to plant something."); } })}>{owner ? "Take the plot" : `Get it for ${PLOT} Moon Dust`}</button>}
+            {!owner && bag.dust < PLOT ? <><p className="fine">{`It's ${PLOT} Moon Dust, and you have ${num(bag.dust)}.`}</p><button type="button" className="b pri" onClick={earn}>Ways to get dust</button></> : <button type="button" className="b pri" disabled={busy} onClick={() => void tend({ do: "plot" }).then((r) => { if (r) { sound("bought"); speak("wow"); stage.current?.act("dance"); flash("It's all yours. Tap a glowing bed to plant something."); } })}>{owner ? "Take the plot" : `Get it for ${PLOT} Moon Dust`}</button>}
           </section>
         ) : can ? (
           <section className="gcard gcan"><p>{thirsty ? "Tap a plant, or drag the can over them." : "Everything's had a drink. You can still top them up."}</p><div className="row2"><button type="button" className="b sec" disabled={beds.every((b) => !b)} onClick={() => void rain()}>Water everything</button><button type="button" className="b pri" onClick={() => setCan(false)}>Done</button></div></section>
@@ -308,7 +308,7 @@ export function Garden({ mini, bag, owner, act, onBag, earn, pour, store }: Prop
               {!l.bloom && <i className="gbar" role="progressbar" aria-valuenow={Math.round(l.age * 100)} aria-valuemin={0} aria-valuemax={100}><u style={{ width: `${Math.max(3, l.age * 100)}%` }} /></i>}
               <p>{growing(l, k, now)}</p>
               <p className="gdoes"><Icon d="M12 3l2.200 5.300 5.800.5-4.400 3.800 1.300 5.600L12 15.200l-4.900 3 1.300-5.600L4 8.800l5.800-.5z" /><span>{k.does}</span></p>
-              {dig ? <><p className="fine">Dig it up? You get the seed back, and it starts again wherever you plant it.</p><div className="row2"><button type="button" className="b sec" onClick={() => setDig(false)}>Leave it</button><button type="button" className="b pri" disabled={busy} onClick={() => void tend({ do: "dig", i: on }).then((r) => { if (r) { sound("thud"); setDig(false); } })}>Dig it up</button></div></>
+              {dig ? <><p className="fine">Dig it up? You get the seed back, and it starts again wherever you plant it.</p><div className="row2"><button type="button" className="b sec" onClick={() => setDig(false)}>Leave it</button><button type="button" className="b pri" disabled={busy} onClick={() => void tend({ do: "dig", i: on }).then((r) => { if (r) { sound("dig"); setDig(false); } })}>Dig it up</button></div></>
                 : <div className="gacts">
                   {l.ready && <button type="button" className="b pri" disabled={busy} onClick={() => void gather(on)}>{`Gather ${k.gives}`}</button>}
                   <button type="button" className={`b ${l.wet ? "sec" : "pri"}`} onClick={() => { watering(true); setTimeout(() => watering(false), 900); stage.current?.drink(on); }}>Water</button>
@@ -320,7 +320,7 @@ export function Garden({ mini, bag, owner, act, onBag, earn, pour, store }: Prop
               <button type="button" className={`b ${pocket.length ? "sec" : "pri"}`} onClick={() => setSheet("seeds")}>Look at the seeds</button>
             </> : <>
               <p>{on === MOST_SPOTS - 1 ? "Clear all the others first and this one's next. Whatever's in it has the moon behind it." : on === g.spots ? "There's good soil under that stone. Lift it and you can plant here." : "This one's further on. Lift the nearer stones first."}</p>
-              {(on === g.spots) && (!owner && bag.dust < cost ? <button type="button" className="b sec" onClick={earn}>{`${cost - bag.dust} more dust`}</button> : <button type="button" className="b pri" disabled={busy} onClick={() => void tend({ do: "spot" }).then((r) => { if (r) { sound("thud"); stage.current?.act("flip"); flash("Good soil. Plant something."); } })}>{owner ? "Lift the stone" : `Lift it for ${cost} Moon Dust`}</button>)}
+              {(on === g.spots) && (!owner && bag.dust < cost ? <button type="button" className="b sec" onClick={earn}>{`${cost - bag.dust} more dust`}</button> : <button type="button" className="b pri" disabled={busy} onClick={() => void tend({ do: "spot" }).then((r) => { if (r) { sound("setdown", 0.2); stage.current?.act("flip"); flash("Good soil. Plant something."); } })}>{owner ? "Lift the stone" : `Lift it for ${cost} Moon Dust`}</button>)}
             </>}
           </section>
         ) : (
@@ -385,7 +385,7 @@ export function GardenVisit({ who, name, garden, mini, close, done }: { who: str
   const give = async (id: string) => { setBusy(true); const r = await onPage({ do: "give", who, k: id }); setBusy(false); setGiving(false); if (!r.ok) return setNote(WHY[String(r.error)] ?? WHY.busy); if (r.bag) setBag(r.bag as Bag); chime(4); setNote(id === "rose" ? "It's in their basket. That's 3 Moon Dust each." : "It's in their basket."); };
   return (
     <dialog ref={box} className="gardenvisit" aria-label={`${name}'s garden`} onClose={(e: { target: unknown; currentTarget: unknown }) => e.target === e.currentTarget && close()}>
-      <Scene mini={mini} glow={1} beds={beds} vase={garden.vase} mine={false} stage={stage} onReady={() => setReady(true)} onTouch={(w, i) => { if (typeof w === "number") { if (beds[w]) { sound("pop"); setOn(w); } } else if (w === "air") setOn(null); else if (w === "georgie") poke(); else if (w === "pond") sound("splash"); else if (w === "brush") brush(beds[i!]?.k === "bluebell"); }} label="Their garden. Drag to look around and tap a plant to see it close up." />
+      <Scene mini={mini} glow={1} beds={beds} vase={garden.vase} mine={false} stage={stage} onReady={() => setReady(true)} onTouch={(w, i) => { if (typeof w === "number") { if (beds[w]) { sound("rustle"); setOn(w); } } else if (w === "air") setOn(null); else if (w === "georgie") poke(); else if (w === "pond") sound("splash", 0.7); else if (w === "brush") brush(beds[i!]?.k === "bluebell"); }} label="Their garden. Drag to look around and tap a plant to see it close up." />
       <button type="button" className="pourshut" aria-label="Close" onClick={() => box.current?.close()}><Icon d="M5 5l14 14M19 5L5 19" /></button>
       <div className="gfoot" ref={foot}><section className="gcard gcan" style={{ "--tint": k?.tint ?? "#ffc46a" } as object}>
         <h2>{k ? k.name : `${name}'s garden`}</h2>

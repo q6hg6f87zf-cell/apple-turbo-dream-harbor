@@ -12,7 +12,7 @@ import type { Move, Stage } from "../scene/mini.js";
 import { isPractice } from "./api";
 import { Icon, MiniPic, num, Sheet } from "./bits";
 import { Bloom } from "./Garden";
-import { sound, speak, type Mood, type Noise } from "./chirps";
+import { sound, speak, still, type Mood, type Noise } from "./chirps";
 import type { Engine } from "./engine";
 import { Lever } from "./fields";
 import { Finds, gearName, Loadout, Notches } from "./Gear";
@@ -22,8 +22,8 @@ import { MiniStage, Voice } from "./Workshop";
 
 type Do = (a: Act) => Promise<Gave | null>;
 /** What each place sounds like for a second, when he's standing in front of it. */
-const AIR: Record<string, Noise> = { peaks: "wind", pines: "birds", lake: "splash", village: "bells", farm: "birds", rail: "whoosh", fair: "bells", falls: "splash", desert: "wind", ghost: "wind", drivein: "crackle", salt: "whoosh", bayou: "splash", beach: "splash", harbour: "bells", reef: "splash", city: "ding", volcano: "crackle", clouds: "wind", dish: "ding", station: "whoosh", comet: "whoosh", farside: "bells", moon: "bells" };
-const hearPlace = (id: string) => sound(AIR[id] ?? "wind");
+const AIR: Record<string, Noise> = { peaks: "wind", pines: "birds", lake: "waves", village: "bells", farm: "birds", rail: "train", fair: "gramophone", falls: "falls", desert: "tumbleweed", ghost: "ghosttown", drivein: "popcorn", salt: "whoosh", bayou: "frog", beach: "waves", harbour: "buoy", reef: "bubbles", city: "disco", volcano: "rumble", clouds: "wind", dish: "signal", station: "ufo", comet: "comet", farside: "shimmer", moon: "shimmer" };
+const hearPlace = (id: string) => { still(); sound(AIR[id] ?? "wind"); };
 /** Him, packed, with whoever's riding. */
 export const packed = (mini: Mini, kit: Kit, pack: string, rider = "", grown = 1, lv = kit.lv ?? 1): Mini => ({ ...mini, kit: { ...kit, pack, home: true, lv }, ...(rider && { rider, grown }) });
 
@@ -223,7 +223,7 @@ export function Tricks({ mini, still }: { mini: Mini; still: boolean }) {
   return (
     <section className="stunts">
       <div className="ring2"><MiniStage mini={mini} still={still} onStage={(s) => { stage.current = s; }} /><Voice /></div>
-      <div className="chips">{MOVES.map(([m, name]) => <button key={m} onClick={() => { if (m === "nap") void stage.current?.wear({ ...mini, eyes: "sleepy" }).then(() => { stage.current?.act("nap"); setTimeout(() => void stage.current?.wear(mini), 4300); }); else stage.current?.act(m); speak(SAYS[m]); if (m === "hop" || m === "flip") sound("boing"); if (m === "zoom") sound("whoosh"); buzz(10); }}>{name}</button>)}</div>
+      <div className="chips">{MOVES.map(([m, name]) => <button key={m} onClick={() => { if (m === "nap") void stage.current?.wear({ ...mini, eyes: "sleepy" }).then(() => { stage.current?.act("nap"); setTimeout(() => void stage.current?.wear(mini), 4300); }); else stage.current?.act(m); speak(SAYS[m]); if (m === "hop" || m === "flip") sound("hop"); if (m === "zoom") sound("whoosh"); buzz(10); }}>{name}</button>)}</div>
     </section>
   );
 }

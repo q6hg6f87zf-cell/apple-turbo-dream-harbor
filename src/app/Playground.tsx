@@ -11,7 +11,7 @@ import { placeName } from "../lib/home/trips";
 import type { Playground as World, Told } from "../scene/play.js";
 import { change, isPractice, oops } from "./api";
 import { EYE, Gazing, Icon, MiniPic, PetPic } from "./bits";
-import { arm, sound, speak, wake, type Mood } from "./chirps";
+import { arm, sound, speak, still as shush, wake, type Mood } from "./chirps";
 import type { Engine } from "./engine";
 import { giveFile } from "./framing";
 import { tr } from "./lang";
@@ -63,7 +63,7 @@ export function Ground({ who, look, herd, kin, glow, visitors, pals, habits, awa
         if (round < 3) { setState(""); setTimeout(() => !dead && setRound(round + 1), 400); } else setState("flat");
         return;
       }
-      if (e.hear) sound(e.hear);
+      if (e.hear) sound(e.hear, e.how);
       if (e.mood) {
         speak(e.mood);
         const p = puff.current;
@@ -85,7 +85,7 @@ export function Ground({ who, look, herd, kin, glow, visitors, pals, habits, awa
       setTimeout(rough.done, 4000);
       tell.current.onWorld?.(w);
     }).catch((e: unknown) => { console.error("[playground]", e); if (!dead) setState("flat"); });
-    return () => { dead = true; rough.done(); world.current?.dispose(); world.current = null; tell.current.onWorld?.(null); };
+    return () => { dead = true; shush(); rough.done(); world.current?.dispose(); world.current = null; tell.current.onWorld?.(null); };
     // Once, unless the phone drops it. Everything after that is a change to the same place.
   }, [round]); // eslint-disable-line react-hooks/exhaustive-deps
   const all = JSON.stringify([look.sky, look.porch, look.clock, look.things, look.home, look.mini, herd, kin, visitors, pals, habits, away, glow]);
@@ -230,7 +230,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
     ask((w) => { if (r.do === "tell") w.tell(r.id); else if (r.do === "habit") w.habit(r.id || undefined); else w[r.do](r.id); });
     setText("");
   };
-  const snap = async () => { await world?.pose(); const b = await world?.shot(); if (b) { sound("pop"); setPhoto(b); } };
+  const snap = async () => { await world?.pose(); const b = await world?.shot(); if (b) { sound("shutter"); setPhoto(b); } };
 
   // ---- building ----
   const setHouse = useCallback((c: Partial<House>) => set({ home: { ...latest.current.home, ...c } }), [set]);
@@ -277,7 +277,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
           <div className="tools" role="group" aria-label="Furniture">
             <button aria-label={look.home.items[held].w ? "The wall to the left" : "Turn left"} onClick={() => world?.nudge(look.home.items[held].w ? -1 : 45)}><Icon d="M8 5L4 9l4 4M4 9h9a6 6 0 0 1 0 12H9" /></button>
             <button aria-label={look.home.items[held].w ? "The wall to the right" : "Turn right"} onClick={() => world?.nudge(look.home.items[held].w ? 1 : -45)}><Icon d="M16 5l4 4-4 4M20 9h-9a6 6 0 0 0 0 12h4" /></button>
-            {look.home.items[held].k !== "trunk" && <button className="bad" aria-label="Put it away" onClick={() => { const items = look.home.items.filter((_, i) => i !== held); hold(-1); setHouse({ items }); sound("thud"); }}><Icon d="M5 7h14M9.500 7V4.500h5V7M7 7l1 13h8l1-13" /></button>}
+            {look.home.items[held].k !== "trunk" && <button className="bad" aria-label="Put it away" onClick={() => { const items = look.home.items.filter((_, i) => i !== held); hold(-1); setHouse({ items }); sound("fold"); }}><Icon d="M5 7h14M9.500 7V4.500h5V7M7 7l1 13h8l1-13" /></button>}
           </div>
         )}
         {(mode === "out" || (mode === "in" && held < 0)) && <p className="hint" role="status">{{ "": mode === "out" ? "Drag to look round it." : "Tap a piece to pick it up. Drag anywhere else to look round.", saving: "Saving.", saved: "Saved.", stuck: "That didn't save. Change anything to try again." }[state]}</p>}

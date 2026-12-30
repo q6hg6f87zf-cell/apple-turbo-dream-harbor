@@ -72,7 +72,7 @@ export function Roam({ mini, bag, hidden, edit, still, live, calls, act, pour, t
           lifted: () => { setCard(null); speak("wow"); },
           dropped: () => speak("giggle"),
           caught: async () => Boolean(await at.current.act({ do: "speck" })),
-          noise: (n) => { if (n === "eat") { sound("ding"); speak("happy"); } else if (n === "live") speak("wow"); },
+          noise: (n) => { if (n === "eat") { sound("crunch"); speak("happy"); } else if (n === "live") speak("wow"); },
         });
         if (dead) return mine.dispose();
         loose.current = mine;

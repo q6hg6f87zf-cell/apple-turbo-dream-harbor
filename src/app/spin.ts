@@ -1,4 +1,5 @@
 import { BEAT, wheelBeat, type Deal, type Entry, type Result } from "../lib/home/draws";
+import type { Noise, Play } from "./foley";
 
 /** The three shows. The winner's already been picked on the server; these only ever act it out. */
 export type Show = { stop(): void; /** Straight to the end. */ skip(): void };
@@ -33,25 +34,13 @@ function fit(c: HTMLCanvasElement) {
   return [w, h, k] as const;
 }
 let ears: AudioContext | null = null;
-/** A wooden tick, or a pop. Quiet, and only after a tap has let sound start. */
-export function tick(f = 1200, loud = 0.05, long = 0.03) {
-  if (quiet) return;
-  try {
-    ears ??= new AudioContext();
-    const o = ears.createOscillator();
-    const g = ears.createGain();
-    const t = ears.currentTime;
-    o.type = "triangle";
-    o.frequency.setValueAtTime(f, t);
-    o.frequency.exponentialRampToValueAtTime(f * 0.5, t + long);
-    g.gain.setValueAtTime(loud, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + long);
-    o.connect(g).connect(ears.destination);
-    o.start(t);
-    o.stop(t + long + 0.01);
-  } catch { /* Silent is fine. */ }
+let play: Play | null = null;
+/** Pegs going past, balls dropping, and what happens at the end. Only after a tap has let sound start. */
+function hear(kind: Noise, n?: number, loud = 1) {
+  if (quiet || !play) return;
+  try { play(kind, n, loud); } catch { /* Silent is fine. */ }
 }
-export const wake = () => { try { ears ??= new AudioContext(); void ears.resume(); } catch { /* No sound here. */ } };
+export const wake = () => { try { ears ??= new AudioContext(); void ears.resume(); if (!play) void import("./foley").then((m) => { if (ears) play ??= m.player(ears, ears.destination); }, () => undefined); } catch { /* No sound here. */ } };
 
 type Slice = { name: string; tickets: number; c: string };
 const dark = (hex: string) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) < 150; };
@@ -149,11 +138,11 @@ export function wheel(c: HTMLCanvasElement, deal: Deal, res: Result, knockout: b
       t += d / long;
       left -= d;
       turn = from + (to - from) * ease(Math.min(1, t));
-      if (i >= quick || each > 0.05) { const name = under(); if (name !== was) { was = name; tick(900 + Math.random() * 300, 0.035); if (i >= quick) line = [name]; } }
+      if (i >= quick || each > 0.05) { const name = under(); if (name !== was) { was = name; hear("peg", Math.random(), 0.8); if (i >= quick) line = [name]; } }
       if (t < 1 - 1e-9) continue;
       const name = steps[i];
       line = [knockout ? (pot.find((p) => p.name === name)!.tickets > 1 ? "Loses one entry" : "Out") : "Winner", name];
-      tick(knockout ? 300 : 700, 0.09, 0.16);
+      if (i === steps.length - 1) hear("win"); else hear(knockout ? "thud" : "ding");
       if (i < quick) next();
       else hold = i === steps.length - 1 ? beat.last : beat.hold;
     }
@@ -256,7 +245,7 @@ export function balls(c: HTMLCanvasElement, deal: Deal, res: Result, { clock, on
     for (const b of set) if (b.out && b.out < 1) b.out = Math.min(1, b.out + dt * 1.3);
     if (wait > 0) {
       wait -= dt;
-      if (!told && wait < BEAT.hold - 0.8) { told = true; onSay(name ? "Winner" : "Nobody left holds those. The balls go back in.", name ?? undefined); if (name) tick(1100, 0.1, 0.3); }
+      if (!told && wait < BEAT.hold - 0.8) { told = true; onSay(name ? "Winner" : "Nobody left holds those. The balls go back in.", name ?? undefined); hear(name ? "win" : "thud"); }
       if (wait > 0) return;
       if (d >= draws.length - 1) return end();
       d += 1;
@@ -273,7 +262,7 @@ export function balls(c: HTMLCanvasElement, deal: Deal, res: Result, { clock, on
     const b = set.find((q) => q.n === draws[d].nums[got])!;
     b.out = 0.001;
     got += 1;
-    tick(500 + got * 160, 0.09, 0.12);
+    hear("count", got);
     const so = draws[d].nums.slice(0, got);
     onSay(so.join("  "));
     onCall?.(d, so);

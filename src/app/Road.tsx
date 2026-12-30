@@ -44,7 +44,7 @@ export function Road({ bag, all, to, mini, kit, pick }: { bag: Bag; /** The boss
   const next = nextStop(been);
   const got = leg.places.filter((p) => (been[p] ?? 0) >= STORY).length;
   const shut = !openTo(leg.places[0], been, all);
-  const turn = (k: number) => { setN(k); setTold(""); sound("pop"); };
+  const turn = (k: number) => { setN(k); setTold(""); sound("page"); };
   const tap = (id: string) => {
     if (openTo(id, been, all)) { setTold(""); return pick(id); }
     sound("thud");
