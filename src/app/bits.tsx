@@ -49,7 +49,8 @@ export function MiniPic({ mini, kind = "face", px = 176, className = "" }: { min
     let old = false;
     let mine: Shot | null = null;
     const take = () => { mine = shot(JSON.parse(key) as Mini, kind, px); mine.pic.then((u) => !old && setSrc(u), () => !old && setSrc("/icons/you.webp")); };
-    const see = new IntersectionObserver(([hit]) => { if (hit.isIntersecting) { see.disconnect(); take(); } }, { rootMargin: "200px" });
+    // More than one notice can come at once, and the last of them is the one that's true. Reading only the first left a face blank for good.
+    const see = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { see.disconnect(); take(); } }, { rootMargin: "200px" });
     if (el.current) see.observe(el.current);
     return () => { old = true; if (mine) mine.wants -= 1; see.disconnect(); };
   }, [key, kind, px]);
@@ -65,8 +66,8 @@ export function useShot(key: string, take: (m: typeof import("../scene/mini.js")
     let old = false;
     let mine: Shot | null = null;
     setSrc("");
-    const see = new IntersectionObserver(([hit]) => {
-      if (!hit.isIntersecting) return;
+    const see = new IntersectionObserver((e) => {
+      if (!e.some((x) => x.isIntersecting)) return;
       see.disconnect();
       let s = shots.get(key);
       if (!s) { const made: Shot = { wants: 0, pic: Promise.resolve("") }; made.pic = import("../scene/mini.js").then((m) => how.current(m, () => made.wants > 0)); made.pic.catch(() => shots.delete(key)); shots.set(key, made); s = made; }

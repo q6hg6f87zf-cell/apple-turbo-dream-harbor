@@ -80,8 +80,8 @@ export function MoonArt({ phase, seed }: { phase: Phase; seed: string }) {
   useEffect(() => {
     const el = c.current;
     if (!el) return;
-    const see = new IntersectionObserver(([hit]) => {
-      if (!hit.isIntersecting) return;
+    const see = new IntersectionObserver((e) => {
+      if (!e.some((x) => x.isIntersecting)) return;
       see.disconnect();
       void drawMoonCard(el, phase, seed);
     }, { rootMargin: "300px" });

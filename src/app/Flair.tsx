@@ -69,7 +69,7 @@ export function Air({ fx, few }: { fx: string; few?: boolean }) {
     let last = 0;
     let seen = true;
     const go = (now: number) => { raf = requestAnimationFrame(go); if (!seen || document.hidden || now - last < 31) return; last = now; paint(now / 1000); };
-    const eye = new IntersectionObserver(([e]) => { seen = e.isIntersecting; });
+    const eye = new IntersectionObserver((e) => { seen = e.at(-1)!.isIntersecting; });
     eye.observe(c);
     raf = requestAnimationFrame(go);
     return () => { cancelAnimationFrame(raf); watch.disconnect(); eye.disconnect(); };
