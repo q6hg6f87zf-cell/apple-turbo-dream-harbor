@@ -176,9 +176,12 @@ To add something to wear: a line in `GOODS` (`src/lib/home/goods.ts`) with what 
 - **The server decides.** `saveLook()` takes off anything the member hasn't earned. An arcade score needs a game that was started here, once, and enough time to have got it.
 - **Egg drops** open 20 minutes into a LIVE and every hour after, worked out from the start time, so nothing has to run. Brent can open one from his desk.
 - **Nothing is sold for money, ever**, and the odds are shown. Keep both. Brent's PayPal (`Support.tsx`, in Settings and Help) is a gift link that leaves the site. It must never be tied to dust, points or odds.
-- **The Store** (`src/app/Store.tsx`) is the only place anything's bought, apart from eggs, which Moon Club sells too. `SHELVES` says which slot is on which shelf; `store.test.ts` fails if a slot in `goods.ts` isn't on one. Other screens show what's owned (`mine()` in `till.tsx`) and end with `<More>`, which opens the same Store as a sheet at the right shelf and hands the pick straight back.
+- **The Store** (`src/app/Store.tsx`) is the only place anything's bought, apart from eggs, which Moon Club sells too. The front page is a shop window; behind it are four doors. `lib/home/aisles.ts` says which slot is behind which door, and `store.test.ts` fails if a slot in `goods.ts` isn't behind one. Which page they're on is in `history.state.shop`, so Back and the edge swipe work. `go("store:house:castle")` opens it at one thing.
+- **Trying it on** (`src/app/TryOn.tsx`): Georgie wears it on his own turntable, `scene/tryout.js` puts it in their real yard, house or room (the same island, house and furniture code as the playground, on its own canvas), and boards, cards, pages and wallpapers use the real ones too. `piece()` and `spot()` say where it's standing, so putting it there for real puts it in the same place. Nothing's saved until they say so. Other screens show what's owned (`mine()` in `till.tsx`) and end with `<More>`, which opens the same page over the top at the right shelf and hands the pick straight back.
+- **Prices** come from `priceOf()` in `lib/home/shop.ts` and nowhere else. The browser shows it and the server charges it. Today's pick is worked out from the date and what somebody owns; `bag.picked` remembers the one they took home, which is what stops a second one that day. `settings.goal` is what they're saving for, and it's private.
+- **Shelf pictures** are files: `public/store` for what Georgie wears and carries, `public/house` and `public/things` for the rest, taken with `scripts/store-pics.js`. After changing how something looks, take its picture again. `wares.tsx` has one place (`Art`) that knows where each one is.
 - `src/scene/shelf.js` builds one item by itself out of the real parts (`bench` in `mini.js`, `things.js`, `packs.js`, `plot.js`), for a still on the shelf and for the turning display. Flat things are painted by the code that paints the real ones and turned in CSS. Only one display runs at a time.
-- The owner has everything, so the Store has a tick box to see it as a member does.
+- The owner has everything, so the Store shows him what a member would see (`asSeen`), prices and all, and still lets him put anything on.
 
 ## The arcade
 
@@ -250,7 +253,7 @@ People can turn up in a LIVE without a TikTok number, mostly private accounts. `
 
 ## Looking around, and looking closer
 
-`gaze.js` stands you in the middle of the playground or the garden and lets you look anywhere, with the shared night sky (`NIGHTS`) and high cloud (`HIGH`) both places use. `hands.js` is one finger to turn, two to pinch and push, for anything being looked at. The Store's close-up is the same display given the whole screen: 3D things zoom the camera, flat ones are drawn again at that size so they stay sharp.
+`gaze.js` stands you in the middle of the playground or the garden and lets you look anywhere, with the shared night sky (`NIGHTS`) and high cloud (`HIGH`) both places use. `hands.js` is one finger to turn, two to pinch and push, for anything being looked at. The Store's close-up (`Closer` in `wares.tsx`) gives one thing the whole screen: 3D things zoom the camera, flat ones are drawn again at that size so they stay sharp.
 
 ## Soul and memory
 

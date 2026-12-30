@@ -9,14 +9,12 @@ import { between, hourNow, lightAt, NIGHT, newLight, PACE } from '../lib/home/ho
 import { deepOf, makeHome } from './home3d.js';
 import { HX, HZ, LOT } from './house-size.js';
 import { ground, housed, makePlot, rim, shining, turn } from './plot.js';
-import { thing, THING } from './things.js';
+import { GLOW, thing, THING } from './things.js';
 import { ready, warm } from './warm.js';
 import { whichHabit } from '../lib/home/habits';
 
 const TAU = PI * 2, V = (x, y, z) => new T.Vector3(x, y, z), mix = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), any = (a) => a[Math.floor(Math.random() * a.length)], rnd = (a, b) => a + Math.random() * (b - a);
 const near = (a, b) => ((b - a + PI) % TAU + TAU) % TAU - PI, ease = (k) => k * k * (3 - 2 * k), far2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-/** Things that give off light, how much, and how it behaves. */
-const GLOW = { firepit: ['#ff8a3a', 9, 'fire', .7], lantern: ['#ffc46a', 4, 'soft', .5], pumpkin: ['#ffa83a', 3.4, 'fire', .4], moonlamp: ['#ffe2a0', 6, 'soft', 1], mushrooms: ['#7affd8', 3.4, 'breathe', .5], tent: ['#ffb45a', 4, 'soft', .5], xmastree: ['#ffb08a', 4, 'soft', 1], arcade: ['#9a6aff', 4, 'screen', .9], disco: ['#ff7ae0', 5, 'party', 1.6], ufo: ['#7affc8', 5, 'breathe', .6], radio: ['#ffd08a', 2, 'soft', .4] };
 /** A look the server knows about, as one line, so nothing's rebuilt that didn't change. */
 const same = (o) => JSON.stringify(o);
 

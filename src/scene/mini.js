@@ -201,7 +201,8 @@ export async function makeStage(canvas, look, { calm = false, tapped, rest = -.3
     async wear(next) { const q = ++queue, m = await makeMini(next); if (dead || q !== queue) return m.dispose(); scene.remove(mini.root); mini.dispose(); mini = m; scene.add(m.root); reach(next); },
     /** Shows him from all round, once, and ends up facing you. */
     round() { turn = 6.5; },
-    act: (k) => mini.act(k), turn: (y) => { yaw = y; spin = 0; }, setStill(on) { still = on || calm; },
+    /** Which way he stands from now on, so there's something to see of what's on his back. */
+    stand(y) { rest = y; turn = 0; }, act: (k) => mini.act(k), turn: (y) => { yaw = y; spin = 0; }, setStill(on) { still = on || calm; },
     dispose() { dead = true; cancelAnimationFrame(raf); off.abort(); mini.dispose(); scene.environment?.dispose(); gl.dispose(); gl.forceContextLoss(); },
   };
 }

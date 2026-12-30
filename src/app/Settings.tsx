@@ -16,7 +16,7 @@ import { pinNext } from "./WorldBits";
 
 export const WIDGET_NAME: Record<Widget, [string, string]> = {
   today: ["Today", "Dust, eggs and what's waiting"], fire: ["Campfire", "The last thing somebody said"], next: ["Coming up", "The next birthday or event"],
-  rank: ["Your spot", "Where you are in the Standings"], live: ["On the air", "Who's LIVE right now"], stars: ["Tonight's moon", "And your sign"],
+  rank: ["Your spot", "Where you are in the Standings"], live: ["On the air", "Who's LIVE right now"], stars: ["Tonight's moon", "And your sign"], goal: ["Saving up", "What you're saving for in the Store"],
 };
 export function WidgetPicker({ on, set }: { on: Widget[]; set(w: Widget[]): void }) {
   return <div className="wpick">{WIDGETS.map((w) => <Lever key={w} on={on.includes(w)} flip={(v) => set(v ? [...on, w] : on.filter((x) => x !== w))}><b>{WIDGET_NAME[w][0]}</b><small>{WIDGET_NAME[w][1]}</small></Lever>)}</div>;

@@ -24,6 +24,7 @@ const level = (x, z) => { if (!lot) return 1; const u = Math.max(0, Math.abs(x -
 /** Whether a spot's inside the house, or up against it from the outside. */
 export const housed = (x, z, r = 0) => Boolean(lot) && Math.abs(x - LOT.x) < HX + r && Math.abs(z - LOT.z) < HZ + r;
 export const setLot = (l) => { lot = l; bend = null; };
+export const lotNow = () => lot;
 /** The rim measured in steps the same length, so a fence keeps its posts evenly spaced out round the spur. */
 let bend = null;
 const along = (a) => { if (!lot) return a; const T2 = Math.PI * 2, N = 720; if (!bend) { bend = [0]; let px = rim(0), pz = 0; for (let i = 1; i <= N; i++) { const b = i / N * T2, q = rim(b), x = Math.cos(b) * q, z = Math.sin(b) * q; bend.push(bend[i - 1] + Math.hypot(x - px, z - pz)); px = x; pz = z; } } const t = ((a / T2) % 1 + 1) % 1, want = t * bend[N], turn = Math.floor(a / T2) * T2; let lo = 0, hi = N; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (bend[m] <= want) lo = m; else hi = m; } return turn + (lo + (want - bend[lo]) / ((bend[hi] - bend[lo]) || 1)) / N * T2; };

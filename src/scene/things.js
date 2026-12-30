@@ -93,3 +93,5 @@ export function thing(k) {
   return root;
 }
 export const KINDS = Object.keys(THING);
+/** Things that give off light, how much, and how it behaves. */
+export const GLOW = { firepit: ['#ff8a3a', 9, 'fire', .7], lantern: ['#ffc46a', 4, 'soft', .5], pumpkin: ['#ffa83a', 3.4, 'fire', .4], moonlamp: ['#ffe2a0', 6, 'soft', 1], mushrooms: ['#7affd8', 3.4, 'breathe', .5], tent: ['#ffb45a', 4, 'soft', .5], xmastree: ['#ffb08a', 4, 'soft', 1], arcade: ['#9a6aff', 4, 'screen', .9], disco: ['#ff7ae0', 5, 'party', 1.6], ufo: ['#7affc8', 5, 'breathe', .6], radio: ['#ffd08a', 2, 'soft', .4] };

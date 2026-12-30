@@ -46,7 +46,7 @@ import { AboutTyrone, You } from "./sections";
 import { Settings, WidgetPicker } from "./Settings";
 import { spotIn } from "./spot";
 import { Stars } from "./Stars";
-import { StorePage, StoreSheet } from "./Store";
+import { StorePage, StoreSheet, type Shop } from "./Store";
 import { Stories } from "./Stories";
 import { Studio } from "./Studio";
 import { StoreDoor, type OpenStore } from "./till";
@@ -173,7 +173,9 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     // Straight to his wardrobe, or along with somebody from Moon Club.
     const him = p === "dress" || p.startsWith("ride:");
     if (p.startsWith("ride:")) sendAlong(p.slice(5));
-    const to = him ? "mini" : readPlace(p === "style" ? "you" : p);
+    // Or to one thing in the Store: "store:house:castle".
+    const ware = p.startsWith("store:") ? p.slice(6) : "";
+    const to = him ? "mini" : ware ? "store" : readPlace(p === "style" ? "you" : p);
     if (!to || to === now.current) return;
     if (to === "home") {
       const n = depth();
@@ -182,7 +184,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       return show("home", true);
     }
     deep.current = depth() + 1;
-    history.pushState({ deep: deep.current, ...(p === "dress" && { him: "dress" }) }, "", `#${to}`);
+    history.pushState({ deep: deep.current, ...(p === "dress" && { him: "dress" }), ...(ware && { shop: { room: "try", at: ware } }) }, "", `#${to}`);
     show(to, false);
   }, [show]);
   /** Opens a fresh conversation with something already asked. */
@@ -365,7 +367,11 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   }, []);
 
   const look = home.look;
-  const till = (q: Purse) => ({ look, name, username: home.username, face: look.show === "photo" ? home.face : undefined, stats, bag: q.bag, act, buy, refresh, go, earn: () => { setClubTab("more"); go("club"); } });
+  const till = (q: Purse): Shop => ({
+    look, name, username: home.username, face: look.show === "photo" ? home.face : undefined, home, stats, bag: q.bag, still, act, buy, refresh, go, earn: () => { setClubTab("more"); go("club"); },
+    save: (goal) => { void change({ settings: { goal } }).then((r) => { if (r.ok) return refresh(); say("That didn't save. Try again in a moment, partner."); }); },
+    pinned: placed.widgets.includes("goal"), pin: (on) => setWidgets(on ? [...placed.widgets, "goal"] : placed.widgets.filter((w) => w !== "goal")),
+  });
   const inside = (p: Window["place"]) => {
     if (p.startsWith("@")) return <Page><PorchPage who={p.slice(1)} owner={home.owner} say={say} go={go} onSky={setSky}><AboutTyrone /></PorchPage></Page>;
     switch (p as App) {
@@ -387,7 +393,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       default:
     }
     if (!openPurse) return <Page><p className="soft" role="status">Turning out your pockets.</p></Page>;
-    if (p === "store") return <StorePage {...till(openPurse)} />;
+    if (p === "store") return <StorePage {...till(openPurse)} onHome={() => go("home")} back={depth() > 1 ? () => history.back() : undefined} onHelp={() => setAsk(spotIn("store"))} />;
     if (p === "club") return <MoonClub key={clubTab} purse={openPurse} act={act} look={look} start={clubTab} say={say} go={go} onPet={async (pet) => { const r = await change({ look: { ...look, pet } }); if (r.ok) say(pet ? "It's decided you're its person, partner." : "Back to the club it goes."); await refresh(); }} />;
     if (p === "cards") return <Studio look={look} name={name} birthday={home.profile.show.includes("birthday") && home.profile.birth.month ? home.profile.birth : null} stars={home.profile.show.includes("stars") ? home.stars : null} seed={home.starKey ?? home.username} standing={home.standing} stats={stats} onSaved={refresh} say={say} go={go} />;
     if (p === "play") return <Playground look={look} bag={openPurse.bag} stats={stats} act={act} say={say} onSaved={refresh} still={still} go={go} pour={() => setPouring(true)} pouring={pouring} />;
@@ -431,7 +437,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
           {!live && !town?.draw && !novel && !penned && town?.door?.[0] && !met && <button className="drawnow atdoor" onClick={() => { setMet(true); go("play"); }}><MiniPic mini={town.door[0].mini} px={176} /><span><b>{`${town.door[0].name}'s Georgie`}</b><small>{town.door.length > 1 ? "Come over to play, and he's not the only one" : "Come over to play. He's in your playground."}</small></span><em>Go see</em></button>}
           {!live && !town?.draw && !novel && penned && openPurse && <button className="drawnow atdoor" onClick={() => setBook(true)}><DiaryCover mini={look.mini} /><span><b>Georgie's diary</b><small>He's got a new page to draw. He's waiting for you.</small></span><em>Open it</em></button>}
           <HomeGrid layout={placed} edit={edit} setEdit={setEdit} save={(l) => void keepLayout(l)} art={face} badge={badge} open={launch} onWidgets={() => setPicking(true)} onWallpaper={() => setLooks("home")} hidden={opened}
-            widgets={<Widgets on={placed.widgets} home={home} now={town} pulse={pulse} bag={purse?.bag ?? null} left={left} act={async (a, line) => { const g = await act(a); if (g) say(line, "cheer"); }} go={go} club={() => { setClubTab("more"); go("club"); }} />} />
+            widgets={<Widgets on={placed.widgets} home={home} now={town} pulse={pulse} bag={purse?.bag ?? null} left={left} stats={stats} act={async (a, line) => { const g = await act(a); if (g) say(line, "cheer"); }} go={go} club={() => { setClubTab("more"); go("club"); }} />} />
         </div>
       </main>
       <div id="shelf" data-icons={icons} style={{ "--tint": tint } as CSSProperties} />
@@ -445,7 +451,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       <div id="say" ref={bubble} hidden={!moonUp} role="status" aria-live="polite"><b /></div>
       {wins.map((w) => (
         <Win key={w.id} app={w.place.startsWith("@") ? "page" : w.place} title={w.place.startsWith("@") ? (w.place === `@${home.username}` ? "My page" : w.place === "@tyrone" ? "Tyrone's page" : w.place) : APPS[w.place as App]} icon={w.place.startsWith("@") ? undefined : w.place === "you" ? mine : art(w.place as App)} spot={() => spotOf(w.place)} come={w.come} leave={w.leave}
-          sky={w.place.startsWith("@") ? sky : undefined} clear={w.place === "tyrone"} own={w.place === "mini" && Boolean(openPurse)} onHome={() => go("home")} onBack={depth() > 1 ? () => history.back() : undefined} onHelp={w.place === "help" ? undefined : () => setAsk(w.place.startsWith("@") ? "page" : spotIn(w.place))} onDone={(gone) => done(w.id, gone)}>
+          sky={w.place.startsWith("@") ? sky : undefined} clear={w.place === "tyrone"} own={(w.place === "mini" || w.place === "store") && Boolean(openPurse)} onHome={() => go("home")} onBack={depth() > 1 ? () => history.back() : undefined} onHelp={w.place === "help" ? undefined : () => setAsk(w.place.startsWith("@") ? "page" : spotIn(w.place))} onDone={(gone) => done(w.id, gone)}>
           {inside(w.place)}
         </Win>
       ))}
@@ -454,7 +460,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
         : waits && (place !== "home" || later) && !pouring && place !== "arcade" && <PresentWaiting open={() => setGift(waits)} />}
       {toast && <div className="toast" key={toast.id} role="status"><img src="/icons/tyrone.webp" alt="" /><b>{toast.line}</b></div>}
       {looks && <Looks at={looks} close={() => setLooks("")} settings={home.settings} look={look} owner={home.owner} name={name} stats={stats} spot={home.spot} still={still} art={face} refresh={refresh} toStore={(use) => openStore("backdrop", use)} go={go} camp={camp} campChanged={() => setCamped((n) => n + 1)} />}
-      {shelf && openPurse && <StoreSheet {...till(openPurse)} at={shelf.slot} use={shelf.use} close={() => setShelf(null)} />}
+      {shelf && openPurse && <StoreSheet {...till(openPurse)} at={shelf.slot} use={shelf.use} close={() => setShelf(null)} onHelp={() => { setShelf(null); setAsk("store.try"); }} />}
     </div>
     </StoreDoor.Provider>
   );
