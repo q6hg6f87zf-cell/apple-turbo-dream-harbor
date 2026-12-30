@@ -6,17 +6,21 @@ import { deepOf, makeHome } from './home3d.js';
 import { hands } from './hands.js';
 import { HX, HZ, LOT } from './house-size.js';
 import { halo, me, PI, T, scrap } from './kit.js';
+import { makeLines } from './lines.js';
 import { light, makeMini, U as MT } from './mini.js';
-import { ground, housed, lotNow, makePlot, setLot, shining, turn } from './plot.js';
+import { ground, housed, lotNow, makePlot, rim, setLot, shining, turn } from './plot.js';
 import { GLOW, thing, THING } from './things.js';
 import { warm } from './warm.js';
 import { between, lightAt, newLight } from '../lib/home/hours';
 import { fitOf, freeSpot } from '../lib/home/house';
+import { hum, stonesOn } from '../lib/home/land';
 
 const V = (...a) => new T.Vector3(...a), mix = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), near = (a, b) => ((b - a + PI) % (PI * 2) + PI * 2) % (PI * 2) - PI;
 export const WITHIN = ['wallpaper', 'dado', 'floor', 'ceiling', 'drape'], WITHOUT = ['house', 'siding', 'roof', 'door', 'window', 'sill', 'stoop', 'topper', 'glow'];
 /** Weather that's only worth looking at after dark. */
 const DARK = ['fireflies', 'meteors', 'embers', 'confetti'];
+/** Paths that light up. */
+const LIT = ['festoon', 'glow'];
 /** Where to stand for each part of the outside: which way round, how high up, how far back, and what to look at (across, up, out from the middle). */
 const STAND = { siding: [.5, .16, 8.4, .3, 1, .6], roof: [.62, .46, 10, .2, 2, 0], door: [.24, .1, 6, 0, .95, HZ], window: [.42, .1, 6, .9, 1.05, HZ], sill: [.36, .12, 5, 1.1, .8, HZ], stoop: [.36, .15, 8.4, 0, 1, HZ + .4], topper: [.5, .2, 7.6, .3, 2.9, 0], glow: [.4, .13, 10.4, 0, 1.3, .8] };
 /** The same for the inside. */
@@ -34,7 +38,7 @@ export async function makeTryout(canvas, { tag = null, calm = false, easy = fals
   const key = new T.DirectionalLight('#fff', 1.75); key.castShadow = true; key.shadow.mapSize.set(easy ? 512 : 1024, easy ? 512 : 1024); Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 26 }); key.shadow.normalBias = .035; key.shadow.radius = 3;
   const back = new T.DirectionalLight('#9ab8ff', 1.5); back.position.set(6, 5, -8); const face = new T.PointLight('#ffe6c8', 1.6, 5, 1.6); scene.add(key, key.target, back, face);
   const lamps = [0, 1, 2].map(() => { const p = new T.PointLight('#fff', 0, 6.5, 1.5); scene.add(p); return p; });
-  let wearing = null; const plot = makePlot(scene, U), nest = makeHome(scene, { look: () => wearing }), L = newLight();
+  let wearing = null; const plot = makePlot(scene, U), nest = makeHome(scene, { look: () => wearing }), lines = makeLines(scene, U, { easy }), L = newLight(); let linesWas = '', sung = 0;
 
   let dead = false, raf = 0, t = 0, last = 0, still = calm, ratio = Math.min(easy ? 1.25 : 2, devicePixelRatio || 1), slow = 0, W = 1, H = 1, count = 0, every = easy ? 2 : 1, no = 0, begun = false, mode = 'yard', hour = 10, wantHour = 10, air = 'clear', lit = 1, propLit = -1, shine = [], him = null, himLook = '', worn = '', props = [], propsWas = '', fresh = null, tried = null, grown = 1, bad = 0;
   const g = { x: 0, z: 1, y: 0, yaw: 0, to: 0 }, eye = { yaw: .3, pitch: .3, dist: 6, x: 0, y: .5, z: 0 }, want = { ...eye }, turnBy = { yaw: 0, pitch: 0, vy: 0, zoom: 1 }; let held = false, posn = null;
@@ -52,9 +56,25 @@ export async function makeTryout(canvas, { tag = null, calm = false, easy = fals
   }
 
   // ---- what's in it ----
-  const put = (q) => { const o = thing(q.k); if (!o) return null; const p = { k: q.k, o, s: q.s ?? 1 }; o.scale.setScalar(p.s); o.rotation.y = (q.r ?? 0) * PI / 180; o.position.set(q.x, ground(q.x, q.z), q.z); scene.add(o); return p; };
+  const put = (q) => { const o = thing(q.k, q.c); if (!o) return null; const p = { k: q.k, o, s: q.s ?? 1 }; o.scale.setScalar(p.s); o.rotation.y = (q.r ?? 0) * PI / 180; o.position.set(q.x, ground(q.x, q.z), q.z); scene.add(o); return p; };
   /** A bit of grass near the front with nothing on it, big enough for this. */
   function clearing(r, taken) { for (const [x, z] of [[0, 1.6], [.7, 2], [-.8, 2], [0, 2.8], [1.5, 1.2], [-1.6, 1.2], [1.6, 2.7], [-1.7, 2.7], [0, .4], [2.6, 1.4], [-2.6, 1.4], [0, -1]]) if (Math.hypot(x, z) + r < 5 && !housed(x, z, r + .2) && !taken.some(q => Math.hypot(q.x - x, q.z - z) < r + (THING[q.k]?.r ?? .4) * (q.s ?? 1) + .1)) return { x, z }; return null; }
+  /** One of each path, drawn by somebody who knew what they were doing, wherever it runs into the least of what's already there. */
+  function sketch(k, taken, drawn) {
+    const loop = k === 'track', runs = []; for (let i = 0; i < 24; i++) {
+      const a = i / 24 * PI * 2, c = Math.cos(a), s = Math.sin(a), p = [];
+      if (k === 'creek') { if (s < -.1) continue; const e = rim(a) * 1.01; for (const [d, w] of [[.16, .1], [.34, .75], [.52, -.5], [.72, .45], [.88, 0], [1, 0]]) p.push(c * e * d - s * w, s * e * d + c * w); }
+      else for (const [x, z] of [[0, 1.7], [-1.8, 1.6], [1.8, 1.6]]) { const q = []; if (loop) for (let j = 0; j <= 14; j++) { const b = a + j / 14 * PI * 2, r = 2.05 + .3 * Math.sin(b * 2 + 1); q.push(x + Math.cos(b) * r * 1.15, z + 1 + Math.sin(b) * r * .85); } else for (const [u, v] of [[-2.5, .5], [-1.3, -.45], [0, .1], [1.2, .6], [2.5, -.3]]) q.push(x + u * c - v * s, z + u * s + v * c); runs.push(q); }
+      if (p.length) runs.push(p);
+    }
+    const cost = (p) => { let n = 0; for (let i = 0; i < p.length - 2; i += 2) for (let j = 0; j < 4; j++) { const x = mix(p[i], p[i + 2], j / 4), z = mix(p[i + 1], p[i + 3], j / 4), r = Math.hypot(x, z) / rim(Math.atan2(z, x)); if (housed(x, z, .55)) n += 6; if (k !== 'creek' && r > .86) n += 6; if (z < -2.6) n += 2; for (const q of taken) if (Math.hypot(q.x - x, q.z - z) < (THING[q.k]?.r ?? .4) * (q.s ?? 1) + .35) n += 2; for (const l of drawn) for (let m = 0; m < l.p.length; m += 2) if (Math.hypot(l.p[m] - x, l.p[m + 1] - z) < .7) n += 1; } return n; };
+    let best = runs[0], least = 1e9; for (const p of runs) { const n = cost(p); if (n < least) { least = n; best = p; } } const p = best.map(v => Math.round(v * 100) / 100); return { k, p, ...(k === 'chime' && { n: hum(stonesOn(p), 3) }) };
+  }
+  /** The same as in the playground: the hills go up, the paths go over them, and everything stands on top. */
+  function settle(all) {
+    plot.lay(null); plot.mold(props.filter(p => p.k === 'hill').map(p => [p.o.position.x, p.o.position.z, THING.hill.r * p.s, THING.hill.h * p.s])); lines.set(all); plot.lay(lines.over); plot.mow(lines.bare); for (const p of props) p.o.position.y = ground(p.o.position.x, p.o.position.z);
+  }
+
   /** Somewhere for him to stand beside it, where he isn't in the way of it. */
   function beside(x, z, r, inn) {
     const s = Math.sin(want.yaw), c = Math.cos(want.yaw); let best = null, far = 9;
@@ -74,6 +94,7 @@ export async function makeTryout(canvas, { tag = null, calm = false, easy = fals
     const mine = (look.things ?? []).filter(q => THING[q.k]), spot = slot === 'prop' && k ? clearing(THING[k]?.r ?? .4, mine) : null, out = mine.concat(slot === 'prop' && k ? [{ k, r: 0, s: 1, ...(spot ?? { x: 0, z: 1.6 }), new: true }] : []), key2 = JSON.stringify([out, porch.place, lot]);
     if (key2 !== propsWas) { propsWas = key2; for (const p of props) { scene.remove(p.o); scrap(p.o); } props = []; fresh = null; for (const q of out) { if (!spot && slot === 'prop' && k && !q.new && Math.hypot(q.x, q.z - 1.6) < 1) continue; const p = put(q); if (p) { props.push(p); if (q.new) fresh = p; } } shine = props.map(p => shining(p.o)); propLit = -1; }
     if (slot !== 'prop' || !k) fresh = null;
+    const had = look.lines ?? [], path = slot === 'line' && k ? sketch(k, mine, had) : null, all = path ? [...had, path] : had, key3 = key2 + JSON.stringify(all); plot.claim(); if (key3 !== linesWas) { linesWas = key3; settle(all); }
     if (himLook !== JSON.stringify(look.mini)) { himLook = JSON.stringify(look.mini); const m = await makeMini(look.mini); if (gone()) { himLook = ''; m.dispose(); return false; } if (him) { scene.remove(him.root); him.dispose(); } him = m; m.root.traverse(o => { if (o.isMesh && !o.material.transparent && !o.material.isShaderMaterial) { o.castShadow = o.receiveShadow = true; } }); scene.add(m.root); }
 
     // ---- where to look from ----
@@ -84,8 +105,9 @@ export async function makeTryout(canvas, { tag = null, calm = false, easy = fals
     } else if (next === 'out') {
       wantHour = slot === 'glow' ? 21.4 : 16.6; if (slot === 'house' || !k) { const b = new T.Box3().setFromObject(nest.root), h = Math.min(7, b.max.y - LOT.y), w = b.max.x - b.min.x, d = b.max.z - b.min.z, y = .46, across = w * Math.cos(y) + d * Math.sin(y); Object.assign(want, { yaw: y, pitch: .15, x: (b.min.x + b.max.x) / 2, y: LOT.y + h * .44, z: (b.min.z + b.max.z) / 2, dist: 0, tall: h * 1.02 + .3, wide: across * .96, deep: (w * Math.sin(y) + d * Math.cos(y)) / 2 }); } else { Object.assign(want, mid(STAND[slot])); want.tall = 0; }
     } else if (fresh) { const q = THING[k], p = fresh.o.position; wantHour = GLOW[k] ? 20.2 : 10; tried = { p: fresh, top: q.h, r: q.r }; Object.assign(want, { yaw: .32, pitch: .17, x: p.x, y: p.y + Math.min(q.h, 2.2) * .5, z: p.z, dist: 0, tall: Math.max(q.h * 1.5, 1.7), wide: q.r * 2 + 2.3, deep: q.r }); }
+    else if (path) { const xs = path.p.filter((_, i) => i % 2 === 0), zs = path.p.filter((_, i) => i % 2), [a, b, c, d] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)], o = new T.Object3D(); wantHour = LIT.includes(k) ? 20.6 : 10; o.position.set((a + b) / 2, 0, (c + d) / 2); o.position.y = ground(o.position.x, o.position.z); /* It's on the ground, so there's no ring round it, only the price over the middle. */ tried = { p: { o, k, s: 1 }, top: k === 'festoon' ? 1.7 : .7, r: .5, wall: true }; Object.assign(want, { yaw: .3, pitch: .5, x: o.position.x, y: o.position.y, z: o.position.z, dist: 0, tall: (d - c) * .62 + 1.6, wide: b - a + 1.4, deep: (d - c) / 2 }); }
     else { wantHour = slot === 'border' ? 19.4 : slot === 'air' && DARK.includes(porch.air) ? 21.6 : 10; Object.assign(want, slot === 'border' ? { yaw: .34, pitch: .24, dist: 9.6, x: 0, y: .3, z: 1.6, tall: 0 } : { yaw: .18, pitch: .13, dist: 11.4, x: 0, y: 1.5, z: 0, tall: 0 }); }
-    if (next === 'in' || (next === 'yard' && !fresh)) want.tall = 0;
+    if (next === 'in' || (next === 'yard' && !fresh && !path)) want.tall = 0;
     if (moved) { Object.assign(turnBy, { yaw: 0, pitch: 0, vy: 0 }); hour = wantHour; } turnBy.zoom = 1; if (tried) { grown = calm ? 1 : 0; }
    
     // He comes over to see.
@@ -114,7 +136,8 @@ export async function makeTryout(canvas, { tag = null, calm = false, easy = fals
     const s = size(); if (!s) return; gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = s.fresh || grown < 1 || ++count % every === 0; try { draw(dt); } catch (e) { if (!bad++) { console.error('[tryout]', e); broke(e); } }
   }
   function draw(dt) {
-    if (!still) t += dt; U.t.value = MT.t.value = t; daylight(calm ? 0 : dt); const y = place(calm ? 1 : dt); nest.step(t, calm ? 1 : dt, lit, y); lampsOn(); plot.step(t, lit); for (const p of props) { const q = p.o.userData.part('water'); if (q) q.material.uniforms.t.value = t; if (p.k === 'disco') p.o.userData.body.rotation.y = t * .7; }
+    plot.claim(); if (!still) t += dt; U.t.value = MT.t.value = t; daylight(calm ? 0 : dt); const y = place(calm ? 1 : dt); nest.step(t, calm ? 1 : dt, lit, y); lampsOn(); plot.step(t, lit); for (const p of props) { const q = p.o.userData.part('water'); if (q) q.material.uniforms.t.value = t; if (p.k === 'disco') p.o.userData.body.rotation.y = t * .7; }
+    if (lines.stones.length && !still && t - sung > .34) { sung = t; const s = lines.stones[Math.floor(t / .34) % (lines.stones.length + 4)]; if (s) lines.ring(s); } lines.step(t, dt, lit, 0);
     // It drops in with a bit of a bounce.
     if (tried && grown < 1) { grown = Math.min(1, grown + dt / .55); const u = grown, e = u < 1 ? 1 + Math.pow(2, -9 * u) * Math.sin((u * 9 - .75) * 2.1) * -1 : 1, o = tried.q ? tried.q.o : tried.p.o; o.scale.setScalar(Math.max(.02, e) * (tried.p?.s ?? 1)); }
     if (him?.root.visible) { g.yaw += near(g.yaw, g.to + (held ? 0 : turnBy.yaw * .6)) * Math.min(1, dt * 4); him.root.position.set(g.x, mode === 'in' ? LOT.y : ground(g.x, g.z), g.z); him.root.rotation.y = g.yaw; him.step(t); const a = y; face.position.set(g.x + Math.sin(a) * 1.3, him.root.position.y + 1.25, g.z + Math.cos(a) * 1.3); face.intensity = 1.7 * (.24 + .8 * lit); U.gp.value.set(g.x, 0, g.z); } else face.intensity = 0;
@@ -131,6 +154,6 @@ export async function makeTryout(canvas, { tag = null, calm = false, easy = fals
     piece: () => (tried?.q ? { ...tried.q.p } : null), spot: () => (fresh ? { x: Math.round(fresh.o.position.x * 100) / 100, z: Math.round(fresh.o.position.z * 100) / 100 } : null),
     /** For testing: carry on for this many seconds without waiting for them. */
     run(secs) { for (let i = 0; i < secs * 30; i++) draw(1 / 30); }, peek: () => ({ mode, worn, begun, calls: gl.info.render.calls, tris: gl.info.render.triangles, him: him?.root.visible, hour }),
-    dispose() { if (dead) return; dead = true; cancelAnimationFrame(raf); off(); if (him) him.dispose(); for (const p of props) scrap(p.o); nest.dispose(); plot.dispose(); setLot(was); scene.environment?.dispose(); gl.dispose(); gl.forceContextLoss(); },
+    dispose() { if (dead) return; dead = true; cancelAnimationFrame(raf); off(); if (him) him.dispose(); for (const p of props) scrap(p.o); nest.dispose(); lines.dispose(); plot.dispose(); setLot(was); scene.environment?.dispose(); gl.dispose(); gl.forceContextLoss(); },
   };
 }

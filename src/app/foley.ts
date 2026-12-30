@@ -338,6 +338,16 @@ export const KIT = {
   /** Nobody breathing. n is seconds, and it gets quicker. */
   heartbeat: [-27, (n) => n + 0.4, (b, n) => { let t = 0.05; while (t < n) { for (const [d, v] of [[0, 1], [0.16, 0.7]]) { b.tone(t + d, 0.16, (u) => 62 + 50 * Math.exp(-u * 8), fade(4), 1.8 * v, 0.5); b.air(t + d, 0.05, 300, 0.7, fade(4), 0.9 * v); } t += 0.78 - 0.3 * (t / n); } b.air(0, n, (u) => 1200 + 2400 * u, 3, (u) => u * u, 0.12); }],
 
+  // ---- under his wheel ----
+  /** A singing stone. n is which one, do to do: a wooden bar with a bell in it, so a tune's a tune even on a phone. */
+  tune: [-25, 1.5, (b, n) => { const f = note(74 + [0, 2, 4, 5, 7, 9, 11, 12][Math.max(0, Math.min(7, Math.round(n)))]); b.hit(0, f, [[1, 0.95, 1], [3.93, 0.2, 0.3], [9.2, 0.07, 0.12]], 1, 0.001); b.hit(0.004, f * 2, GLASS, 0.16, 0.001); b.ring(0, f / 2, 0.5, 0.4); b.tap(0, 2100, 0.5, 0.005); }],
+  /** One board of a boardwalk, giving a bit. */
+  plank: [-36, 0.22, (b, n) => { const f = 190 + 90 * n; b.hit(0, f, WOOD, 1, 0.05); b.hit(0.028, f * 1.18, WOOD, 0.5, 0.05); b.tone(0, 0.08, (u) => 130 - 40 * u, fade(5), 0.7); b.tap(0, 1300, 0.3, 0.004); }],
+  /** Over the edge of one stone and onto the next. */
+  pebble: [-39, 0.14, (b, n) => { rock(b, 0, 0.45 + n * 0.35, 0.5); b.tone(0, 0.05, (u) => 150 - 40 * u, fade(5), 0.5); }],
+  /** Rubber letting go. 0 long, 1 a squeak. */
+  squeal: [-33, (n) => 0.55 - 0.28 * n, (b, n) => { const s = 0.5 - 0.28 * n; b.tone(0, s, (u) => 980 + 190 * Math.sin(u * 7) - 260 * u, (u) => Math.min(1, u * 9) * (1 - u) ** 0.8, 0.34, 0.5); b.air(0, s, (u) => 1700 - 500 * u, 2.2, swell(0.6), 0.9, 210); }],
+
   // ---- the ones under your thumb ----
   /** A button going down. 0 low, 1 high. */
   pop: [-34, 0.12, (b, n) => { b.tone(0, 0.055, (u) => (330 + 300 * n) * (1 + 1.1 * u), (u) => Math.min(1, u * 12) * (1 - u) ** 1.4, 1); b.tap(0, 2600, 0.3, 0.004); }],
@@ -347,7 +357,7 @@ export const KIT = {
 export type Noise = keyof typeof KIT;
 
 /** What each one is when nobody says. */
-const USUAL: Partial<Record<Noise, number>> = { water: 1.7, bubbles: 1.6, blow: 0.4, wings: 0.8, crackle: 2.2, rocket: 5.6, claps: 2, grow: 1.6, clatter: 2.4, rolling: 2.1, heartbeat: 3, cup: 0, ufo: 4.4, twinkle: 2, ding: 0, count: 0, poof: 2, creak: 0, twang: 0, piano: 0, cuckoo: 0 };
+const USUAL: Partial<Record<Noise, number>> = { water: 1.7, bubbles: 1.6, blow: 0.4, wings: 0.8, crackle: 2.2, rocket: 5.6, claps: 2, grow: 1.6, clatter: 2.4, rolling: 2.1, heartbeat: 3, cup: 0, ufo: 4.4, twinkle: 2, ding: 0, count: 0, poof: 2, creak: 0, twang: 0, tune: 0, piano: 0, cuckoo: 0 };
 /**
  * One of them, at the level it's meant to be. Ears judge a knock by its loudest instant and anything longer by how much of it there
  * is, and they hear treble better than rumble, so this goes by both: the loudest twentieth of a second, and the loudest half.
@@ -380,15 +390,17 @@ export function seamless(d: Float32Array, rate: number): Float32Array<ArrayBuffe
   return out;
 }
 /** Ones that go round: water out of a can, and Moon Dust, which is mostly sand and a bit of glass. */
-export function loop(kind: "stream" | "dust", rate: number): Float32Array<ArrayBuffer> {
+export function loop(kind: "stream" | "dust" | "wheel", rate: number): Float32Array<ArrayBuffer> {
   const b = new Bench(rate, 3);
   if (kind === "stream") { for (let t = 0; t < 2.95; t += -Math.log(1 - Math.random()) / 95) b.bubble(t, 480 * 5.6 ** Math.random(), 0.05 * (0.15 + 0.85 * Math.random() ** 2)); b.air(0, 3, 5200, 0.6, () => 1, 0.011); b.air(0, 3, 950, 0.5, () => 1, 0.014, 70); }
+  // His wheel turning: a soft rubber hum, with the lump in the tyre coming round.
+  else if (kind === "wheel") { b.air(0, 3, 210, 0.9, () => 1, 0.05, 40); b.air(0, 3, 760, 0.7, () => 1, 0.013, 130); for (let t = 0; t < 2.96; t += 0.115) { b.tone(t, 0.07, (u) => 118 - 30 * u, fade(3), 0.02); b.tap(t + 0.05, 900, 0.006, 0.006); } for (const f of [147, 220.5]) b.tone(0, 3, f, () => 1, 0.006, 0.2); }
   else { b.air(0, 3, 5600, 0.8, () => 1, 0.018, 900); b.air(0, 3, 2600, 0.8, () => 1, 0.006, 500); for (let t = 0; t < 2.95; t += -Math.log(1 - Math.random()) / 42) { const f = step(Math.floor(rnd(9, 20))); b.ring(t, f, rnd(0.08, 0.3), rnd(0.002, 0.011)); } }
   return seamless(b.d, rate);
 }
 
 /** The notes that have to stay in tune with each other. The rest are played a hair fast or slow, like anything real. */
-const TUNED = new Set<Noise>(["ding", "twinkle", "bells", "twang", "piano", "cuckoo", "count", "win", "radio", "gramophone", "disco", "arcade", "comet", "shimmer", "grow", "bought", "train", "cup", "out"]);
+const TUNED = new Set<Noise>(["ding", "twinkle", "bells", "twang", "piano", "cuckoo", "count", "win", "radio", "gramophone", "disco", "arcade", "comet", "shimmer", "grow", "bought", "train", "cup", "out", "tune"]);
 export type Play = { (kind: Noise, n?: number, loud?: number): void; /** Whatever's still going, gone. */ stop(): void };
 /** Plays them. Keeps three goes at each, so the second time costs nothing. */
 export function player(audio: AudioContext, to: AudioNode): Play {
@@ -399,7 +411,7 @@ export function player(audio: AudioContext, to: AudioNode): Play {
     if (!b) { const d = foley(kind, audio.sampleRate, n); b = audio.createBuffer(1, d.length, audio.sampleRate); b.getChannelData(0).set(d); had.push(b); }
     shelf.delete(key); shelf.set(key, had);
     if (shelf.size > 40) shelf.delete(shelf.keys().next().value!);
-    if (on.size > 14) { const old = on.values().next().value!; on.delete(old); old.g.gain.setTargetAtTime(0, audio.currentTime, 0.01); old.s.stop(audio.currentTime + 0.06); }
+    if (on.size > 16) { const old = on.values().next().value!; on.delete(old); old.g.gain.setTargetAtTime(0, audio.currentTime, 0.01); old.s.stop(audio.currentTime + 0.06); }
     const s = audio.createBufferSource(), g = audio.createGain(), it = { s, g };
     s.buffer = b; g.gain.value = loud; if (!TUNED.has(kind)) s.playbackRate.value = rnd(0.965, 1.035);
     s.connect(g).connect(to); on.add(it); s.onended = () => on.delete(it); s.start();

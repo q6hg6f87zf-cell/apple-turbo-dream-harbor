@@ -5,7 +5,7 @@ import { bake, brass, cap, co, col, cy, G, GL, halo, iron, M, me, PI, R, seed, s
 import { HIGH, NIGHTS } from './gaze.js';
 import { HX, HZ, LOT } from './house-size.js';
 
-export const RADIUS = 5.6;
+export const RADIUS = 6.44;
 const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const h2 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 const n2 = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); return (h2(i, j) * (1 - f) + h2(i + 1, j) * f) * (1 - g) + (h2(i, j + 1) * (1 - f) + h2(i + 1, j + 1) * f) * g; };
@@ -14,7 +14,8 @@ const fbm = (x, y, o = 4) => { let s = 0, a = .5; for (let k = 0; k < o; k++) { 
 const round = (a) => RADIUS * (1 + .045 * Math.sin(a * 3 + .6) + .028 * Math.sin(a * 5 + 2.1) + .014 * Math.sin(a * 11));
 /** Whether there's a house, and how far its porch comes out. With one, the island grows a piece at the back for it to stand on. */
 let lot = null;
-const WIDE = HX + 1.15, DEEP = HZ + 1.0 - LOT.z, p8 = (x) => { x *= x; x *= x; return x * x; };
+/** Room to get all the way round the back of it. */
+const WIDE = HX + 1.75, DEEP = HZ + 2.15 - LOT.z, p8 = (x) => { x *= x; x *= x; return x * x; };
 const spur = (a) => { const s = Math.cos(a), c = -Math.sin(a); return (1 + .012 * Math.sin(a * 23)) * (p8(s / WIDE) + p8(c > 0 ? c / DEEP : c / 3)) ** -.125; };
 export const rim = (a) => { const r = round(a); if (!lot) return r; const q = spur(a); if (q < r * .6) return r; const x = r / q; return x > 1 ? r * (1 + (1 / x) ** 12) ** (1 / 12) : q * (1 + x ** 12) ** (1 / 12); };
 /** How high the floor is under somebody: the room, the porch, or the ramp down off it. Null on the grass. */
@@ -32,8 +33,15 @@ const along = (a) => { if (!lot) return a; const T2 = Math.PI * 2, N = 720; if (
 const out = (a) => { if (!lot) return a; const p = at(a - .01), q = at(a + .01); return Math.atan2(-(q[0] - p[0]), q[2] - p[2]); };
 /** How high the ground is. Flat enough to build on, with a bit of roll towards the edge. */
 let hills = .16, craters = null;
-export const ground = (x, z) => { const on = deckAt(x, z); return on ?? earth(x, z); };
-const earth = (x, z) => { const d = Math.hypot(x, z), e = d / rim(Math.atan2(z, x)); const k = level(x, z); let y = (fbm(x * .42 + 3, z * .42) - .5) * hills * 2 * ss(.12, .75, e) * k - ss(.9, 1.02, e) * .22; if (craters && k > .5) for (const [a, b, r] of craters) { const q = Math.hypot(x - a, z - b) / r; if (q < 1.5) y += r * .22 * (q < 1 ? (q * q - 1) * .9 + .22 : .22 * (1 - ss(1, 1.5, q))); } return y; };
+export const ground = (x, z) => { const on = deckAt(x, z); return on ?? earth(x, z) + (over ? over(x, z) : 0); };
+/** The same without whatever's been laid on it: paths, bridges and ramps. */
+export const soil = (x, z) => deckAt(x, z) ?? earth(x, z);
+/** Hills somebody's put up, as [x, z, how wide, how high], and how much higher the ground is because of them. Two that meet make a ridge. */
+let mounds = [], over = null;
+const swell = (x, z, e) => { let q = 0; for (const [a, b, r, h] of mounds) { const d = Math.hypot(x - a, z - b) / r; if (d < 1) q += (h * (1 - ss(.12, 1, d))) ** 3; } return q ? Math.cbrt(q) * level(x, z) * (1 - ss(.86, .99, e)) : 0; };
+const earth = (x, z) => flat(x, z) + (mounds.length ? swell(x, z, Math.hypot(x, z) / rim(Math.atan2(z, x))) : 0);
+/** How it was before anybody touched it. */
+const flat = (x, z) => { const d = Math.hypot(x, z), e = d / rim(Math.atan2(z, x)); const k = level(x, z); let y = (fbm(x * .42 + 3, z * .42) - .5) * hills * 2 * ss(.12, .75, e) * k - ss(.9, 1.02, e) * .22; if (craters && k > .5) for (const [a, b, r] of craters) { const q = Math.hypot(x - a, z - b) / r; if (q < 1.5) y += r * .22 * (q < 1 ? (q * q - 1) * .9 + .22 : .22 * (1 - ss(1, 1.5, q))); } return y; };
 
 const LAND = {
   peaks: { low: '#0f3458', a: '#2f6a58', b: '#1f4a4c', rock: ['#4a4f74', '#2c3056'], tuft: ['#4aa078', '#2a6a5c', 1100], glow: '#7ac8ff', snow: .25 },
@@ -53,11 +61,11 @@ const LAND = {
 const AIRLESS = ['moon', 'station'];
 /** What the hour does to the sky, the far country and the weather. One set, shared by all of them, filled in by `daylight()`. */
 const V3 = (x, y, z) => ({ value: new T.Vector3(x, y, z) }), C3 = () => ({ value: new T.Color('#fff') });
-const D = { day: { value: 0 }, top: C3(), mid: C3(), low: C3(), gl: C3(), sd: V3(0, 1, 0), md: V3(.62, .46, -.72), su: { value: 0 }, mu: { value: 1 }, st: { value: 1 }, cl: { value: 0 }, gain: C3(), hz: { value: 0 }, amb: C3(), lit: { value: 1 }, sunny: { value: 0 } };
+export const D = { day: { value: 0 }, top: C3(), mid: C3(), low: C3(), gl: C3(), sd: V3(0, 1, 0), md: V3(.62, .46, -.72), su: { value: 0 }, mu: { value: 1 }, st: { value: 1 }, cl: { value: 0 }, gain: C3(), hz: { value: 0 }, amb: C3(), lit: { value: 1 }, sunny: { value: 0 } };
 /** The ground and the grass were painted for night. In the sun they're lighter and a touch warmer. */
 const SUNNY = (plain) => `\ndiffuseColor.rgb=mix(diffuseColor.rgb,pow(max(diffuseColor.rgb,vec3(0.)),${plain ? 'vec3(.82,.83,.86))*vec3(1.,.98,.94)' : 'vec3(.84,.74,.92))*vec3(1.,1.02,.72)'},sunny);`;
 const SKY = { aurora: ['#020512', '#061230', '#0d2844', '#3affb0'], ember: ['#07040e', '#280f22', '#6a2a26', '#ffa04a'], violet: ['#050412', '#180f40', '#38236c', '#b08aff'], neon: ['#06020e', '#280838', '#6a1850', '#ff5ad0'], frost: ['#040a18', '#10244a', '#33588a', '#b8dcff'], dawn: ['#0b0819', '#371b3a', '#98523f', '#ffc88a'], deep: ['#010510', '#051e3a', '#07394e', '#4ad8e8'], storm: ['#040509', '#121524', '#262d46', '#8a9ad0'] };
-const NO = 'float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n1(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}';
+export const NO = 'float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n1(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}';
 
 function dome(sky, place, U) {
   const [a, b, c, d] = (SKY[sky] ?? SKY.aurora).map(col), air = AIRLESS.includes(place) ? 0 : 1;
@@ -76,7 +84,8 @@ if(su>.002){float q=dot(n,normalize(sd));vec3 sc=mix(gl,vec3(1.,.97,.88),smooths
 float cv=cl*air;if(cv>.01&&y>-.02){vec2 p=vec2(az*3.2+t*.008,y*7.);float e=fb(p+fb(p*.7+t*.01)*.9);float th=mix(.66,.30,cv);float m=smoothstep(th,th+.24,e)*smoothstep(0.,.12,y)*smoothstep(1.05,.35,y);vec3 lit=mix(b*1.5+d*.05,mix(mid,vec3(1.),.62)+gl*.12,dy);vec3 un=mix(b*.8,mix(mid,low,.4)*.74,dy);k=mix(k,mix(un,lit,smoothstep(th,th+.5,e)*(.5+.5*smoothstep(.0,.6,y))),m*mix(.55,.93,cv));}
 float hc=high(n,t)*air*(1.-cv*.5);k=mix(k,mix(b*1.7+d*.06,mix(vec3(1.),gl,.18)*1.04,dy),hc*.88*dy);
 k=mix(k,mix(k,low,dy)*mix(1.,.98,dy),hz*air*exp(-max(0.,y)*7.)*dy);
-k=mix(k,mix(lo*gain,low,hz*.6*air),smoothstep(-.1,-.32,y));gl_FragColor=vec4(k,1.);
+vec3 dp=mix(lo*gain,low,hz*.6*air);if(y<-.3&&air>.5){vec2 p=n.xz/-y*2.1+vec2(t*.011,t*.004);float e=fb(p+fb(p*.55+3.)*.9);vec3 w=mix(lo*gain*1.5+b*.35,mix(lo*gain,mix(mid,vec3(1.),.7),.62),dy);dp=mix(dp*mix(.86,.94,dy),w,smoothstep(.36,.74,e)*.75*smoothstep(-.3,-.62,y));}
+k=mix(k,dp,smoothstep(-.1,-.32,y));gl_FragColor=vec4(k,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }` }));
@@ -88,7 +97,7 @@ function far(place, done) {
   loader ??= new T.TextureLoader();
   /* Four times round, every other one a mirror image, so it meets itself without a seam whichever way you're facing. */ const S = PI / 2, r = 46, top = r * .4, bot = r * .72, arc = PI * 2, g = new T.CylinderGeometry(r, r, top + bot, 96, 1, true, PI - arc / 2, arc);
   const m = new T.MeshBasicMaterial({ transparent: true, side: T.BackSide, depthWrite: false, fog: false, opacity: 0 }), o = new T.Mesh(g, m), air = AIRLESS.includes(place) ? 0 : 1;
-  m.onBeforeCompile = (h) => { Object.assign(h.uniforms, { gain: D.gain, low: D.low, hz: D.hz, day: D.day }); h.fragmentShader = 'uniform vec3 gain,low;uniform float hz,day;\n' + h.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n#ifdef USE_MAP\n{vec3 q=mix(diffuseColor.rgb,pow(max(diffuseColor.rgb,vec3(0.)),vec3(.72,.70,.80)),day*.8)*gain;q=mix(q,q*(1.+.18*day)/(1.+q*.34*day),1.);float up=smoothstep(.22,.66,vMapUv.y);diffuseColor.rgb=mix(q,low*mix(.9,1.,up),hz*(.28+.72*up)*${air ? '1.' : '0.'});}\n#endif`); }; m.customProgramCacheKey = () => 'far' + air;
+  m.onBeforeCompile = (h) => { Object.assign(h.uniforms, { gain: D.gain, low: D.low, hz: D.hz, day: D.day }); h.fragmentShader = 'uniform vec3 gain,low;uniform float hz,day;\n' + h.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n#ifdef USE_MAP\n{vec3 q=mix(diffuseColor.rgb,pow(max(diffuseColor.rgb,vec3(0.)),vec3(.72,.70,.80)),day*.8)*gain;q=mix(q,q*(1.+.18*day)/(1.+q*.34*day),1.);float up=smoothstep(.22,.66,vMapUv.y);diffuseColor.rgb=mix(q,low*mix(.9,1.,up),hz*(.28+.72*up)*${air ? '1.' : '0.'});/* From high up you can see past the bottom of it, so it goes off into the cloud. */diffuseColor.a*=smoothstep(.0,.3,vMapUv.y);}\n#endif`); }; m.customProgramCacheKey = () => 'far' + air;
   const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, .5 + (uv.getX(i) - .5) * arc / S);
   g.scale(-1, 1, 1); g.index.array.reverse(); // Seen from inside, the right way round.
   m.side = T.DoubleSide; o.position.y = 1.5 + (top - bot) / 2; o.renderOrder = -9; o.frustumCulled = false;
@@ -98,7 +107,7 @@ function far(place, done) {
 
 function island(place, U) {
   const L = LAND[place], bare = Boolean(L.deck || L.crater || L.snow === 1), g = new T.Group(); hills = L.deck ? .03 : place === 'desert' || place === 'beach' ? .22 : .17; seed(31 + place.length); craters = L.crater ? Array.from({ length: 13 }, () => { const a = R() * 6.28, d = 1.6 + R() * 3.4; return [Math.cos(a) * d, Math.sin(a) * d, .3 + R() * .55]; }) : null;
-  const N = 128, K = 46, P = [], C = [], I = [], k = new T.Color(), a = col(L.a), b = col(L.b), s = col('#9fb2d6'), rk = col(L.rock[0]);
+  const N = 136, K = 52, P = [], C = [], I = [], k = new T.Color(), a = col(L.a), b = col(L.b), s = col('#9fb2d6'), rk = col(L.rock[0]);
   for (let i = 0; i <= K; i++) for (let j = 0; j <= N; j++) { const an = j / N * PI * 2, d = Math.pow(i / K, .82) * rim(an), x = Math.cos(an) * d, z = Math.sin(an) * d; P.push(x, earth(x, z), z); k.copy(b).lerp(a, Math.min(1, fbm(x * .8, z * .8) * 1.35)); if (!L.deck) k.lerp(b, h2(x * 9.1, z * 7.7) * .22); if (L.snow && L.snow < 1) k.lerp(s, ss(.56, .72, fbm(x * .5 + 9, z * .5)) * .8); k.lerp(rk, ss(.955, 1, i / K) * .75); k.toArray(C, C.length); }
   for (let i = 0; i < K; i++) for (let j = 0; j < N; j++) { const p = i * (N + 1) + j; I.push(p, p + 1, p + N + 1, p + 1, p + N + 2, p + N + 1); }
   const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(P, 3)); q.setAttribute('color', new T.Float32BufferAttribute(C, 3)); q.setIndex(I); q.computeVertexNormals();
@@ -111,10 +120,10 @@ function island(place, U) {
   { const M2 = 26, p2 = [], c2 = [], i2 = [], c1 = col(L.rock[0]), cc = col(L.rock[1]), gl = col(L.glow); for (let i = 0; i <= M2; i++) { const u = i / M2; for (let j = 0; j <= N; j++) { const an = j / N * PI * 2, ca = Math.cos(an), sa = Math.sin(an), nz = fbm(ca * 2.4 + 5 + u * 1.2, sa * 2.4 + u * 2.4), nn = fbm(ca * 7, sa * 7 + u * 6); const r = rim(an) * Math.pow(1 - u, .62) * (.93 + (nz - .5) * .34 * ss(0, .3, u)) + (nn - .5) * .5 * ss(.02, .3, u); const y = -.22 - Math.pow(u, .9) * (3.5 + 2.2 * fbm(ca * 1.6 + 2, sa * 1.6)) - (nn - .5) * .3 * ss(0, .1, u); p2.push(ca * r * (i ? 1 : 1.003), i ? y : earth(ca * rim(an) * .999, sa * rim(an) * .999), sa * r * (i ? 1 : 1.003)); k.copy(c1).lerp(cc, ss(0, .75, u + (nz - .5) * .3)); const layer = Math.sin(y * 7 + nz * 6); k.multiplyScalar(.86 + .22 * layer); if (u < .05) k.lerp(col(L.b), .5); if (nn > .66 && u > .1) k.lerp(gl, ss(.66, .74, nn) * .8); k.toArray(c2, c2.length); } } for (let i = 0; i < M2; i++) for (let j = 0; j < N; j++) { const p = i * (N + 1) + j; i2.push(p, p + 1, p + N + 1, p + 1, p + N + 2, p + N + 1); } const w = new T.BufferGeometry(); w.setAttribute('position', new T.Float32BufferAttribute(p2, 3)); w.setAttribute('color', new T.Float32BufferAttribute(c2, 3)); w.setIndex(i2); w.computeVertexNormals(); g.add(new T.Mesh(w, M('#fff', .95, 0, { vertexColors: true, flatShading: true }))); }
   const cr = new T.Group(); for (let i = 0; i < 16; i++) { const an = R() * 6.28, u = .2 + R() * .55, r = rim(an) * Math.pow(1 - u, .62) * .97, s1 = .14 + R() * .22; cr.add(me(new T.OctahedronGeometry(1), G(L.glow, 1.3), Math.cos(an) * r, -.5 - u * 3.6, Math.sin(an) * r, [R(), R() * 6, PI + (R() - .5) * .7], [s1 * .42, s1 * 1.5, s1 * .42])); } g.add(bake(cr));
   // Grass, or whatever grows there. One mesh, a thousand blades, and the wind does the rest.
-  const [t1, t2, n0] = L.tuft, n = lot ? Math.round(n0 * 1.28) : n0; if (n) { const bl = new T.BufferGeometry(); const v = []; for (let i = 0; i < 5; i++) { const an = i / 5 * PI * 2 + .3, l = .13 + (i % 3) * .035, lean = .05, w = .013, x = Math.cos(an) * .02, z = Math.sin(an) * .02, sx = -Math.sin(an) * w, sz = Math.cos(an) * w; v.push(x - sx, 0, z - sz, x + sx, 0, z + sz, x + Math.cos(an) * lean, l, z + Math.sin(an) * lean); } bl.setAttribute('position', new T.Float32BufferAttribute(v, 3)); bl.computeVertexNormals(); const nr = bl.attributes.normal; for (let i = 0; i < nr.count; i++) nr.setXYZ(i, 0, 1, 0);
+  const [t1, t2, n0] = L.tuft, n = Math.round(n0 * (lot ? 1.64 : 1.3)); if (n) { const bl = new T.BufferGeometry(); const v = []; for (let i = 0; i < 5; i++) { const an = i / 5 * PI * 2 + .3, l = .13 + (i % 3) * .035, lean = .05, w = .013, x = Math.cos(an) * .02, z = Math.sin(an) * .02, sx = -Math.sin(an) * w, sz = Math.cos(an) * w; v.push(x - sx, 0, z - sz, x + sx, 0, z + sz, x + Math.cos(an) * lean, l, z + Math.sin(an) * lean); } bl.setAttribute('position', new T.Float32BufferAttribute(v, 3)); bl.computeVertexNormals(); const nr = bl.attributes.normal; for (let i = 0; i < nr.count; i++) nr.setXYZ(i, 0, 1, 0);
     const mt = new T.MeshStandardMaterial({ roughness: .9, side: T.DoubleSide }); mt.onBeforeCompile = (h) => { h.uniforms.t = U.t; h.uniforms.gp = U.gp; h.uniforms.sunny = D.sunny; h.vertexShader = 'uniform float t;uniform vec3 gp;varying float bh;\n' + h.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nbh=clamp(position.y*6.,0.,1.);vec3 wo=(instanceMatrix*vec4(0.,0.,0.,1.)).xyz;float wv=sin(t*1.7+wo.x*1.3+wo.z*.9)*.5+sin(t*3.1+wo.x*2.7)*.22;transformed.x+=wv*.05*bh*bh;vec2 aw=wo.xz-gp.xz;float dd=length(aw);transformed.xz+=normalize(aw+.001)*smoothstep(.5,.1,dd)*.09*bh;transformed.y*=1.-.5*smoothstep(.42,.1,dd);'); h.fragmentShader = 'varying float bh;uniform float sunny;\n' + h.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=.55+.95*bh;' + SUNNY(bare)).replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize((viewMatrix*vec4(0.,1.,.25,0.)).xyz);'); }; mt.customProgramCacheKey = () => 'blade' + bare;
-    const im = new T.InstancedMesh(bl, mt, n), d = new T.Object3D(), x1 = col(t1), x2 = col(t2); for (let i = 0; i < n; i++) { const an = R() * 6.28, r = Math.sqrt(R()) * rim(an) * .93, x = Math.cos(an) * r, z = Math.sin(an) * r, dn = fbm(x * .9 + 4, z * .9), s0 = dn < .42 || (lot && (housed(x, z, .12) || deckAt(x, z) !== null)) ? .0 : .55 + R() * .9; d.position.set(x, earth(x, z) - .01, z); d.rotation.y = R() * 6; d.scale.setScalar(s0); d.updateMatrix(); im.setMatrixAt(i, d.matrix); im.setColorAt(i, k.lerpColors(x2, x1, R())); } im.receiveShadow = true; im.frustumCulled = false; im.name = 'blades'; g.add(im); }
-  if (L.stone || L.crater) { const st = new T.Group(), m = M(L.stone, .9); for (let i = 0; i < 26; i++) { const an = R() * 6.28, r = (.35 + R() * .58) * rim(an), x = Math.cos(an) * r, z = Math.sin(an) * r, s0 = .04 + R() * .1; const o = me(sp(1, 12), m, x, earth(x, z) + s0 * .2, z, [R(), R() * 6, 0], [s0 * 1.3, s0 * .7, s0]); st.add(o); } g.add(bake(st)); }
+    const im = new T.InstancedMesh(bl, mt, n), d = new T.Object3D(), x1 = col(t1), x2 = col(t2); for (let i = 0; i < n; i++) { const an = R() * 6.28, r = Math.sqrt(R()) * rim(an) * .93, x = Math.cos(an) * r, z = Math.sin(an) * r, dn = fbm(x * .9 + 4, z * .9), s0 = dn < .42 || (lot && (housed(x, z, .12) || deckAt(x, z) !== null)) ? .0 : .55 + R() * .9; d.position.set(x, earth(x, z) - .01, z); d.rotation.y = R() * 6; d.scale.setScalar(s0); d.updateMatrix(); im.setMatrixAt(i, d.matrix); im.setColorAt(i, k.lerpColors(x2, x1, R())); } im.receiveShadow = true; im.frustumCulled = false; im.name = 'blades'; im.userData.was = im.instanceMatrix.array.slice(); g.add(im); }
+  if (L.stone || L.crater) { const n = 32, st = new T.InstancedMesh(sp(1, 12), M(L.stone, .9), n), d = new T.Object3D(); for (let i = 0; i < n; i++) { const an = R() * 6.28, r = (.35 + R() * .58) * rim(an), x = Math.cos(an) * r, z = Math.sin(an) * r, s0 = .04 + R() * .1; d.position.set(x, earth(x, z) + s0 * .2, z); d.rotation.set(R(), R() * 6, 0); d.scale.set(s0 * 1.3, s0 * .7, s0); d.updateMatrix(); st.setMatrixAt(i, d.matrix); } st.receiveShadow = true; st.frustumCulled = false; st.name = 'pebbles'; st.userData.was = st.instanceMatrix.array.slice(); g.add(st); }
   return g;
 }
 
@@ -172,14 +181,27 @@ function weather(kind, U) {
   o.frustumCulled = false; o.renderOrder = mode === 6 ? 6 : 5; return o;
 }
 
+let holder = null;
 /** Everything but the toys and the animals. Pieces that didn't change are kept when it's told about a new look. */
 export function makePlot(scene, U) {
-  const now = {}, parts = {}; let gems = null;
+  const now = {}, parts = {}, mine = { lot: null, hills: .16, craters: null, mounds: [], over: null }, me2 = {}; let gems = null;
   const swap = (n, key, make) => { if (now[n] === key) return; now[n] = key; const was = parts[n]; const o = make(); if (o) scene.add(o); parts[n] = o; if (was) { scene.remove(was); wipe(was); } };
   const wipe = (o) => o.traverse(x => { x.geometry?.dispose(); for (const m of [x.material].flat()) if (m && !m.userData.keep) { if (m.map && !m.map.userData?.keep) m.map.dispose(); m.dispose(); } });
+  /** The Store shows islands as well. Whoever's drawing says which one the questions above are about. */
+  const claim = () => { if (holder === me2) return; holder = me2; ({ lot, hills, craters, mounds, over } = mine); bend = null; };
   return {
-    set({ place, border: b, air, sky, lot: l = null }, done) { const L = l ? `:${l.deep}` : ''; setLot(l); swap('sky', `${sky}:${place}`, () => dome(sky, place, U)); swap('far', place, () => far(place, done)); swap('land', place + L, () => { const o = island(place, U); gems = shining(o); return o; }); swap('edge', `${b}:${place}${L}`, () => border(b, U)); swap('air', air, () => weather(air, U)); },
-    get ground() { return parts.land?.getObjectByName('ground'); }, glow: () => LAND[now.far]?.glow ?? '#7ac8ff', land: () => LAND[now.far],
+    claim,
+    /** Hills, the way through under paths, and how high whatever's laid on the ground stands. Cheap enough to do under a finger. */
+    mold(list) {
+      claim(); mounds = mine.mounds = list; const lid = parts.land?.getObjectByName('ground'); if (!lid) return; const a = lid.geometry.attributes.position, was = (lid.userData.flat ??= Float32Array.from({ length: a.count }, (_, i) => a.getY(i)));
+      for (let i = 0; i < a.count; i++) { const x = a.getX(i), z = a.getZ(i); a.setY(i, was[i] + (list.length ? swell(x, z, Math.hypot(x, z) / rim(Math.atan2(z, x))) : 0)); } a.needsUpdate = true; lid.geometry.computeVertexNormals(); this.mow();
+    },
+    lay(f) { claim(); over = mine.over = f; }, mow(bare = mine.bare) {
+      mine.bare = bare; for (const name of ['blades', 'pebbles']) { const im = parts.land?.getObjectByName(name); if (!im) continue; const a = im.instanceMatrix.array, was = im.userData.was;
+      for (let i = 0; i < a.length; i += 16) { const x = was[i + 12], z = was[i + 14], k = bare?.(x, z) ? 0 : 1; for (let j = 0; j < 11; j++) a[i + j] = was[i + j] * k; a[i + 13] = was[i + 13] + (mounds.length ? swell(x, z, Math.hypot(x, z) / rim(Math.atan2(z, x))) : 0); } im.instanceMatrix.needsUpdate = true; }
+    },
+    set({ place, border: b, air, sky, lot: l = null }, done) { const L = l ? `:${l.deep}` : ''; claim(); mounds = []; over = null; if (Boolean(l) !== Boolean(lot) || l?.deep !== lot?.deep) setLot(l); mine.lot = l; swap('sky', `${sky}:${place}`, () => dome(sky, place, U)); swap('far', place, () => far(place, done)); swap('land', place + L, () => { const o = island(place, U); gems = shining(o); mine.hills = hills; mine.craters = craters; return o; }); swap('edge', `${b}:${place}${L}`, () => border(b, U)); swap('air', air, () => weather(air, U)); mounds = mine.mounds; over = mine.over; },
+    get kind() { return now.far; }, get ground() { return parts.land?.getObjectByName('ground'); }, glow: () => LAND[now.far]?.glow ?? '#7ac8ff', land: () => LAND[now.far],
     step(t, lit = 1) { parts.edge?.userData.step?.(t, lit); parts.air?.userData.step?.(t); if (gems) turn(gems, lit, .5); },
     /** The hour, as hours.ts worked it out, handed to everything that isn't lit by the lights. */
     daylight(L) {

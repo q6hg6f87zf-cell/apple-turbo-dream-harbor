@@ -44,7 +44,7 @@ export function understand(text: string, names: { id: string; kind: "meet" | "us
   return { do: "tell", id: hit ?? "what" };
 }
 /** What the free things are called. The rest have their names in the shop. */
-export const FREE_NAME: Record<string, string> = { lantern: "Lantern", chest: "Old chest", barrel: "Rain barrel", chair: "Porch chair", stump: "Stump", rocks: "Boulders", flowers: "Wildflowers", sapling: "Little pine", board: "Bulletin board" };
+export const FREE_NAME: Record<string, string> = { lantern: "Lantern", chest: "Old chest", barrel: "Rain barrel", chair: "Porch chair", stump: "Stump", rocks: "Boulders", flowers: "Wildflowers", sapling: "Little pine", hill: "Grassy hill", board: "Bulletin board" };
 export const nameOf = (k: string) => FREE_NAME[k] ?? item(`prop:${k}`)?.name ?? "";
 /** How close he's got to one of them, from the days they've played. */
 export const closeness = (days: number) => (days >= BEST ? 3 : days >= FRIENDS ? 2 : days > 0 ? 1 : 0);
@@ -148,6 +148,15 @@ export const MEANT: Record<string, string> = {
   "t:slide": "He says it's too high. He's going up anyway.",
   "t:swing": "Higher, he says. He always says higher.",
   "t:pond": "He wants to know if it's deep. He's about to know.",
+  "t:hill": "He can see his house from up here. He could see it from down there as well. Don't tell him.",
+  "t:leaves": "Somebody raked those. Somebody's about to be upset.",
+  "t:pinwheel": "He blew on it. He hasn't got any breath. It went round anyway, and now he thinks he's a wizard.",
+  "t:bigball": "It's as big as he is. He's decided that makes it a fair fight.",
+  "t:arch": "He likes to come in under the roses, slowly, in case anybody's watching.",
+  "t:ramp": "He's done the sums. I've seen the sums, partner. Stand back.",
+  "t:hoop": "Nothing's holding that up. He's going through it before anything notices.",
+  "x:tune": "He knows this one. He was there when you wrote it.",
+  "x:ride": "He goes all the way to the end, every time, in case it's moved.",
   "t:hammock": "He's not tired. He's resting his bolts.",
   "t:tent": "Secret meeting in the tent. You need a password. It's a squeak.",
   "t:moonlamp": "It reminds him of up there. He leans on it when it's quiet.",

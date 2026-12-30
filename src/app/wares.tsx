@@ -58,6 +58,7 @@ export function Art({ g, who }: { g: Item; who: Who }) {
   const pic = (src: string) => <img className="warepic" src={src} alt="" loading="lazy" draggable={false} />;
   if (WORN.includes(g.slot)) return pic(`/store/${g.slot}-${k}.webp`);
   if (g.slot === "prop") return pic(`/things/${k}.webp`);
+  if (g.slot === "line") return pic(`/things/l-${k}.webp`);
   if (g.slot === "furn" || g.slot === "house") return pic(`/house/${g.slot}-${k}.webp`);
   if (HOUSE.includes(g.slot)) return <span className="spot shot4"><img src={`/house/${g.slot}-${k}.webp`} alt="" loading="lazy" /></span>;
   if (LAND.includes(g.slot)) return <span className={`spot${g.slot === "air" ? " skyish" : ""}`} data-sky={who.look.sky}>{g.slot === "air" ? <i className={`w-${k}`} /> : <img src={g.slot === "place" ? `/far/s/${k}.webp` : `/things/b-${k}.webp`} alt="" loading="lazy" />}</span>;

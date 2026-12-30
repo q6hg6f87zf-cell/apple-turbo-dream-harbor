@@ -1,7 +1,9 @@
 // @ts-nocheck
 // Everything you can put in a playground, in the round. The first two dozen are the same models the shop pictures were taken of.
+import { dye } from './paintjob.js';
 import { PROPS } from './props.js';
-import { bake, box, brass, cap, co, cream, cy, draw, G, GL, grain, halo, iron, la, M, me, PI, R, rr, seed, slab, sp, star, T, to, tube, W } from './kit.js';
+import { TOYS } from './toys.js';
+import { bake, blend, box, brass, cap, co, cream, cy, draw, G, GL, grain, halo, iron, la, M, me, parts, PI, R, rr, seed, slab, sp, star, T, to, thrift, tube, W } from './kit.js';
 
 const make = {
 
@@ -79,13 +81,19 @@ export const THING = {
   arcade: { h: 1.6, r: .55 }, disco: { h: .95, r: .5, hang: 2.15 }, coffee: { h: .6, r: .35 }, birdhouse: { h: 1.75, r: .32 }, ufo: { h: 1.3, r: .7, up: .55 }, trophy: { h: 1.0, r: .38 }, globe: { h: 1.05, r: .45 }, wagonwheel: { h: 1.15, r: .5 },
   lantern: { h: .72, r: .25 }, chest: { h: .72, r: .6 }, barrel: { h: .9, r: .42 }, chair: { h: 1.05, r: .5 }, stump: { h: .5, r: .5 }, rocks: { h: .7, r: .65 }, flowers: { h: .66, r: .5 }, sapling: { h: 1.7, r: .5 },
   board: { h: 2.35, r: .78 }, trampoline: { h: .5, r: 1.1 }, slide: { h: 1.75, r: 1.0 }, swing: { h: 1.9, r: 1.05 }, pond: { h: .75, r: 1.3 }, moonlamp: { h: 1.25, r: .5 }, rocket: { h: 2.1, r: .75 }, tent: { h: 1.75, r: .95 }, hammock: { h: 1.2, r: 1.15 },
+  // `soft` ones are gone through, over or under. Nobody goes round them.
+  hill: { h: .8, r: 1.75, soft: true }, leaves: { h: .5, r: .85, soft: true }, pinwheel: { h: 1.9, r: .45 }, bigball: { h: .84, r: .42 }, arch: { h: 2.02, r: .72, soft: true }, ramp: { h: .7, r: .95 }, hoop: { h: 2.06, r: .62, soft: true },
 };
 /** One thing, standing on the ground at its real size, squashed into as few draw calls as it'll go. */
-export function thing(k) {
+export function thing(k, paint) {
   const spec = THING[k], g = new T.Group();
-  if (!make[k]) return null;
-  seed(7 + k.length); (PROPS[k] ?? make[k])(g); g.rotation.set(0, 0, 0);
-  let o = bake(g);
+  const build = TOYS[k] ?? PROPS[k] ?? make[k];
+  if (!build) return null;
+  seed(7 + k.length); build(g); g.rotation.set(0, 0, 0); if (paint) dye(g, k, paint);
+  // A hill's the ground itself, so all there is of it is where it is.
+  if (!g.children.length) { const root = new T.Group(); root.userData = { k, spec, body: g, part: () => undefined }; root.add(g); return root; }
+  const b0 = new T.Box3().setFromObject(g), k0 = spec.h / Math.max(.01, b0.max.y - b0.min.y); thrift(g, k0);
+  let o = parts(blend(bake(g)), k0);
   const b = new T.Box3().setFromObject(o), s = spec.h / Math.max(.01, b.max.y - b.min.y), root = new T.Group(), c = b.getCenter(new T.Vector3());
   o.scale.setScalar(s); o.position.set(-c.x * s, -b.min.y * s + (spec.up ?? 0), -c.z * s);
   if (spec.hang) { o.position.y = spec.hang - spec.h; const p = new T.Group(), m = M(iron, .35, .85); p.add(me(cy(.2, .26, .06), m, -.55, .03, 0), me(tube([[-.55, 0, 0], [-.55, spec.hang * .7, 0], [-.45, spec.hang + .05, 0], [-.1, spec.hang + .12, 0], [0, spec.hang, 0]], .032, 30), m), me(sp(.055), M(brass, .3, .8), 0, spec.hang, 0)); root.add(bake(p)); }

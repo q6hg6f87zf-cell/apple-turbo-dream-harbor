@@ -8,6 +8,7 @@ import type { Shown } from "./garden";
 import type { Quirk } from "./habits";
 import { EMPTY_HOUSE, fitOut, readHouse, type House } from "./house";
 import { ROAD } from "./journey";
+import { readLines, REACH, type Line } from "./land";
 import { CARD_SLOTS, CRITTERS, inSlot, critter, MINI_SLOTS, owns, PAGE_SLOTS, PORCH_SLOTS, type CardSlot, type MiniSlot, type PageSlot, type PorchSlot, type Stats } from "./goods";
 import { COUNTRIES, REGIONS } from "./places";
 import { readClock, REAL, type Clock } from "./hours";
@@ -68,11 +69,11 @@ export type Pet = string;
 export const FONTS = ["moon", "pacifico", "dancing", "kaushan", "caveat", "lobster", "playfair", "righteous", "grandstander", "bungee", "elite"] as const;
 export type Font = (typeof FONTS)[number];
 /** Things everybody has from the first day. */
-export const FREE_THINGS = ["lantern", "chest", "barrel", "chair", "stump", "rocks", "flowers", "sapling"] as const;
+export const FREE_THINGS = ["lantern", "chest", "barrel", "chair", "stump", "rocks", "flowers", "sapling", "hill"] as const;
 /** Things from the shop. They go up like the free ones, once they're yours. */
 export const SHOP_PROPS = inSlot("prop").map((g) => g.id.split(":")[1]);
 /** One thing standing in a playground. x and z are metres from the middle, r is which way it faces in degrees, s is size. */
-export type Thing = { k: string; x: number; z: number; r: number; s: number };
+export type Thing = { k: string; x: number; z: number; r: number; s: number; /** What it's been painted, or nothing for how it comes. */ c?: string };
 /** The pack on his back when he travels: which one, its colours, and the patch sewn on it. */
 export type Kit = { pack: string; main: string; flap: string; /** A place he's been, or nothing. */ patch: string; /** Worn around the house too, in place of whatever else is on his back. */ home: boolean; /** How built up the pack is, 1 to 5. Only ever for show, worked out from their bag. */ lv?: number };
 export const EMPTY_KIT: Kit = { pack: "satchel", main: "#c8843c", flap: "#6a3a20", patch: "", home: false };
@@ -88,16 +89,16 @@ export type Flair = Record<PageSlot, string>;
 export const EMPTY_FLAIR: Flair = { panel: "night", fx: "none", plate: "none", perch: "none" };
 /** Puts the two that travel on the mini, leaving plain ones off. */
 const carry = (mini: Mini, f: Flair, kit: Kit): Mini => { const { perch: _p, plate: _q, kit: _k, rider: _r, grown: _g, ...m } = mini; return { ...m, ...(kit.home && { kit }), ...(f.perch !== "none" && { perch: f.perch }), ...(f.plate !== "none" && { plate: f.plate }) }; };
-export type Look = { /** The colour of what they say at the campfire, or "" for the usual gold. */ bubble: string; sky: Sky; ink: Ink; font: Font; pet: Pet | ""; motto: string; about: string; song: string; things: Thing[]; /** Critters out to play. Empty means whoever he found last, and "none" means he'd like the place to himself. */ herd: string[]; mini: Mini; card: Card; porch: Porch; /** What time it is in the playground. */ clock: Clock; /** Georgie's house, inside and out. */ home: House; kit: Kit; flair: Flair; /** Which one everybody sees next to your name. */ show: "mini" | "photo" };
+export type Look = { /** The colour of what they say at the campfire, or "" for the usual gold. */ bubble: string; sky: Sky; ink: Ink; font: Font; pet: Pet | ""; motto: string; about: string; song: string; things: Thing[]; /** Paths, water and lights, drawn on the ground. See land.ts. */ lines: Line[]; /** Critters out to play. Empty means whoever he found last, and "none" means he'd like the place to himself. */ herd: string[]; mini: Mini; card: Card; porch: Porch; /** What time it is in the playground. */ clock: Clock; /** Georgie's house, inside and out. */ home: House; kit: Kit; flair: Flair; /** Which one everybody sees next to your name. */ show: "mini" | "photo" };
 /** What's there the first time anybody opens it, so nobody starts in an empty field. */
 export const START_THINGS: Thing[] = [{ k: "lantern", x: 1.7, z: 0.4, r: 0, s: 1 }, { k: "stump", x: -1.9, z: -0.6, r: 20, s: 1 }, { k: "sapling", x: 2.9, z: -2.2, r: 0, s: 1.2 }, { k: "flowers", x: -2.7, z: 1.4, r: 0, s: 1 }, { k: "rocks", x: 3.4, z: -0.6, r: 40, s: 1 }];
 /** The bulletin board. Everybody has one, it can be moved and turned like anything else, and it can't be thrown away. */
 export const BOARD_THING: Thing = { k: "board", x: -3.1, z: -1.3, r: 38, s: 1 };
-export const MAX_THINGS = 24;
+export const MAX_THINGS = 32;
 export const MAX_HERD = 6;
 /** Adds it wherever there's room, for anybody who hasn't got one yet. */
 export const withBoard = (all: Thing[]): Thing[] => { const things = all.filter((t) => t.k !== "board").slice(0, MAX_THINGS); const one = all.find((t) => t.k === "board"); if (one) return [...things, one]; const spots = [[-3.1, -1.3, 38], [3.2, -1.2, -38], [-3.4, 0.6, 60], [3.4, 0.8, -60], [0, 3.2, 180]]; const [x, z, r] = spots.find(([a, b]) => things.every((t) => Math.hypot(t.x - a, t.z - b) > 1.15)) ?? spots[0]; return [...things, { ...BOARD_THING, x, z, r }]; };
-export const EMPTY_LOOK: Look = { bubble: "", sky: "aurora", ink: "ivory", font: "moon", pet: "", motto: "", about: "", song: "", things: withBoard(START_THINGS), herd: [], mini: EMPTY_MINI, card: EMPTY_CARD, porch: EMPTY_PORCH, clock: REAL, home: EMPTY_HOUSE, kit: EMPTY_KIT, flair: EMPTY_FLAIR, show: "mini" };
+export const EMPTY_LOOK: Look = { bubble: "", sky: "aurora", ink: "ivory", font: "moon", pet: "", motto: "", about: "", song: "", things: withBoard(START_THINGS), lines: [], herd: [], mini: EMPTY_MINI, card: EMPTY_CARD, porch: EMPTY_PORCH, clock: REAL, home: EMPTY_HOUSE, kit: EMPTY_KIT, flair: EMPTY_FLAIR, show: "mini" };
 /** Who's actually out there right now: the best friend first, then whoever was picked, or the last few he found. */
 export const outside = (look: Look, s: { critters: string[]; owner: boolean }) => (look.herd[0] === "none" ? [] : [...new Set([look.pet, ...(look.herd.length ? look.herd : s.critters.slice(-4))])].filter((k) => k && (s.owner || s.critters.includes(k))).slice(0, MAX_HERD));
 
@@ -309,7 +310,7 @@ export function dress(look: Look, s: Stats): Look {
   const lv = s.gear?.[`pack:${pack}`] ?? 1;
   const { lv: _lv, ...worn } = look.kit;
   const kit: Kit = { ...worn, pack, patch: s.owner || s.patches?.includes(look.kit.patch) ? look.kit.patch : "", ...(lv > 1 && { lv }) };
-  return { ...look, home: fitOut(look.home, s), mini: carry(mini, flair, kit), kit, card, porch, flair, pet: look.pet && found(look.pet) ? look.pet : "", herd: look.herd.filter((k) => k === "none" || found(k)), things: look.things.filter((x) => x.k === "board" || (FREE_THINGS as readonly string[]).includes(x.k) || owns(`prop:${x.k}`, s)) };
+  return { ...look, home: fitOut(look.home, s), mini: carry(mini, flair, kit), kit, card, porch, flair, pet: look.pet && found(look.pet) ? look.pet : "", herd: look.herd.filter((k) => k === "none" || found(k)), things: look.things.filter((x) => x.k === "board" || (FREE_THINGS as readonly string[]).includes(x.k) || owns(`prop:${x.k}`, s)), lines: (look.lines ?? []).filter((x) => owns(`line:${x.k}`, s)) };
 }
 export function readLook(v: unknown): Look {
   const c = obj(v);
@@ -341,8 +342,10 @@ export function readLook(v: unknown): Look {
     things: withBoard((Array.isArray(c.things) ? c.things : START_THINGS).slice(0, MAX_THINGS + 1).flatMap((raw): Thing[] => {
       const s = obj(raw);
       const k = oneOf(s.k, all);
-      return k ? [{ k, x: near(s.x, -6, 6, 0, 100), z: near(s.z, -6, 6, 0, 100), r: near(s.r, 0, 360, 0, 1), s: near(s.s, 0.5, 1.7, 1, 100) }] : [];
+      const c = hex(s.c, "");
+      return k ? [{ k, x: near(s.x, -REACH, REACH, 0, 100), z: near(s.z, -12, REACH, 0, 100), r: near(s.r, 0, 360, 0, 1), s: near(s.s, 0.5, 1.7, 1, 100), ...(c && { c }) }] : [];
     })),
+    lines: readLines(c.lines),
   };
 }
 /** Notes are for people, not for links. */

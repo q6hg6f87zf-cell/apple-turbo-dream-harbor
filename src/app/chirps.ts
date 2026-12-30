@@ -131,7 +131,7 @@ export const still = () => play?.stop();
 
 type Going = { stop(): void };
 /** Something that keeps on until it's told not to. */
-function goes(kind: "stream" | "dust", loud: number, up: number, down: number): Going | null {
+function goes(kind: "stream" | "dust" | "wheel", loud: number, up: number, down: number): Going | null {
   if (quiet || !audio || !things) return null;
   const a = audio;
   const g = a.createGain();
@@ -160,6 +160,32 @@ export function pouring(on: boolean) { if (!on) { falling?.stop(); falling = nul
 let raining: Going | null = null;
 /** Water out of a can. */
 export function watering(on: boolean) { if (!on) { raining?.stop(); raining = null; } else raining ??= goes("stream", 1.7, 0.25, 0.09); }
+
+let turning: { s: AudioBufferSourceNode | null; g: GainNode; f: BiquadFilterNode; a: AudioContext; off: boolean } | null = null;
+/** How it sounds through each kind of ground: how much of the top gets through, and how loud. */
+const ROAD: Record<string, [bright: number, loud: number]> = { grass: [900, 0.8], snow: [620, 0.75], sand: [560, 0.8], moon: [420, 0.55], deck: [1900, 0.9], planks: [1500, 0.7], cobble: [1700, 1], stones: [1500, 0.85], chime: [1600, 0.5], glow: [2100, 0.7], track: [2600, 1], creek: [480, 0.5], bed: [700, 0.7] };
+/** His wheel, for as long as somebody's driving. `v` is how fast, 0 to 1. Nothing and "" turns it off. */
+export function rolling(v: number, on: string) {
+  if (!on && v === 0) {
+    const w = turning;
+    turning = null;
+    if (w) { w.off = true; w.g.gain.setTargetAtTime(0, w.a.currentTime, 0.08); try { w.s?.stop(w.a.currentTime + 0.5); } catch { /* It never got going. */ } }
+    return;
+  }
+  if (quiet || !audio || !things) return;
+  if (!turning) {
+    const a = audio, g = a.createGain(), f = a.createBiquadFilter();
+    f.type = "lowpass";
+    g.gain.value = 0;
+    f.connect(g).connect(things);
+    const w = (turning = { s: null as AudioBufferSourceNode | null, g, f, a, off: false });
+    void open().then((m) => { if (w.off) return; const d = m.loop("wheel", a.sampleRate), b = a.createBuffer(1, d.length, a.sampleRate); b.getChannelData(0).set(d); w.s = a.createBufferSource(); w.s.buffer = b; w.s.loop = true; w.s.connect(f); w.s.start(); }, () => undefined);
+  }
+  const { a, g, f, s } = turning, [bright, loud] = ROAD[on] ?? ROAD.grass;
+  g.gain.setTargetAtTime(v < 0.03 ? 0 : (0.25 + 0.75 * v) * loud * 1.5, a.currentTime, 0.07);
+  f.frequency.setTargetAtTime(bright * (0.55 + 0.9 * v), a.currentTime, 0.09);
+  s?.playbackRate.setTargetAtTime(0.62 + 1.15 * v, a.currentTime, 0.09);
+}
 
 /** Dust coming off a flower: three notes going up from its own. They always sound right together. */
 export const chime = (i: number) => [0, 2, 4].forEach((k) => setTimeout(() => sound("twinkle", (i % 10) + k - 3, 0.8), k * 43));

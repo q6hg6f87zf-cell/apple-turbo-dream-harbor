@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { critter, item, type HouseSlot, type Stats } from "../lib/home/goods";
 import { flower } from "../lib/home/garden";
 import { fitOf, FREE_PIECES, freeSpot, GROUPS, INDOORS, MOST_PIECES, onShow, PAINTS, takes, treasures, type House, type Paint, type Piece } from "../lib/home/house";
@@ -22,9 +22,12 @@ const X = "M5 5l14 14M19 5L5 19";
 /** Paint that looks good on a house, light to dark, with every colour of the rainbow somewhere in the middle. */
 const SHADES = ["#fff8ec", "#f4e8d4", "#d9b382", "#c98a52", "#8a5a3a", "#4a2e20", "#f4c04a", "#e8843a", "#c8503a", "#a8322e", "#e0668a", "#b87ac8", "#6a4aa8", "#3a4a9a", "#4a8ac8", "#8ac4e0", "#3a8a8a", "#5aa87a", "#7a9a5a", "#2e5a3e", "#c8d0dc", "#7a8498", "#2a2e3a"];
 /** A row of paint pots. The last one opens the phone's own colour picker, for anybody fussy. */
-export function Shades({ label, value, pick }: { label: string; value: string; pick(c: string): void }) {
+export function Shades({ label, value, pick, plain }: { label: string; value: string; pick(c: string): void; /** Puts it back how it came. */ plain?(): void }) {
+  const late = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // A finger dragged round the phone's own colours says a new one every few milliseconds. It's painted when it settles.
+  const settle = (c: string) => { clearTimeout(late.current); late.current = setTimeout(() => pick(c), 160); };
   const odd = Boolean(value) && !SHADES.includes(value);
-  return <div className="shades" role="group" aria-label={label}><h4>{label}</h4><div>{SHADES.map((c) => <button key={c} aria-label={c} aria-pressed={c === value} style={{ "--c": c } as CSSProperties} onClick={() => pick(c)} />)}<label className={odd ? "hue4 on" : "hue4"} style={{ "--c": odd ? value : "#fff" } as CSSProperties}><input type="color" value={value || "#ffffff"} aria-label={`${tr(label)}: ${tr("any colour")}`} onChange={(e: { target: { value: string } }) => pick(e.target.value)} /></label></div></div>;
+  return <div className="shades" role="group" aria-label={label}><h4>{label}</h4><div>{SHADES.map((c) => <button key={c} aria-label={c} aria-pressed={c === value} style={{ "--c": c } as CSSProperties} onClick={() => pick(c)} />)}<label className={odd ? "hue4 on" : "hue4"} style={{ "--c": odd ? value : "#fff" } as CSSProperties}><input type="color" value={value || "#ffffff"} aria-label={`${tr(label)}: ${tr("any colour")}`} onChange={(e: { target: { value: string } }) => (plain ? settle : pick)(e.target.value)} /></label>{plain && <button className="asmade" aria-label="How it comes" aria-pressed={!value} onClick={plain}><Icon d="M4 9l4-4M4 9l4 4M4 9h9a6 6 0 0 1 0 12H9" /></button>}</div></div>;
 }
 const pieceName = (k: string) => (k.startsWith("@") ? nameOf(k.slice(1)) : item(`furn:${k}`)?.name ?? "");
 const piecePic = (k: string) => (k.startsWith("@") ? `/things/${k.slice(1)}.webp` : `/house/furn-${k}.webp`);

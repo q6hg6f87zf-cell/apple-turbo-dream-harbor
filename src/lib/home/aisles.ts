@@ -21,7 +21,7 @@ export const DOORS: Door[] = [
     one("house", "House"), one("siding", "Walls"), one("roof", "Roof"), one("door", "Door"), one("window", "Windows"), one("sill", "Sills"), one("stoop", "Porch"), one("topper", "On top"), one("glow", "Lights"),
     ...PIECES, one("wallpaper", "Wallpaper", true), one("dado", "Panels", true), one("floor", "Floor", true), one("ceiling", "Ceiling", true), one("drape", "Curtains", true),
   ] },
-  { id: "yard", name: "Yard", parts: [one("prop", "Things"), one("place", "Places"), one("border", "Borders"), one("air", "Weather"), one("base", "Boards"), one("edge", "Frames"), one("lights", "Bulbs"), one("hold", "Pins"), one("paper", "Paper"), one("ink", "Pens")] },
+  { id: "yard", name: "Yard", parts: [one("prop", "Things"), one("line", "Paths"), one("place", "Places"), one("border", "Borders"), one("air", "Weather"), one("base", "Boards"), one("edge", "Frames"), one("lights", "Bulbs"), one("hold", "Pins"), one("paper", "Paper"), one("ink", "Pens")] },
   { id: "you", name: "You", parts: [one("panel", "Page"), one("fx", "In the air"), one("plate", "Name"), one("perch", "Picture"), one("frame", "Card"), one("scene", "Scene"), one("foil", "Foil"), one("title", "Title"), one("backdrop", "Wallpaper")] },
 ];
 const keyOf = (g: Item) => g.id.slice(g.slot.length + 1);

@@ -5,8 +5,9 @@ import { placeName } from "../lib/home/trips";
 import type { Move } from "../scene/world.js";
 import { change, flagFace, getFolks, getPage, onPage } from "./api";
 import { HABITS } from "../lib/home/habits";
-import { ago, Face, HabitPic, Icon, MiniPic, num, plate } from "./bits";
+import { ago, EYE, Face, Gazing, HabitPic, Icon, MiniPic, num, plate } from "./bits";
 import { BRANDS } from "./brands";
+import { Driving, trackName, useDriving, WHEEL } from "./Drive";
 import { Air } from "./Flair";
 import { critter } from "../lib/home/goods";
 import { SquadCard } from "./cards";
@@ -54,6 +55,13 @@ export function PorchPage({ who, owner = false, say, go, onSky, children }: { wh
   const [won, setWon] = useState("");
   const [indoors, setIndoors] = useState(false);
   const { all: company, start } = useCompany(who, page?.out === "here", world);
+  // Their place, on the whole screen: near enough to walk about in, and to take the wheel.
+  const [roam, setRoam] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const wheel = useDriving((i) => trackName(who, page?.look.lines[i]?.p));
+  const wide = (on: boolean) => { setRoam(on); setLooking(false); if (!on) world?.gaze(false); world?.wide(on); };
+  useEffect(() => { if (!roam) return; const out = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); wide(false); } }; addEventListener("keydown", out, true); return () => removeEventListener("keydown", out, true); }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setRoam(false); setLooking(false); }, [who]);
   useEffect(() => {
     setPage(undefined);
     void load();
@@ -74,9 +82,21 @@ export function PorchPage({ who, owner = false, say, go, onSky, children }: { wh
   };
   return (
     <section className={`page p-${look.flair.panel}`}>
-      <div className="yard">
-        <Ground who={page.me ? "" : page.username} onWorld={setWorld} onTold={(e) => { if (e.busy !== undefined) { setDoing(e.busy); if (e.busy) setWon(""); } if (e.won) setWon(e.won); if (e.inside !== undefined) setIndoors(e.inside); if (!e.board) return; if (page.me) { door.open = true; go("play"); } else setWall(true); }} look={look} herd={look.herd[0] === "none" ? [] : look.herd} kin={page.kin} visitors={page.guests} pals={look.pet ? [look.pet] : []} habits={page.habits} away={Boolean(page.trip)} mine={page.me} scrolls dist={6} up={0.35} onSpoken={setSpoken}>{look.home.on && world && <button className="goin" aria-pressed={indoors} onClick={() => world.inside(!indoors)}><Icon d="M4 11.500L12 4.500l8 7M6 10v10h12V10M10 20v-6h4v6" /><span>{indoors ? "Back outside" : "Go inside"}</span></button>}</Ground>
-        <Sign look={look} name={page.name} />
+      <div className={`yard${roam ? " stepin" : ""}${wheel.on ? " wheeling" : ""}`}>
+        <Ground who={page.me ? "" : page.username} onWorld={setWorld} onTold={(e) => { wheel.hear(e); if (e.busy !== undefined) { setDoing(e.busy); if (e.busy) setWon(""); } if (e.won) setWon(e.won); if (e.inside !== undefined) setIndoors(e.inside); if (!e.board) return; if (page.me) { door.open = true; go("play"); } else setWall(true); }} look={look} herd={look.herd[0] === "none" ? [] : look.herd} kin={page.kin} visitors={page.guests} pals={look.pet ? [look.pet] : []} habits={page.habits} away={Boolean(page.trip)} mine={page.me} scrolls up={0.2} onSpoken={setSpoken}>
+          {world && !wheel.on && !looking && <div className="yardkeys">
+            {roam ? <>
+              {(mine || !page.trip) && <button className="stepup" onClick={() => world.drive(true, mine && !page.me ? mine.u : undefined)}><Icon d={WHEEL} /><span>Drive</span></button>}
+              {!indoors && <button onClick={() => { setLooking(true); world.gaze(true); }}><Icon d={EYE} /><span>Look around</span></button>}
+              {look.lines.some((l) => l.k === "chime") && !indoors && !page.trip && <button onClick={() => world.ride()}><Icon d="M9 18V6l10-2.500v12M9 18a2.600 2.600 0 1 1-2.600-2.600A2.600 2.600 0 0 1 9 18zM19 15.500a2.600 2.600 0 1 1-2.600-2.600 2.600 2.600 0 0 1 2.600 2.600z" /><span>{page.me ? "Play my stones" : "Play their stones"}</span></button>}
+            </> : <button className="stepup" onClick={() => wide(true)}><Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /><span>{page.me ? "Full screen" : "Step in"}</span></button>}
+            {look.home.on && <button className="goin" aria-pressed={indoors} onClick={() => world.inside(!indoors)}><Icon d="M4 11.500L12 4.500l8 7M6 10v10h12V10M10 20v-6h4v6" /><span>{indoors ? "Back outside" : "Go inside"}</span></button>}
+          </div>}
+          {roam && !wheel.on && <button className="leave4" aria-label="Back to the page" onClick={() => wide(false)}><Icon d="M5 5l14 14M19 5L5 19" /></button>}
+          {roam && looking && <Gazing done={() => { setLooking(false); world?.gaze(false); }} />}
+          {wheel.on && world && <Driving world={world} state={wheel} done={() => world.drive(false)} />}
+        </Ground>
+        {!wheel.on && !looking && <Sign look={look} name={page.name} />}
         <Meaning s={spoken} />
       </div>
       {mine && (page.trip ? <p className="fine mid">{`${page.name}'s Georgie is out, so yours is keeping the place warm.`}</p> : <section className="slab duoslab"><Duo c={mine} name={page.name} title={`Your Georgie and ${page.name}'s`} watching={Boolean(company?.host)} doing={doing} won={won === "host" ? `${page.name}'s Georgie won.` : won === mine.u ? "Your Georgie won." : won ? "Somebody else's Georgie won." : ""} start={(k) => start(mine.u, k)} /></section>)}

@@ -71,7 +71,7 @@ test("a playground keeps only what somebody owns", () => {
   const d = dress(look, s);
   assert.deepEqual(d.porch, { place: "beach", border: "brass", air: "clear" });
   assert.deepEqual(d.things.map((x) => x.k), ["ufo", "lantern", "board"]);
-  assert.equal(SHOP_PROPS.length, 32);
+  assert.equal(SHOP_PROPS.length, 38);
   // Somebody from before playgrounds still opens fine, and not to an empty field.
   assert.equal(readLook({ sky: "ember" }).porch.place, "peaks");
 });

@@ -2,10 +2,11 @@ import { DASH_DUST, MOST_HOPS, MOST_STAY, PAID_A_DAY, RACE_MOST, share, STAY } f
 import { glowOf, hoursLeft, spiritOf } from "./dust";
 import { LOOKS_A_DAY, X_A_DAY } from "./look";
 import { ARCADE_DAILY, BEST, DAILY, EGG_PRICE, FRIENDS, MAP_DUST, PITY, PLAY_DUST, PLAYS, VISIT_DUST, dayOf, type Bag } from "./bag";
-import { CRITTERS, critter, GOODS, HOUSE_SLOTS, item, ODDS, RARITIES, SLOT_NAME, WAYS, type Item, type Slot, type Stats } from "./goods";
+import { CRITTERS, critter, GOODS, HOUSE_SLOTS, inSlot, item, ODDS, RARITIES, SLOT_NAME, WAYS, type Item, type Slot, type Stats } from "./goods";
 import { HABIT_IDS } from "./habits";
 import { MOST_FITS } from "./outfits";
 import { IN_FOLDER } from "./settings";
+import { MAX_LINES } from "./land";
 import { MAX_HERD, MAX_THINGS } from "./shape";
 import { perkLine, TALES } from "./tales";
 import { kinOf, levelOf, LOOKS, SKILL, SKILLS, spare, TOP_KIN } from "./growth";
@@ -54,7 +55,7 @@ export const MANUAL: Entry[] = [
     "The campfire follows whatever Brent's put up for everybody. Hang your own there and only you see it. Pick Same as everybody to go back.",
     "The colour you talk in is for your messages at the campfire. Everybody sees it, and the words turn dark or light by themselves."),
   e("play", "Playground", "Georgie's own island. He lives here, and so does every critter you've found.",
-    "Drag to look around and pinch to come closer. Tap the ground and he'll go there. Tap a thing and he'll use it.",
+    "Drag to look around and pinch to come closer. The four corners take you up to see the whole place, and back down again. Tap the ground and he'll go there. Tap a thing and he'll use it.",
     "The eye puts you in the middle of it all. Drag to look anywhere, right up to the sky, and pinch to bring something closer. The Milky Way's up there after dark. Tap the sky for a shooting star, and Done to go back.",
     "Tap a critter, or its picture at the bottom, and he'll go and see them. No two visits go the same way.",
     "The buttons are things he knows how to do. Tap Say something to ask in your own words. He understands about half.",
@@ -62,6 +63,13 @@ export const MANUAL: Entry[] = [
     "His house is at the back. Tap it, or the house button, and in he goes. Best friends and visitors go in with him.",
     "Once he's picked up a habit or two, there's a button for those as well.",
     "The bulletin board is yours. Tap it to open it, and move it like anything else when you decorate. Everybody has one, and visitors can look at yours."),
+  e("play.drive", "Driving Georgie", "Take the wheel yourself, at your place or at a friend's.",
+    "Tap Drive, then put your thumb down anywhere and push him where you want to go. A second finger looks round. On a computer it's the arrow keys, Shift to go fast and the space bar to hop.",
+    "Hold Fast to go flat out. Hop gets him off the ground, and a second Hop in the air is a flip. Beep says hello to anybody close by.",
+    "There are eight stars out every time. Get them all and see how long it took you.",
+    "Everything's there to be used. Hills and ramps throw him in the air, the trampoline throws him higher, he goes slower through water and slides on snow, and on the moon he comes down when he's ready.",
+    "Draw a race track with the ends joined up and it times your laps. Your best one's kept on your own phone.",
+    "He has to have Moon Dust in him. Driving doesn't use any extra."),
   e("play.house", "Georgie's house", "Everybody gets one, for nothing. It stands in his playground, you can go in it, and every bit of it can be changed.",
     "Tap the house, or the button with a house on it, and Georgie goes in. The roof lifts off so you can see. Drag to look at the room from any side, and pinch to come closer. The same button takes him back out.",
     "The pencil does it up. Yard is the playground, House is the outside, and Inside is the room. It all saves by itself.",
@@ -94,7 +102,12 @@ export const MANUAL: Entry[] = [
     "Style changes the board, the frame, the lights and the pins. More in the Store opens the shelf for whatever you're on, and brings you straight back.",
     "Draw goes straight on the board. Rub out only takes off what you've drawn. It all saves by itself."),
   e("play.build", "Decorating your playground", "Put things up, move them around, and change the place itself.",
-    "Tap something in the tray to put it up. Tap it on the ground to pick it, then drag it, turn it or change its size.",
+    "Tap something in the tray to put it up. Tap it on the ground to pick it, then drag it, turn it, change its size or paint it any colour. There's room for 32.",
+    "Grassy hill is the ground itself. Put a few close together for a ridge, and stand things on top.",
+    "Paths are drawn. Pick one, then draw it on the ground with your finger. Tap it afterwards to paint it, move it or take it away. Up to 12 of them.",
+    "Singing stones play when he rolls over them. Each colour's a note, so pick a note, tap a stone, and write a tune. Anybody who visits can play it.",
+    "A creek that ends near the fence runs off the edge of the island. Take a boardwalk over it and it turns into a bridge.",
+    "Two fingers slide the view, turn it and bring it closer.",
     "Place is what's all around you. Border is what runs round the edge.",
     "Sky has the time of day, the night sky and the weather. Slide to any hour and hold it there, let the days go round by themselves, or keep it the same as outside. Lamps and glowing borders come on when it gets dark.",
     "Critters is who's out to play, up to six at a time. The heart picks Georgie's best friend.",
@@ -154,7 +167,7 @@ export const MANUAL: Entry[] = [
     "Now and then Brent gives somebody Moon Dust or eggs himself, with a reason. It turns up on your screen as a present to open, and everything he's given you is listed here, under From Brent."),
   e("store", "Store", "Everything there is to get, in one place: for Georgie, your house, your yard, your garden, your page, your squad card and your screens. Eggs too.",
     "Georgie's in the window with today's pick, and it's a fifth off for the day. You can take home one pick a day. It changes at midnight, and nothing ever leaves the Store, so there's no rush. If you've already got it, you're shown something you haven't.",
-    "Along the bottom are four doors: Georgie, House, Yard and You. The garden, places, borders, weather and your bulletin board are all in Yard.",
+    "Along the bottom are four doors: Georgie, House, Yard and You. The garden, paths, places, borders, weather and your bulletin board are all in Yard.",
     "You can get these now is what your Moon Dust would buy this minute. Nearly yours is the thing you're closest to earning.",
     "Tap the ribbon on anything to save up for it. It waits on the front of the Store and fills up as you go, one thing at a time, and it can go on your Home Screen too. Saving for something never puts dust aside, so you can still spend it.",
     "Your Moon Dust is at the top the whole time. Tap it for the ways to earn more.",
@@ -373,7 +386,7 @@ export const MANUAL: Entry[] = [
     "Any critter you've found can sit on your picture.",
     "Everything here is yours already. More in the Store has the rest."),
   e("page", "Somebody's page", "Their playground, their words, where to find them, and their notes.",
-    "Tap things in their playground. Their Georgie will show you round.",
+    "Tap things in their playground. Their Georgie will show you round. Step in gives it the whole screen, and you can look around, play their stones and drive.",
     "What their Georgie's like is a row of his habits. Tap one and he'll do it for you. Where he got it is between him and them.",
     "Tap one of their links and it opens right there. The little squares copy the name instead.",
     "The badges under their name are roles. Brent makes them up and hands them out, from his desk or right on a page. They're a badge and nothing more: nobody can do anything extra because of one, and nobody can give one to themselves.",
@@ -390,7 +403,7 @@ const CALLED: Record<string, RegExp> = {
   page: /\broles?\b|badges?\b|founder|moderator|steward|insignia|fundador|r[oô]les?\b|fondateur/i,
   home: /home ?screen|on my apps|sitting on|specks?\b|folder|widget|rearrang|move (my|the|an) app|pantalla|carpeta|[eé]cran d'accueil|dossier/i,
   garden: /garden|orchard|\btrees?\b|sapling|blossoms?\b|cherry|maple|magnolia|wisteria|\bfruit|berr(y|ies)\b|\bapples?\b|\boranges?\b|\blemons?\b|sunflower|foxglove|hydrangea|moon gate|huerto|\bárbol|verger|\barbres?\b|\bfruta|flowers?\b|seeds?\b|\bplant|\bwater(ing|ed)?\b|grow(s|ing)?\b|bloom|blossom|petal|vase|bouquet|peon(y|ies)|\brose|lil(y|ies)\b|tulip|poppy|poppies|lavender|fireweed|bluebell|moonflower|dahlia|orchid|jard[ií]n|\bflor(es)?\b|semilla|regar|\briego|fleurs?\b|graines?\b|arros|bouton/i,
-  play: /\bhouse\b|\broof\b|\bdoors?\b|windows?\b|curtain|furnitur|\bbeds?\b|\bcouch|armchair|\bshel(f|ves)\b|\bchest\b|wallpaper|\bfloors?\b|\brugs?\b|fireplace|visit|high ?five|\brace\b|\bcasa\b|tejado|puerta|ventana|mueble|\bcama\b|estante|cofre|visita|maison|\btoit|\bporte\b|fen[eê]tre|meuble|\blit\b|[eé]tag[eè]re|coffre|visite|bulletin|\bboard\b|pin (it|this|up)|cork|chalk|sticky note|tabl[oó]n|pizarra|babillard|tableau d|craft|makes? (me )?something|playground|island|porch|yard|decorat|studio|time of day|night ?time|day ?time|sunset|sunrise|weather|\bclima\b|atardecer|m[eé]t[eé]o|coucher|patio|parque|isla|terrain de jeu|\bile\b|î(le|les)\b/i,
+  play: /\bdriv(e|ing)\b|steer|\bpaths?\b|\bcreeks?\b|\bramps?\b|race ?track|singing stones?|\bhills?\b|manej|conducir|camino|arroyo|conduire|chemin|ruisseau|\bhouse\b|\broof\b|\bdoors?\b|windows?\b|curtain|furnitur|\bbeds?\b|\bcouch|armchair|\bshel(f|ves)\b|\bchest\b|wallpaper|\bfloors?\b|\brugs?\b|fireplace|visit|high ?five|\brace\b|\bcasa\b|tejado|puerta|ventana|mueble|\bcama\b|estante|cofre|visita|maison|\btoit|\bporte\b|fen[eê]tre|meuble|\blit\b|[eé]tag[eè]re|coffre|visite|bulletin|\bboard\b|pin (it|this|up)|cork|chalk|sticky note|tabl[oó]n|pizarra|babillard|tableau d|craft|makes? (me )?something|playground|island|porch|yard|decorat|studio|time of day|night ?time|day ?time|sunset|sunrise|weather|\bclima\b|atardecer|m[eé]t[eé]o|coucher|patio|parque|isla|terrain de jeu|\bile\b|î(le|les)\b/i,
   live: /\blives?\b|tiktok|gifts?\b|diamonds?|coins?\b|followers?|totals?\b|regalos?|monedas?|cadeaux?|pi[eè]ces?|alert|receipt|notif|recibo|re[cç]u/i,
   club: /critter|egg|hatch|moon club|dust|tracks?|animal|collect|rar[eo]|legendary|beetle|spider|bug|huevo|bicho|criatura|polvo|œuf|oeuf|bestiole|poussi[eè]re/i,
   mini: /georgie|mini|\boutfits?\b|\bwardrobe\b|growing up|\bdiary\b|\bdiario\b|\bjournal\b|crayon|crayola|cera\b|flip ?book|flick|fling|other phone|\bsend him\b|\bphones?\b.*\b(run|jump|visit)|drop(s|ped)? (by|in)|gold hand|\btilt|\btip(ped|ping)? (my|the|it)|upside ?down|\bceiling|\bknock|\bshak(e|ing)\b|snow ?globe|fingerprint|up close|\bthe lights (go|went)|inclin|boca abajo|techo|golpe|huella|agit|plafond|frapp|empreinte|renvers|\bhabits?\b|nightcap|marshmallow|h[aá]bitos?|costumbre|manies?\b|habitudes?|trip|antenna|antena|antenne|\bdust\b|polvo|poussi[eè]re|out of|asleep|dormido|endormi|wake|journey|chapter|cap[ií]tulo|chapitre|upgrade|build (it|this|him) up|mejorar|am[eé]liorer|amber|brass|sun ?glass|pearls?|silk|star iron|[áa]mbar|perl[ae]s?|laiton|lat[oó]n|soie|\bseda\b|pocket|bolsillo|poche|\bletters?\b|deliver|keepsake|carta|lettre|postcard|dress|hat\b|outfit|back ?pack|\bpacks?\b|patch|skill|level|speed|courage|curio|kindness|knowledge|mochila|parche|habilidad|sac\b|[eé]cusson|comp[eé]tence|viaje|postal|voyage|carte postale/i,
@@ -429,7 +442,7 @@ export function knows(said: string): string {
       `Trips: ${LENGTHS.map((l) => `${l.name.toLowerCase()} is ${l.h} h for about ${l.dust} dust and a ${Math.round(l.egg * 100)}% chance of an egg`).join("; ")}. The first trip ever is ten minutes. While there's still a letter to deliver, chapter 1 takes half as long and chapter 2 three quarters. Each chapter further out pays about 15% more and is a little harder. ${CARDS.length} postcards. Something happens at 1, 2 or 3 points on the way depending on the length; each way of handling it works about half the time to begin with, up to 95%.`,
       `The journey, in order: ${LEGS.map((l) => `chapter ${l.n}, ${l.name}: ${l.places.map(placeName).join(", ")}. He finds ${FINDS[l.find].name.toLowerCase()} there, and finishing it gives the ${item(l.prize)?.name}`).join("; ")}. Letter Carrier is a title for finishing chapter 2, and Moon Mail for chapter 6.`,
       `Building things up, to level 5: ${Object.entries(COST).map(([n, c]) => `level ${n} takes ${c.dust} dust, ${Object.entries(c.finds).map(([k, m]) => `${m} ${FINDS[k as Find].name.toLowerCase()}`).join(" and ")}`).join("; ")}. Works on packs and keepsakes. Three of anything he's found can go to a critter instead, to help it grow. Keepsakes, once he's been given them: ${ROAD.map((p) => `${letterFor(p)?.keep.name} from ${placeName(p)} (${charmLine(p).toLowerCase()})`).join(", ")}. What he's wearing helps too, 5% each for up to three things that suit the place; his Dressed for it tile says which.`,
-      `Packs: ${Object.keys(PACKS).map((k) => `${item(`pack:${k}`)?.name} (${packLine(k).toLowerCase()})`).join(", ")}. Skills: ${SKILLS.map((k) => `${SKILL[k].name} (${SKILL[k].about.toLowerCase()})`).join(", ")}, ten levels each; critters go to level ${TOP_KIN}. The playground holds ${MAX_THINGS} things and ${MAX_HERD} critters at once.`,
+      `Packs: ${Object.keys(PACKS).map((k) => `${item(`pack:${k}`)?.name} (${packLine(k).toLowerCase()})`).join(", ")}. Skills: ${SKILLS.map((k) => `${SKILL[k].name} (${SKILL[k].about.toLowerCase()})`).join(", ")}, ten levels each; critters go to level ${TOP_KIN}. The playground holds ${MAX_THINGS} things, ${MAX_LINES} paths and ${MAX_HERD} critters at once. The land itself is free and the same size for everybody. Things can be painted any colour for nothing. Paths are drawn with a finger: ${inSlot("line").map((g) => `${g.name}${g.need.dust ? ` (${g.need.dust} dust)` : " (free)"}`).join(", ")}. Anybody can drive Georgie, at home or on a friend's page.`,
       CRITTERS.map(line).join("\n"),
       `Critters change to look at as they level: ${LOOKS.map((l, i) => `${i + 1}, ${l.toLowerCase()}`).join("; ")}.`,
       `Georgie can make these for the bulletin board, one at a time: ${CRAFTS.map((c) => `${c.name.toLowerCase()} (${c.dust ? `${c.dust} dust` : "free"}, ${c.mins} min)`).join(", ")}.`,

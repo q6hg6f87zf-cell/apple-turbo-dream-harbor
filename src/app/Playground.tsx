@@ -11,7 +11,7 @@ import { placeName } from "../lib/home/trips";
 import type { Playground as World, Told } from "../scene/play.js";
 import { change, isPractice, oops } from "./api";
 import { EYE, Gazing, Icon, MiniPic, PetPic } from "./bits";
-import { arm, sound, speak, still as shush, wake, type Mood } from "./chirps";
+import { arm, rolling, sound, speak, still as shush, wake, type Mood } from "./chirps";
 import type { Engine } from "./engine";
 import { CAMERA, Photo } from "./Photo";
 import { tr } from "./lang";
@@ -24,6 +24,8 @@ import { WallScreen } from "./Wall";
 import { boardPicture, door, useWall } from "./walls";
 import { MOON, pick } from "./voice";
 import { mine as theirs, More, useStore } from "./till";
+import { Driving, trackName, useDriving, WHEEL } from "./Drive";
+import { BIN, OneThing, Paths } from "./LandKit";
 import { Voice } from "./Workshop";
 import { habitsShown, type Quirk } from "../lib/home/habits";
 import { homeDay } from "../lib/home/zone";
@@ -44,6 +46,7 @@ export function Ground({ who, look, herd, kin, glow, visitors, pals, habits, awa
   const bubble = useRef<HTMLDivElement>(null);
   const puff = useRef<HTMLElement>(null);
   const tags = useRef<HTMLDivElement>(null);
+  const stick = useRef<HTMLDivElement>(null);
   const world = useRef<World | null>(null);
   const [state, setState] = useState<"" | "ready" | "flat">("");
   /** Phones take the graphics back when they're short of room. Each time that happens this goes up, and the place is built again. */
@@ -63,9 +66,10 @@ export function Ground({ who, look, herd, kin, glow, visitors, pals, habits, awa
         if (round < 3) { setState(""); setTimeout(() => !dead && setRound(round + 1), 400); } else setState("flat");
         return;
       }
-      if (e.hear) sound(e.hear, e.how);
+      // A sound that won't play is never worth losing the rest of what happened.
+      if (e.hear) try { sound(e.hear, e.how); } catch (x) { oops("sound", x); }
       if (e.mood) {
-        speak(e.mood);
+        try { speak(e.mood); } catch (x) { oops("sound", x); }
         const p = puff.current;
         if (p) { p.textContent = PUFF[e.mood] ?? ""; p.className = ""; void p.offsetWidth; p.className = `up m-${e.mood}`; }
         const line = e.say ? meant(e.say) : "";
@@ -75,7 +79,7 @@ export function Ground({ who, look, herd, kin, glow, visitors, pals, habits, awa
     };
     rough.start();
     arm();
-    void import("../scene/play.js").then((m) => m.makePlayground(canvas.current!, { on: told, bubble: bubble.current, tags: tags.current, calm: matchMedia("(prefers-reduced-motion:reduce)").matches, mine, scrolls, dist, up, light: round > 0 || rough.is() })).then(async (w) => {
+    void import("../scene/play.js").then((m) => m.makePlayground(canvas.current!, { on: told, bubble: bubble.current, tags: tags.current, stick: stick.current, rolling, calm: matchMedia("(prefers-reduced-motion:reduce)").matches, mine, scrolls, dist, up, light: round > 0 || rough.is() })).then(async (w) => {
       if (dead) return w.dispose();
       world.current = w;
       if (isPractice()) (window as unknown as { yard: World }).yard = w;
@@ -88,7 +92,7 @@ export function Ground({ who, look, herd, kin, glow, visitors, pals, habits, awa
     return () => { dead = true; shush(); rough.done(); world.current?.dispose(); world.current = null; tell.current.onWorld?.(null); };
     // Once, unless the phone drops it. Everything after that is a change to the same place.
   }, [round]); // eslint-disable-line react-hooks/exhaustive-deps
-  const all = JSON.stringify([look.sky, look.porch, look.clock, look.things, look.home, look.mini, herd, kin, visitors, pals, habits, away, glow]);
+  const all = JSON.stringify([look.sky, look.porch, look.clock, look.things, look.lines, look.home, look.mini, herd, kin, visitors, pals, habits, away, glow]);
   useEffect(() => { if (state === "ready") void world.current?.set(now.current); }, [all, state]);
   useEffect(() => { world.current?.setStill(still); }, [still, state]);
   useEffect(() => { world.current?.rest(covered); }, [covered, state]);
@@ -102,6 +106,7 @@ export function Ground({ who, look, herd, kin, glow, visitors, pals, habits, awa
       {state !== "flat" && <canvas key={round} ref={canvas} className={scrolls ? "scrolls" : undefined} role="img" aria-label={mine ? "Your playground. Drag to look around, pinch to come closer, tap anything and Georgie goes to it." : "Their playground. Drag to look around, tap things to see what happens."} />}
       <div ref={bubble} className="puff" aria-hidden="true"><i ref={puff} /></div>
       <div ref={tags} className="tags2" aria-hidden="true" />
+      <div ref={stick} className="thumb" aria-hidden="true"><i /></div>
       {state === "" && <p className="wait" role="status">Rolling out the grass.</p>}
       {state === "flat" && <p className="wait">This device can't draw the playground, partner. Everything you've put in it is safe.</p>}
       {children}
@@ -115,7 +120,7 @@ export function Meaning({ s }: { s: Spoken | null }) {
   return <p className={`meaning${show && s ? " on" : ""}`} role="status"><img src="/icons/tyrone.webp" alt="Tyrone" />{s && show && <b>{s.line}</b>}</p>;
 }
 
-const TOOLS = [["things", "Things"], ["critters", "Critters"], ["place", "Place"], ["sky", "Sky"], ["border", "Border"]] as const;
+const TOOLS = [["things", "Things"], ["paths", "Paths"], ["critters", "Critters"], ["place", "Place"], ["sky", "Sky"], ["border", "Border"]] as const;
 type Tool = (typeof TOOLS)[number][0];
 export function Playground({ look: first, bag, stats, act, say, onSaved, still, go, pour, pouring }: { /** Moon Dust on his antenna. */ pour(): void; pouring: boolean; look: Look; bag: Bag; stats: Stats; act(a: Act): Promise<Gave | null>; say: Engine["say"]; onSaved(): Promise<void>; still: boolean; go(p: string): void }) {
   const [look, setLook] = useState(first);
@@ -137,6 +142,10 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
   const [chest, setChest] = useState(false);
   const [tool, setTool] = useState<Tool>("things");
   const [picked, setPicked] = useState({ i: -1, k: "" });
+  /** What a finger draws on the ground next, which path they've picked up, and which note a tap gives a stone. */
+  const [pen, setPen] = useState("");
+  const [held2, setHeld2] = useState(-1);
+  const [note, setNote] = useState(-1);
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
   const [hiding, setHiding] = useState(false);
@@ -155,7 +164,6 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
   const mate = callers.find((x) => x.u === withU);
   const habits = useMemo(() => habitsShown(bag.habits, bag.bond, homeDay()), [bag.habits, bag.bond]);
   const trip = bag.trip && bag.trip.back > Date.now() ? bag.trip : null;
-  useSpot(mode === "yard" ? "play.build" : build || indoors ? "play.house" : "play");
 
   // ---- saving, a moment after they stop ----
   const rest = useRef(first);
@@ -193,24 +201,36 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
   const found = CRITTERS.filter((c) => stats.owner || stats.critters.includes(c.id));
   const pals = useMemo(() => [look.pet, ...Object.keys(bag.bond).filter((k) => closeness(bag.bond[k]) === 3)].filter(Boolean), [bag.bond, look.pet]);
 
+  // ---- driving ----
+  const wheel = useDriving((i) => trackName("me", latest.current.lines[i]?.p));
+  const { hear } = wheel;
+  useSpot(wheel.on ? "play.drive" : mode === "yard" ? "play.build" : build || indoors ? "play.house" : "play");
+  const drive = (on: boolean) => ask((w) => w.drive(on));
+
   // ---- him ----
   const days = useRef(bag);
   days.current = bag;
   const wants = useRef(pour);
   wants.current = pour;
   const told = useCallback((e: Told) => {
+    hear(e);
     if (e.board) setWall(true);
     if (e.asleep) wants.current();
     if (e.caller) { setWithU(e.caller); setWon(""); }
     if (e.won) setWon(e.won);
     if (e.busy?.startsWith("romp:")) setWon("");
     if (e.plot) set({ things: e.plot });
+    if (e.lines) set({ lines: e.lines });
+    if (e.line !== undefined) { setHeld2(e.line); setNote(-1); if (e.line >= 0) { setTool("paths"); setPen(""); } }
+    if (e.stroke === "done") setPen("");
+    if (e.stroke === "short") say("Hold your finger down and draw it a bit further, partner.");
+    if (e.stroke === "full") say("That's as much path as the ground will take, partner. Take one away first.");
     if (e.items) set({ home: { ...latest.current.home, items: e.items } });
     if (e.piece !== undefined) setHeld(e.piece);
     if (e.shelf !== undefined) setShelf(e.shelf);
     if (e.chest) setChest(true);
     if (e.inside !== undefined) setIndoors(e.inside);
-    if (e.pick !== undefined) setPicked({ i: e.pick, k: e.k ?? "" });
+    if (e.pick !== undefined) { setPicked({ i: e.pick, k: e.k ?? "" }); if (e.pick >= 0) { setTool("things"); setPen(""); } }
     if (e.hiding !== undefined) setHiding(e.hiding);
     if (e.busy !== undefined) setDoing(e.busy);
     if (e.met) {
@@ -220,7 +240,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
       if (b.mates.day === today && b.mates.who.includes(id)) return;
       void act({ do: "play", critter: id }).then((g) => { if (g) setClose({ id, days: (b.bond[id] ?? 0) + 1, up: closeness((b.bond[id] ?? 0) + 1) > closeness(b.bond[id] ?? 0), dust: g.dust ?? 0 }); });
     }
-  }, [act, set]);
+  }, [act, set, hear, say]);
   useEffect(() => { if (!close) return; const t = setTimeout(() => setClose(null), 5200); return () => clearTimeout(t); }, [close]);
   const listen = () => {
     const said = text.trim();
@@ -237,6 +257,8 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
   const start = (to: "" | "yard" | "out" | "in") => {
     setPicked({ i: -1, k: "" });
     setHeld(-1);
+    setPen("");
+    setHeld2(-1);
     ask((w) => { if (mode === "yard" && to !== "yard") w.edit(false); if (to === "yard") { if (mode !== "yard") w.doUp(""); w.edit(true); } else w.doUp(to); });
     setMode(to);
     if (!to) { void flush(); say(pick("saved", MOON.saved)); }
@@ -244,7 +266,10 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
   const hold = (i: number) => { setHeld(i); world?.hold(i); };
   // Something they just got in the Store, on its way in.
   useEffect(() => { const k = door.fit; if (!k || !world) return; door.fit = undefined; start("in"); setHouse({ on: true, items: [...latest.current.home.items, freeSpot(latest.current.home.items, k)] }); setTimeout(() => hold(latest.current.home.items.length - 1), 900); }, [world]); // eslint-disable-line react-hooks/exhaustive-deps
-  const add = (k: string) => { if (look.things.filter((t) => t.k !== "board").length >= MAX_THINGS) return say("That's a full yard, partner. Take something away first."); world?.add(k); };
+  const draw = (k: string) => { setPen(k); setNote(-1); world?.draw(k); };
+  // A path they just got in the Store, ready to draw with.
+  useEffect(() => { const k = door.land; if (!k || !world) return; door.land = undefined; start("yard"); setTool("paths"); setTimeout(() => draw(k), 60); }, [world]); // eslint-disable-line react-hooks/exhaustive-deps
+  const add = (k: string) => { setPen(""); if (look.things.filter((t) => t.k !== "board").length >= MAX_THINGS) return say("That's a full yard, partner. Take something away first."); world?.add(k); };
   const wear = (slot: PorchSlot, k: string) => set({ porch: { ...latest.current.porch, [slot]: k } });
   const rack = (slot: PorchSlot, art: (k: string) => string) => (
     <div className="racks spots">{theirs(slot, stats).map((g) => { const k = g.id.split(":")[1]; return (
@@ -259,19 +284,21 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
   };
   const c = close && critter(close.id);
   return (
-    <div className={`play${build ? " building" : ""}`}>
+    <div className={`play${build ? " building" : ""}${wheel.on ? " wheeling" : ""}`}>
       <Ground who="" look={shown} herd={herd} kin={kin} glow={Math.ceil(glowOf(bag.fuel, Date.now()) * 40) / 40} pals={pals} habits={habits} visitors={visitors} away={Boolean(trip)} still={still} covered={wall || up || pouring} onWorld={ready} onTold={told} onSpoken={setSpoken}>
-        <div className="pkeys">
+        {wheel.on && world && <Driving world={world} state={wheel} done={() => drive(false)} />}
+        {!wheel.on && <div className="pkeys">
           {!build && !indoors && <button aria-label="Look around" aria-pressed={gazing} onClick={() => gaze(!gazing)}><Icon d={EYE} /></button>}
           {!build && !gazing && <button aria-label="Decorate" onClick={() => start(indoors ? "in" : "yard")}><Icon d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" /></button>}
+          {!build && !gazing && !indoors && <button aria-label="See the whole place" onClick={() => ask((w) => w.whole())}><Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></button>}
           {!build && !gazing && look.home.on && <button className={indoors ? "homekey on" : "homekey"} aria-label={indoors ? "Go outside" : "Go in the house"} aria-pressed={indoors} onClick={() => ask((w) => w.inside(!indoors))}><Icon d="M4 11.500L12 4.500l8 7M6 10v10h12V10M10 20v-6h4v6" /></button>}
           {!build && !gazing && <button aria-label="Bulletin board" onClick={() => setWall(true)}><Icon d="M4 5h16v12H4zM8 17l-1.500 4M16 17l1.500 4M8 9h4v4H8zM15 9h1.500M15 12h1.500" /></button>}
           {!build && !gazing && <button aria-label="Go to the garden" onClick={() => go("garden")}><Icon d="M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 14c0-3 2.500-5 7-5 0 4-3 5-7 5z" /></button>}
           {!build && <button aria-label="Take a photo" onClick={() => void snap()}><Icon d={CAMERA} /></button>}
           <Voice />
-        </div>
+        </div>}
         {gazing && !build && <Gazing done={() => gaze(false)} />}
-        {!build && !trip && glowOf(bag.fuel, Date.now()) <= 0 && <button className="wakeme inplay" onClick={pour}><DustJar glow={1} size={22} />{bag.fuel.at ? "He's out of dust" : "Wake him up"}</button>}
+        {!build && !trip && !wheel.on && glowOf(bag.fuel, Date.now()) <= 0 && <button className="wakeme inplay" onClick={pour}><DustJar glow={1} size={22} />{bag.fuel.at ? "He's out of dust" : "Wake him up"}</button>}
         {c && close && <div className="closer" role="status"><PetPic id={close.id} level={kin[close.id] ?? 1} px={128} /><div><b>{close.up ? CLOSE[closeness(close.days)] : c.name}</b><span>{close.up && closeness(close.days) > 1 ? `Georgie and the ${tr(c.name)}` : close.days === 1 ? "First day together" : `${close.days} days together`}</span></div>{close.dust > 0 && <em>{`+${close.dust} dust`}</em>}</div>}
         {mode === "in" && held >= 0 && look.home.items[held] && (
           <div className="tools" role="group" aria-label="Furniture">
@@ -287,17 +314,22 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
             <button aria-label="Turn right" onClick={() => world?.tweak({ turn: -30 })}><Icon d="M16 5l4 4-4 4M20 9h-9a6 6 0 0 0 0 12h4" /></button>
             <button aria-label="Smaller" onClick={() => world?.tweak({ size: -0.12 })}><Icon d="M5 12h14" /></button>
             <button aria-label="Bigger" onClick={() => world?.tweak({ size: 0.12 })}><Icon d="M12 5v14M5 12h14" /></button>
-            {picked.k !== "board" && <button className="bad" aria-label="Take it away" onClick={() => world?.tweak({ gone: true })}><Icon d="M5 7h14M9.500 7V4.500h5V7M7 7l1 13h8l1-13" /></button>}
+            {picked.k !== "board" && <button className="bad" aria-label="Take it away" onClick={() => world?.tweak({ gone: true })}><Icon d={BIN} /></button>}
           </div>
-        ) : <p className="hint" role="status">{{ "": "Tap a thing to pick it, then drag it.", saving: "Saving.", saved: "Saved.", stuck: "That didn't save. Change anything to try again." }[state]}</p>)}
+        ) : held2 >= 0 && look.lines[held2] ? (
+          <div className="tools" role="group" aria-label="Path"><button className="bad" aria-label="Take it away" onClick={() => world?.line({ gone: true })}><Icon d={BIN} /></button></div>
+        ) : pen ? <p className="hint" role="status">Draw it on the ground. Two fingers move the view.</p> : <p className="hint" role="status">{{ "": "Tap a thing to pick it, then drag it.", saving: "Saving.", saved: "Saved.", stuck: "That didn't save. Change anything to try again." }[state]}</p>)}
       </Ground>
 
       {build ? (
         <div className="crate">
           <div className="cratebar"><Where value={mode} house={look.home.on} pick={start} /><button className="b pri" onClick={() => start("")}>Done</button></div>
-          {mode !== "yard" ? <div className="cratein" key={`${mode}${held >= 0}`}>{mode === "out" ? <Outside house={look.home} set={setHouse} stats={stats} /> : <Inside house={look.home} set={setHouse} stats={stats} at={held} hold={hold} mini={first.mini} kit={look.kit} say={say} />}</div> : <div className="cratein" key={tool}>
-            <div className="chips" role="group" aria-label="What to change">{TOOLS.map(([t, n]) => <button key={t} aria-pressed={t === tool} onClick={() => { setTool(t); }}>{n}</button>)}</div>
-            {tool === "things" && <>
+          {mode !== "yard" ? <div className="cratein" key={`${mode}${held >= 0}`}>{mode === "out" ? <Outside house={look.home} set={setHouse} stats={stats} /> : <Inside house={look.home} set={setHouse} stats={stats} at={held} hold={hold} mini={first.mini} kit={look.kit} say={say} />}</div> : <div className="cratein" key={`${tool}${picked.i >= 0 || held2 >= 0}`}>
+            <div className="chips" role="group" aria-label="What to change">{TOOLS.map(([t, n]) => <button key={t} aria-pressed={t === tool} onClick={() => { setTool(t); if (pen || held2 >= 0) draw(""); if (picked.i >= 0) world?.draw(""); }}>{n}</button>)}</div>
+            {tool === "things" && picked.i >= 0 && <OneThing k={picked.k} c={look.things[picked.i]?.c ?? ""} world={world} leave={() => world?.draw("")} />}
+            {tool === "paths" && <Paths look={look} stats={stats} pen={pen} held={held2} note={note} world={world} draw={draw} brush={(n) => { setNote(n); world?.line({ brush: n }); }} />}
+            {tool === "things" && picked.i < 0 && <>
+              <p className="fine">{`${look.things.filter((x) => x.k !== "board").length} of ${MAX_THINGS} out. Tap one that's there to move it, turn it or paint it.`}</p>
               <div className="racks spots">{[...SHOP_PROPS.filter((k) => owns(`prop:${k}`, stats)), ...FREE_THINGS].map((k) => <button key={k} onClick={() => add(k)}><img src={`/things/${k}.webp`} alt="" loading="lazy" /><b>{nameOf(k)}</b></button>)}<More slot="prop" stats={stats} use={(id) => add(id.split(":")[1])} /></div>
             </>}
             {tool === "critters" && (found.length ? <>
@@ -309,7 +341,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
             {tool === "sky" && <><Hours clock={look.clock} world={world} set={(clock) => set({ clock })} /><h3>Night sky</h3><div className="swatches">{SKIES.map((k) => <button key={k} data-sky={k} aria-pressed={look.sky === k} onClick={() => set({ sky: k })}><i /><span>{SKY_NAME[k]}</span></button>)}</div><h3>Weather</h3>{rack("air", () => "")}</>}
           </div>}
         </div>
-      ) : gazing ? null : trip ? (
+      ) : gazing || wheel.on ? null : trip ? (
         <div className="pad isout"><p><b>{`Georgie's out: ${tr(placeName(trip.to))}`}</b><span>{until(trip.back - Date.now())}</span></p><button className="b sec" onClick={() => go("mini")}>See his trip</button><button className="b pri" onClick={async () => { if (await act({ do: "recall" })) say("He turned right around, partner. No hard feelings."); }}>Call him home</button></div>
       ) : (
         <div className="pad">
@@ -322,6 +354,8 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
           ) : (
             <div className="cmds" key={hiding ? "hiding" : "free"} role="group" aria-label="Tell Georgie">
               {hiding && <button className="hot" onClick={() => ask((w) => w.tell("come"))}><Icon d="M5 5l14 14M19 5L5 19" /><span>I give up</span></button>}
+              {!hiding && <button className="wheelkey" onClick={() => drive(true)}><Icon d={WHEEL} /><span>Drive</span></button>}
+              {look.lines.some((l) => l.k === "chime") && <button aria-pressed={doing === "ride" || undefined} onClick={() => ask((w) => w.ride())}><Icon d="M9 18V6l10-2.500v12M9 18a2.600 2.600 0 1 1-2.600-2.600A2.600 2.600 0 0 1 9 18zM19 15.500a2.600 2.600 0 1 1-2.600-2.600 2.600 2.600 0 0 1 2.600 2.600z" /><span>Play my stones</span></button>}
               <button onClick={() => { wake(); setTyping(true); }}><Icon d="M4 5h16v11H10l-4.500 4v-4H4z" /><span>Say something</span></button>
               {habits.length > 0 && <button aria-pressed={doing.startsWith("habit:") || undefined} onClick={() => ask((w) => w.habit())}><Icon d="M12 3.500l2.300 5 5.200.6-3.900 3.600 1.100 5.300-4.700-2.700L7.300 18l1.100-5.300L4.500 9.100l5.200-.6z" /><span>One of his habits</span></button>}
               {COMMANDS.map((x) => <button key={x.id} aria-pressed={doing === x.id || undefined} onClick={() => ask((w) => w.tell(doing === "follow" && x.id === "follow" ? "stay" : x.id))}><Icon d={x.d} /><span>{x.name}</span></button>)}

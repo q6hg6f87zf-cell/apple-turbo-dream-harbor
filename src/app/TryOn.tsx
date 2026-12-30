@@ -103,7 +103,7 @@ function AtHome({ look, id, still, price, hidden, hold }: { look: Look; id: stri
   return (
     <div ref={box} className={`mkfill mkworld${state === "on" ? " mkup" : ""}`} hidden={hidden}>
       {state !== "flat" && <canvas ref={c} role="img" aria-label="Your own place. Drag to look round it, pinch to come closer." />}
-      {state !== "on" && <div className="mkwait"><img src={`/far/s/${look.porch.place}.webp`} alt="" /><span>{g ? <img src={g.slot === "place" ? `/far/s/${keyOf(g)}.webp` : g.slot === "border" ? `/things/b-${keyOf(g)}.webp` : g.slot === "prop" ? `/things/${keyOf(g)}.webp` : g.slot === "air" ? "/icons/play.webp" : `/house/${g.slot}-${keyOf(g)}.webp`} alt="" /> : <img src={["house", "furn"].includes(id.split(":")[0]) ? "/house/icon.webp" : "/icons/play.webp"} alt="" />}</span>{state === "" && <p role="status">Nearly there</p>}</div>}
+      {state !== "on" && <div className="mkwait"><img src={`/far/s/${look.porch.place}.webp`} alt="" /><span>{g ? <img src={g.slot === "place" ? `/far/s/${keyOf(g)}.webp` : g.slot === "border" ? `/things/b-${keyOf(g)}.webp` : g.slot === "prop" ? `/things/${keyOf(g)}.webp` : g.slot === "line" ? `/things/l-${keyOf(g)}.webp` : g.slot === "air" ? "/icons/play.webp" : `/house/${g.slot}-${keyOf(g)}.webp`} alt="" /> : <img src={["house", "furn"].includes(id.split(":")[0]) ? "/house/icon.webp" : "/icons/play.webp"} alt="" />}</span>{state === "" && <p role="status">Nearly there</p>}</div>}
       <span ref={tag} className="mktag" hidden={price === undefined} aria-hidden="true"><img src="/icons/dust.webp" alt="" /><b translate="no">{price}</b></span>
     </div>
   );
@@ -149,7 +149,7 @@ const EMPTY: Record<Sift, string> = { now: "Nothing on this shelf for what you'v
 /** Where to go for the ones dust won't buy. */
 const EARN = (g: Item): [App, string] => { const n = g.need; return n.run || n.hop || n.trail || n.maps ? ["arcade", "Open Arcade"] : n.lives ? ["live", "Open Live"] : n.points ? ["board", "Open Standings"] : n.trips || n.chapter ? ["mini", "Open Georgie"] : n.streak ? ["club", "Open Moon Club"] : ["club", "Open Moon Club"]; };
 const BOARDS: Slot[] = ["base", "edge", "lights", "hold", "paper", "ink"];
-const ON: Partial<Record<Slot, string>> = { finish: "Paint him now", eyes: "Give him these", pack: "Pack it now", prop: "Put it there", furn: "Put it there", place: "Move there now", border: "Put it up", air: "Turn it on now", backdrop: "Put it on my home screen", panel: "Use it on my page", fx: "Use it on my page", plate: "Put my name on it", perch: "Put it on my picture", ...Object.fromEntries(CARD_SLOTS.map((s) => [s, "Put it on my card"])), ...Object.fromEntries(HOUSE_SLOTS.map((s) => [s, "Build it now"])), ...Object.fromEntries(BOARDS.map((s) => [s, "Go to my board"])) };
+const ON: Partial<Record<Slot, string>> = { finish: "Paint him now", eyes: "Give him these", pack: "Pack it now", prop: "Put it there", line: "Go and draw it", furn: "Put it there", place: "Move there now", border: "Put it up", air: "Turn it on now", backdrop: "Put it on my home screen", panel: "Use it on my page", fx: "Use it on my page", plate: "Put my name on it", perch: "Put it on my picture", ...Object.fromEntries(CARD_SLOTS.map((s) => [s, "Put it on my card"])), ...Object.fromEntries(HOUSE_SLOTS.map((s) => [s, "Build it now"])), ...Object.fromEntries(BOARDS.map((s) => [s, "Go to my board"])) };
 const DOING: Record<Door["id"], [string, string]> = { georgie: ["Trying it on", "Tap one and he'll try it on."], house: ["Trying it out", "Tap one to try it here."], yard: ["Trying it out", "Tap one to try it here."], you: ["Trying it on", "Tap one to see it on yours."] };
 
 /** One round picture along the middle. It shows what they're trying if that's what it's for, and what they've got if it isn't. */
@@ -217,6 +217,7 @@ export function TryOn({ t, at, up, onHome, onHelp, onSaving, moved, use, garden 
     const k = keyOf(g);
     const is = (all: readonly string[]) => all.includes(g.slot);
     if (BOARDS.includes(g.slot)) { latch.open = true; return t.go("play"); }
+    if (g.slot === "line") { latch.land = k; return t.go("play"); }
     if (g.slot === "backdrop") { setBusy(true); const r = await change({ settings: { wallHome: { k } } }); if (r.ok) await t.refresh(); setBusy(false); return setNote(r.ok ? "Done. It's behind your home screen." : "That didn't save. Try again in a moment."); }
     let next: Look;
     if (g.slot === "prop") {

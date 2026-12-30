@@ -108,4 +108,4 @@ export async function pinUp(p: { m: string; w: number; h: number; look?: Photo["
 /** Something on its way to Tyrone from another screen. He looks at it as soon as his chat opens. */
 export const forTyrone: { pic: { blob: Blob; words: string } | null } = { pic: null };
 /** Set when somebody asked for their board, or bought something for the house, from another screen, so the playground goes straight to it. */
-export const door: { open: boolean; fit?: string } = { open: false };
+export const door: { open: boolean; fit?: string; /** A path to draw with. */ land?: string } = { open: false };

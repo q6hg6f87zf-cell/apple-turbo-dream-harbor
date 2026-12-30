@@ -60,6 +60,47 @@ export function bake(g) {
   for (const o of live) { m4.multiplyMatrices(back, o.matrixWorld); m4.decompose(o.position, o.quaternion, o.scale); out.add(o); }
   return out;
 }
+/** Lots of copies of a shape, made into one plain shape with their colours in it, so bake() can join it to its neighbours. For things there are only a few of. */
+export function thaw(g) {
+  const swap = []; g.traverse(o => { if (o.isInstancedMesh) swap.push(o); }); const m = new T.Matrix4(), n = new T.Matrix3(), v = new T.Vector3(), c = new T.Color();
+  for (const o of swap) {
+    const s = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, P = s.attributes.position, N = s.attributes.normal, UV = s.attributes.uv, K = P.count, p = new Float32Array(K * o.count * 3), q = new Float32Array(K * o.count * 3), k = new Float32Array(K * o.count * 3), uv = new Float32Array(K * o.count * 2);
+    for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); n.getNormalMatrix(m); if (o.instanceColor) o.getColorAt(i, c); else c.setRGB(1, 1, 1); for (let j = 0; j < K; j++) { const a = i * K + j; v.fromBufferAttribute(P, j).applyMatrix4(m).toArray(p, a * 3); v.fromBufferAttribute(N, j).applyMatrix3(n).normalize().toArray(q, a * 3); c.toArray(k, a * 3); if (UV) { uv[a * 2] = UV.getX(j); uv[a * 2 + 1] = UV.getY(j); } } }
+    const e = new T.BufferGeometry(); e.setAttribute('position', new T.BufferAttribute(p, 3)); e.setAttribute('normal', new T.BufferAttribute(q, 3)); e.setAttribute('color', new T.BufferAttribute(k, 3)); e.setAttribute('uv', new T.BufferAttribute(uv, 2)); const t = o.material.clone(); t.vertexColors = true; if (Object.hasOwn(o.material, 'onBeforeCompile')) { t.onBeforeCompile = o.material.onBeforeCompile; t.customProgramCacheKey = o.material.customProgramCacheKey; }
+    const w = new T.Mesh(e, t); w.position.copy(o.position); w.quaternion.copy(o.quaternion); w.scale.copy(o.scale); w.castShadow = o.castShadow; w.receiveShadow = o.receiveShadow; for (const x of [...o.children]) w.add(x); o.parent.add(w); o.parent.remove(o);
+  } return g;
+}
+/** Whether a material does something of its own, like sway. Those stay themselves. */
+const odd = (m) => !m || m.isShaderMaterial || Object.hasOwn(m, 'onBeforeCompile') || m.transparent || m.alphaTest > 0;
+/**
+ * A model with a hundred parts costs a hundred draws, wherever it's stood. This gets one ready for bake(): crumbs too small to see
+ * the shape of turn into simple ones, and small crowds of petals and rivets become ordinary shapes, so they can all be joined up.
+ * Anything with a name moves by itself and is left alone. `k` is how much smaller than it was made it'll stand.
+ */
+export function thrift(g, k = 1) {
+  const kin = (o) => { for (let p = o; p && p !== g; p = p.parent) if (p.name) return true; return false; }, box = new T.Box3(), v = new T.Vector3(), c = new T.Vector3(), m = new T.Matrix4(), list = [];
+  g.traverse(o => { if (o.isInstancedMesh && !kin(o) && !odd(o.material)) list.push(o); });
+  for (const o of list) {
+    box.setFromBufferAttribute(o.geometry.attributes.position); box.getSize(v); box.getCenter(c); let big = 0; for (let i = 0; i < Math.min(o.count, 12); i++) { o.getMatrixAt(i, m); big = Math.max(big, m.getMaxScaleOnAxis()); }
+    const n = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; if (n > 8 && Math.max(v.x, v.y, v.z) * big * k < .034) { const q = new T.OctahedronGeometry(1); q.scale(Math.max(v.x, .001) * .62, Math.max(v.y, .001) * .62, Math.max(v.z, .001) * .62); q.translate(c.x, c.y, c.z); q.computeVertexNormals(); o.geometry = q; }
+    if ((o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * o.count <= 6000) { o.userData.live = false; const p = o.parent, w = new T.Group(); p.add(w); w.add(o); thaw(w); for (const x of [...w.children]) p.add(x); p.remove(w); }
+  }
+  // Whatever's plain now comes out of the bunch it was in, exactly where it was, so bake() can have it. What's left stays as it is.
+  g.updateMatrixWorld(true); const back = g.matrixWorld.clone().invert(), out = []; const loose = (o) => { for (let p = o.parent; p && p !== g; p = p.parent) if (p.userData.live) return true; return false; };
+  g.traverse(o => { if (o.isMesh && !o.isInstancedMesh && !o.userData.live && !o.children.length && !kin(o) && !odd(o.material) && !Array.isArray(o.material) && loose(o)) out.push(o); });
+  for (const o of out) { const q = o.geometry.clone().applyMatrix4(m.multiplyMatrices(back, o.matrixWorld)), w = new T.Mesh(q, o.material); if (m.determinant() < 0) { const x = q.index, a = x ? x.array : null; if (a) for (let i = 0; i < a.length; i += 3) { const t = a[i]; a[i] = a[i + 2]; a[i + 2] = t; } } w.castShadow = o.castShadow; w.receiveShadow = o.receiveShadow; w.renderOrder = o.renderOrder; o.parent.remove(o); g.add(w); }
+  return g;
+}
+/** After bake(): the plain painted parts that only differ in colour become one, with the colours in it. */
+export function blend(g) {
+  const by = new Map(), c = new T.Color(); for (const o of [...g.children]) { const q = o.material; if (!o.isMesh || o.isInstancedMesh || o.name || o.children.length || o.userData.live || Array.isArray(q) || odd(q) || q.map || q.bumpMap || q.normalMap || q.emissiveMap || (q.emissive && q.emissive.r + q.emissive.g + q.emissive.b > .003 && q.emissiveIntensity > 0)) continue; const id = [q.type, Math.round(q.roughness * 4), Math.round(q.metalness * 2), q.side, q.flatShading, Math.round((q.clearcoat ?? 0) * 2), q.sheen > 0, q.transmission > 0, o.castShadow, o.renderOrder].join('|'); if (!by.has(id)) by.set(id, []); by.get(id).push(o); }
+  for (const l of by.values()) {
+    if (l.length < 2) continue; for (const o of l) { const q = o.geometry, n = q.attributes.position.count, was = q.attributes.color, C = new Float32Array(n * 3); for (let i = 0; i < n; i++) { c.copy(o.material.color); if (o.material.vertexColors && was) { c.r *= was.getX(i); c.g *= was.getY(i); c.b *= was.getZ(i); } c.toArray(C, i * 3); } q.setAttribute('color', new T.BufferAttribute(C, 3)); }
+    const one = l[0].material.clone(); one.color.set('#ffffff'); one.vertexColors = true; const w = new T.Group(); for (const o of l) { g.remove(o); o.material = one; w.add(o); } const r = bake(w).children[0]; g.add(r);
+  } return g;
+}
+/** Parts that move by themselves, like a seat or a rocket: each one stays a part, with everything in it joined up. */
+export function parts(g, k) { for (const o of [...g.children]) { if (!o.isGroup || !o.name || !o.userData.live || o.children.length < 4) continue; o.traverse(x => { if (x !== o && x.name) x.userData.live = true; }); o.userData.live = false; o.updateMatrixWorld(true); thrift(o, k); const b = blend(bake(o)); o.clear(); for (const x of [...b.children]) o.add(x); o.userData.live = true; } return g; }
 /**
  * The same trick without using anything up: a copy of a lot of still things as a few big ones, for when nobody's moving them about.
  * `same` says which ones can share. `root` is what they're measured from. The originals stay where they were.
