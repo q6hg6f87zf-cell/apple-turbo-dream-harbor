@@ -3,7 +3,7 @@ import { FLOWERS, type Shown } from "../lib/home/garden";
 import { EMPTY_MINI, type Between, type Dot, type Flair, type Ink, type Mini, type Tie } from "../lib/home/shape";
 
 /** People who don't exist, for the practice copy only, so the map can show what it does. The real site never loads them. */
-const one = (u: string, name: string, lat: number, lon: number, where: string, ink: Ink, mini: Partial<Mini>, w: number, ties: [number, number][] = [], owner = false) => ({ dot: { u, name, lat, lon, where, ink, mini: { ...EMPTY_MINI, ...mini }, owner, me: false } satisfies Dot, w, with: ties });
+const one = (u: string, name: string, lat: number, lon: number, where: string, ink: Ink, mini: Partial<Mini>, w: number, ties: [number, number][] = [], owner = false) => ({ dot: { u, name, lat, lon, where, area: where.split(", ").at(-2) ?? where, pinned: u === "juniper" || u === "wren", ink, mini: { ...EMPTY_MINI, ...mini }, owner, me: false } satisfies Dot, w, with: ties });
 export const MADE_UP: { dot: Dot; w: number; with: [number, number][] }[] = [
   one("practice_brent", "Brent (practice)", 53.9, -118.6, "Alberta, Canada", "gold", { paint: "#3a2a20", trim: "#ffb52e", glow: "#5cff9a", finish: "obsidian", hat: "cowboy", back: "guitar" }, 0.8, [], true),
   one("juniper", "Juniper", 35.1, -92.4, "Arkansas, United States", "rose", { paint: "#ff7ab8", trim: "#ffffff", glow: "#ffd23f", hat: "party", eyes: "happy" }, 0.7, [[0, 0.9], [2, 0.5], [5, 0.3]]),
@@ -30,7 +30,7 @@ export function madeUpTie(who: string, you?: Dot): Tie | null {
   if (i < 0) return { you: null, brent: null, same: [], km: null, both: MADE_UP.filter((m) => m.w > 0.4).slice(0, 5).map((m) => ({ u: m.dot.u, name: m.dot.name, mini: m.dot.mini })), unlinked: null };
   const m = MADE_UP[i];
   return {
-    you: some(m.w), brent: some(m.with.find(([j]) => j === 0)?.[1] ?? 0), same: i % 3 === 0 ? ["Both on Fortnite"] : i % 3 === 1 ? ["The same critter follows you both home"] : [], km: you ? apart(you, m.dot) : null,
+    you: some(m.w), brent: some(m.with.find(([j]) => j === 0)?.[1] ?? 0), same: i % 3 === 0 ? ["Both on Fortnite"] : i % 3 === 1 ? ["The same critter follows you both home"] : [], km: you?.pinned && m.dot.pinned ? apart(you, m.dot) : null,
     both: MADE_UP.filter((x, j) => j !== i && x.w > 0.3 && (m.with.some(([k]) => k === j) || x.with.some(([k]) => k === i))).map((x) => ({ u: x.dot.u, name: x.dot.name, mini: x.dot.mini })), unlinked: null,
   };
 }

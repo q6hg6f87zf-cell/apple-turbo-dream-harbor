@@ -1,6 +1,7 @@
 import type { Backdrop } from "../lib/home/backdrop";
 import type { Edit } from "../lib/home/book";
 import type { Lesson } from "../lib/home/lessons";
+import type { Light } from "../lib/home/light";
 import type { Slate, Film, FilmOrder, FilmQuota, FilmWhy } from "../lib/home/films";
 import { MOST_FILE_MB, PIECE, type Paper } from "../lib/home/papers";
 import type { Kind, Made, Making, Order, Quota, Why } from "../lib/home/images";
@@ -97,13 +98,22 @@ export const saveFace = async (face: string): Promise<Reply> => (practice ? stag
 export const dropFace = async (): Promise<Reply> => (practice ? stage.face("") : call("face", { drop: true }));
 export const flagFace = (who: string): Promise<Reply> => (practice ? Promise.resolve({ ok: true }) : call("face", { flag: who }));
 
+/** The real rules for where a light goes, fetched only when somebody opens the map on the practice copy. */
+async function practiceWorld(): Promise<World> {
+  const k = stage.read();
+  if (!k || k.profile.map !== "on") return stage.world(null);
+  const { lightOf } = await import("../lib/home/light");
+  // Any steady numbers will do here. The real site rolls them from an id nobody sees.
+  const roll = (n: number) => { let h = 2166136261 ^ n; for (const c of `${k.username}:${k.profile.country}:${k.profile.region}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((Math.imul(h ^ (h >>> 13), 1540483477) >>> 0) % 1e6) / 1e6; };
+  return stage.world(lightOf(k.profile, [roll(1), roll(2), roll(3)]));
+}
 export async function getWorld(): Promise<World | null> {
-  if (practice) return stage.world();
+  if (practice) return practiceWorld();
   const r = await call("world");
   return r.ok ? (r as unknown as World) : null;
 }
 export async function getTie(who: string): Promise<Tie | null> {
-  if (practice) return madeUpTie(who, stage.world().dots.find((d) => d.me));
+  if (practice) return madeUpTie(who, (await practiceWorld()).dots.find((d) => d.me));
   const r = await call(`world?who=${encodeURIComponent(who)}`);
   return r.ok ? (r.tie as Tie) : null;
 }
@@ -653,11 +663,10 @@ export const stage = {
     stage.write({ ...k, face: face || undefined });
     return stage.read()?.face === (face || undefined) ? { ok: true } : { ok: false, error: "full" };
   },
-  world(): World {
+  world(at: Light | null): World {
     const k = stage.read();
     const p = k?.profile;
-    const at = p?.map === "on" ? HOMES[p.country] ?? [54, -115] : null;
-    const me = k && p && at ? [{ u: k.username, name: p.callName, lat: at[0], lon: at[1], where: [p.show.includes("region") && p.region, p.country && countryName(p.country)].filter(Boolean).join(", "), ink: k.look.ink, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, owner: false, me: true }] : [];
+    const me = k && p && at ? [{ u: k.username, name: p.callName, ...at, ink: k.look.ink, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, owner: false, me: true }] : [];
     const n = me.length;
     return { dots: [...me, ...MADE_UP.map((m) => m.dot)], ties: [...(n ? MADE_UP.flatMap((m, i) => (m.w ? [[0, i + n, m.w] as [number, number, number]] : [])) : []), ...MADE_UP.flatMap((m, i) => m.with.map(([j, w]) => [i + n, j + n, w] as [number, number, number]))], off: 3 };
   },

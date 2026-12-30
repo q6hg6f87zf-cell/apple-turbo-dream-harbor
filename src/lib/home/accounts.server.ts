@@ -324,7 +324,7 @@ export async function readDesk(sql: Sql) {
     sql.query<{ id: string; body: string; from: string | null }>(`select s.id::text, s.body, a.username as "from" from squad_say s left join squad_account a on a.id = s.account_id where s.flagged and not s.gone order by s.id desc limit 50`),
   ]);
   return {
-    people: people.map((p) => ({ username: p.username, met: p.met, banned: p.banned, joined: new Date(p.joined).toISOString(), profile: { ...readProfile(p.profile), birth: NO_BIRTH } })),
+    people: people.map((p) => ({ username: p.username, met: p.met, banned: p.banned, joined: new Date(p.joined).toISOString(), profile: { ...readProfile(p.profile), birth: NO_BIRTH, pin: null } })),
     said: said.map((s) => ({ id: Number(s.id), body: s.body, from: s.from ?? "tyrone" })),
     flagged, faces, alerts: num(alerts[0]?.n),
   };

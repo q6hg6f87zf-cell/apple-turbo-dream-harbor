@@ -30,7 +30,8 @@ TikTok LIVE ──► Euler Stream ──► a listener on Vercel ──► Post
 
 `src/scene/globe.js` draws it, `src/app/World.tsx` puts people on it, `src/lib/home/world.server.ts` decides what may be shown. This replaces the bot's Observatory and Constellation: one place, real geography, and ties between any two members, not only with Brent.
 
-- **A light is never exact.** It goes no closer than the town, region or country they chose to show, then gets nudged by a fixed amount. People choose on or off in the interview, and can change it under You.
+- **A light is either pinned or random** (`light.ts`). Pinned means they put it on their real spot themselves: `profile.pin`, rounded to 0.01 of a degree (about a kilometre, which is as close as the globe can show) on the phone and again in `tidyPin()`. It's one spot at one time, never tracked. Everybody else is at a random spot in the state or country they show, rolled from their id (`rollFor`), with no link to where they really are, and the page says "Somewhere in". Never go back to putting a light near somebody's town: that gives away roughly where they live without them choosing it. Moving house clears the pin, and so does switching the light off. `shownLight()` is the only way a place gets to anybody else.
+- `shapes.json` is the dry ground of every state and country as squares well inside the border, worked out from the globe's own border lines and water. The globe has no state lines for Mexico, Germany, Britain, Ireland or New Zealand, so there it's a patch round the middle of each. Distances are only given between two pins.
 - **Ties are only things that were counted:** LIVEs at the same time, mentions, gifts to each other, notes, high fives. Never call it closeness. Someone who hid from the boards has no lines.
 - Pictures: NASA Blue Marble, topography, clouds and city lights. Borders and towns: Natural Earth. All free to use. The sunlight is worked out from the real time.
 

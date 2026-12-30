@@ -11,6 +11,7 @@ import type { Engine } from "./engine";
 import { Box, Code, Lever } from "./fields";
 import { ERRORS, MOON, pick } from "./voice";
 import { Page } from "./Win";
+import { pinNext } from "./WorldBits";
 
 export const WIDGET_NAME: Record<Widget, [string, string]> = {
   today: ["Today", "Dust, eggs and what's waiting"], fire: ["Campfire", "The last thing somebody said"], next: ["Coming up", "The next birthday or event"],
@@ -20,7 +21,7 @@ export function WidgetPicker({ on, set }: { on: Widget[]; set(w: Widget[]): void
   return <div className="wpick">{WIDGETS.map((w) => <Lever key={w} on={on.includes(w)} flip={(v) => set(v ? [...on, w] : on.filter((x) => x !== w))}><b>{WIDGET_NAME[w][0]}</b><small>{WIDGET_NAME[w][1]}</small></Lever>)}</div>;
 }
 
-export function Settings({ onWallpaper, home, widgets, setWidgets, resetHome, still, pause, refresh, say }: { onWallpaper(): void; home: Extract<Home, { state: "in" }>; widgets: Widget[]; setWidgets(w: Widget[]): void; resetHome(): void; still: boolean; pause(): void; refresh(): Promise<void>; say: Engine["say"] }) {
+export function Settings({ go, onWallpaper, home, widgets, setWidgets, resetHome, still, pause, refresh, say }: { go(p: string): void; onWallpaper(): void; home: Extract<Home, { state: "in" }>; widgets: Widget[]; setWidgets(w: Widget[]): void; resetHome(): void; still: boolean; pause(): void; refresh(): Promise<void>; say: Engine["say"] }) {
   const [sure, setSure] = useState("");
   const [trouble, setTrouble] = useState(false);
   const save = async (body: object, line: string) => {
@@ -50,8 +51,10 @@ export function Settings({ onWallpaper, home, widgets, setWidgets, resetHome, st
       <Lever on={home.settings.remember} flip={(remember) => void set({ remember }, remember ? "I'll keep notes, partner." : "Pencil's down, partner.")}>Tyrone can add to my memory</Lever>
       <h3>What others see</h3>
       <Lever on={!home.hidden} flip={(on) => void save({ hidden: !on }, on ? pick("show", MOON.show) : pick("hide", MOON.hide))}>My name on the boards and in LIVE receipts</Lever>
+      {home.hidden && <p className="fine">You keep your place, but others see “A quiet star”.</p>}
       <Lever on={p.map === "on"} flip={(on) => void save({ profile: { map: on ? "on" : "off" } }, on ? pick("light", MOON.light) : "Lights out, partner. You're off the map.")}>My light on the world map</Lever>
-      <p className="fine">{home.hidden ? "You keep your place, but others see \u201cA quiet star\u201d." : <>Your light sits near {p.show.includes("city") && p.city ? "your town" : p.show.includes("region") && p.region ? p.region : countryName(p.country)}, never on your street.</>}</p>
+      <p className="fine">{p.map !== "on" ? "Nobody can see where you are." : p.pin ? "It's on your real spot, to about a kilometre. The whole squad can see it." : `It sits at a random spot in ${p.show.includes("region") && p.region ? p.region : countryName(p.country)}. Nobody can tell from it where you really are.`}</p>
+      {p.map === "on" && <div className="row2">{p.pin && <button className="b sec" onClick={() => void save({ profile: { pin: null } }, "Pin's out, partner. You're a random spot again.")}>Take my pin out</button>}<button className="b sec" onClick={() => { pinNext(); go("world"); }}>{p.pin ? "Move my pin" : "Pin my real spot"}</button></div>}
       {trouble && <p className="trouble" role="alert">That didn't save, so nothing has changed. Try again in a moment.</p>}
       <h3>Email and password</h3>
       <Keys home={home} refresh={refresh} say={say} />

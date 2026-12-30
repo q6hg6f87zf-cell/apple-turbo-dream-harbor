@@ -21,6 +21,7 @@ export function Rules() {
         <h2>What the site keeps</h2>
         <ul>
           <li>What you told Tyrone when you joined, and anything you add later. Your password is scrambled, so nobody can read it.</li>
+          <li>Your spot on the world map, if you pin it yourself. It's rounded to about a kilometre before it leaves your phone, so the exact one never gets here, and it doesn't follow you. Take the pin out or switch your light off and it's deleted.</li>
           <li>What you post: campfire messages, photos, files, stickers, voice messages, notes, votes and high fives.</li>
           <li>Your playground, Georgie's house and what's on his shelves, your card, what you're carrying in Moon Club, and which critters Georgie has made friends with.</li>
           <li>Georgie's habits, and what he goes by to pick them up: how many days you've been here late at night or early in the morning, and how often you've used some of the apps. Members can see the habits. The counts, and where he got each one, are only ever shown to you.</li>
@@ -41,6 +42,7 @@ export function Rules() {
         </ul>
         <h2>Who sees it</h2>
         <ul>
+          <li>Everybody in the squad can see a spot you've pinned on the map. If you haven't, your light sits at a random spot in the state or country you show, and it says so.</li>
           <li>Members see your page and what you post. Your birthday and town only show if you switch them on, and you can switch off any handle.</li>
           <li>Brent can see your answers, except the notes Tyrone keeps, your conversations with Tyrone, your email and your year of birth. He runs the database, so he could look those up if he had to, for a safety problem for example.</li>
           <li>Nothing here is sold, and there are no ads or ad trackers.</li>

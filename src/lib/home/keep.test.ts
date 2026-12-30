@@ -23,6 +23,7 @@ import { fitLayout, type Layout } from "./settings";
 import { chart, readBirth, SIGNS } from "./stars";
 import { answer, begin, brief, newsFor, think } from "./talk.server";
 import { cry, happenings, saveEvent } from "./town.server";
+import { readTie, readWorld } from "./world.server";
 
 const pg = new PGlite();
 const sql = { query: async (text: string, params: unknown[] = []) => (await pg.query(text, params)).rows } as unknown as Sql;
@@ -294,6 +295,31 @@ test("memory.md: private lines can't be passed on, changed or found out from the
   const two = jotAll(BLANK_MEMORY, [add("us", "Has a sister in Calgary"), add("us", "Has a brother in Calgary")], "chat")!;
   assert.equal(jotAll(two, [{ do: "forget", text: "Calgary" }], "chat"), null); // Which one? He doesn't guess.
   assert.equal(writeMemo(readMemo(now)), now);
+});
+test("the world map: a random spot till they pin it, and only the pin gets out", async () => {
+  const jess = await rider("jess", { country: "CA", region: "Alberta", city: "Jasper", show: ["region"], map: "on" });
+  const moose = await rider("moose", { country: "US", region: "Texas", city: "Marfa", show: ["region", "city"], map: "on" });
+  const seen = async () => (await readWorld(sql, await moose.me())).dots.find((d) => d.u === "jess");
+  const first = (await seen())!;
+  assert.ok(!first.pinned && first.where === "Alberta, Canada" && first.lat > 49 && first.lat < 60);
+  assert.deepEqual(await seen(), first); // It doesn't wander about from one look to the next.
+  assert.ok(!JSON.stringify(await readWorld(sql, await moose.me())).includes("Jasper"));
+  assert.equal((await readTie(sql, await moose.me(), "jess"))!.km, null); // Two random spots aren't any distance apart.
+  const save = async (r: typeof jess, c: object) => assert.ok((await saveProfile(sql, await r.me(), c)).ok);
+  await save(jess, { map: "on", pin: { lat: 52.873412, lon: -118.081234 } });
+  const now = (await seen())!;
+  assert.deepEqual([now.lat, now.lon, now.pinned], [52.87, -118.08, true]);
+  assert.ok(!JSON.stringify((await sql.query("select profile from squad_account where id = $1", [jess.id]))).includes("52.873"), "the exact one is never kept");
+  assert.equal((await readTie(sql, await moose.me(), "jess"))!.km, null);
+  await save(moose, { map: "on", pin: { lat: 30.31, lon: -104.02 } });
+  const km = (await readTie(sql, await moose.me(), "jess"))!.km!;
+  assert.ok(km > 2600 && km < 2900, String(km));
+  await save(jess, { pin: null });
+  assert.deepEqual(await seen(), first);
+  await save(jess, { map: "on", pin: { lat: 52.87, lon: -118.08 } });
+  await save(jess, { map: "off" });
+  assert.equal(await seen(), undefined);
+  assert.ok(!JSON.stringify((await sql.query("select profile from squad_account where id = $1", [jess.id]))).includes("52.87"), "off the map means gone");
 });
 test("memory.md: a line at a time, on top of whatever Tyrone's written since, and one sitting is one version", async () => {
   const jess = await rider("jess");
