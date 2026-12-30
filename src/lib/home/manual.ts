@@ -46,7 +46,7 @@ export const MANUAL: Entry[] = [
     "Places has all 24 stops on Georgie's journey. Each one opens up when its letter's been delivered.",
     "From the Store has the living ones, for Moon Dust: Northern lights, Lantern night, and The stars over your town.",
     "The stars over your town are the real ones, for wherever you said you live, where they are tonight. A constellation lights up with its name every few seconds, it slowly turns all the way round the sky, and the moon's there when it's really up. In the daytime it shows how the sky will be once it's dark.",
-    "My photo puts your own picture up. Only you see it, and it's deleted when you take it down. Darker and Softer make the words over a picture easier to read.",
+    "My photo puts your own picture up. Only you see it, and it's off the site as soon as you take it down. Darker and Softer make the words over a picture easier to read.",
     "Tyrone's moon is how it comes, with Tyrone on it in 3D. With any other wallpaper he's not standing there, but he still answers.",
     "App icons come four ways: Moon Squad, Glass, Tinted in one colour you pick, and Flat. Nobody can add icons of their own.",
     "The campfire follows whatever Brent's put up for everybody. Hang your own there and only you see it. Pick Same as everybody to go back.",

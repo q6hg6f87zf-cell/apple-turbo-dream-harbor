@@ -4,7 +4,7 @@ import { join as path } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "../db";
-import { join, makeOwner, meet, openSession, saveProfile, whoIs, type Account } from "./accounts.server";
+import { join, leaveForGood, makeOwner, meet, openSession, saveProfile, whoIs, type Account } from "./accounts.server";
 import { A_DAY as SHIPPED, compose, dayIn, leftNote, MOST_PROMPT, nearest, neverOf, pictureLine, plainOrder, pullPicture, RATIOS, readPrompt, readRatio, readSize, resetAfter, RESET_ZONE, SIZES, soon, wide } from "./images";
 import { commit, decent, lastSeen, paused, setPaused, starts, draw, fix, fixAllowed, hold, ledger, limits, making, mine, note, one, quota, refund, setTeam, sizeOf, spent, sweep } from "./images.server";
 import { loadMedia, saveMedia, saveSmall, storeSize, stow, tidyStore } from "./media.server";
@@ -368,7 +368,15 @@ test("moving to the bucket: never let go of here till it's whole there", async (
     mood = "down";
     await assert.rejects(loadMedia(sql, id, jess.id, false, r2), /bucket/, "out of reach isn't the same as gone");
     mood = "fine";
-    await sql.query("delete from squad_account where id = $1", [jess.id]);
+    const other = await send(jess, JPEG(150_000));
+    assert.equal(await tidyStore(sql, 5, r2), 1);
+    await sql.query("delete from squad_media where id = $1", [other]);
+    await tidyStore(sql, 5, r2);
+    assert.equal(shelf.size, 2, "a picture that's only been taken down waits for the last nightly copy that has it");
+    await sql.query("update squad_scrap set at = at - interval '16 days'");
+    await tidyStore(sql, 5, r2);
+    assert.equal(shelf.size, 1);
+    await leaveForGood(sql, jess.id);
     await tidyStore(sql, 5, r2);
     assert.equal(shelf.size, 0, "when somebody leaves, their pictures leave the bucket too");
   } finally { for (const k of ["R2_ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"]) delete process.env[k]; }

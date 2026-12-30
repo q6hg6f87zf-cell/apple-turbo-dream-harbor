@@ -31,13 +31,14 @@ export function Rules() {
           <li>Translations of campfire messages, so the next person to ask gets them right away. They go when the message goes.</li>
           <li>The names of files you hand Tyrone. The files themselves aren't kept here. They go to xAI so he can open them, and they're deleted there after 30 days, or right away when you forget the conversation or leave for good. Documents he writes are part of your conversation with him.</li>
           <li>Your bulletin board: the notes, photos, drawings and everything else on it, and the stickers people leave. The whole squad can see it. A photo you take down goes back to being private.</li>
-          <li>Your wallpapers and icon style. A photo you use as a wallpaper is only ever shown to you, and it's deleted when you take it down. The stars over your town are worked out from the town, region or country you gave, and nobody else is told which.</li>
+          <li>Your wallpapers and icon style. A photo you use as a wallpaper is only ever shown to you, and it's off the site as soon as you take it down. The stars over your town are worked out from the town, region or country you gave, and nobody else is told which.</li>
           <li>Any roles Brent gives you, and the colour of your campfire messages. Everybody can see those.</li>
           <li>Goals and notes you put under his chat. Nobody but you and Tyrone sees them.</li>
           <li>What happens in the public chat of a TikTok LIVE that the site is watching: names, TikTok handles, comments, likes, shares, follows, and each gift with its price and time. A small copy of the picture each of them has on TikTok is kept too, and only members see it.</li>
           <li>Draws you run or are in: your name or handle, how many entries you had, and which numbers. The squad can see those, because that's how anybody can check a draw was fair.</li>
           <li>Your points, eggs and scores, where Georgie's been, who he's visited and what the two of them did, and how far you got in an episode.</li>
           <li>What you send in Help, with any picture you add and what device you're on if you leave that switched on. If you write from outside because you can't get in, your email address is kept with it so Brent can answer.</li>
+          <li>A copy of all of this, made every night in case something breaks. Each one is locked, kept for 14 days and then deleted. Only Brent can open one, and only to put the site back.</li>
           <li>A record of errors, so they can be fixed. It says what kind of device it was, not whose.</li>
         </ul>
         <h2>Who sees it</h2>
@@ -51,7 +52,7 @@ export function Rules() {
         <ul>
           <li>Vercel runs the site and Neon keeps the database.</li>
           <li>xAI does Tyrone's thinking. What you say to him goes there, along with his notes on you, your goals and notes, your LIVE totals and what you've said about your LIVEs if you go LIVE, pictures, drawings and files you show him, and recent campfire talk when he's called over. It also makes the pictures: the Nightkiln sends it your description, and any photo, sketch or picture you asked it to work from, and nothing else about you. When you ask for a video, it gets what you asked for, and nothing else about you. When Tyrone looks something up, xAI does the searching, on the web or on X, from your question and roughly where you are (your country and region, if you gave them). When you tap Translate, it gets that one message.</li>
-          <li>Resend delivers emails: codes, and Brent's answers to people who couldn't get in. Cloudflare stores the story videos, and photos and pictures too when there are a lot of them.</li>
+          <li>Resend delivers emails: codes, and Brent's answers to people who couldn't get in. Cloudflare stores the story videos, photos, pictures and files, and the locked nightly copies.</li>
           <li>If you use Discord to come in, Discord tells the site who you are and nothing else.</li>
           <li>The squad's own GIFs come from this site. If Brent switches on the bigger library, those pictures come from KLIPY, who can see that somebody asked for one, but not your name.</li>
           <li>YouTube and TikTok videos only load when you press play, and then those sites know you watched.</li>
@@ -60,10 +61,11 @@ export function Rules() {
         <h2>Cookies</h2>
         <p>There's one that keeps you signed in, and one that remembers a Discord login. Your drafts and settings are kept on your own device. That's all of them.</p>
         <h2>Leaving</h2>
-        <p>Settings, then Delete my account. Your account, messages, pictures, tickets, conversations, notes and scores are deleted straight away and can't be brought back. What you typed in a TikTok LIVE stays in that LIVE's receipt under your TikTok name, unless you ask Brent to remove it.</p>
+        <p>Settings, then Delete my account. Your account, messages, pictures, tickets, conversations, notes and scores are deleted from the site straight away and can't be brought back. What you typed in a TikTok LIVE stays in that LIVE's receipt under your TikTok name, unless you ask Brent to remove it.</p>
+        <p>The locked nightly copies from before you left are gone within 15 days. If the site ever has to go back to one, you're left out of it, and so is anything you'd wiped, like a conversation or your memory page.</p>
         <h2>Asking about any of this</h2>
         <p>Open Help and send Brent a ticket, or message him on <a href={TIKTOK}>TikTok</a>. He'll see it.</p>
-        <p className="soft">Last changed December 28, 2026.</p>
+        <p className="soft">Last changed December 30, 2026.</p>
         <a className="b pri" href="/">Back to the porch</a>
       </div>
     </main>

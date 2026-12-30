@@ -82,7 +82,8 @@ export const FAQ: Answer[] = [
   a("style", "you", "How do I make my page look different?", "Open You and tap Style it. Change what your page is made of, what drifts past, your name and who sits on your picture. It shows all over the site.", "profile customize banner effect decoration nameplate"),
   a("files", "fire", "Can I send files or save pictures?", "Yes to both. The plus at the campfire has File. To keep a picture, open it and tap Save. The picture button at the top shows everything that's been shared.", "download pdf document upload gallery"),
   a("stories", "stories", "Where are the videos?", "In Stories. Tyrone, Georgie and the squad each have their own shelf, and it remembers where you stopped.", "episode series watch"),
-  a("delete", "settings", "How do I delete my account?", "Open Settings, go to Account and tap Delete my account. Everything of yours goes straight away and can't be brought back.", "close remove leave quit"),
+  a("safe", "settings", "Could I lose my things if the site breaks?", "It's been thought of. A full copy of the site is made every night, locked and kept somewhere else for two weeks, so if something ever breaks Brent can put it back. Updating the site never touches what you have.", "backup lost gone reset crash safe data wiped"),
+  a("delete", "settings", "How do I delete my account?", "Open Settings, go to Account and tap Delete my account. Everything of yours goes straight away and can't be brought back. The locked nightly copies from before that are gone within 15 days.", "close remove leave quit"),
 ];
 export const answerOf = (id?: string) => FAQ.find((f) => f.id === id);
 const SMALL = new Set("the and for you your how what why can does did was not with that this from have has its but are when where who will una las los que por con para del como les des une pas est dans sur qui".split(" "));

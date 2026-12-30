@@ -1120,3 +1120,9 @@ input:-webkit-autofill{border-radius:16px;-webkit-text-fill-color:var(--ivory);-
 @media(min-width:700px){.moons3{-webkit-mask:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);mask:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}}
 .play .pkeys button:first-child[aria-pressed=true]{color:#2a0c08;background:#ffc45a}
 @media(max-height:620px) and (max-width:759px){.play .pkeys{grid-auto-flow:column;grid-template-rows:repeat(4,auto);gap:6px}.play .pkeys button{width:44px;height:44px}}
+/* Brent's copies of everything. */
+.copylist{display:grid;gap:8px;margin:12px 0 0;padding:0;list-style:none}.copylist li{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 18px;border-radius:20px;background:var(--well)}.copylist li>span{flex:1;min-width:0;display:grid;gap:2px}.copylist b{line-height:1.25}.copylist small{display:flex;flex-wrap:wrap;gap:0 12px;color:var(--soft)}.copylist .b{flex:none;min-height:44px;margin:0;padding:4px 18px}
+.onecopy form{display:grid;gap:14px}.onecopy form p,.onecopy form .stack{margin:0}.lore.onecopy>p,.lore.onecopy>.stack,.lore.onecopy>.undoes{margin-top:16px}
+.insides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(124*var(--u))),1fr));gap:10px;margin:0}.insides div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:2px;padding:14px 16px;border-radius:20px;background:var(--well)}.insides dd{margin:0;font-size:calc(28*var(--u));line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums}.insides dt{color:var(--soft);font-size:calc(15*var(--u));line-height:1.25}
+.undoes{padding:14px 18px;border-radius:20px;background:#4a1220;color:#ffe6e0}.undoes ul{margin:8px 0 0;padding-left:20px;list-style:disc;display:grid;gap:6px}.undoes small{display:block;color:#ffc9bd;overflow-wrap:anywhere}
+.b.danger{color:#fff;background:linear-gradient(#e0503e,#a82436);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 3px 0 #5a0f1e}

@@ -1,3 +1,4 @@
+import { nameFor, readName, type Copies, type Copy, type Inside } from "../lib/home/copies";
 import { wornOf } from "../lib/home/journey";
 import { practicePictures } from "./pretend-pictures";
 import { readGif } from "../lib/home/gifs";
@@ -60,6 +61,7 @@ const roles = (): Kept[] => stage.read()?.roles ?? [{ id: 1, name: "Moderator", 
 export const rolesOf = (u: string): Badge[] => roles().filter((r) => r.who.some((w) => w.u === u)).map((r) => ({ n: r.name, c: r.color }));
 const camp = (): Pick<Fire, "back" | "auto"> => { const own = stage.read()?.camp; if (own) return { back: own.back, auto: false }; const s = seasonOn(homeDay()); return { back: s ? { k: `season:${s}` } : null, auto: true }; };
 const someone = (u: string) => { const d = MADE_UP.find((m) => m.dot.u === u)!.dot; return { u: d.u, name: d.name, mini: d.mini, ink: d.ink, owner: d.owner, ...(u === "maple_jo" && { bubble: "#2ac8d8" }), ...(rolesOf(u)[0] && { role: rolesOf(u)[0] }) }; };
+const kept: Copy[] = [];
 const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 const line = (u: string | null, body: string, m: number, more: Partial<Said> = {}): Said => ({ id: (state.next += 1), at: ago(m), body, gone: false, thinking: false, mine: false, from: u ? someone(u) : null, re: null, marks: {}, ...more });
 function room(): Said[] {
@@ -437,6 +439,16 @@ export const pretend = {
       if (r && shown(r, Date.now() + 3000) && d.draw.official) room().push(line(null, `${d.draw.title}: the winner is ${r.winners.join(", ")}!`, 0, { event: { kind: "draw", name: r.winners.join(", "), what: d.draw.title, more: d.draw.prize } }));
     }
     return { ok: true };
+  },
+  // Brent's copies. These ones are made up, and going back to one changes nothing.
+  copies: (): Copies => ({ state: "on", night: null, copies: [...kept, ...[0, 1, 2, 3, 4, 5].map((d): Copy => ({ ...readName(nameFor("night", Date.now() - (d * 24 + 9.3) * 3600_000))!, bytes: 3_140_000 - d * 61_000 }))] }),
+  async onCopy(b: { do: string; id?: string; code?: string }): Promise<Reply> {
+    await new Promise((ok) => setTimeout(ok, 700));
+    if (b.do === "make" || b.do === "bring") { const c = { ...readName(nameFor(b.do === "make" ? "hand" : "phone"))!, bytes: 3_160_000 }; kept.unshift(c); return { ok: true, id: c.id }; }
+    if (b.do === "save") return { ok: false, error: "gone" };
+    if (b.code === "wrong") return { ok: false, error: "code" };
+    const at = readName(b.id ?? "")?.at ?? new Date().toISOString();
+    return { ok: true, inside: { at, people: 31, said: 1204, tables: 84, joined: ["juniper", "tuck"], joinedMore: 0, since: 57 } satisfies Inside };
   },
   async rings(): Promise<Case> {
     const shipped: Ring[] = [

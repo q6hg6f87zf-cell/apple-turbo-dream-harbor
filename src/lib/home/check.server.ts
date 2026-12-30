@@ -11,6 +11,7 @@ import type { Kind } from "./look";
 import { lookLimits } from "./look.server";
 import { thinkWith } from "./papers.server";
 import { think } from "./talk.server";
+import { copyHealth } from "./copies.server";
 import { bucket, link } from "./video.server";
 
 /** Everything the site leans on, tried for real. Brent presses the button before launch, and any time something feels off. */
@@ -82,6 +83,7 @@ export async function checks(sql: Sql, send: typeof fetch = fetch): Promise<Chec
       if (!s.on) return { ...c, state: "off", note: `Pictures are in the database, taking ${mb(s.here)}. Add the four R2 settings in Vercel and they move to Cloudflare R2 by themselves: the first 10 GB a month there is free.` };
       return { ...c, state: s.there > 9e9 ? "bad" : "good", note: `${mb(s.there)} in R2, ${mb(s.here)} in the database${s.waiting ? `, ${s.waiting} still to move` : ""}.${s.there > 9e9 ? " That's nearly the free 10 GB. After that it's about US$0.015 a GB each month." : ""}` };
     }),
+    run({ id: "copies", name: "Nightly copies" }, async () => ({ id: "copies", name: "Nightly copies", ...(await copyHealth(sql, send)) })),
     run({ id: "gifs", name: "More GIFs" }, async () => { if (!klipyOn()) return { id: "gifs", name: "More GIFs", state: "off", note: "The squad's own GIFs always work. For a whole library, get a free key at partner.klipy.com and add KLIPY_API_KEY in Vercel." }; const n = (await klipy("check", "hello", 1, "en", send)).length; return { id: "gifs", name: "More GIFs", state: n ? "good" : "bad", note: n ? "KLIPY answers." : "KLIPY didn't answer. Check the key." }; }),
     run({ id: "code", name: "Your owner code" }, async () => { const c = env("SQUAD_OWNER_CODE"); return { id: "code", name: "Your owner code", state: !c || c.length < 12 ? "bad" : "good", note: !c ? "SQUAD_OWNER_CODE isn't set." : c.length < 12 ? "It's short enough to guess. Use at least 12 characters." : "Long enough." }; }),
   ]);

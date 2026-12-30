@@ -94,7 +94,7 @@ const NO_PICTURES = "PICTURES, VIDEOS AND DOCUMENTS. You can't make those out he
 /** Everything he needs before he opens his mouth: who he is, the rules, where he is, what he remembers and what's going on. */
 export async function brief(sql: Sql, me: Account, said: string, where: "chat" | "fire", today = readToday(null), look: Look = NO_LOOK): Promise<string> {
   const alone = where === "chat";
-  const [soul, memory, known, purse, pockets, lives, left, reels, wall, library, gifts, over] = await Promise.all([readSoul(sql), readMemory(sql, me.id), facts(sql, me, said), alone ? readPurse(sql, me) : null, alone ? pocketBrief(sql, me.id, today) : "", wantsRecap(said) ? recapBrief(sql, me, said, where) : alone ? liveBrief(sql, me, said) : "", alone && imagesOn() ? quota(sql, me) : null, alone && imagesOn() ? filmQuota(sql, me) : null, alone && WALL.test(said) ? readWall(sql, me).catch(() => null) : null, readLibrary(sql), alone ? giftBrief(sql, me) : "", alone ? companyBrief(sql, me, dayOf(Date.now())).then((c) => [c, `GEORGIE'S HOUSE, as they've done it up: ${describeHouse(me.look.home)}.`].filter(Boolean).join("\n\n")) : ""]);
+  const [soul, memory, known, purse, pockets, lives, left, reels, wall, library, gifts, over] = await Promise.all([readSoul(sql), readMemory(sql, me.id), facts(sql, me, said, alone), alone ? readPurse(sql, me) : null, alone ? pocketBrief(sql, me.id, today) : "", wantsRecap(said) ? recapBrief(sql, me, said, where) : alone ? liveBrief(sql, me, said) : "", alone && imagesOn() ? quota(sql, me) : null, alone && imagesOn() ? filmQuota(sql, me) : null, alone && WALL.test(said) ? readWall(sql, me).catch(() => null) : null, readLibrary(sql), alone ? giftBrief(sql, me) : "", alone ? companyBrief(sql, me, dayOf(Date.now())).then((c) => [c, `GEORGIE'S HOUSE, as they've done it up: ${describeHouse(me.look.home)}.`].filter(Boolean).join("\n\n")) : ""]);
   const quirks = purse ? habitsBrief(purse.bag.habits, await tallyOf(sql, me, purse.bag, purse.facts), purse.bag.bond, dayOf(Date.now())) : "";
   // At the campfire he only gets the lines they've marked as fine to say out loud. The rest isn't in the room with him.
   const kept = alone ? (isBlank(memory) ? "" : memory) : openHalf(memory);
@@ -148,9 +148,14 @@ async function liveBrief(sql: Sql, me: Account, said: string): Promise<string> {
   if (!t.since || !t.sum.lives) return "";
   return `THEIR OWN LIVES, LAST 30 DAYS (private): ${t.sum.lives} LIVEs, ${t.sum.people} people, ${t.sum.comments} comments, ${t.sum.follows} new followers, ${t.sum.coins} coins (roughly ${diamonds(t.sum.coins)} diamonds, a guess). You get the full picture whenever they ask about their LIVEs.`;
 }
-/** What he may know for this answer: who's asking, what's going on, and anyone they mentioned, as that person's page shows it. */
-export async function facts(sql: Sql, me: Account, said: string): Promise<string> {
+/**
+ * What he may know for this answer: who's asking, what's going on, and anyone they mentioned, as that person's page shows it.
+ * In front of people (`alone` false) he only knows where they're from as far as everybody else does. What he isn't told he can't let slip.
+ */
+export async function facts(sql: Sql, me: Account, said: string, alone = false): Promise<string> {
   const p = me.profile;
+  const open = p.show.includes("region");
+  const from = !p.country ? "" : `, from ${p.region && (alone || open) ? `${p.region}, ` : ""}${countryName(p.country)}${alone && p.region && !open ? " (they keep which part of the country to themselves, so never put it in anything meant for other people)" : ""}`;
   const [pulse, folks, standing, onDraw, camp] = await Promise.all([readPulse(sql), readFolks(sql), readPage(sql, me, me.username), onNow(sql, me), backLine(sql)]);
   const worn = (r?: { n: string }[]) => (r?.length ? ` Brent's given them ${r.length === 1 ? "the role" : "the roles"} ${r.map((x) => x.n).join(", ")}.` : "");
   const low = ` ${said.toLowerCase()} `;
@@ -166,7 +171,7 @@ export async function facts(sql: Sql, me: Account, said: string): Promise<string
   return [
     "WHAT YOU CAN SEE",
     `It's ${new Date().toLocaleString("en-CA", { timeZone: homeZone(), weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })} where Brent is, in Alberta.`,
-    `You're talking with ${p.callName} (@${me.username})${me.owner ? ", who is Brent himself, your maker" : ""}${p.country ? `, from ${p.region ? `${p.region}, ` : ""}${countryName(p.country)}` : ""}.${worn(standing?.roles)}${me.look.about ? ` Their page says: "${me.look.about}".` : ""}${s ? ` They have ${Math.round(s.points)} Moon Points, number ${s.squadRank} in the squad, and came to ${s.lives} LIVEs.` : ""}`,
+    `You're talking with ${p.callName} (@${me.username})${me.owner ? ", who is Brent himself, your maker" : ""}${from}.${worn(standing?.roles)}${me.look.about ? ` Their page says: "${me.look.about}".` : ""}${s ? ` They have ${Math.round(s.points)} Moon Points, number ${s.squadRank} in the squad, and came to ${s.lives} LIVEs.` : ""}`,
     pulse.live ? `Brent is LIVE on TikTok right now${pulse.live.counted ? `, with ${pulse.live.viewers} watching` : ""}.` : "Brent isn't LIVE right now, as far as you can tell.",
     pulse.week ? `This week: ${pulse.week.lives} LIVEs, ${pulse.week.people} people, ${pulse.week.comments} comments.` : "",
     `${folks.length} members are on the site.`,
@@ -244,5 +249,6 @@ export async function dropThread(sql: Sql, me: string, id: string | null, send: 
   // Files handed over in it are taken back from xAI too, so forgotten is forgotten everywhere.
   const files = id ? (await sql.query<{ body: string }>("select t.body from squad_turn t join squad_thread h on h.id = t.thread_id where h.account_id = $1 and h.id = $2 and t.who = 'me' and t.body like '%::paper %'", [me, id])).flatMap((t) => pullPapers(t.body).papers.map((p) => p.id)) : [];
   if (!id || files.length) await takeBack(sql, me, id ? files : "all", send).catch(() => 0);
+  await sql.query("insert into squad_gone (what, id) select 'thread', id::text from squad_thread where account_id = $1 and ($2::uuid is null or id = $2::uuid) on conflict do nothing", [me, id]);
   await sql.query("delete from squad_thread where account_id = $1 and ($2::uuid is null or id = $2::uuid)", [me, id]);
 }

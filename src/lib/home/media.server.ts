@@ -1,5 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { allow, type Account } from "./accounts.server";
+import { COPIES_KEPT } from "./copies";
 import { bucket, fetchFrom, putIn, scrap } from "./video.server";
 
 /** Photos, GIFs, stickers, voice messages and short videos. Checked by what's inside them, not by what they claim to be. */
@@ -71,13 +72,16 @@ export async function stow(sql: Sql, id: string, send: typeof fetch = fetch): Pr
   if ((await putIn(b, path, Buffer.from(m.b, "base64"), m.mime, send)) !== Number(m.n)) return false;
   return (await sql.query("update squad_media set kept = $2, bytes = octet_length(body), body = ''::bytea where id = $1 and kept = '' returning id", [id, path])).length > 0;
 }
-/** A few at a time: whatever's still in the database, and whatever's in the bucket that shouldn't be. */
-export async function tidyStore(sql: Sql, most = 6, send: typeof fetch = fetch): Promise<number> {
+/**
+ * A few at a time: whatever's still in the database, and whatever's in the bucket that shouldn't be. A file whose row has gone waits
+ * until the last nightly copy that mentions it has gone too, so going back to one never finds a hole where a picture was.
+ */
+export async function tidyStore(sql: Sql, most = 6, send: typeof fetch = fetch, over = ROOMY): Promise<number> {
   const b = bucket();
   if (!b) return 0;
   let moved = 0;
-  for (const x of await sql.query<{ id: string }>("select id from squad_media where kept = '' and octet_length(body) > $1 order by at limit $2", [ROOMY, most])) if (await stow(sql, x.id, send).catch(() => false)) moved += 1;
-  for (const x of await sql.query<{ path: string }>("select path from squad_scrap order by at limit 30")) { await scrap(b, x.path, send); await sql.query("delete from squad_scrap where path = $1", [x.path]); }
+  for (const x of await sql.query<{ id: string }>("select id from squad_media where kept = '' and octet_length(body) > $1 order by at limit $2", [over, most])) if (await stow(sql, x.id, send).catch(() => false)) moved += 1;
+  for (const x of await sql.query<{ path: string }>(`select path from squad_scrap where at < now() - interval '${COPIES_KEPT + 1} days' order by at limit 30`)) { await scrap(b, x.path, send); await sql.query("delete from squad_scrap where path = $1", [x.path]); }
   return moved;
 }
 /** What it's all taking up, for the desk. */

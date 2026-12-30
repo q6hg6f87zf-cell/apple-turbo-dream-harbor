@@ -1,12 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
 import { allMine, opened } from "@/lib/home/bonus.server";
+import { nightly } from "@/lib/home/copies.server";
 import { members } from "@/lib/home/guard.server";
 import { newest } from "@/lib/home/fire.server";
 import { cry, dropEvent, goTo, happenings, readNow, saveEvent } from "@/lib/home/town.server";
 import { deskOf, inBackground, listen } from "@/lib/live/ear.server";
 
 const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? v : "");
+/** When this machine last wondered whether tonight's copy was due. Once every few minutes is plenty. */
+let wondered = 0;
 /** The page's heartbeat, every half minute or so: what's on, what's new, and the small jobs that come round. */
 export const Route = createFileRoute("/api/home/now")({
   server: {
@@ -16,6 +19,7 @@ export const Route = createFileRoute("/api/home/now")({
         if (new URL(request.url).searchParams.has("calendar")) return json({ all: await happenings(sql, me, 366) });
         const now = await readNow(sql, me, await newest(sql));
         void inBackground(cry(sql));
+        if (Date.now() - wondered > 300_000) { wondered = Date.now(); void inBackground(nightly(sql)); }
         for (const id of now.knocks) void inBackground(deskOf(sql, id).then((desk) => desk && listen(sql, { desk })));
         return json({ ...now, knocks: [] });
       }),

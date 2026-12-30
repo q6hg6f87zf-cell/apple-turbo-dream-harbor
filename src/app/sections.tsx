@@ -4,7 +4,8 @@ import { canWear, type Ring } from "../lib/home/rings";
 import type { Home, Profile } from "../lib/home/shape";
 import type { Check } from "../lib/home/check.server";
 import type { Oops } from "../lib/home/oops.server";
-import { pictureLedger, backup, change, desk, doc, getLessons, getRings, getSoul, runChecks, isPractice, listen, type Souls } from "./api";
+import { Copies } from "./Copies";
+import { pictureLedger, change, desk, doc, getLessons, getRings, getSoul, runChecks, isPractice, listen, type Souls } from "./api";
 import type { Ledger } from "../lib/home/images.server";
 import type { Lesson } from "../lib/home/lessons";
 import { ago, Face, Fold, Icon, MiniPic, num, Pick } from "./bits";
@@ -238,7 +239,7 @@ function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
       <Papers2 say={say} />
       <Lessons say={say} />
       <h3>Keep a copy of everything</h3>
-      <Backup />
+      <Copies say={say} />
       <h3>Counting your LIVEs</h3>
       <p>{EAR[d.ear.state] ?? EAR.new} {d.ear.state !== "nokey" && <>Watching @{d.ear.host}{d.ear.triedAt && d.ear.triedAt > "2000" ? `, last looked ${ago(d.ear.triedAt)}` : ""}.</>}</p>
       {d.ear.state !== "nokey" && !d.ear.on && <div className="stack"><button className="b sec" onClick={async () => { await listen(true); say("Ear to the ground, boss.", "nod"); setTimeout(() => void load(), 6000); }}>Listen now</button></div>}
@@ -306,28 +307,6 @@ function Papers2({ say }: { say: Say }) {
       {bad && <p className="trouble" role="alert">That didn't save. Try again in a moment.</p>}
       <div className="row2"><button className="b pri" disabled={text === all[on] || !text.trim()} onClick={async () => { const r = await doc({ [on]: text } as Parameters<typeof doc>[0]); setBad(!r.ok); if (r.ok) { setAll({ ...all, [on]: text }); say(PAPERS[on][2], "nod"); } }}>{text === all[on] ? "Saved" : "Save it"}</button><button className="b sec" disabled={text === first} onClick={() => setText(first)}>Bring back the first one</button></div>
       <button className="link" onClick={() => setOn("")}>Close it</button>
-    </>
-  );
-}
-function Backup() {
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  return (
-    <>
-      <p>Everything lives in the database, not in the website, so updating the site never touches it. This saves your own copy as well.</p>
-      <div className="stack"><button className="b sec" disabled={busy} onClick={async () => {
-        setBusy(true);
-        const b = await backup(setNote);
-        setBusy(false);
-        if (!b) return setNote("That didn't finish. Try again in a moment.");
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(b);
-        a.download = `moon-squad-backup-${new Date().toISOString().slice(0, 10)}.json`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 8000);
-        setNote("Saved. Keep it somewhere private: it has everybody's details in it.");
-      }}>{busy ? "Packing it up" : "Save a backup"}</button></div>
-      {note && <p className="fine" role="status">{note}</p>}
     </>
   );
 }

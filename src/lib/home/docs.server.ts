@@ -90,6 +90,8 @@ export async function amendMemory(sql: Sql, id: string, edits: Edit[]): Promise<
 }
 /** Their right to be forgotten: every page of it, not only the last. */
 export async function forgetAll(sql: Sql, id: string) {
+  // Written down first, so a copy from before this can't bring any of it back.
+  await sql.query("insert into squad_gone (what, id) values ('memory', $1) on conflict (what, id) do update set at = now()", [id]);
   await sql.query("delete from squad_doc where kind = 'memory' and account_id = $1", [id]);
 }
 /** What they told him at the door, on the page before they've said a word to him, and kept in step after that. */

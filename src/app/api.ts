@@ -1,3 +1,4 @@
+import type { Copies } from "../lib/home/copies";
 import type { Backdrop } from "../lib/home/backdrop";
 import type { Edit } from "../lib/home/book";
 import type { Lesson } from "../lib/home/lessons";
@@ -378,23 +379,15 @@ export const getDraws = async (): Promise<{ draws: Draw[]; gifts: string[] } | n
 export const getDraw = async (id: string): Promise<OneDraw | null> => { if (practice) return pretend.draw(id); const r = await call(`draw?id=${id}`); return r.ok ? (r as unknown as OneDraw) : null; };
 export const drawing = (body: Record<string, unknown>): Promise<Reply> => (practice ? pretend.onDraw(body) : call("draw", body));
 
-/** Every table, one after another, as one file. Brent only. */
-export async function backup(onStep: (t: string) => void): Promise<Blob | null> {
-  if (practice) return new Blob([JSON.stringify(stage.read())], { type: "application/json" });
-  const list = await call("backup");
-  if (!list.ok) return null;
-  const all: Record<string, unknown[]> = {};
-  for (const t of list.tables as string[]) {
-    onStep(t);
-    all[t] = [];
-    for (let from: number | null = 0; from !== null; ) {
-      const r: Reply = await call(`backup?table=${t}&from=${from}`);
-      if (!r.ok) return null;
-      all[t].push(...(r.rows as unknown[]));
-      from = r.next as number | null;
-    }
-  }
-  return new Blob([JSON.stringify({ made: new Date().toISOString(), ...all })], { type: "application/json" });
+// ---- Brent's copies of everything ----
+export const getCopies = async (): Promise<Copies | null> => { if (practice) return pretend.copies(); const r = await call("backup"); return r.ok ? (r as unknown as Copies) : null; };
+export const onCopy = (body: { do: "make" | "bring" } | { do: "save"; id: string } | { do: "look" | "back"; id: string; code: string }): Promise<Reply> => (practice ? pretend.onCopy(body) : call("backup", body));
+/** One from his phone, straight to where the others are kept. Hands back its name. */
+export async function bringCopy(f: Blob): Promise<string | null> {
+  const r = await onCopy({ do: "bring" });
+  if (!r.ok) return null;
+  if (practice) return String(r.id);
+  try { return (await fetch(String(r.put), { method: "PUT", body: f })).ok ? String(r.id) : null; } catch { return null; }
 }
 
 // ---- rings ----

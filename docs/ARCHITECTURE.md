@@ -231,7 +231,10 @@ The app is written in English. `lang.ts` swaps the words on the page from `words
 
 - Everything lives in Postgres. A deploy only replaces code. Migrations only ever add: `keep.test.ts` fails on a `drop`, `truncate` or a delete without a condition.
 - Pages learn about a new version from `/api/home/now` and reload on the home screen, never in the middle of something. Half-written messages are kept on the device.
-- Brent can save a copy of every table from his desk (`/api/home/backup`). Passwords and login tokens are never in it.
+- **Copies.** Every night after four (Brent's time) the first page that's open sets one off: `nightly` in `copies.server.ts`, from the heartbeat in `routes/api/home/now.ts`. It's one file in the R2 bucket under `copies/`, zipped and locked (AES-256-GCM) with a key made from `SQUAD_OWNER_CODE`, kept 14 days. Pictures and files live in the bucket anyway and are only pointed at, which is why `squad_scrap` waits 15 days before a file is really deleted.
+- The database reads and writes a copy itself (`0041_copies.sql`). `squad_tables()` finds every table there is, so a new one is in the copies without anybody remembering to add it. Leaving one out means adding it to the list there and to `copies.test.ts`. `squad_copy()` reads everything as it was at one moment. `squad_go_back()` puts it back in one go or not at all.
+- **Going back** takes the owner's account and the owner code, and copies how things are first. What people deleted on purpose stays deleted: closed accounts, wiped conversations and wiped memory pages are written down in `squad_gone` (an id, nothing else), and anything taken down or anybody removed since stays that way. If the owner code changes, older copies still need the old one.
+- If the whole database is ever lost: point `DATABASE_URL` at a new empty one, deploy (that builds the tables), sign up with the owner code, and open the newest copy on the desk. Everybody's passwords work as before.
 - A preview build keeps its practice data in the browser, per address. The branch's own address stays the same between builds; the one-off ones don't.
 
 ## Rings and pictures

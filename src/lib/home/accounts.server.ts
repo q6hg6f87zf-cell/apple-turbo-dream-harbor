@@ -150,8 +150,12 @@ export const rightPassword = async (sql: Sql, id: string, password: string) => {
 export const setEmail = async (sql: Sql, id: string, email: string) => { try { return (await sql.query("update squad_account set email = $2, email_ok = false where id = $1 returning id", [id, email])).length > 0; } catch { return false; } };
 export const provedEmail = (sql: Sql, id: string) => sql.query("update squad_account set email_ok = true where id = $1", [id]);
 export const awaitingCode = async (sql: Sql, a: Account) => Boolean(a.email && !a.emailOk && (await sql.query("select 1 from squad_code where account_id = $1 and why = 'verify'", [a.id])).length);
+/** Everything goes at once, files too. Only their number is written down, so no copy from before today can ever bring them back. */
 export async function leaveForGood(sql: Sql, id: string) {
+  const files = (await sql.query<{ kept: string }>("select kept from squad_media where account_id = $1 and kept <> ''", [id])).map((f) => f.kept);
+  await sql.query("insert into squad_gone (what, id) values ('account', $1) on conflict do nothing", [id]);
   await sql.query("delete from squad_account where id = $1", [id]);
+  if (files.length) await sql.query("update squad_scrap set at = 'epoch' where path = any($1::text[])", [files]);
 }
 
 // ---- you ----

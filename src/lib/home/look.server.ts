@@ -10,7 +10,7 @@ import { askedX, LOOKS_A_DAY, worthLooking, X_A_DAY, type Kind } from "./look";
  */
 const most = (name: string, usual: number) => { const n = Number(env(name)); return env(name) !== undefined && Number.isInteger(n) && n >= 0 ? n : usual; };
 export const lookLimits = () => ({ web: { each: most("SEARCHES_A_DAY", LOOKS_A_DAY), all: most("SEARCHES_EVERYONE", 100) }, x: { each: most("X_SEARCHES_A_DAY", X_A_DAY), all: most("X_SEARCHES_EVERYONE", 12) } });
-export type Look = { web: boolean; x: boolean; /** They asked for it outright. */ asked: boolean; /** They asked, and today's are gone. */ out: boolean };
+export type Look = { web: boolean; x: boolean; /** They asked for it outright. */ asked: boolean; /** They asked, and today's are gone. */ out: boolean; /** At the campfire, where the answer's for everybody. */ fire?: boolean };
 export const NO_LOOK: Look = { web: false, x: false, asked: false, out: false };
 const key = (k: Kind, who: string) => `look-${k}:${who}`;
 const left = async (sql: Sql, me: Account, k: Kind) => {
@@ -29,7 +29,7 @@ export async function mayLook(sql: Sql, me: Account, said: string, { pressed = f
   const worth = pressed ? 2 : Math.max(worthLooking(said), again ? 1 : 0);
   if (worth < (fire ? 2 : 1)) return NO_LOOK;
   const [web, x] = await Promise.all([left(sql, me, "web"), !fire && askedX(said) ? left(sql, me, "x") : false]);
-  return { web, x, asked: worth === 2, out: worth === 2 && !web && !x };
+  return { web, x, asked: worth === 2, out: worth === 2 && !web && !x, ...(fire && { fire }) };
 }
 /** Only what he really used is taken off the day's. */
 export async function looked(sql: Sql, me: Account, used: ReadonlySet<Kind>) {
@@ -48,5 +48,6 @@ export const lookNote = (l: Look) =>
   l.web || l.x ? `${NOTE.replace("{x}", l.x ? ", and at what people are posting on X" : "")}${l.asked ? "\n- They've asked you to look, so look before you answer." : ""}`
   : l.out ? "LOOKING THINGS UP. They asked you to look something up, and today's lookups are used up. Say that in a few words (they come back tomorrow), then tell them what you know, and that it could be out of date." : "";
 
-const place = (me: Account) => { const c = me.profile.country; return /^[A-Z]{2}$/.test(c) ? { user_location: { type: "approximate", country: c, ...(me.profile.region && { region: me.profile.region }) } } : {}; };
-export const tools = (me: Account, l: Look, bare = false) => [...(l.web ? [{ type: "web_search", ...(!bare && place(me)) }] : []), ...(l.x ? [{ type: "x_search", ...(!bare && { from_date: new Date(Date.now() - 45 * 864e5).toISOString().slice(0, 10) }) }] : [])];
+/** Roughly where they are, so "what's the weather" means theirs. At the campfire that's only as much as they show: an answer about their town says where it is. */
+const place = (me: Account, fire = false) => { const c = me.profile.country; return /^[A-Z]{2}$/.test(c) ? { user_location: { type: "approximate", country: c, ...(me.profile.region && (!fire || me.profile.show.includes("region")) && { region: me.profile.region }) } } : {}; };
+export const tools = (me: Account, l: Look, bare = false) => [...(l.web ? [{ type: "web_search", ...(!bare && place(me, l.fire)) }] : []), ...(l.x ? [{ type: "x_search", ...(!bare && { from_date: new Date(Date.now() - 45 * 864e5).toISOString().slice(0, 10) }) }] : [])];
