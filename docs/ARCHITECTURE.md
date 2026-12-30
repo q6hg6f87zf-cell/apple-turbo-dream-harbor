@@ -51,6 +51,13 @@ Everybody has their own Georgie, the mini bot ("mini" in the code). `public/worl
 - **Auras** (`auras.js`): one function each. Glow is drawn with `lit()`, which writes how bright it is into the alpha as well, because most of his pictures are see-through behind him. Plain additive light with an alpha of 1 comes out as a black square.
 - **What goes with a pack**: `beside()` in `mini.js` moves whatever's on his back to make room. Straps are laid on his real shape with a raycast (`onHim` in `packs.js`), and upgrades are fixed to the pack's real edge (`edge` in `grownUp`), so a new pack gets both without placing anything by hand.
 
+**His app** is a front page and four doors off it (`app/Georgie.tsx`). The front (`Ready` and `Gone` in `Trips.tsx`) is him, live, where he's headed or where he is, with the whole of sending him off on one screen. The doors are `Workshop.tsx` (Dress up), `Journey.tsx` (the map and the story), `Growing.tsx` (skills, habits, critters, tricks) and `Keeps.tsx` (Keepsakes and its shelves).
+
+- Which page somebody's on is `him` in the browser's own history, beside `deep`, so Back and a swipe from the edge work. `go("dress")` opens it at his wardrobe. `go("ride:river-otter")` opens it with that critter on his pack.
+- What's packed for the next trip is kept on the phone (`app/packing.ts`), and it's checked against their bag every time it's read.
+- The app draws its own top bar (`own` on `Win`, and `Bar`), because its pages have names of their own.
+- Outfits are in `lib/home/outfits.ts` and live in somebody's private settings, never on their page. Putting one on saves his look the usual way, so `dress()` still takes off anything that isn't theirs. `dressFor()` picks what suits a place out of what they own.
+
 ### What he runs on
 
 `src/lib/home/dust.ts` is the rules and `bag.fuel` is `{at, n}`: when it was last topped up and how many hours there were then. Nothing counts down on a timer; everything works it out from the clock. 96 hours is full and one dust is 8. `pour`, `jar` (Tyrone's own, only when he's out and it's his first time or there's no dust) and `speck` (five a day) are acts in `bag.ts`, so the server decides. Out of dust he's asleep and nothing's lost. `Pour.tsx` and `scene/pour.js` are the pouring; it's spent when they let go.

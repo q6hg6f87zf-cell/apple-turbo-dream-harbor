@@ -15,12 +15,15 @@ import { buzz } from "./sound";
 import { happened } from "./mischief";
 
 /** When he'll run out, said the way you'd say it. */
-export function lasts(f: Fuel, now = Date.now()): string {
+export const lasts = (f: Fuel, now = Date.now()) => when(f, now, "Good till {0}", "Good till {0} tomorrow");
+/** The same with hardly any room to say it in. */
+const till = (f: Fuel, now: number) => when(f, now, "Till {0}", "Till tomorrow");
+function when(f: Fuel, now: number, on: string, next: string): string {
   const end = new Date(f.at + f.n * 3_600_000);
   const lang = document.documentElement.lang || "en";
   const days = Math.round((Date.parse(end.toDateString()) - Date.parse(new Date(now).toDateString())) / 86_400_000);
   const time = end.toLocaleTimeString(lang, { hour: "numeric", minute: "2-digit" });
-  return days < 1 ? tr("Good till {0}").replace("{0}", time) : days === 1 ? tr("Good till {0} tomorrow").replace("{0}", time) : tr("Good till {0}").replace("{0}", end.toLocaleDateString(lang, { weekday: "long" }));
+  return days < 1 ? tr(on).replace("{0}", time) : days === 1 ? tr(next).replace("{0}", time) : tr(on).replace("{0}", end.toLocaleDateString(lang, { weekday: "long" }));
 }
 export const SPIRITS = { out: "Out of dust", low: "Running low", fine: "Doing fine", bright: "Glowing" } as const;
 /** How much dust he's got, as a jar with that much in it. */
@@ -28,12 +31,11 @@ export function DustJar({ glow, size = 40 }: { glow: number; size?: number }) {
   return <i className={`dustjar${glow <= 0 ? " none" : ""}`} style={{ "--full": glow, width: size, height: size * 1.2 } as CSSProperties} aria-hidden="true"><i /></i>;
 }
 
-/** The one line in the Georgie app: how he's doing for dust, and the jar. */
-export function DustLine({ fuel, pour }: { fuel: Fuel; pour(): void }) {
+/** How he's doing for dust, up in the corner of his front page. Tap it to pour him some more. */
+export function DustChip({ fuel, pour }: { fuel: Fuel; pour(): void }) {
   const now = Date.now();
   const glow = glowOf(fuel, now);
-  const room = roomFor(fuel, now) > 0;
-  return <button type="button" className="dustline" onClick={pour} disabled={!room}><DustJar glow={glow} size={24} /><span><b>{SPIRITS[spiritOf(glow)]}</b>{glow > 0 && <small>{lasts(fuel, now)}</small>}</span>{room && <em>Pour</em>}</button>;
+  return <button type="button" className={`hqjar${glow <= 0.25 ? " hqlow" : ""}`} onClick={pour} aria-label={`${tr("Moon Dust for Georgie")}. ${tr(SPIRITS[spiritOf(glow)])}. ${glow > 0 ? lasts(fuel, now) : ""}`} translate="no"><DustJar glow={glow} size={20} /><span>{glow > 0 ? till(fuel, now) : tr("Out of dust")}</span></button>;
 }
 
 /** What each thing that happens to him sounds like. */

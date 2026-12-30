@@ -46,7 +46,7 @@ export function Studio({ look, name, birthday, stars, seed, standing, stats, onS
           </div>
           <button className="b pri wide-b" disabled={same || busy} onClick={() => void save()}>{busy ? "Pressing it" : same ? "This is your card" : "Save my card"}</button>
           {stuck && <p className="trouble" role="alert">That didn't save. Try again in a moment.</p>}
-          <div className="row2"><button className="b sec" onClick={() => go("mini")}>Dress up my Georgie</button><button className="b sec" onClick={() => go("club")}>Pick a companion</button></div>
+          <div className="row2"><button className="b sec" onClick={() => go("dress")}>Dress up my Georgie</button><button className="b sec" onClick={() => go("club")}>Pick a companion</button></div>
         </div>
       </div>
       <Fold title="Five kinds of card">

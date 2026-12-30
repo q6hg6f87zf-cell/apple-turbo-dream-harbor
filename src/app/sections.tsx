@@ -69,7 +69,7 @@ export function You({ home, refresh, say, go, live }: { home: Extract<Home, { st
           <div className="row2"><button className="b pri" onClick={() => go(`@${home.username}`)}>See my page</button><button className="b sec" onClick={() => go("style")}>Style it</button></div>
         </div>
       </div>
-      <div className="row2 pairup"><button className="b sec" onClick={() => void picture()}>{home.face ? "Change my picture" : "Add my picture"}</button><button className="b sec" onClick={() => go("mini")}>Change my Georgie</button></div>
+      <div className="row2 pairup"><button className="b sec" onClick={() => void picture()}>{home.face ? "Change my picture" : "Add my picture"}</button><button className="b sec" onClick={() => go("dress")}>Change my Georgie</button></div>
       {home.face && <><Pick label="What people see next to your name" value={home.look.show} options={[["mini", "Show my Georgie"], ["photo", "Show my picture"]]} onPick={(show) => void save({ look: { ...home.look, show } }, show === "mini" ? "Mini it is, partner." : "Picture it is, partner.")} /></>}
       <button className="toplay" onClick={() => go("play")}><img className="far" src={`/far/s/${home.look.porch.place}.webp`} alt="" /><MiniPic mini={home.look.mini} kind="full" px={300} /><span><b>My playground</b><small>Where Georgie and your critters live</small></span></button>
       <h3>The words on your page</h3>

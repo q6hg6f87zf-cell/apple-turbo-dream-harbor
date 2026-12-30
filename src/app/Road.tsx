@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Bag } from "../lib/home/bag";
 import { item } from "../lib/home/goods";
 import { FINDS, legDone, legOf, legPrize, LEGS, nextStop, openTo, ROAD, STORY, type Leg } from "../lib/home/journey";
@@ -36,7 +36,7 @@ const AT = [[15, 34], [38, 70], [62, 34], [85, 70]] as const;
 const WAY = ["M-4 60C2 34 8 32 15 34", "S28 70 38 70", "S52 34 62 34", "S76 70 85 70", "S99 46 104 40"];
 
 /** His journey, a chapter at a time. Four stops to a chapter, and each one opens when the letter before it's been delivered. */
-export function Road({ bag, all, to, mini, kit, pick }: { bag: Bag; /** The boss, having a look round. */ all: boolean; to: string; mini: Mini; kit: Kit; pick(id: string): void }) {
+export function Road({ bag, all, to, mini, kit, pick, story }: { /** What's waiting at the place they've picked, shown under its own chapter. */ story?: ReactNode; bag: Bag; /** The boss, having a look round. */ all: boolean; to: string; mini: Mini; kit: Kit; pick(id: string): void }) {
   const [n, setN] = useState(legOf(to).n);
   const [told, setTold] = useState("");
   const { been } = bag;
@@ -69,6 +69,7 @@ export function Road({ bag, all, to, mini, kit, pick }: { bag: Bag; /** The boss
         ); })}
       </div>
       <p className="roadsay" role="status">{told || (shut ? "" : got === 4 ? leg.end : `${got} of 4 letters delivered. Lying about here: ${FINDS[leg.find].name}.`)}</p>
+      {!shut && legOf(to).n === n && story}
       <Prize leg={leg} mini={mini} kit={kit} won={got === 4} />
     </div>
   );

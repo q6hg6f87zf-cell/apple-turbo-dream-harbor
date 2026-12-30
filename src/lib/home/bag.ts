@@ -171,6 +171,8 @@ export const patchesOf = (b: Pick<Bag, "been">) => PLACES.filter((p) => (b.been[
 export const crewOf = (b: Bag, pal: string, pack: string, to: string, charm = "", suit = 0): Crew => ({ pal, kin: kinOf(b.kin[pal] ?? 0).level, pack, skills: b.skills, to, packAt: gearLevel(b.gear, `pack:${pack}`), charm, charmAt: gearLevel(b.gear, `keep:${charm}`), suit, been: b.been, ...(b.trips === 0 && { first: true }) });
 /** The keepsakes he's been given, which is one for every letter that's been delivered. */
 export const keepsOf = (b: Pick<Bag, "been">) => ROAD.filter((p) => (b.been[p] ?? 0) >= STORY);
+/** How long he'd be gone if he left this minute. He's a bit quicker with plenty of dust in him, and with a tulip out. */
+export const goneFor = (b: Bag, h: Hours, c: Crew, now: number) => Math.round(away(h, c) * (glowOf(b.fuel, now) >= BRIGHT ? 1 - SPRING : 1) * (out(b.garden, "tulip", now) ? 0.9 : 1));
 /** The crew of the trip he's on. */
 export const crewOut = (b: Bag, t: Trip): Crew => crewOf(b, t.pal, t.pack, t.to, t.charm, t.suit);
 
@@ -282,7 +284,7 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
       if (charm && (!(charm in CHARMS) || (!f.owner && !keepsOf(b).includes(charm)))) return no("locked");
       const suit = suited(a.to, f.worn ?? []).length;
       if (!openTo(a.to, b.been, f.owner) || !LENGTHS.some((l) => l.h === a.h) || (a.pal && !b.critters[a.pal]) || !(a.pack in PACKS) || !owns(`pack:${a.pack}`, statsOf(b, f))) return no("locked");
-      return yes({ trip: { to: a.to, pal: a.pal, at: now, back: now + Math.round(away(a.h, crewOf(b, a.pal, a.pack, a.to, charm, suit)) * (glowOf(b.fuel, now) >= BRIGHT ? 1 - SPRING : 1) * (out(b.garden, "tulip", now) ? 0.9 : 1)), h: a.h, pack: a.pack, charm, suit, stops: route(a.to, a.h, roll) } }, { to: a.to });
+      return yes({ trip: { to: a.to, pal: a.pal, at: now, back: now + goneFor(b, a.h, crewOf(b, a.pal, a.pack, a.to, charm, suit), now), h: a.h, pack: a.pack, charm, suit, stops: route(a.to, a.h, roll) } }, { to: a.to });
     }
     case "way": {
       const t = b.trip;

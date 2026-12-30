@@ -25,6 +25,7 @@ import { MoonClub } from "./Club";
 import { ALL, APPS, MOVED, START_LAYOUT, TIKTOK, type App } from "./content";
 import { usePulse } from "./data";
 import { StylePage } from "./Flair";
+import { sendAlong } from "./packing";
 import { Draws } from "./Draws";
 import { Engine } from "./engine";
 import { Fire } from "./Fire";
@@ -169,7 +170,10 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   }, []);
   const go = useCallback((p: string) => {
     if (p === "style" || p === "you") setStyling(p === "style");
-    const to = readPlace(p === "style" ? "you" : p);
+    // Straight to his wardrobe, or along with somebody from Moon Club.
+    const him = p === "dress" || p.startsWith("ride:");
+    if (p.startsWith("ride:")) sendAlong(p.slice(5));
+    const to = him ? "mini" : readPlace(p === "style" ? "you" : p);
     if (!to || to === now.current) return;
     if (to === "home") {
       const n = depth();
@@ -178,7 +182,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       return show("home", true);
     }
     deep.current = depth() + 1;
-    history.pushState({ deep: deep.current }, "", `#${to}`);
+    history.pushState({ deep: deep.current, ...(p === "dress" && { him: "dress" }) }, "", `#${to}`);
     show(to, false);
   }, [show]);
   /** Opens a fresh conversation with something already asked. */
@@ -389,7 +393,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p === "play") return <Playground look={look} bag={openPurse.bag} stats={stats} act={act} say={say} onSaved={refresh} still={still} go={go} pour={() => setPouring(true)} pouring={pouring} />;
     if (p === "garden") return <Garden mini={look.mini} bag={openPurse.bag} owner={home.owner} act={act} onBag={bag} earn={() => { setClubTab("more"); go("club"); }} pour={() => setPouring(true)} store={() => go("store")} />;
     if (p === "arcade") return <Arcade purse={openPurse} mini={look.mini} onBag={bag} go={go} />;
-    return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} onSaved={refresh} say={say} still={still} pour={() => setPouring(true)} diary={() => setBook(true)} penned={penned} />;
+    return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} onSaved={refresh} say={say} still={still} pour={() => setPouring(true)} diary={() => setBook(true)} penned={penned} fits={home.settings.fits} home={() => go("home")} back={depth() > 1 ? () => history.back() : undefined} help={() => setAsk(spotIn("mini"))} />;
   };
   const badge = (a: App): string => (a === "garden" ? (left?.garden ? "new" : "") : a === "play" ? (town?.door?.length && !met ? String(town.door.length) : left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "board" && left?.goals ? String(left.goals) : a === "fire" && Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : a === "mini" && (left?.home || penned) ? "new" : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
   const yard = useYard(Boolean(openPurse && home.settings.roam), home.owner);
@@ -441,7 +445,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       <div id="say" ref={bubble} hidden={!moonUp} role="status" aria-live="polite"><b /></div>
       {wins.map((w) => (
         <Win key={w.id} app={w.place.startsWith("@") ? "page" : w.place} title={w.place.startsWith("@") ? (w.place === `@${home.username}` ? "My page" : w.place === "@tyrone" ? "Tyrone's page" : w.place) : APPS[w.place as App]} icon={w.place.startsWith("@") ? undefined : w.place === "you" ? mine : art(w.place as App)} spot={() => spotOf(w.place)} come={w.come} leave={w.leave}
-          sky={w.place.startsWith("@") ? sky : undefined} clear={w.place === "tyrone"} onHome={() => go("home")} onBack={depth() > 1 ? () => history.back() : undefined} onHelp={w.place === "help" ? undefined : () => setAsk(w.place.startsWith("@") ? "page" : spotIn(w.place))} onDone={(gone) => done(w.id, gone)}>
+          sky={w.place.startsWith("@") ? sky : undefined} clear={w.place === "tyrone"} own={w.place === "mini" && Boolean(openPurse)} onHome={() => go("home")} onBack={depth() > 1 ? () => history.back() : undefined} onHelp={w.place === "help" ? undefined : () => setAsk(w.place.startsWith("@") ? "page" : spotIn(w.place))} onDone={(gone) => done(w.id, gone)}>
           {inside(w.place)}
         </Win>
       ))}

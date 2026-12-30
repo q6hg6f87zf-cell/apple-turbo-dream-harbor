@@ -89,7 +89,7 @@ function Lore({ id, level, count, follows, onPet, onClose, hunt, go }: { id: str
       </dl>
       <div className="stack">
         {count > 0 ? <button className="b pri" onClick={() => void onPet(follows ? "" : id)}>{follows ? "Let it stay in the club" : "Have it follow me home"}</button> : <button className="b pri" onClick={hunt}>How to find one</button>}
-        {count > 0 && <button className="b sec" onClick={() => { box.current?.close(); go("mini"); }}>Take it on a trip with Georgie</button>}
+        {count > 0 && <button className="b sec" onClick={() => { box.current?.close(); go(`ride:${id}`); }}>Take it on a trip with Georgie</button>}
         <button className="b sec" onClick={() => box.current?.close()}>Close</button>
       </div>
     </dialog>

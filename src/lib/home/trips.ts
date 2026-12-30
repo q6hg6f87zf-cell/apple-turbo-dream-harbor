@@ -1,5 +1,5 @@
 import { CRITTERS, inSlot } from "./goods";
-import { CHARMS, extra, FIRST_TRIP, FOUND, legOf, near, nerve, rich, ROAD, saidOf, worth, type Find, type Good } from "./journey";
+import { brief, CHARMS, extra, FIRST_TRIP, FOUND, legOf, near, nerve, rich, ROAD, saidOf, worth, type Find, type Good } from "./journey";
 import { grown, KIN, LEARN, SKILL_OF, type Skill, type Skills } from "./growth";
 import { MOMENTS, momentOf } from "./moments";
 import { helpOf, TALES, type Perk } from "./tales";
@@ -83,6 +83,9 @@ export const PACKS: Record<string, Good> = {
 };
 export const packLine = (id: string, level = 1) => saidOf(PACKS[id] ?? PACKS.satchel, worth(PACKS[id] ?? PACKS.satchel, level));
 export const charmLine = (place: string, level = 1) => (CHARMS[place] ? saidOf(CHARMS[place], worth(CHARMS[place], level)) : "");
+const short = (g: Good, level: number) => brief(g, worth(g, level));
+export const packBrief = (id: string, level = 1) => short(PACKS[id] ?? PACKS.satchel, level);
+export const charmBrief = (place: string, level = 1) => (CHARMS[place] ? short(CHARMS[place], level) : "");
 /** Everything that decides how a trip goes: where it is, who's along and how grown they are, what's on his back and in his pocket and how built up those are, what he's wearing, and what he's good at. */
 export type Crew = { pal: string; kin: number; pack: string; skills: Skills; to: string; packAt: number; charm: string; charmAt: number; suit: number; been: Record<string, number>; /** He's never been anywhere before. */ first?: boolean };
 /** What his pack and his pocket add up to for one kind of thing, in percent. "All" helps with everything, and by half with getting home. */

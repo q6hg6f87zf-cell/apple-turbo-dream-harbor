@@ -111,6 +111,11 @@ export const saidOf = ({ perk }: Good, n: number): string => ({
   dust: `Finds ${n}% more dust`, pace: `Gets him home ${n}% sooner`, cards: `${n}% better odds of a postcard`, luck: `${n}% better odds of an egg`, kin: `Whoever's riding grows ${n}% quicker`,
   finds: `Brings home ${n} more to build with`, all: `${n}% better at a bit of everything`, speed: `${n}% better when he's quick`, curiosity: `${n}% better when he's curious`, knowledge: `${n}% better when he uses his head`, courage: `${n}% better when he's brave`, kindness: `${n}% better when he's kind`,
 })[perk];
+/** The same thing in as few words as it takes, for where there's hardly any room. */
+export const brief = ({ perk }: Good, n: number): string => ({
+  dust: `+${n}% dust`, pace: `${n}% sooner`, cards: `+${n}% postcards`, luck: `+${n}% eggs`, kin: `+${n}% growing`, finds: `+${n} to build with`, all: `+${n}% all round`,
+  speed: `+${n}% speed`, curiosity: `+${n}% curiosity`, knowledge: `+${n}% knowledge`, courage: `+${n}% courage`, kindness: `+${n}% kindness`,
+})[perk];
 /** The keepsakes people gave him aren't only for the shelf. One can go in his pocket on every trip. */
 export const CHARMS: Record<string, Good> = {
   pines: { perk: "knowledge", by: 8 }, lake: { perk: "curiosity", by: 8 }, village: { perk: "kindness", by: 8 }, peaks: { perk: "courage", by: 8 },

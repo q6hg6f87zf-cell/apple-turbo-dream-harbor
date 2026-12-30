@@ -40,5 +40,9 @@ export const TALES: Record<string, Tale> = {
 export const HELP: Record<Rarity, number> = { common: 15, uncommon: 25, rare: 40, legendary: 60 };
 /** In percent. Speed stops at half, or the quickest trips would be worth more than everything else put together. */
 export const helpOf = (id: string) => { const c = critter(id); return !c ? 0 : TALES[id]?.perk === "pace" ? Math.min(50, HELP[c.rarity]) : HELP[c.rarity]; };
+/** How much whoever it is helps, in percent, for how grown they are. */
+const much = (id: string, more: number) => { const t = TALES[id]; return !t ? 0 : Math.round(t.perk === "pace" ? Math.min(50, helpOf(id) * more) : helpOf(id) * more); };
 /** What it does for Georgie, in words. */
-export const perkLine = (id: string, more = 1) => { const t = TALES[id]; const n = t ? Math.round(t.perk === "pace" ? Math.min(50, helpOf(id) * more) : helpOf(id) * more) : 0; return t ? { pace: `Gets Georgie home ${n}% sooner`, dust: `Finds ${n}% more dust`, luck: `${n}% better odds of an egg`, cards: `${n}% better odds of a postcard` }[t.perk] : ""; };
+export const perkLine = (id: string, more = 1) => { const t = TALES[id]; const n = much(id, more); return t ? { pace: `Gets Georgie home ${n}% sooner`, dust: `Finds ${n}% more dust`, luck: `${n}% better odds of an egg`, cards: `${n}% better odds of a postcard` }[t.perk] : ""; };
+/** And in as few as it takes. */
+export const perkBrief = (id: string, more = 1) => { const t = TALES[id]; const n = much(id, more); return t ? { pace: `${n}% sooner`, dust: `+${n}% dust`, luck: `+${n}% eggs`, cards: `+${n}% postcards` }[t.perk] : ""; };
