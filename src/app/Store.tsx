@@ -189,7 +189,7 @@ export function Store({ stats: real, bag, act, buy, refresh, go, earn, at, use, 
   }, [slot, stats]);
   const tally = (slots: Slot[]) => { const all = slots.flatMap(stock); return `${all.filter((g) => owns(g.id, stats)).length} of ${all.length} yours`; };
 
-  const pay = async (g: Item) => { setBusy(true); setNote(""); const ok = await buy(g.id); setBusy(false); if (ok) sound("bells"); else setNote("That didn't go through. No dust was taken. Try again in a moment."); };
+  const pay = async (g: Item) => { setBusy(true); setNote(""); const ok = await buy(g.id); setBusy(false); if (ok) sound("bought"); else setNote("That didn't go through. No dust was taken. Try again in a moment."); };
   const wear = async (g: Item) => {
     if (use) return use(g.id);
     const k = keyOf(g);
@@ -208,7 +208,7 @@ export function Store({ stats: real, bag, act, buy, refresh, go, earn, at, use, 
     setNote(r.ok ? "Done. It's on." : "That didn't save. Try again in a moment.");
   };
   const using = (g: Item) => { const { look } = who; const k = keyOf(g); return [look.mini, look.card, look.flair, look.porch, look.home].some((o) => (o as unknown as Record<string, unknown>)[g.slot] === k) || (g.slot === "pack" && look.kit.pack === k); };
-  const egg = async () => { setBusy(true); const g = await act({ do: "egg" }); setBusy(false); if (g) { sound("bells"); setNote("One egg, still warm. It's in your nest in Moon Club."); } else setNote("That didn't go through. No dust was taken. Try again in a moment."); };
+  const egg = async () => { setBusy(true); const g = await act({ do: "egg" }); setBusy(false); if (g) { sound("bought"); setNote("One egg, still warm. It's in your nest in Moon Club."); } else setNote("That didn't go through. No dust was taken. Try again in a moment."); };
 
   const got = open && owns(open.id, stats);
   const way = open && toGet(open, stats);

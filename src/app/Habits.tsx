@@ -7,7 +7,7 @@ import { homeDay } from "../lib/home/zone";
 import type { TaleStage } from "../scene/tales.js";
 import { getTally, isPractice, oops } from "./api";
 import { HabitPic, Icon } from "./bits";
-import { sound, speak, wake } from "./chirps";
+import { sound, speak, still as shush, wake } from "./chirps";
 import { tr } from "./lang";
 import { rest } from "./rest";
 import { roughly } from "./rough";
@@ -119,7 +119,7 @@ function HabitView({ id, story, bag, tally, mini, act, still, close }: { id: Hab
       rough.done();
       setState("ready");
     }).catch((e: unknown) => { oops("tale", e); if (!dead) setState("flat"); });
-    return () => { dead = true; rough.done(); mine?.dispose(); stage.current = null; };
+    return () => { dead = true; shush(); rough.done(); mine?.dispose(); stage.current = null; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // He's stood wherever the words aren't, whatever size they've turned out.
@@ -148,7 +148,7 @@ function HabitView({ id, story, bag, tally, mini, act, still, close }: { id: Hab
   }, [part, state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const off = Boolean(had?.off);
-  const next = () => { wake(); if (part < 3) { sound("pop"); setPart(part + 1); } };
+  const next = () => { wake(); if (part < 3) { shush(); sound("page"); setPart(part + 1); } };
   return (
     <dialog ref={box} className={`taleover${state === "ready" ? " lit" : ""}`} aria-label={h.name} style={{ "--h1": h.hue[0], "--h2": h.hue[1] } as Record<string, string>} onClose={(e: { target: unknown; currentTarget: unknown }) => { if (e.target === e.currentTarget) { void tell(); close(); } }}>
       {state !== "flat" ? <canvas ref={canvas} role="img" aria-label={part < 3 ? words[part] : h.does} onClick={next} /> : <div className="taleflat" onClick={next}><HabitPic q={part < 3 ? { ...q, k: 0 } : q} mini={mini} px={800} /></div>}

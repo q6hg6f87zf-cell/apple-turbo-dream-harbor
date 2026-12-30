@@ -125,7 +125,7 @@ export function Workshop({ look, stats, onSaved, say, still, first = "colours" }
           <div className="racks">
             {shown.map(({ g, mini: m }) => {
               return (
-                <button key={g.id} aria-pressed={mini[slot] === g.id.split(":")[1]} onClick={() => { set({ [slot]: g.id.split(":")[1] }); sound("pop"); }}>
+                <button key={g.id} aria-pressed={mini[slot] === g.id.split(":")[1]} onClick={() => { set({ [slot]: g.id.split(":")[1] }); sound("latch"); }}>
                   <MiniPic mini={m} kind={slot === "wheel" || slot === "back" ? slot : slot === "aura" ? "full" : "face"} px={200} />
                   <b>{g.name}</b>
                 </button>

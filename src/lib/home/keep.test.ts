@@ -9,7 +9,7 @@ import { keyOf } from "../live/hear";
 import { deskOf, listen as hearLive, roomKnocks, watchMe } from "../live/ear.server";
 import { join, makeOwner, meet, openSession, readPage, saveProfile, saveSettings, setHidden, whoIs } from "./accounts.server";
 import { BLANK_MEMORY, jotAll, mayShare, openHalf, readMemo, safeLength, splitNotes, writeMemo, type Jot } from "./docs";
-import { forgetAll, jotDown, keepBasics, memoryPages, readAbout, readMemory, readSkills, readSoul, saveAbout, saveMemory, saveSkills, saveSoul } from "./docs.server";
+import { amendMemory, forgetAll, jotDown, keepBasics, memoryPages, readAbout, readMemory, readSkills, readSoul, saveAbout, saveMemory, saveSkills, saveSoul } from "./docs.server";
 import { aboutLives, coachBrief, findings, read as readLives } from "./coach";
 import { editProfile, missing } from "./shape";
 import type { Fan, Totals } from "./totals";
@@ -23,6 +23,7 @@ import { fitLayout, type Layout } from "./settings";
 import { chart, readBirth, SIGNS } from "./stars";
 import { answer, begin, brief, newsFor, think } from "./talk.server";
 import { cry, happenings, saveEvent } from "./town.server";
+import { readTie, readWorld } from "./world.server";
 
 const pg = new PGlite();
 const sql = { query: async (text: string, params: unknown[] = []) => (await pg.query(text, params)).rows } as unknown as Sql;
@@ -143,14 +144,15 @@ test("draws: everybody's chance is their share of the tickets, in every style", 
     for (let i = 0; i < N; i += 1) won[play({ ...s, winners: 1 }, d, `s${i}`).winners[0]] += 1;
     assert.ok(Math.abs(won.A / N - 0.6) < 0.05 && Math.abs(won.C / N - 0.1) < 0.035, `${s.style} ${s.knockout} ${JSON.stringify(won)}`);
   }
-  assert.deepEqual([drum(3), drum(100), drum(1001), drum(1002), drum(20_000)], [[10, 3], [14, 4], [14, 4], [16, 5], [24, 6]]);
+  assert.deepEqual([drum(1), drum(100), drum(4368), drum(4369), drum(20_000)], [[16, 5], [16, 5], [16, 5], [24, 5], [24, 5]]);
   // Everybody's numbers: theirs alone, in proportion, and the same for anybody who works them out.
   const d = deal("balls");
   const h = hands(d);
-  assert.deepEqual([...h].map(([n, c]) => [n, c.length]), [["A", 72], ["B", 36], ["C", 12]]);
-  assert.equal(new Set([...h.values()].flat()).size, 120);
+  assert.deepEqual([...h].map(([n, c]) => [n, c.length]), [["A", 2616], ["B", 1308], ["C", 436]]);
+  assert.equal(new Set([...h.values()].flat()).size, 4360);
   assert.deepEqual(hands(deal("balls")), h);
   assert.equal(hits("3-7-10", [10, 3, 1]), 2);
+  for (let i = 0; i < 300; i += 1) for (const x of play({ style: "balls", knockout: false, winners: 3 }, d, `t${i}`).balls!.draws) assert.ok(x.name && x.nums.length === 5 && new Set(x.nums).size === 5, "no go's wasted");
   const three = run({ style: "balls", knockout: false, winners: 3 }, d, "a secret");
   assert.equal(new Set(three.winners).size, 3);
   for (const x of three.balls!.draws) if (x.name) assert.ok(h.get(x.name)!.includes([...x.nums].sort((a, b) => a - b).join("-")));
@@ -293,6 +295,55 @@ test("memory.md: private lines can't be passed on, changed or found out from the
   const two = jotAll(BLANK_MEMORY, [add("us", "Has a sister in Calgary"), add("us", "Has a brother in Calgary")], "chat")!;
   assert.equal(jotAll(two, [{ do: "forget", text: "Calgary" }], "chat"), null); // Which one? He doesn't guess.
   assert.equal(writeMemo(readMemo(now)), now);
+});
+test("the world map: a random spot till they pin it, and only the pin gets out", async () => {
+  const jess = await rider("jess", { country: "CA", region: "Alberta", city: "Jasper", show: ["region"], map: "on" });
+  const moose = await rider("moose", { country: "US", region: "Texas", city: "Marfa", show: ["region", "city"], map: "on" });
+  const seen = async () => (await readWorld(sql, await moose.me())).dots.find((d) => d.u === "jess");
+  const first = (await seen())!;
+  assert.ok(!first.pinned && first.where === "Alberta, Canada" && first.lat > 49 && first.lat < 60);
+  assert.deepEqual(await seen(), first); // It doesn't wander about from one look to the next.
+  assert.ok(!JSON.stringify(await readWorld(sql, await moose.me())).includes("Jasper"));
+  assert.equal((await readTie(sql, await moose.me(), "jess"))!.km, null); // Two random spots aren't any distance apart.
+  const save = async (r: typeof jess, c: object) => assert.ok((await saveProfile(sql, await r.me(), c)).ok);
+  await save(jess, { map: "on", pin: { lat: 52.873412, lon: -118.081234 } });
+  const now = (await seen())!;
+  assert.deepEqual([now.lat, now.lon, now.pinned], [52.87, -118.08, true]);
+  assert.ok(!JSON.stringify((await sql.query("select profile from squad_account where id = $1", [jess.id]))).includes("52.873"), "the exact one is never kept");
+  assert.equal((await readTie(sql, await moose.me(), "jess"))!.km, null);
+  await save(moose, { map: "on", pin: { lat: 30.31, lon: -104.02 } });
+  const km = (await readTie(sql, await moose.me(), "jess"))!.km!;
+  assert.ok(km > 2600 && km < 2900, String(km));
+  await save(jess, { pin: null });
+  assert.deepEqual(await seen(), first);
+  await save(jess, { map: "on", pin: { lat: 52.87, lon: -118.08 } });
+  await save(jess, { map: "off" });
+  assert.equal(await seen(), undefined);
+  assert.ok(!JSON.stringify((await sql.query("select profile from squad_account where id = $1", [jess.id]))).includes("52.87"), "off the map means gone");
+});
+test("memory.md: a line at a time, on top of whatever Tyrone's written since, and one sitting is one version", async () => {
+  const jess = await rider("jess");
+  await saveMemory(sql, jess.id, BLANK_MEMORY, "tyrone");
+  const lore = (text: string) => ({ side: "open" as const, tab: "lore" as const, text });
+  assert.ok((await amendMemory(sql, jess.id, [{ now: lore("Built a raft") }]))!.includes("- Built a raft\n"));
+  await amendMemory(sql, jess.id, [{ now: lore("Sank a raft") }]);
+  assert.equal((await memoryPages(sql, jess.id)).length, 2);
+  await jotDown(sql, jess.id, [{ do: "add", part: "us", text: "Can't swim" }], "chat");
+  // Their page was opened before he wrote that. Both are there after.
+  const now = (await amendMemory(sql, jess.id, [{ was: lore("Built a raft"), now: { ...lore("Built a raft"), side: "quiet" } }]))!;
+  assert.ok(now.includes("Can't swim") && now.includes("- Built a raft (just us)\n- Sank a raft\n"));
+  assert.equal(await readMemory(sql, jess.id), now.trimEnd());
+  assert.deepEqual((await memoryPages(sql, jess.id)).map((p) => p.by), ["me", "tyrone", "me", "tyrone"]);
+  // Another day is another version, and a page that's full says so and stays as it was.
+  await sql.query("update squad_doc set at = at - interval '1 day'");
+  await amendMemory(sql, jess.id, [{ was: lore("Sank a raft") }]);
+  assert.equal((await memoryPages(sql, jess.id)).length, 5);
+  const was = await readMemory(sql, jess.id);
+  assert.equal(await amendMemory(sql, jess.id, Array.from({ length: 55 }, (_, i) => ({ now: lore(`${i} ${"x".repeat(230)}`) }))), null);
+  assert.equal(await readMemory(sql, jess.id), was);
+  // Nothing to do writes nothing.
+  await amendMemory(sql, jess.id, [{ was: lore("Never there") }]);
+  assert.equal((await memoryPages(sql, jess.id)).length, 5);
 });
 test("memory.md: filled in from the door, private where they said so, and kept in step", async () => {
   const birth = { month: 3, day: 9, year: 0 };

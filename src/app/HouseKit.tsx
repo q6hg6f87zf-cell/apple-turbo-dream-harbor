@@ -69,7 +69,7 @@ export function Inside({ house, set, stats, at, hold, mini, kit, say }: { house:
   const p = { house, set, stats };
   const add = (k: string) => {
     if (house.items.length >= MOST_PIECES) return say("That's a full house, partner. Put something away first.");
-    sound("pop");
+    sound("knock", 0.3);
     set({ items: [...house.items, freeSpot(house.items, k)] });
     setTimeout(() => hold(house.items.length), 160);
   };
@@ -130,7 +130,7 @@ export function Shelf({ p, i, house, set, stats, mini, kit }: { p: Piece; i: num
   const [at, setAt] = useState(Math.max(0, on.indexOf("")));
   const out = onShow(house);
   const put = (id: string) => {
-    sound(id ? "pop" : "thud");
+    sound(id ? "knock" : "rustle", 0.6);
     // If it's out somewhere else, it moves here.
     const items = house.items.map((q, k) => { const list = k === i ? on.map((x, j) => (j === at ? id : x === id ? "" : x)) : (q.on ?? []).map((x) => (id && x === id ? "" : x)); while (list.length && !list[list.length - 1]) list.pop(); const { on: _, ...rest } = q; return list.length ? { ...rest, on: list } : rest; });
     set({ items });
@@ -140,7 +140,7 @@ export function Shelf({ p, i, house, set, stats, mini, kit }: { p: Piece; i: num
   return (
     <div className="shelfset">
       <h4>On show</h4>
-      <div className="slots2" role="group" aria-label="Places on it">{on.map((id, k) => <div key={k}><button aria-pressed={k === at} aria-label={id ? treasureName(id) : `${tr("Empty place")} ${k + 1}`} onClick={() => setAt(k)}>{id ? <Treasure id={id} mini={mini} kit={kit} /> : <Icon d="M12 5v14M5 12h14" />}</button>{id && <button className="off" aria-label={`${tr("Put away")}: ${tr(treasureName(id))}`} onClick={() => { setAt(k); const items = house.items.map((q, j) => { if (j !== i) return q; const list = on.map((x, m) => (m === k ? "" : x)); while (list.length && !list[list.length - 1]) list.pop(); const { on: _, ...rest } = q; return list.length ? { ...rest, on: list } : rest; }); sound("thud"); set({ items }); }}><Icon d={X} /></button>}</div>)}</div>
+      <div className="slots2" role="group" aria-label="Places on it">{on.map((id, k) => <div key={k}><button aria-pressed={k === at} aria-label={id ? treasureName(id) : `${tr("Empty place")} ${k + 1}`} onClick={() => setAt(k)}>{id ? <Treasure id={id} mini={mini} kit={kit} /> : <Icon d="M12 5v14M5 12h14" />}</button>{id && <button className="off" aria-label={`${tr("Put away")}: ${tr(treasureName(id))}`} onClick={() => { setAt(k); const items = house.items.map((q, j) => { if (j !== i) return q; const list = on.map((x, m) => (m === k ? "" : x)); while (list.length && !list[list.length - 1]) list.pop(); const { on: _, ...rest } = q; return list.length ? { ...rest, on: list } : rest; }); sound("rustle"); set({ items }); }}><Icon d={X} /></button>}</div>)}</div>
       {groups.length ? groups.map((g) => <section key={g.name}><h3>{g.name}</h3><div className="racks keeps4">{g.ids.map((id) => <button key={id} aria-pressed={on[at] === id} className={out.has(id) && !on.includes(id) ? "out4" : undefined} onClick={() => put(id)}><Treasure id={id} mini={mini} kit={kit} /><b>{treasureName(id)}</b>{out.has(id) && <small>Already out</small>}</button>)}</div></section>)
         : <p className="fine">Nothing to put here yet. Hats, packs, critters, flowers and what Georgie brings home from his trips can all go on show.</p>}
     </div>
@@ -164,7 +164,7 @@ export function Chest({ house, set, stats, mini, kit, close }: { house: House; s
       if (k < 0) continue;
       on[k] = id;
       while (on.length && !on[on.length - 1]) on.pop();
-      sound("pop");
+      sound("knock", 0.6);
       set({ items: swap(house.items, i, { ...p, on }) });
       return setNote(`${tr(treasureName(id))}: ${tr(pieceName(p.k))}`);
     }

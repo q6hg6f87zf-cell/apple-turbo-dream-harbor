@@ -1,128 +1,217 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Home } from "../lib/home/shape";
-import { MOST_MEMORY, PARTS, readMemo, writeMemo, type Memory as Memos, type Part } from "../lib/home/docs";
-import { change, doc, getMemory, type Page1 } from "./api";
+import { amend, amendAll, leavesOf, linesOf, sameLine, SIDES, TABS, type Edit, type Leaf, type Line, type Side, type Tab } from "../lib/home/book";
+import { fromDoor, PARTS } from "../lib/home/docs";
+import { doc, getMemory, type Page1 } from "./api";
 import { ago, Icon } from "./bits";
 import { Bring } from "./Bring";
 import type { Engine } from "./engine";
-import { Lever } from "./fields";
-import { tr } from "./lang";
-import { MOON, pick } from "./voice";
+import { BookMore, DoorSlip, FindLine, GLASS, LineSlip, reads, SIDE, TAB } from "./MemorySlips";
 import { Page } from "./Win";
 
 /**
- * memory.md, on two sheets of paper: what he may say at the campfire, and what stays between the two of you. Moving a line
- * from one sheet to the other is all it takes to change who may hear it. The headings are the same ones he files things under.
+ * memory.md as a little book. One page fits the screen and nothing scrolls: the two sides at the top say who may hear it, the
+ * four headings at the bottom say what it's about, and you swipe, tap the arrows or tap a heading to turn. Tap a line to
+ * change it. Everything saves by itself, a line at a time.
  */
-type Sheets = Record<"open" | "quiet", Partial<Record<Part, string>>>;
-const HINT: Record<Part, string> = { basics: "Goes by Moose", likes: "Loves saskatoon jam", lore: "Won the great snowball war of 2026", fire: "Has a cat called Toast", us: "Job interview on March 4" };
-const lines = (list: { text: string }[], part: Part) => list.map((x) => `- ${part === "basics" ? tr(x.text) : x.text}`).join("\n");
-const lay = (md: string): Sheets => {
-  const m = readMemo(md);
-  const half = (quiet: boolean) => Object.fromEntries(PARTS.map((p) => [p.id, m[p.id].filter((x) => x.quiet === quiet)] as const).filter(([, l]) => l.length).map(([id, l]) => [id, lines(l, id)]));
-  return { open: { fire: "", ...half(false) }, quiet: { us: "", ...half(true) } };
+const about = (id: (typeof PARTS)[number]["id"]) => PARTS.find((p) => p.id === id)!;
+const partOf = (l: { side: Side; tab: Tab }) => about(l.tab !== "notes" ? l.tab : l.side === "open" ? "fire" : "us");
+const HINT: Record<Side, Record<Tab, string>> = {
+  open: { basics: "Left-handed, and proud of it", likes: "Loves saskatoon jam", lore: "Won the great snowball war of 2026", notes: "Has a cat called Toast" },
+  quiet: { basics: "Left-handed, and proud of it", likes: "Loves saskatoon jam", lore: "Planning a surprise for the squad", notes: "Job interview on March 4" },
 };
-/** Back into one page. What the site wrote in English is kept in English, however it was shown. */
-const fold = (s: Sheets, was: string) => {
-  const m: Memos = { basics: [], likes: [], lore: [], fire: [], us: [] };
-  const told = new Map(readMemo(was).basics.map((x) => [tr(x.text), x.text]));
-  for (const side of ["open", "quiet"] as const) for (const p of PARTS) for (const l of (s[side][p.id] ?? "").split("\n")) {
-    const text = l.replace(/^\s*[-*•–]\s*/, "").trim();
-    if (text) m[p.id].push({ text: told.get(text) ?? text, quiet: side === "quiet" || p.id === "us" });
-  }
-  // Read once more, so a line that's too long or has something odd in it looks here the way it'll be kept.
-  return writeMemo(readMemo(writeMemo(m)));
-};
-const ON: Record<keyof Sheets, Part[]> = { open: ["likes", "lore", "fire"], quiet: ["likes", "lore", "us"] };
+const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+/** The day they joined isn't theirs to change, so it's only there to read. */
+const fixed = (l: Line) => l.tab === "basics" && l.text.startsWith("Joined the squad on ");
 
-/** One heading and what's under it. It grows as you write, like a page does. */
-function Jotting({ part, value, set }: { part: Part; value: string; set(v: string): void }) {
-  const box = useRef<HTMLTextAreaElement>(null);
-  /** Where the pencil goes after we've added a dash for them. */
-  const nib = useRef(-1);
-  useLayoutEffect(() => { const e = box.current; if (!e) return; if (nib.current >= 0) { e.setSelectionRange(nib.current, nib.current); nib.current = -1; } e.style.height = "0"; e.style.height = `${e.scrollHeight}px`; }, [value]);
-  const name = PARTS.find((p) => p.id === part)!.name;
+function Row({ line, fresh, still, away, pick }: { line: Line; fresh?: boolean; /** Only there to read. */ still?: boolean; /** On a page that isn't showing. */ away?: boolean; pick?(l: Line): void }) {
+  const door = line.tab === "basics" && fromDoor(line.text);
   return (
-    <label className="jotting">{part !== "us" && <b>{name}</b>}
-      <textarea ref={box} data-part={part} translate="no" rows={1} value={value} aria-label={tr(name)} placeholder={`- ${tr(HINT[part])}`} onChange={(e: { target: { value: string } }) => set(e.target.value)}
-        onFocus={() => { if (!value) { nib.current = 2; set("- "); } }} onBlur={() => { if (/^\s*-?\s*$/.test(value)) set(""); }}
-        onKeyDown={(e: { key: string; nativeEvent: { isComposing: boolean }; currentTarget: HTMLTextAreaElement; preventDefault(): void }) => { if (e.key !== "Enter" || e.nativeEvent.isComposing) return; e.preventDefault(); const t = e.currentTarget; const at = t.selectionStart; nib.current = at + 3; set(`${value.slice(0, at)}\n- ${value.slice(t.selectionEnd)}`); }} />
-    </label>
+    <li className={fresh ? "bk-new" : undefined}>
+      <button disabled={still || fixed(line)} tabIndex={away ? -1 : undefined} onClick={() => pick?.(line)}>
+        <span translate="no">{reads(line)}</span>
+        {!still && !fixed(line) && <Icon d={door ? "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20c.8-4 4-6 7.500-6s6.700 2 7.500 6" : "M5 19l1-4L16.500 4.500l3 3L9 18zM14 7l3 3"} />}
+      </button>
+    </li>
   );
 }
-export function Memory({ home, refresh, say }: { home: Extract<Home, { state: "in" }>; refresh(): Promise<void>; say: Engine["say"] }) {
-  const [was, setWas] = useState<string | null>(null);
-  const [on, setOn] = useState<Sheets>({ open: {}, quiet: {} });
-  const [pages, setPages] = useState<Page1[]>([]);
-  const [state, setState] = useState<"" | "busy" | "stuck" | "lost">("");
-  const [sure, setSure] = useState("");
-  const [bringing, setBringing] = useState(false);
+type Follow = { side: Side; tab: Tab; /** The line to turn to, or just the heading. */ text?: string; id: number };
+type Spot = { side: Side; tab: Tab; n: number };
+
+/** The pages themselves. How many there are depends on the phone, the size of its text and how long the lines are. */
+function Book({ lines, still, follow, pick, write, find, more }: { lines: Line[]; still: boolean; follow: Follow | null; pick(l: Line): void; write(side: Side, tab: Tab): void; find(): void; more(): void }) {
+  const strip = useRef<HTMLDivElement>(null);
+  const ruler = useRef<HTMLUListElement>(null);
+  const [size, setSize] = useState<{ room: number; tall: Map<string, number> }>({ room: 300, tall: new Map() });
+  const [spot, setSpot] = useState<Spot>({ side: "open", tab: "basics", n: 1 });
+  /** Turning by itself until then, so what it passes on the way isn't where you are. */
+  const aim = useRef(0);
+  const followed = useRef(0);
+
+  const measure = useCallback(() => {
+    const [s, r] = [strip.current, ruler.current];
+    const lists = s && [...s.querySelectorAll<HTMLElement>(".bk-lines")];
+    if (!r || !lists?.length || !lists[0].clientWidth) return;
+    r.style.width = `${lists[0].clientWidth}px`;
+    const room = Math.min(...lists.map((e) => e.clientHeight));
+    // Heights come back rounded, and half a dot a line is enough to cut the last one's feet off.
+    const tall = new Map(lines.map((l, i) => [l.text, (r.children[i] as HTMLElement).offsetHeight + 0.5]));
+    setSize((was) => (was.room === room && was.tall.size === tall.size && [...tall].every(([k, v]) => was.tall.get(k) === v) ? was : { room, tall }));
+  }, [lines]);
+  useLayoutEffect(measure, [measure]);
+  useEffect(() => {
+    const look = new ResizeObserver(measure);
+    if (strip.current) look.observe(strip.current);
+    if (ruler.current) look.observe(ruler.current);
+    let on = true;
+    void document.fonts?.ready.then(() => on && measure());
+    return () => { on = false; look.disconnect(); };
+  }, [measure]);
+
+  const pages = useMemo(() => leavesOf(lines, (l) => size.tall.get(l.text) ?? 46, size.room), [lines, size]);
+  const at = Math.max(0, pages.findIndex((p) => p.side === spot.side && p.tab === spot.tab && p.n === Math.min(spot.n, p.of)));
+  const place = (i: number, slide: boolean) => {
+    const s = strip.current;
+    const [first, to] = [s?.children[0] as HTMLElement | undefined, s?.children[i] as HTMLElement | undefined];
+    if (s && first && to) s.scrollTo({ left: to.offsetLeft - first.offsetLeft, behavior: slide && !calm() ? "smooth" : "instant" as ScrollBehavior });
+  };
+  /** Next door slides. Further than that, the page is just there, and settles into place. */
+  const turn = (i: number) => {
+    const p: Leaf | undefined = pages[i];
+    if (!p) return;
+    const near = Math.abs(i - at) === 1;
+    aim.current = Date.now() + (near ? 650 : 60);
+    place(i, near);
+    setSpot({ side: p.side, tab: p.tab, n: p.n });
+    if (!near && i !== at && !calm()) strip.current?.children[i]?.animate([{ opacity: 0.2, translate: `${i > at ? 26 : -26}px 0` }, { opacity: 1, translate: "0 0" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+  };
+  const open = (side: Side, tab: Tab) => turn(pages.findIndex((p) => p.side === side && p.tab === tab));
+  // Pages come and go as lines are written and the phone turns. Whatever you were reading stays in front of you.
+  useLayoutEffect(() => {
+    if (follow && followed.current !== follow.id) {
+      const i = pages.findIndex((p) => p.side === follow.side && p.tab === follow.tab && (follow.text === undefined || p.lines.some((l) => l.text === follow.text)));
+      if (i >= 0) { followed.current = follow.id; if (i !== at) return turn(i); }
+    }
+    place(at, Date.now() < aim.current);
+  }, [pages, follow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const watch = () => {
+    const s = strip.current;
+    if (!s || Date.now() < aim.current || s.children.length < 2) return;
+    const step = (s.children[1] as HTMLElement).offsetLeft - (s.children[0] as HTMLElement).offsetLeft;
+    const p = pages[Math.max(0, Math.min(pages.length - 1, Math.round(s.scrollLeft / step)))];
+    if (p && p !== pages[at]) setSpot({ side: p.side, tab: p.tab, n: p.n });
+  };
+  const arrows = (e: { key: string; preventDefault(): void }) => { const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (by) { e.preventDefault(); turn(at + by); } };
+  return (
+    <div className="bk" onKeyDown={arrows}>
+      <div className="bk-sides">
+        {SIDES.map((s) => <button key={s} className={`bk-${s}`} aria-pressed={spot.side === s} onClick={() => spot.side !== s && open(s, spot.tab)}><span><Icon d={SIDE[s].icon} /><b>{SIDE[s].name}</b></span><small translate="no">{lines.filter((l) => l.side === s).length}</small></button>)}
+        <button className="bk-tool" aria-label="Find a line" onClick={find}><Icon d={GLASS} /></button>
+        <button className="bk-tool" aria-label="More about your memory" onClick={more}><Icon d="M5 12h.01M12 12h.01M19 12h.01" /></button>
+      </div>
+      <div className="bk-strip" ref={strip} onScroll={watch} onPointerDown={() => { aim.current = 0; }}>
+        {pages.map((p, i) => (
+          <section key={`${p.side}-${p.tab}-${p.n}`} className={`leaf ${p.side}`} aria-hidden={i !== at || undefined}>
+            <header><h3>{partOf(p).name}</h3>{p.of > 1 && <small>{`${p.n} of ${p.of}`}</small>}<p>{SIDE[p.side].who}</p></header>
+            <ul className="bk-lines">
+              {p.lines.map((l, k) => <Row key={`${k}${l.text}`} line={l} still={still} away={i !== at} pick={pick} fresh={follow?.text !== undefined && sameLine(l, follow as Line)} />)}
+              {!p.lines.length && <li className="bk-none"><p>{partOf(p).about}</p>{!still && <p><i>{HINT[p.side][p.tab]}</i></p>}</li>}
+            </ul>
+            {!still && <button className="bk-write" tabIndex={i !== at ? -1 : undefined} onClick={() => write(p.side, p.tab)}><span>Write a line</span><svg viewBox="0 0 150 22" aria-hidden="true"><path d="M2 11l20-8v16z" fill="#f2d3a2" /><path d="M2 11l7-2.800v5.600z" fill="#3a3a42" /><path d="M22 3h92v5.400H22z" fill="#ffcf5a" /><path d="M22 8.400h92v5.300H22z" fill="#f2a82e" /><path d="M22 13.700h92V19H22z" fill="#c97d18" /><path d="M114 3h12v16h-12z" fill="#b9c0cc" /><path d="M117 3v16M120.500 3v16" stroke="#7d8594" strokeWidth="1.200" /><path d="M126 3h12a8 8 0 0 1 0 16h-12z" fill="#f08a92" /></svg></button>}
+          </section>
+        ))}
+      </div>
+      <nav className="bk-tabs" aria-label="Headings">
+        <button className="bk-turn" aria-label="The page before" disabled={!at} onClick={() => turn(at - 1)}><Icon d="M15 5l-7 7 7 7" /></button>
+        {TABS.map((t) => {
+          const mine = pages.filter((p) => p.side === spot.side && p.tab === t);
+          return <button key={t} aria-current={spot.tab === t ? "page" : undefined} className={mine[0].lines.length ? undefined : "bk-bare"} onClick={() => open(spot.side, t)}><span>{TAB[t]}</span><i aria-hidden="true">{mine.slice(0, 5).map((p) => <u key={p.n} className={spot.tab === t && Math.min(pages[at].n, 5) === p.n ? "bk-here" : undefined} />)}</i></button>;
+        })}
+        <button className="bk-turn" aria-label="The next page" disabled={at === pages.length - 1} onClick={() => turn(at + 1)}><Icon d="M9 5l7 7-7 7" /></button>
+      </nav>
+      <div className="bk-gauge" aria-hidden="true"><ul className="bk-lines" ref={ruler}>{lines.map((l, i) => <Row key={i} line={l} still={still} away />)}</ul></div>
+    </div>
+  );
+}
+type Note = { said: string; back?: Edit[]; id: number };
+export function Memory({ home, refresh, say, go }: { home: Extract<Home, { state: "in" }>; refresh(): Promise<void>; say: Engine["say"]; go(to: string): void }) {
+  /** The page as the site last had it, and what's been done to it since that hasn't got there yet. */
+  const [kept, setKept] = useState<string | null>(null);
+  const [edits, setEdits] = useState<Edit[]>([]);
+  const waiting = useRef<Edit[]>([]);
+  const busy = useRef(false);
+  const [state, setState] = useState<"" | "stuck" | "lost">("");
+  /** An earlier version, laid out to read. */
+  const [old, setOld] = useState<Page1 | null>(null);
+  const [slip, setSlip] = useState<{ was?: Line; side: Side; tab: Tab } | null>(null);
+  const [over, setOver] = useState<"" | "bring" | "find" | "more">("");
+  const [note, setNote] = useState<Note | null>(null);
+  const [follow, setFollow] = useState<Follow | null>(null);
+  const count = useRef(0);
+
   const load = useCallback(async () => {
     const r = await getMemory();
     if (!r) return setState("lost");
-    setWas(r.memory);
-    setOn(lay(r.memory));
-    setPages(r.pages);
+    setKept(r.memory);
     setState("");
   }, []);
   useEffect(() => void load(), [load]);
-  if (was === null) return <Page><p className="soft" role="status">{state === "lost" ? "Couldn't reach your notes. Try again in a moment." : "Finding your page."}</p></Page>;
-  const next = fold(on, was);
-  const same = next === fold(lay(was), was);
-  const save = async () => {
-    setState("busy");
-    const r = await doc({ memory: next });
-    if (!r.ok) return setState("stuck");
-    say("Written down, partner.", "nod");
-    await load();
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(null), 7000);
+    return () => clearTimeout(t);
+  }, [note]);
+  const send = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    while (waiting.current.length) {
+      const some = waiting.current.slice(0, 60);
+      const r = await doc({ edits: some });
+      if (!r.ok && r.error !== "full") { setState("stuck"); break; }
+      waiting.current = r.ok ? waiting.current.slice(some.length) : [];
+      if (r.ok) setKept(String(r.memory)); else { setNote({ said: "Your book's full. Rub something out first.", id: ++count.current }); await load(); }
+      setEdits(waiting.current);
+      setState("");
+    }
+    busy.current = false;
+  }, [load]);
+
+  const page = useMemo(() => (old ? old.body : amendAll(kept ?? "", edits)), [old, kept, edits]);
+  const lines = useMemo(() => linesOf(page), [page]);
+  if (kept === null) return <Page className="memory"><p className="soft" role="status">{state === "lost" ? "Couldn't reach your notes. Try again in a moment." : "Finding your page."}</p></Page>;
+
+  const put = (todo: Edit[], undoing = false) => {
+    const back: Edit[] = [];
+    let now: Line | null = null;
+    let next = page;
+    for (const e of todo) { const r = amend(next, e); next = r.md; now = r.now ?? now; if (r.back) back.unshift(r.back); }
+    const [first] = todo;
+    const moved = Boolean(first.was && now && (first.was.side !== now.side || first.was.tab !== now.tab));
+    const said = undoing ? "Put back." : !now ? "Rubbed out." : !first.was ? "Written down." : !moved ? "Changed." : first.was.side !== now.side ? (now.side === "open" ? "Moved to Campfire." : "Moved to Just us.") : `Moved to ${TAB[now.tab]}.`;
+    waiting.current = [...waiting.current, ...todo];
+    setEdits(waiting.current);
+    setNote({ said, back: undoing || !back.length ? undefined : back, id: ++count.current });
+    // A line that's sent to another page goes on its own, so tidying up several in a row doesn't keep losing your place.
+    if (now && (undoing || !moved)) setFollow({ ...now, id: ++count.current });
+    void send();
   };
-  // Nothing but what they signed up with: this is when it helps most.
-  const thin = (["likes", "lore", "fire", "us"] as const).every((p) => !readMemo(next)[p].length);
-  const invite = <button className={`fetchme${thin ? " big3" : ""}`} onClick={() => setBringing(true)}><Icon d="M12 4v11M7.500 10.500L12 15l4.500-4.500M4 19h16" /><span><b>Bring your memory from another AI</b><small>ChatGPT, Gemini, Claude, whoever knows you</small></span></button>;
-  const sheet = (side: keyof Sheets, title: string, about: string) => {
-    const has = (side === "quiet" ? [...PARTS].reverse() : [...PARTS]).map((p) => p.id).filter((p) => on[side][p] !== undefined);
-    const rest = ON[side].filter((p) => on[side][p] === undefined);
-    const set = (p: Part, v: string) => setOn((s) => ({ ...s, [side]: { ...s[side], [p]: v } }));
-    return (
-      <section className={`leaf ${side}`}>
-        <header><h3>{title}</h3><p>{about}</p></header>
-        {has.map((p) => <Jotting key={p} part={p} value={on[side][p] ?? ""} set={(v) => set(p, v)} />)}
-        {rest.length > 0 && <div className="more">{rest.map((p) => <button key={p} onClick={() => { set(p, ""); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(`.leaf.${side} [data-part=${p}]`)?.focus()); }}>{`+ ${tr(PARTS.find((q) => q.id === p)!.name)}`}</button>)}</div>}
-      </section>
-    );
-  };
+  const word = old ? (
+    <div className="bk-note bk-old" role="status"><span>{`The page from ${ago(old.at)}`}</span><button onClick={() => setOld(null)}>Never mind</button><button className="bk-yes" onClick={async () => { const r = await doc({ memory: old.body }); if (!r.ok) return setState("stuck"); await load(); setOld(null); say("Written down, partner.", "nod"); }}>Keep this one</button></div>
+  ) : state === "stuck" ? (
+    <div className="bk-note" role="alert"><span>That didn't save. Nothing's lost.</span><button className="bk-yes" onClick={() => void send()}>Try again</button></div>
+  ) : note ? (
+    <div className="bk-note" role="status" key={note.id}><span>{note.said}</span>{note.back && <button className="bk-yes" onClick={() => put(note.back!, true)}>Undo</button>}</div>
+  ) : null;
   return (
     <Page className="memory">
-      <p>This is what Tyrone knows about you. He reads it every time you talk, and you can change any of it.</p>
-      {thin && invite}
-      <div className="pad2">
-        <svg className="stub" viewBox="0 0 150 22" aria-hidden="true"><path d="M2 11l20-8v16z" fill="#f2d3a2" /><path d="M2 11l7-2.800v5.600z" fill="#3a3a42" /><path d="M22 3h92v5.400H22z" fill="#ffcf5a" /><path d="M22 8.400h92v5.300H22z" fill="#f2a82e" /><path d="M22 13.700h92V19H22z" fill="#c97d18" /><path d="M114 3h12v16h-12z" fill="#b9c0cc" /><path d="M117 3v16M120.500 3v16" stroke="#7d8594" strokeWidth="1.200" /><path d="M126 3h12a8 8 0 0 1 0 16h-12z" fill="#f08a92" /></svg>
-        {sheet("open", "Fine to mention at the campfire", "He might bring these up in front of everybody.")}
-        {sheet("quiet", "Just between us", "Only used when it's you and him.")}
-      </div>
-      <div className="stack"><button className="b pri" disabled={same || state === "busy" || next.length > MOST_MEMORY} onClick={() => void save()}>{state === "busy" ? "Writing it down" : same ? "All written down" : "Save my memory"}</button></div>
-      {next.length > MOST_MEMORY && <p className="trouble">That's more than one page holds. Trim it a little.</p>}
-      {state === "stuck" && <p className="trouble" role="alert">That didn't save. Nothing's lost, try again in a moment.</p>}
-      {!thin && invite}
-      <Lever on={home.settings.remember} flip={async (on) => { await change({ settings: { remember: on } }); await refresh(); say(on ? "I'll keep notes, partner." : "Pencil's down, partner.", "nod"); }}>Tyrone can add to it as we talk</Lever>
-      <p className="fine">Keep passwords, card numbers and addresses out of here.</p>
-      {home.memories.length > 0 && (
-        <>
-          <h3>From his Discord days</h3>
-          <div className="mem">{home.memories.map((x) => <div key={x.id}><span translate="no">{x.claim}</span><button className={sure === x.id ? "sure" : undefined} onClick={async () => { if (sure !== x.id) return setSure(x.id); setSure(""); await change({ forget: x.id }); say(pick("forget", MOON.forget), "nod"); await refresh(); }}>{sure === x.id ? "Forget for good?" : "Forget"}</button></div>)}</div>
-        </>
-      )}
-      {pages.length > 1 && (
-        <details className="quiet">
-          <summary>Earlier versions</summary>
-          <div className="mem">{pages.slice(1, 13).map((p) => <div key={p.id}><span>{p.by === "tyrone" ? "Tyrone wrote" : "You wrote"}<br /><small>{ago(p.at)}</small></span><button onClick={() => { setOn(lay(p.body)); document.querySelector(".memory")?.scrollTo(0, 0); say("Laid that one out for you. Save it if you want it back.", "nod"); }}>Look</button></div>)}</div>
-        </details>
-      )}
-      <div className="stack">
-        <button className="b sec" onClick={() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([next], { type: "text/markdown" })); a.download = "memory.md"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }}>Save a copy as memory.md</button>
-        <button className="b sec bad" onClick={async () => { if (sure !== "all") return setSure("all"); setSure(""); const r = await doc({ forget: true }); if (r.ok) { say(pick("forget", MOON.forget), "nod"); await load(); } }}>{sure === "all" ? "Forget everything, for good?" : "Forget everything"}</button>
-      </div>
-      {bringing && <Bring page={next} close={() => setBringing(false)} keep={async (memory) => { const r = await doc({ memory }); if (!r.ok) return false; await load(); say("Well now. Feels like I've known you for years, partner.", "cheer"); return true; }} />}
+      <button className="fetchme big3" onClick={() => setOver("bring")}><Icon d="M12 4v11M7.500 10.500L12 15l4.500-4.500M4 19h16" /><span><b>Bring your memory from another AI</b><small>ChatGPT, Gemini, Claude and more</small></span></button>
+      {old && word}
+      <Book lines={lines} still={Boolean(old)} follow={follow} pick={(l) => setSlip({ was: l, side: l.side, tab: l.tab })} write={(side, tab) => setSlip({ side, tab })} find={() => setOver("find")} more={() => setOver("more")} />
+      {!old && word}
+      {slip && (slip.was && slip.tab === "basics" && fromDoor(slip.was.text) ? <DoorSlip line={slip.was} go={go} close={() => setSlip(null)} /> : <LineSlip {...slip} page={page} keep={put} close={() => setSlip(null)} />)}
+      {over === "find" && <FindLine lines={lines} turn={(l) => setFollow({ ...l, id: ++count.current })} close={() => setOver("")} />}
+      {over === "more" && <BookMore home={home} page={page} refresh={refresh} say={say} look={setOld} gone={async () => { setOld(null); await load(); }} close={() => setOver("")} />}
+      {over === "bring" && <Bring page={amendAll(kept, edits)} close={() => setOver("")} keep={async (memory) => { const had = lines; const r = await doc({ memory }); if (!r.ok) return false; await load(); setOld(null); const first = linesOf(memory).find((l) => !had.some((x) => sameLine(x, l))); if (first) setFollow({ side: first.side, tab: first.tab, text: first.text, id: ++count.current }); say("Well now. Feels like I've known you for years, partner.", "cheer"); return true; }} />}
     </Page>
   );
 }

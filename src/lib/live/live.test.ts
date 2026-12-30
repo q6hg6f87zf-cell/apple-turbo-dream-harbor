@@ -7,7 +7,8 @@ import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "../db";
 import { join as signUp, meet, openSession, readHome, saveLook, saveProfile, whoIs } from "../home/accounts.server";
 import { answer, begin, facts, recent, say, think, threads, turnsOf, undo } from "../home/talk.server";
-import { apart, lightOf, loadFace, readFace, readTie, readWorld, saveFace } from "../home/world.server";
+import { apart, rollFor, loadFace, readFace, readTie, readWorld, saveFace } from "../home/world.server";
+import { lightOf } from "../home/light";
 import { ledger, receipt, totals } from "../home/receipts.server";
 import { change, csv, daysIn, readSpan } from "../home/totals";
 import { EMPTY_PROFILE } from "../home/shape";
@@ -254,8 +255,8 @@ test("typing your code in the LIVE proves the TikTok is yours, once", async () =
 });
 
 test("the map: only those who said yes, near and never exact, with what's been counted", async () => {
-  const ann = await member("ann", { country: "CA", region: "Alberta", city: "Edmonton", show: ["region", "city", "epic"], games: { epic: "a" } });
-  const bo = await member("bob", { country: "CA", region: "Alberta", city: "Calgary", show: ["region", "epic"], games: { epic: "b" } });
+  const ann = await member("ann", { country: "CA", region: "Alberta", city: "Edmonton", show: ["region", "city", "epic"], games: { epic: "a" }, pin: { lat: 53.63, lon: -113.6 } });
+  const bo = await member("bob", { country: "CA", region: "Alberta", city: "Calgary", show: ["region", "epic"], games: { epic: "b" }, pin: { lat: 51.05, lon: -114.07 } });
   await member("cyd", { map: "off" });
   const dee = await member("dee", { country: "BR", region: "", show: [] }).catch(() => null);
   const w = await readWorld(sql, await ann());
@@ -265,8 +266,8 @@ test("the map: only those who said yes, near and never exact, with what's been c
   const b = w.dots.find((d) => d.u === "bob")!;
   assert.equal(b.where, "Alberta, Canada");
   assert.doesNotMatch(JSON.stringify(w), /Calgary|example\.com/);
-  const at = lightOf((await ann()).id, (await ann()).profile)!;
-  assert.deepEqual(at, lightOf((await ann()).id, (await ann()).profile), "it stays put");
+  const at = lightOf((await ann()).profile, rollFor((await ann()).id, (await ann()).profile))!;
+  assert.deepEqual(at, lightOf((await ann()).profile, rollFor((await ann()).id, (await ann()).profile)), "it stays put");
   const off = apart(at, { lat: 53.55, lon: -113.5 });
   assert.ok(off > 4 && off < 30, `${off} km from the town centre`);
   // They were in the same LIVE and one mentioned the other.
@@ -281,7 +282,7 @@ test("the map: only those who said yes, near and never exact, with what's been c
   await sql.query("update squad_account set hidden = true where username = 'bob'");
   assert.equal((await readWorld(sql, await ann())).ties.length, 0, "hidden members have no lines");
   assert.equal((await readTie(sql, await ann(), "bob"))!.you, null);
-  assert.equal(lightOf("x", { ...EMPTY_PROFILE, country: "" }), null);
+  assert.equal(lightOf({ ...EMPTY_PROFILE, country: "" }, [0.5, 0.5, 0.5]), null);
   void bo;
 });
 

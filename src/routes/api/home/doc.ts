@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
 import { SKILLS_MD } from "@/lib/home/coach";
 import { FILM_MD } from "@/lib/home/author.server";
-import { readLibrary, saveLibrary, readFilmMd, saveFilmMd, forgetAll, keepBasics, memoryPages, readAbout, readMemory, readSkills, readSoul, saveAbout, saveMemory, saveSkills, saveSoul } from "@/lib/home/docs.server";
+import { readEdits } from "@/lib/home/book";
+import { amendMemory, readLibrary, saveLibrary, readFilmMd, saveFilmMd, forgetAll, keepBasics, memoryPages, readAbout, readMemory, readSkills, readSoul, saveAbout, saveMemory, saveSkills, saveSoul } from "@/lib/home/docs.server";
 import { LIBRARY_MD } from "@/lib/home/library";
 import { SOUL_MD } from "@/lib/home/soul";
 import { members } from "@/lib/home/guard.server";
@@ -20,6 +21,12 @@ export const Route = createFileRoute("/api/home/doc")({
       }),
       POST: members("doc", async ({ sql, me, body }) => {
         if (typeof body.memory === "string") return json({ ok: true, memory: await saveMemory(sql, me.id, body.memory) });
+        if (body.edits !== undefined) {
+          const edits = readEdits(body.edits);
+          if (!edits) return json({ error: "nothing to do" }, 400);
+          const memory = await amendMemory(sql, me.id, edits);
+          return memory === null ? json({ error: "full" }, 422) : json({ ok: true, memory });
+        }
         if (body.forget === true) {
           await forgetAll(sql, me.id);
           await keepBasics(sql, me.id, me.profile);

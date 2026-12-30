@@ -34,7 +34,7 @@ export function Bench({ id, bag, kit, act, close }: { id: string; bag: Bag; kit:
   const more = c ? extra(lv + 1) - extra(lv) : 0;
   const build = async () => {
     setBusy(true);
-    if (await act({ do: "build", id })) { setDone((n) => n + 1); sound("ding"); setTimeout(() => sound("bells"), 240); speak("wow"); buzz([14, 40, 14, 40, 30]); }
+    if (await act({ do: "build", id })) { setDone((n) => n + 1); sound("spanner"); setTimeout(() => sound("bells"), 620); speak("wow"); buzz([14, 40, 14, 40, 30]); }
     setBusy(false);
   };
   return (
@@ -70,7 +70,7 @@ function Treat({ id, bag, act }: { id: string; bag: Bag; act: Do }) {
       <h3>Give it something shiny</h3>
       <i className="meter"><u style={{ width: `${Math.max(2, (k.into / k.need) * 100)}%` }} /></i>
       <p className="fine" role="status">{said || `Three of anything he's found, and ${critter(id)!.name} grows a bit. ${k.need - k.into} to level ${k.level + 1}.`}</p>
-      {have.length > 0 && <div className="treats">{have.map((f) => <button key={f} disabled={busy || (bag.finds[f] ?? 0) < TREAT_TAKES} onClick={async () => { setBusy(true); const g = await act({ do: "treat", critter: id, find: f }); setBusy(false); if (!g) return; speak(g.grew ? "wow" : "happy"); sound(g.grew ? "bells" : "pop"); buzz(g.grew ? [12, 40, 20] : 10); setSaid(g.grew ? `Level ${g.grew}! Have a look at it now.` : `It's hidden it somewhere. ${g.kin} closer.`); }}><img src={`/finds/${f}.webp`} alt="" /><b translate="no">{`+${TREAT[f]}`}</b><small translate="no">{`${bag.finds[f]} / ${TREAT_TAKES}`}</small></button>)}</div>}
+      {have.length > 0 && <div className="treats">{have.map((f) => <button key={f} disabled={busy || (bag.finds[f] ?? 0) < TREAT_TAKES} onClick={async () => { setBusy(true); const g = await act({ do: "treat", critter: id, find: f }); setBusy(false); if (!g) return; speak(g.grew ? "wow" : "happy"); sound(g.grew ? "bells" : "crunch"); buzz(g.grew ? [12, 40, 20] : 10); setSaid(g.grew ? `Level ${g.grew}! Have a look at it now.` : `It's hidden it somewhere. ${g.kin} closer.`); }}><img src={`/finds/${f}.webp`} alt="" /><b translate="no">{`+${TREAT[f]}`}</b><small translate="no">{`${bag.finds[f]} / ${TREAT_TAKES}`}</small></button>)}</div>}
     </div>
   );
 }
@@ -103,12 +103,12 @@ export function Loadout({ bag, stats, mini, kit, act, to, load, set, paint, dres
         {pal && <Treat id={pal} bag={bag} act={act} key={pal} />}
       </Sheet>}
       {open === "pack" && <Sheet title="Which pack?" close={() => setOpen("")}>
-        <Rows up={setBench} rows={inSlot("pack").filter((g) => owns(g.id, stats)).map((g) => { const k = g.id.split(":")[1]; const l = gearLevel(bag.gear, g.id); return { id: k, pic: <BagPic kit={{ ...kit, pack: k, lv: l }} />, name: g.name, does: packLine(k, l), on: pack === k, take: () => { set({ pack: k }); sound("thud"); setTimeout(() => speak("yes"), 180); }, lv: l, gear: g.id, ready: ready(g.id) }; })} />
+        <Rows up={setBench} rows={inSlot("pack").filter((g) => owns(g.id, stats)).map((g) => { const k = g.id.split(":")[1]; const l = gearLevel(bag.gear, g.id); return { id: k, pic: <BagPic kit={{ ...kit, pack: k, lv: l }} />, name: g.name, does: packLine(k, l), on: pack === k, take: () => { set({ pack: k }); sound("flump"); setTimeout(() => speak("yes"), 180); }, lv: l, gear: g.id, ready: ready(g.id) }; })} />
         <Finds bag={bag} /><p className="fine">What he finds on the road builds these up, to level 5. Every level does more, and you can see it.</p>
         <button className="b sec wide-b" onClick={paint}>Paint it, or get another</button>
       </Sheet>}
       {open === "charm" && <Sheet title="What's in his pocket?" close={() => setOpen("")}>
-        <Rows up={setBench} rows={[...(keeps.length ? [{ id: "", pic: <i className="pocket"><Icon d="M5 6h14v8a7 7 0 0 1-14 0zM5 10h14" /></i>, name: "Nothing", does: "Empty pocket. He keeps checking.", on: !charm, take: () => { set({ charm: "" }); sound("pop"); } }] : []), ...keeps.map((k) => { const l = gearLevel(bag.gear, `keep:${k}`); return { id: k, pic: <img src={`/keeps/${k}.webp`} alt="" loading="lazy" />, name: letterFor(k)!.keep.name, does: charmLine(k, l), on: charm === k, take: () => { set({ charm: k }); speak("love"); }, lv: l, gear: `keep:${k}`, ready: ready(`keep:${k}`) }; })]} />
+        <Rows up={setBench} rows={[...(keeps.length ? [{ id: "", pic: <i className="pocket"><Icon d="M5 6h14v8a7 7 0 0 1-14 0zM5 10h14" /></i>, name: "Nothing", does: "Empty pocket. He keeps checking.", on: !charm, take: () => { set({ charm: "" }); sound("latch"); } }] : []), ...keeps.map((k) => { const l = gearLevel(bag.gear, `keep:${k}`); return { id: k, pic: <img src={`/keeps/${k}.webp`} alt="" loading="lazy" />, name: letterFor(k)!.keep.name, does: charmLine(k, l), on: charm === k, take: () => { set({ charm: k }); speak("love"); }, lv: l, gear: `keep:${k}`, ready: ready(`keep:${k}`) }; })]} />
         <p className="fine">{keeps.length ? `${keeps.length} of 24. Everybody he brings a letter to gives him something, and one at a time can go along in his pocket.` : "Everybody he brings a letter to gives him something. Each one helps in its own way, and one at a time can go along in his pocket."}</p>
         <Finds bag={bag} />
       </Sheet>}

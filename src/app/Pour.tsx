@@ -55,7 +55,7 @@ export function Pour({ mini, bag, act, still, close, earn }: Props) {
     setN(0);
     if (!g) { stage.current?.start(glowOf(q.bag.fuel, Date.now()), 1); return; }
     const brim = roomFor(q.bag.fuel, Date.now()) < 1;
-    if ((open.his || brim) && !q.ended) { q.ended = true; setEnd(open.his ? "his" : "full"); stage.current?.done(); sound("ding"); speak("proud"); }
+    if ((open.his || brim) && !q.ended) { q.ended = true; setEnd(open.his ? "his" : "full"); stage.current?.done(); sound("glass"); speak("proud"); }
   };
   const settling = useRef(settle);
   settling.current = settle;

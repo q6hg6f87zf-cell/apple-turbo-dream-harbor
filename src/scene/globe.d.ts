@@ -14,6 +14,10 @@ export type Globe = {
   setArcs(list: Arc[]): void;
   setLive(on: boolean): void;
   setStill(on: boolean): void;
+  /** Daylight wherever you're looking. */
+  setNoon(on: boolean): void;
+  /** The spot in the middle of the view. */
+  readonly aim: [lat: number, lon: number];
   step(dt: number, ms?: number): void;
   draw(): void;
   dispose(): void;

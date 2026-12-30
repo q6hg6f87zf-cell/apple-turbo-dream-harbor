@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type CSSProperties } from "react";
 import type { Mini } from "../lib/home/shape";
 import type { Move } from "../scene/world.js";
 import { MiniPic } from "./bits";
+import { speak, wake } from "./chirps";
 import { shuffle } from "./Workshop";
 
 /** What happens when somebody taps the crescent in the title. A different one every time. */
@@ -12,37 +13,9 @@ export const PARTIES: { id: string; line: string; move: Move }[] = [
   { id: "eclipse", line: "Nobody panic. It does that.", move: "nod" },
   { id: "peek", line: "You woke the neighbours, partner.", move: "hop" },
 ];
-let ears: AudioContext | null = null;
-/** Georgie doesn't talk. He squeaks, chirps and whirs. Made here from two tones, so there's nothing to download. */
-export function chirp(seed = 0) {
-  try {
-    ears ??= new AudioContext();
-    const a = ears;
-    void a.resume();
-    const out = a.createGain();
-    out.gain.value = 0.09;
-    out.connect(a.destination);
-    let t = a.currentTime + 0.02;
-    for (let i = 0; i < 3 + (seed % 3); i += 1) {
-      const o = a.createOscillator();
-      const g = a.createGain();
-      const f = 900 + ((seed * 7 + i * 5) % 9) * 130;
-      const d = 0.06 + ((seed + i) % 3) * 0.035;
-      o.type = i % 2 ? "triangle" : "sine";
-      o.frequency.setValueAtTime(f, t);
-      o.frequency.exponentialRampToValueAtTime(f * ((seed + i) % 2 ? 1.7 : 0.62), t + d);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(1, t + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-      o.connect(g).connect(out);
-      o.start(t);
-      o.stop(t + d + 0.02);
-      t += d + 0.03;
-    }
-  } catch {
-    // No sound here. The rest still happens.
-  }
-}
+/** What Georgie makes of each one. */
+const SAYS = ["wow", "hum", "giggle", "what", "oops"] as const;
+export function chirp(k = 0) { wake(); speak(SAYS[k % SAYS.length]); }
 const PEEKERS = ["alley-fox", "lynx-kit", "porcupine", "great-horned-owl"];
 export function Party({ id, mini }: { id: string; mini: Mini }) {
   const crew = useMemo(() => (id === "parade" ? Array.from({ length: 7 }, (_, i) => (i === 3 ? mini : { ...mini, ...shuffle(null), aura: "none" })) : []), [id, mini]);

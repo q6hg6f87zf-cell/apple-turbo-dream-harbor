@@ -79,6 +79,7 @@ export const MOON = {
   bought: ["Sold. No refunds, partner. I don't know how.", "Good eye. That one's been waiting on somebody."],
   toopoor: ["You're a little light on dust, partner."],
   world: ["That's all of us, partner. Tap a light.", "Big place. Small porch.", "I've been round it once. Mostly downhill."],
+  pin: ["Pinned. So that's home, partner.", "There. Now I know which way to wave."],
   light: ["There you are. Porch light's on.", "Lit. I'd know that corner anywhere, partner."],
   five: ["That's neighbourly.", "Right in the palm, partner."],
   note: ["Pinned it to the post for you.", "I'll see they get it, partner."],

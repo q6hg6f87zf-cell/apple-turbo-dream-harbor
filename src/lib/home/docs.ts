@@ -28,6 +28,8 @@ const empty = (): Memory => ({ basics: [], likes: [], lore: [], fire: [], us: []
 // eslint-disable-next-line no-control-regex
 export const readDoc = (v: unknown, most: number) => (typeof v === "string" ? [...v.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069]/g, "").replace(/\n{4,}/g, "\n\n\n").trimEnd()].slice(0, most).join("") : "");
 const clean = (s: string) => [...s.replace(/\s+/g, " ").replace(/^\s*(?:[-*•]|#+)\s*/, "").replace(/\[\[|\]\]/g, "").trim()].slice(0, MOST_LINE).join("");
+/** One line the way it'll be kept, and whether they ended it with "(just us)" themselves. */
+export const tidyLine = (s: string) => ({ text: clean(s.replace(ONLY_US, "")), quiet: ONLY_US.test(s) });
 const flat = (s: string) => s.replace(ONLY_US, "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 /** Reads a page however it's been edited. Anything under a heading nobody knows is treated as private. */
@@ -96,6 +98,8 @@ export function jotAll(md: string, jots: Jot[], where: "chat" | "fire", share = 
 export const mayShare = (said: string) => /\b(tell (everybody|everyone|the squad|them all)|(fine|ok|okay|free) to (share|mention|tell)|at the campfire|not a secret|everybody can know|puedes cont[aá]r\w*|cu[eé]ntales?|a todos|en la fogata|tu peux (le )?(dire|raconter)|dis(-| )le [aà] tous|au feu de camp)\b/i.test(said) && !/\b(don'?t|do not|never|no se lo|no le|ne (le )?(dis|raconte))\b/i.test(said);
 
 const KNOWN = ["Goes by ", "Birthday is ", "Lives in ", "On TikTok as ", "Isn't on TikTok", "Also on ", "Plays on ", "Sun sign is ", "Joined the squad on "];
+/** Written from what they told him when they joined. It's rewritten when that changes, so it's changed there and not here. */
+export const fromDoor = (text: string) => KNOWN.some((k) => text.startsWith(k));
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const NAMES = { snapchat: "Snapchat", instagram: "Instagram", x: "X", youtube: "YouTube", twitch: "Twitch" } as const;
 const PLAYS: Record<string, string> = { epic: "Epic", nintendo: "Nintendo", psn: "PlayStation", xbox: "Xbox", steam: "Steam", roblox: "Roblox" };
@@ -120,7 +124,7 @@ export function basics(p: Profile, joined = ""): Memo[] {
 export function withBasics(md: string, p: Profile, joined = ""): string {
   const m = readMemo(md);
   const was = m.basics.find((x) => x.text.startsWith("Joined the squad on "));
-  const mine = m.basics.filter((x) => !KNOWN.some((k) => x.text.startsWith(k)));
+  const mine = m.basics.filter((x) => !fromDoor(x.text));
   const fresh = basics(p, joined);
   m.basics = [...fresh, ...(was && !joined ? [was] : []), ...mine];
   return writeMemo(m);

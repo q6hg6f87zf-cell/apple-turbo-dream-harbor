@@ -273,7 +273,7 @@ function Meeting({ home, ride, onDone, onOut, onMail }: { onMail(to: string): vo
     },
     {
       id: "map", say: `There's a map of the whole squad, ${n}. Want a light on it?`, next: "Light me up", ready: true, save: { map: "on" }, move: "cheer",
-      body: <><p className="soft">It sits somewhere near {p.show.includes("city") && p.city ? "your town" : p.show.includes("region") && p.region ? p.region : countryName(p.country)}, never on your street.</p><button className="b sec" onClick={() => void next(undefined, { map: "off" })}>Keep me off it</button></>,
+      body: <><p className="soft">{`It sits at a random spot in ${p.show.includes("region") && p.region ? p.region : countryName(p.country)}, so nobody can tell from it where you really are.`} <span>If you'd like it on your real spot, you can pin it yourself later.</span></p><button className="b sec" onClick={() => void next(undefined, { map: "off" })}>Keep me off it</button></>,
     },
     {
       id: "rules", say: `Last thing, ${n}. House rules, and then we shake on it.`, next: "Shake on it", ready: true, save: { rules: true }, move: "bow",

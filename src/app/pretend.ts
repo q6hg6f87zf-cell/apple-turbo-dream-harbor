@@ -11,7 +11,8 @@ import { dayOf, play, readBag, statsOf, type Act, type Facts } from "../lib/home
 import { readHanding, type Bonus, type Handing } from "../lib/home/bonus";
 import { DROP_MINUTES, type Drop } from "../lib/home/drops";
 import { SKILLS_MD } from "../lib/home/coach";
-import { BLANK_MEMORY, withBasics } from "../lib/home/docs";
+import { amendAll, type Edit } from "../lib/home/book";
+import { BLANK_MEMORY, MOST_MEMORY, withBasics } from "../lib/home/docs";
 import { lock, readDraw, readEntries, run, sha256, shown, type Draw, type Entry } from "../lib/home/draws";
 import type { OneDraw, Typed } from "../lib/home/draws.server";
 import type { Receipt, RoomRow } from "../lib/home/receipts.server";
@@ -366,6 +367,15 @@ export const pretend = {
     if (typeof b.skills === "string") state.skills = b.skills;
     if (k && typeof b.about === "string") stage.write({ ...k, about: b.about });
     if (k && typeof b.memory === "string") stage.write({ ...k, docs: [{ id: String(Date.now()), body: b.memory, by: "me" as const, at: new Date().toISOString() }, ...(k.docs ?? [])].slice(0, 20) });
+    if (k && Array.isArray(b.edits)) {
+      const memory = amendAll(pretend.memory().memory, b.edits as Edit[]);
+      if (memory.length > MOST_MEMORY) return { ok: false, error: "full" };
+      const [top, ...older] = k.docs ?? [];
+      // One sitting is one version, the same as on the real site.
+      const sitting = top?.by === "me" && Date.now() - Date.parse(top.at) < 15 * 60_000;
+      stage.write({ ...k, docs: [{ id: sitting ? top.id : String(Date.now()), body: memory, by: "me" as const, at: new Date().toISOString() }, ...(sitting || !top ? older : [top, ...older])].slice(0, 20) });
+      return { ok: true, memory } as Reply;
+    }
     if (k && b.forget) stage.write({ ...k, docs: [{ id: String(Date.now()), body: BLANK_MEMORY, by: "me" as const, at: new Date().toISOString() }] });
     return { ok: true };
   },

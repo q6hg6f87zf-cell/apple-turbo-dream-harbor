@@ -1,37 +1,22 @@
 import { createHash } from "node:crypto";
 import type { Sql } from "@/lib/db";
-import atlas from "./atlas.json";
 import { account, COLS, faceFor, FROM, type Account, type Row } from "./accounts.server";
+import { areaOf, lightOf, type Light } from "./light";
 import { countryName } from "./places";
 import { GAMES, type Between, type Dot, type Profile, type Tie, type World } from "./shape";
 
 /** The world map: where people's lights sit, and what's been counted between them. */
 
-const A = atlas as unknown as { c: Record<string, [number, number]>; r: Record<string, Record<string, [number, number]>>; t: Record<string, Record<string, [number, number]>> };
 const plain = (s: string) => s.normalize("NFKD").replace(/[^a-z0-9]/gi, "").toLowerCase();
 const num = (v: unknown) => Number(v ?? 0);
 
-/**
- * A spot for their light. Only as close as they chose to show, and always nudged off the mark by an amount that's fixed
- * for each person: about 10 km for a town, more for a region or a country. So it's near them, never on them.
- */
-export function lightOf(id: string, p: Profile): { lat: number; lon: number; where: string } | null {
-  const country = A.c[p.country];
-  if (!country) return null;
-  const showsRegion = p.show.includes("region") && Boolean(p.region);
-  const town = p.show.includes("city") ? A.t[p.country]?.[plain(p.city.split(",")[0])] : undefined;
-  const region = showsRegion ? A.r[p.country]?.[p.region] : undefined;
-  const [lat, lon] = town ?? region ?? country;
-  const h = createHash("sha256").update(`light:${id}`).digest();
-  const angle = (h.readUInt16BE(0) / 65536) * Math.PI * 2;
-  const far = Math.sqrt(0.25 + 0.75 * (h.readUInt16BE(2) / 65536)) * (town ? 0.12 : region ? 0.7 : 0.9);
-  const round = (n: number) => Math.round(n * 100) / 100;
-  return {
-    lat: round(Math.max(-80, Math.min(80, lat + Math.sin(angle) * far))),
-    lon: round(lon + (Math.cos(angle) * far) / Math.max(0.3, Math.cos((lat * Math.PI) / 180))),
-    where: [p.show.includes("city") && p.city, showsRegion && p.region, countryName(p.country)].filter(Boolean).join(", "),
-  };
+/** Three rolls of the dice that are always the same for this person in this place. */
+export function rollFor(id: string, p: Profile): [number, number, number] {
+  const h = createHash("sha256").update(`light:${id}:${p.country}:${areaOf(p)}`).digest();
+  return [h.readUInt32BE(0) / 2 ** 32, h.readUInt32BE(4) / 2 ** 32, h.readUInt32BE(8) / 2 ** 32];
 }
+/** The one way anybody's place gets to anybody else. Nothing for somebody who's off the map. */
+export const shownLight = (a: Pick<Account, "id" | "profile">): Light | null => (a.profile.map === "on" ? lightOf(a.profile, rollFor(a.id, a.profile)) : null);
 export function apart(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
   const r = Math.PI / 180;
   const s = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lon - a.lon) * r) / 2) ** 2;
@@ -59,7 +44,7 @@ const between = (p: Pair | undefined): Between | null => (p ? { lives: num(p.liv
 export async function readWorld(sql: Sql, me: Account): Promise<World> {
   const rows = (await sql.query<Row>(`select ${COLS} from ${FROM} where a.met_at is not null and not a.banned order by (a.id = $1) desc, a.is_owner desc, a.seen_at desc limit 400`, [me.id])).map(account);
   const on = rows.flatMap((a) => {
-    const at = a.profile.map === "on" ? lightOf(a.id, a.profile) : null;
+    const at = shownLight(a);
     return at ? [{ a, at }] : [];
   });
   const place = new Map(on.map((o, i) => [o.a.id, i]));
@@ -95,10 +80,10 @@ export async function readTie(sql: Sql, me: Account, username: string): Promise<
     for (const g of GAMES) if (shows(g) && p.games[g] && q.games[g]) same.push(`Both on ${{ epic: "Fortnite", nintendo: "Nintendo", psn: "PlayStation", xbox: "Xbox", steam: "Steam", roblox: "Roblox" }[g]}`);
     if (me.look.pet && me.look.pet === them.look.pet) same.push("The same critter follows you both home");
   }
-  const [l1, l2] = [p.map === "on" ? lightOf(me.id, p) : null, q.map === "on" ? lightOf(them.id, q) : null];
+  const [l1, l2] = [shownLight(me), shownLight(them)];
   return {
     you: between(of(me, them)), brent: brent && brent.id !== me.id ? between(of(brent, them)) : null, same,
-    km: l1 && l2 && me.id !== them.id ? apart(l1, l2) : null,
+    km: l1?.pinned && l2?.pinned && me.id !== them.id ? apart(l1, l2) : null,
     both: both.slice(0, 6).map((a) => ({ u: a.username, name: a.profile.callName, face: faceFor(a.look, a.face), mini: a.look.mini })),
     unlinked: !me.personKey ? "you" : !them.personKey ? "them" : null,
   };

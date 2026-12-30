@@ -72,7 +72,7 @@ export async function makeGlobe(canvas, { calm = false, onMove = () => {}, onTou
     fragmentShader: 'uniform float t;varying float s,u;varying vec3 c;varying vec2 k;void main(){float e=clamp(1.-abs(s),0.,1.);float core=e*e*e*e*.75,halo=e*e*.10;float run=fract(u*1.6-t*.22-k.x);float pulse=exp(-pow((run-.5)*9.,2.));float ends=smoothstep(0.,.04,u)*smoothstep(1.,.96,u);gl_FragColor=vec4(c*(core*(.8+pulse*2.6)+halo*(1.+pulse))*k.y*ends,1.);}' })); arcs.frustumCulled = false; arcs.renderOrder = 5; scene.add(arcs);
 
   // ---- where you're looking from ----
-  let W = 1, H = 1, S = 1, fit = 4, lat = 38, lon = -98, alt = 4, fly = null, vx = 0, vy = 0, vz = 0, idle = 0, touched = false, still = false, sx = 0, sy = 0, tx = 0, ty = 0, T0 = 0, seen = 0, dead = false;
+  let W = 1, H = 1, S = 1, fit = 4, lat = 38, lon = -98, alt = 4, fly = null, vx = 0, vy = 0, vz = 0, idle = 0, touched = false, still = false, sx = 0, sy = 0, tx = 0, ty = 0, T0 = 0, seen = 0, dead = false, noon = false, noonK = 0;
   const F = new T.Vector3(), Nn = new T.Vector3(), up = new T.Vector3(), tmp = new T.Vector3(), M = new T.Matrix4();
   const ppd = () => H / (2 * Math.tan(FOV / 2 * RAD) * alt) * RAD, MIN = .12, far = () => fit * 1.12;
   const place = () => {
@@ -116,9 +116,11 @@ export async function makeGlobe(canvas, { calm = false, onMove = () => {}, onTou
     at(la, lo, r = 1) { spot(la, lo, r, tmp); const f = smooth(0, .16, tmp.dot(cam.position) / cam.position.length() - 1 / cam.position.length() * r); const w = M.elements[3] * tmp.x + M.elements[7] * tmp.y + M.elements[11] * tmp.z + M.elements[15]; tmp.applyMatrix4(M); return [(tmp.x + 1) / 2 * W, (1 - tmp.y) / 2 * H, w > 0 ? f : 0]; },
     /** Each line: from, to, how strong (0 to 1), its colour, and how bright. */
     setArcs(list) { list.slice(0, MAXA).forEach((l, i) => { spot(...l.a, 1, tmp).toArray(at.a.array, i * 3); spot(...l.b, 1, tmp).toArray(at.b.array, i * 3); new T.Color(l.color).toArray(at.col.array, i * 3); at.f.array.set([l.w, (i * .37) % 1, l.glow ?? 1], i * 3); }); for (const k in at) at[k].needsUpdate = true; arcG.instanceCount = Math.min(MAXA, list.length); },
-    setLive(on) { U.live.value = on ? 1 : 0; }, setStill(on) { still = on; }, look(la, lo) { lat = la; lon = lo; place(); },
+    setLive(on) { U.live.value = on ? 1 : 0; }, setStill(on) { still = on; }, /** Daylight wherever you're looking, for finding a place on it. */ setNoon(on) { noon = on; }, /** What's dead centre. */ get aim() { return [lat, wrap(lon)]; }, look(la, lo) { lat = la; lon = lo; place(); },
     step(dt, ms = 16) {
-      T0 += dt; seen++; if (!still) U.t.value += dt; const s = sunAt(Date.now()); spot(s[0], s[1], 1, U.sun.value); if (!still) U.drift.value += dt * .000035;
+      T0 += dt; seen++; if (!still) U.t.value += dt; const s = sunAt(Date.now()); spot(s[0], s[1], 1, U.sun.value);
+      noonK += ((noon ? 1 : 0) - noonK) * (calm ? 1 : 1 - Math.exp(-dt * 5)); if (noonK > .001) { spot(clamp(lat + (lat > 0 ? -24 : 24), -80, 80), lon + 22, 1, tmp); U.sun.value.lerp(tmp, noonK).normalize(); }
+      if (!still) U.drift.value += dt * .000035;
       if (fly) { fly.t = Math.min(1, fly.t + dt / fly.d); const k = fly.t < .5 ? 4 * fly.t ** 3 : 1 - (-2 * fly.t + 2) ** 3 / 2; lat = fly.la0 + (fly.la - fly.la0) * k; lon = fly.lo0 + (fly.lo - fly.lo0) * k; alt = Math.exp(Math.log(fly.al0) + Math.log(fly.al / fly.al0) * k) + fly.hop * Math.sin(k * Math.PI); if (fly.t === 1) fly = null; }
       else if (!fingers.size) { const c = Math.exp(-dt * 3.4); lon += vx * dt; lat += vy * dt; vx *= c; vy *= c; if (Math.abs(vz) > .01) { alt *= Math.exp(vz * dt); vz *= Math.exp(-dt * 7); } if (!touched && !still && !calm) lon -= dt * 1.4; }
       const k = 1 - Math.exp(-dt * 9); sx += (tx - sx) * k; sy += (ty - sy) * k; for (const t of tiles) if (t.state === 2) t.m.uniforms.has.value = Math.min(1, t.m.uniforms.has.value + dt * 2.5);

@@ -43,8 +43,19 @@ export type Profile = {
   show: Showable[];
   /** A light on the world map. Empty until they say. */
   map: "" | "on" | "off";
+  /** Their real spot on that map, only if they pinned it themselves. Everybody in the squad can see it. */
+  pin: Pin | null;
 };
-export const EMPTY_PROFILE: Profile = { callName: "", adult: false, rules: false, tiktok: "", noTiktok: false, snapchat: "", instagram: "", x: "", youtube: "", twitch: "", games: {}, country: "", region: "", city: "", birth: NO_BIRTH, show: ["tiktok", "region"], map: "" };
+export type Pin = { lat: number; lon: number };
+/** A pin is kept to about a kilometre, which is as close as the globe can show. Anything finer is dropped before it's sent and again before it's kept. */
+export function tidyPin(v: unknown): Pin | null {
+  const c = obj(v);
+  const [lat, lon] = [c.lat, c.lon];
+  if (typeof lat !== "number" || typeof lon !== "number" || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 80 || Math.abs(lon) > 540) return null;
+  const two = (n: number) => Math.round(n * 100) / 100;
+  return { lat: two(lat), lon: two(((((lon + 180) % 360) + 360) % 360) - 180) };
+}
+export const EMPTY_PROFILE: Profile = { callName: "", adult: false, rules: false, tiktok: "", noTiktok: false, snapchat: "", instagram: "", x: "", youtube: "", twitch: "", games: {}, country: "", region: "", city: "", birth: NO_BIRTH, show: ["tiktok", "region"], map: "", pin: null };
 
 export const SKIES = ["aurora", "ember", "violet", "neon", "frost", "dawn", "deep", "storm"] as const;
 export type Sky = (typeof SKIES)[number];
@@ -155,7 +166,7 @@ export type Page = {
   since: string;
 };
 /** Someone's light on the map. `me` marks yours. */
-export type Dot = { u: string; name: string; lat: number; lon: number; where: string; ink: Ink; mini: Mini; face?: string; owner: boolean; me: boolean };
+export type Dot = { u: string; name: string; lat: number; lon: number; where: string; /** The state or country, for counting who's where. */ area: string; /** They put it there themselves. The rest are a random spot in the area. */ pinned: boolean; ink: Ink; mini: Mini; face?: string; owner: boolean; me: boolean };
 export type World = { dots: Dot[]; /** Pairs by place in `dots`, and how strong (0 to 1). */ ties: [number, number, number][]; /** Members who'd rather not be on it. */ off: number };
 /** Everything counted between two people. Nothing here is a guess about how they feel. */
 export type Between = { lives: number; last: string | null; mentions: number; gifts: number; notes: number; fives: number };
@@ -164,6 +175,7 @@ export type Tie = {
   brent: Between | null;
   /** Things you both told Tyrone and both chose to show. */
   same: string[];
+  /** Only between two pins. Anything else would be a number about two random spots. */
   km: number | null;
   /** Members you've both crossed paths with. */
   both: { u: string; name: string; face?: string; mini: Mini }[];
@@ -240,6 +252,10 @@ export function editProfile(was: Profile, change: unknown): { ok: true; value: P
   if ("city" in c) p.city = tidy(c.city, 60);
   if ("birth" in c) p.birth = readBirth(c.birth);
   if ("map" in c) p.map = c.map === "on" || c.map === "off" ? c.map : "";
+  if ("pin" in c) p.pin = tidyPin(c.pin);
+  // A pin from before they moved isn't where they are any more, and off the map means it's gone, not hidden.
+  const stayed = p.pin && was.pin && p.pin.lat === was.pin.lat && p.pin.lon === was.pin.lon;
+  if (p.map !== "on" || (stayed && was.country && (p.country !== was.country || p.region !== was.region))) p.pin = null;
   if ("show" in c) p.show = Array.isArray(c.show) ? SHOWABLE.filter((s) => (c.show as unknown[]).includes(s)) : [];
   return { ok: true, value: p };
 }

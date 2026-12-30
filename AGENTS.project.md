@@ -9,7 +9,7 @@ This is a live community site, not a scaffold. Read `docs/ARCHITECTURE.md` first
 - No names, handles or photos on anything a logged-out visitor can load. The door and the totals are all they get.
 - New member endpoints go through `members()` in `src/lib/home/guard.server.ts`. Never check the login by hand.
 - Tyrone talks like a dry, kind cowboy: "partner", "I'll be damned". Never mean, never creepy, no made-up facts about people.
-- The map never shows an exact place, and a tie is only what was counted. Don't label how people feel.
+- The map shows somebody's real spot only if they pinned it themselves (`profile.pin`, kept to about a kilometre). Otherwise their light is a random spot in the state or country they show, never near their town, and it says so. A tie is only what was counted. Don't label how people feel.
 - Every endpoint in `src/app/api.ts` needs its practice twin, or previews break.
 - `src/styles.css` is plain CSS on purpose. Don't add Tailwind's import: its reset changes every button.
 - `src/scene` is plain JavaScript using the copy of three.js in `src/vendor`. Don't add a second one.
@@ -17,7 +17,7 @@ This is a live community site, not a scaffold. Read `docs/ARCHITECTURE.md` first
 - Changing the sync message? Change `src/lib/squad/contract.ts`, `integrations/tyrone-bot/websiteSync.js` and the tests together.
 - Never rename or edit a migration that has shipped. Add a new one, and only ever add: no drops, no renames, no clearing out.
 - Changed a word on the page? Change the same line in `src/app/words/es.ts` and `fr.ts`. Put `translate="no"` on anything a person typed.
-- Only the "Fine to mention at the campfire" half of somebody's memory may reach the campfire.
+- Only the Campfire half of somebody's memory may reach the campfire. "Just us" never does.
 - A draw is decided on the server, once. The animation never picks.
 
 ## The look
