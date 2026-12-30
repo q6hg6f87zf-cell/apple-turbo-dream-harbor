@@ -1,4 +1,5 @@
 import type { Backdrop } from "../lib/home/backdrop";
+import type { Edit } from "../lib/home/book";
 import type { Lesson } from "../lib/home/lessons";
 import type { Slate, Film, FilmOrder, FilmQuota, FilmWhy } from "../lib/home/films";
 import { MOST_FILE_MB, PIECE, type Paper } from "../lib/home/papers";
@@ -354,7 +355,7 @@ export const rateFilm = (id: string, liked: -1 | 0 | 1, because = ""): Promise<R
 export const teachFilm = (id: string, on: boolean): Promise<Reply> => (practice ? Promise.resolve({ ok: true } as Reply) : call("film", { do: "teach", id, on }));
 /** What somebody says their own LIVEs are like. */
 export const getAbout = async (): Promise<string | null> => { if (practice) return pretend.about(); const r = await call("doc?live=1"); return r.ok ? String(r.about ?? "") : null; };
-export const doc = (body: { memory: string } | { soul: string } | { skills: string } | { film: string } | { library: string } | { learn: string } | { lesson: number; off: boolean } | { about: string } | { forget: true }): Promise<Reply> => (practice ? pretend.onDoc(body) : call("doc", body));
+export const doc = (body: { memory: string } | { edits: Edit[] } | { soul: string } | { skills: string } | { film: string } | { library: string } | { learn: string } | { lesson: number; off: boolean } | { about: string } | { forget: true }): Promise<Reply> => (practice ? pretend.onDoc(body) : call("doc", body));
 
 // ---- goals and notes ----
 const dayHere = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };

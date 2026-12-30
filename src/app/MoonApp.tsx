@@ -359,12 +359,12 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p.startsWith("@")) return <Page><PorchPage who={p.slice(1)} owner={home.owner} say={say} go={go} onSky={setSky}><AboutTyrone /></PorchPage></Page>;
     switch (p as App) {
       case "world": return <WorldMap still={still} live={isLive} say={say} go={go} refresh={refresh} />;
-      case "tyrone": return <Chat flat={!moonAt.current.chat} onWallpaper={() => setLooks("chat")} owner={home.owner} mini={home.look.mini} critters={stats.critters} still={still} memory={<Memory home={home} refresh={refresh} say={say} />} name={name} act={trick} mumble={mumble} go={go} first={asked} onFirst={() => setAsked("")} />;
+      case "tyrone": return <Chat flat={!moonAt.current.chat} onWallpaper={() => setLooks("chat")} owner={home.owner} mini={home.look.mini} critters={stats.critters} still={still} memory={<Memory home={home} refresh={refresh} say={say} go={go} />} name={name} act={trick} mumble={mumble} go={go} first={asked} onFirst={() => setAsked("")} />;
       case "fire": return <Fire still={still} back={wallFire} spot={home.spot} lang={home.settings.lang} onCamp={setCamp} onWallpaper={() => setLooks("fire")} fresh={camped} owner={home.owner} me={home.username} go={(p) => (p in APPS ? launch(p as App) : go(p))} art={art} live={isLive} say={say} onSeen={sawFire} />;
       case "you": return styling && openPurse ? <StylePage look={look} name={name} username={home.username} face={look.show === "photo" ? home.face : undefined} stats={stats} onSaved={refresh} say={say} go={go} /> : <You home={home} refresh={refresh} say={say} go={go} live={isLive} />;
       case "calendar": return <Calendar owner={home.owner} say={say} go={go} />;
       case "stars": return <Stars home={home} refresh={refresh} say={say} ask={tyrone} />;
-      case "memory": return <Memory home={home} refresh={refresh} say={say} />;
+      case "memory": return <Memory home={home} refresh={refresh} say={say} go={go} />;
       case "draws": return <Draws key={toDraw} start={toDraw} owner={home.owner} proven={home.proven} say={say} go={go} />;
       case "settings": return <Settings onWallpaper={() => setLooks("home")} home={home} widgets={placed.widgets} setWidgets={setWidgets} resetHome={() => void keepLayout(START_LAYOUT)} still={still} pause={pause} refresh={refresh} say={say} />;
       case "live": return <Live pulse={pulse} home={home} eggs={left?.live ?? 0} claim={async () => { if (await act({ do: "live" })) say("Attendance noted, partner. In egg form."); }} say={say} go={go} ask={tyrone} />;

@@ -9,7 +9,7 @@ import { keyOf } from "../live/hear";
 import { deskOf, listen as hearLive, roomKnocks, watchMe } from "../live/ear.server";
 import { join, makeOwner, meet, openSession, readPage, saveProfile, saveSettings, setHidden, whoIs } from "./accounts.server";
 import { BLANK_MEMORY, jotAll, mayShare, openHalf, readMemo, safeLength, splitNotes, writeMemo, type Jot } from "./docs";
-import { forgetAll, jotDown, keepBasics, memoryPages, readAbout, readMemory, readSkills, readSoul, saveAbout, saveMemory, saveSkills, saveSoul } from "./docs.server";
+import { amendMemory, forgetAll, jotDown, keepBasics, memoryPages, readAbout, readMemory, readSkills, readSoul, saveAbout, saveMemory, saveSkills, saveSoul } from "./docs.server";
 import { aboutLives, coachBrief, findings, read as readLives } from "./coach";
 import { editProfile, missing } from "./shape";
 import type { Fan, Totals } from "./totals";
@@ -294,6 +294,30 @@ test("memory.md: private lines can't be passed on, changed or found out from the
   const two = jotAll(BLANK_MEMORY, [add("us", "Has a sister in Calgary"), add("us", "Has a brother in Calgary")], "chat")!;
   assert.equal(jotAll(two, [{ do: "forget", text: "Calgary" }], "chat"), null); // Which one? He doesn't guess.
   assert.equal(writeMemo(readMemo(now)), now);
+});
+test("memory.md: a line at a time, on top of whatever Tyrone's written since, and one sitting is one version", async () => {
+  const jess = await rider("jess");
+  await saveMemory(sql, jess.id, BLANK_MEMORY, "tyrone");
+  const lore = (text: string) => ({ side: "open" as const, tab: "lore" as const, text });
+  assert.ok((await amendMemory(sql, jess.id, [{ now: lore("Built a raft") }]))!.includes("- Built a raft\n"));
+  await amendMemory(sql, jess.id, [{ now: lore("Sank a raft") }]);
+  assert.equal((await memoryPages(sql, jess.id)).length, 2);
+  await jotDown(sql, jess.id, [{ do: "add", part: "us", text: "Can't swim" }], "chat");
+  // Their page was opened before he wrote that. Both are there after.
+  const now = (await amendMemory(sql, jess.id, [{ was: lore("Built a raft"), now: { ...lore("Built a raft"), side: "quiet" } }]))!;
+  assert.ok(now.includes("Can't swim") && now.includes("- Built a raft (just us)\n- Sank a raft\n"));
+  assert.equal(await readMemory(sql, jess.id), now.trimEnd());
+  assert.deepEqual((await memoryPages(sql, jess.id)).map((p) => p.by), ["me", "tyrone", "me", "tyrone"]);
+  // Another day is another version, and a page that's full says so and stays as it was.
+  await sql.query("update squad_doc set at = at - interval '1 day'");
+  await amendMemory(sql, jess.id, [{ was: lore("Sank a raft") }]);
+  assert.equal((await memoryPages(sql, jess.id)).length, 5);
+  const was = await readMemory(sql, jess.id);
+  assert.equal(await amendMemory(sql, jess.id, Array.from({ length: 55 }, (_, i) => ({ now: lore(`${i} ${"x".repeat(230)}`) }))), null);
+  assert.equal(await readMemory(sql, jess.id), was);
+  // Nothing to do writes nothing.
+  await amendMemory(sql, jess.id, [{ was: lore("Never there") }]);
+  assert.equal((await memoryPages(sql, jess.id)).length, 5);
 });
 test("memory.md: filled in from the door, private where they said so, and kept in step", async () => {
   const birth = { month: 3, day: 9, year: 0 };

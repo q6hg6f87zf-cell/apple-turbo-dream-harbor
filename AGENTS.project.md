@@ -17,7 +17,7 @@ This is a live community site, not a scaffold. Read `docs/ARCHITECTURE.md` first
 - Changing the sync message? Change `src/lib/squad/contract.ts`, `integrations/tyrone-bot/websiteSync.js` and the tests together.
 - Never rename or edit a migration that has shipped. Add a new one, and only ever add: no drops, no renames, no clearing out.
 - Changed a word on the page? Change the same line in `src/app/words/es.ts` and `fr.ts`. Put `translate="no"` on anything a person typed.
-- Only the "Fine to mention at the campfire" half of somebody's memory may reach the campfire.
+- Only the Campfire half of somebody's memory may reach the campfire. "Just us" never does.
 - A draw is decided on the server, once. The animation never picks.
 
 ## The look

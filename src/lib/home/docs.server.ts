@@ -1,6 +1,7 @@
 import type { Sql } from "@/lib/db";
 import { FILM_MD } from "./author.server";
 import { SKILLS_MD } from "./coach";
+import { amendAll, type Edit } from "./book";
 import { BLANK_MEMORY, isBlank, jotAll, MOST_MEMORY, readDoc, withBasics, type Jot } from "./docs";
 import type { Profile } from "./shape";
 import { LIBRARY_MD, MOST_LIBRARY, shelve } from "./library";
@@ -73,6 +74,19 @@ export async function saveMemory(sql: Sql, id: string, v: unknown, by: "me" | "t
   const body = readDoc(v, MOST_MEMORY);
   await sql.query("insert into squad_doc (kind, account_id, body, by) values ('memory', $1, $2, $3)", [id, body || BLANK_MEMORY, by]);
   return body || BLANK_MEMORY;
+}
+/**
+ * Changes to single lines, put on the page as it is right now, so something Tyrone wrote a second ago is never lost under
+ * them. One sitting is one version: a dozen little changes in a row would push everything older off the end of the list.
+ */
+export async function amendMemory(sql: Sql, id: string, edits: Edit[]): Promise<string | null> {
+  const was = await readMemory(sql, id);
+  const all = amendAll(was, edits);
+  if (all === was) return was;
+  if (all.length > MOST_MEMORY) return null;
+  const next = readDoc(all, MOST_MEMORY);
+  const kept = await sql.query("update squad_doc set body = $2, at = now() where id = (select id from squad_doc where kind = 'memory' and account_id = $1 order by id desc limit 1) and by = 'me' and at > now() - interval '15 minutes' returning id", [id, next]);
+  return kept.length ? next : saveMemory(sql, id, next);
 }
 /** Their right to be forgotten: every page of it, not only the last. */
 export async function forgetAll(sql: Sql, id: string) {
