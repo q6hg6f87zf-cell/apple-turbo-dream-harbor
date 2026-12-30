@@ -1,21 +1,30 @@
 import type { Move } from "../scene/mini.js";
+import { raspberry, room, sing, TAKES, type Mood } from "./georgie-voice";
 
-/** Georgie's voice. No words, ever: chirps, whirls and squeaks, a little different every time, made on the spot. */
-export type Mood = "hello" | "yes" | "no" | "what" | "wow" | "happy" | "proud" | "shy" | "sad" | "sleepy" | "love" | "hum" | "try" | "giggle" | "oops" | "look";
+/** When Georgie speaks, and every other small noise in the place. What he says, and how he sounds, is in `georgie-voice.ts`. */
+export type { Mood };
 let audio: AudioContext | null = null;
 let out: GainNode | null = null;
+/** His own way out. The softener on everything else would take the squeak off him. */
+let his: GainNode | null = null;
 let quiet = false;
 export const hushed = () => quiet;
 const ears = new Set<() => void>();
 /** For anything that shows whether he's been hushed. */
 export const onHush = (f: () => void) => { ears.add(f); return () => { ears.delete(f); }; };
-export function hush(on: boolean) { quiet = on; ears.forEach((f) => f()); try { localStorage.setItem("georgie-quiet", on ? "1" : ""); } catch { /* Just for now, then. */ } if (out) out.gain.value = on ? 0 : 1; }
+export function hush(on: boolean) { quiet = on; ears.forEach((f) => f()); try { localStorage.setItem("georgie-quiet", on ? "1" : ""); } catch { /* Just for now, then. */ } for (const g of [out, his]) if (g) g.gain.value = on ? 0 : 1; }
 try { quiet = typeof localStorage !== "undefined" && localStorage.getItem("georgie-quiet") === "1"; } catch { /* Private browsing. */ }
 /** Phones only let a page make sound from inside a tap, and an iPhone goes quiet again after a call or a locked screen. This runs on every tap. */
 export function wake() {
   try {
     audio ??= new AudioContext();
     if (!out) { out = audio.createGain(); out.gain.value = quiet ? 0 : 1; const soft = audio.createBiquadFilter(); soft.type = "lowpass"; soft.frequency.value = 5200; out.connect(soft).connect(audio.destination); }
+    if (!his) {
+      his = audio.createGain(); his.gain.value = quiet ? 0 : 1; his.connect(audio.destination);
+      const [l, r2] = room(audio.sampleRate);
+      const b = audio.createBuffer(2, l.length, audio.sampleRate); b.getChannelData(0).set(l); b.getChannelData(1).set(r2);
+      const c = audio.createConvolver(); c.normalize = false; c.buffer = b; his.connect(c).connect(audio.destination);
+    }
     if (audio.state !== "running") void audio.resume().catch(() => undefined);
   } catch { /* No sound on this device. */ }
 }
@@ -58,26 +67,41 @@ function chirp(at: number, from: number, to: number, long: number, loud = 0.075,
   o.start(t); h.start(t); o.stop(t + long + 0.02); h.stop(t + long + 0.02);
 }
 const r = (a: number, b: number) => a + Math.random() * (b - a);
-const SAY: Record<Mood, (k: number) => void> = {
-  hello: (k) => { chirp(0, 900 * k, 1500 * k, 0.1); chirp(0.13, 1300 * k, 1900 * k, 0.14); },
-  yes: (k) => { chirp(0, 1100 * k, 1500 * k, 0.07); chirp(0.1, 1500 * k, 1750 * k, 0.09); },
-  no: (k) => { chirp(0, 900 * k, 620 * k, 0.13); chirp(0.17, 760 * k, 520 * k, 0.16); },
-  what: (k) => { chirp(0, 800 * k, 820 * k, 0.09); chirp(0.12, 900 * k, 1900 * k, 0.24, 0.07, 30); },
-  wow: (k) => { chirp(0, 700 * k, 2300 * k, 0.32, 0.08, 60); chirp(0.36, 2200 * k, 1700 * k, 0.14); },
-  happy: (k) => { for (let i = 0; i < 4; i += 1) chirp(i * 0.09, r(1200, 1500) * k, r(1700, 2300) * k, 0.07); },
-  proud: (k) => { [880, 1108, 1318, 1760].forEach((f, i) => chirp(i * 0.1, f * k, f * k * 1.02, i === 3 ? 0.26 : 0.09, 0.075, i === 3 ? 26 : 0)); },
-  shy: (k) => { chirp(0, 1300 * k, 1200 * k, 0.07, 0.035); chirp(0.18, 1250 * k, 1420 * k, 0.09, 0.03); },
-  sad: (k) => { chirp(0, 1000 * k, 520 * k, 0.5, 0.06, 16); },
-  sleepy: (k) => { chirp(0, 480 * k, 300 * k, 0.6, 0.045, 8, "triangle"); chirp(0.9, 320 * k, 460 * k, 0.5, 0.03, 0, "triangle"); },
-  love: (k) => { chirp(0, 1100 * k, 1650 * k, 0.16, 0.06, 22); chirp(0.2, 1500 * k, 1250 * k, 0.12, 0.06); chirp(0.36, 1300 * k, 2000 * k, 0.26, 0.055, 30); },
-  hum: (k) => { [659, 784, 880, 784, 988, 880, 784, 659].forEach((f, i) => chirp(i * 0.17, f * k, f * k, 0.15, 0.05, 10, "triangle")); },
-  try: (k) => { chirp(0, 300 * k, 900 * k, 0.36, 0.06, 80, "triangle"); },
-  giggle: (k) => { for (let i = 0; i < 6; i += 1) chirp(i * 0.065, (1900 - i * 90) * k, (1500 - i * 80) * k, 0.05, 0.06); },
-  oops: (k) => { chirp(0, 1700 * k, 420 * k, 0.28, 0.075, 40); chirp(0.4, 700 * k, 720 * k, 0.08, 0.04); },
-  look: (k) => { chirp(0, 1000 * k, 1180 * k, 0.06, 0.05); chirp(0.16, 1000 * k, 1240 * k, 0.06, 0.05); },
-};
-/** `who` keeps each Georgie at his own pitch, so a visitor doesn't sound like yours. */
-export function speak(m: Mood, who = 0) { soon(() => SAY[m](1 + (who % 7) * 0.045 - 0.08 + Math.random() * 0.05)); }
+/** The level he's played at. Loud enough to hear over a phone's fan, never enough to jump at. */
+const LEVEL = 0.07;
+const lately = new Map<Mood, number>();
+const mouths = new Map<number, { s: AudioBufferSourceNode; g: GainNode }>();
+/** Out loud. He's only got one mouth, so anything he was still saying stops. */
+function utter(make: (rate: number) => Float32Array, who: number) {
+  if (!audio || !his) return;
+  const d = make(audio.sampleRate);
+  const b = audio.createBuffer(1, d.length, audio.sampleRate);
+  b.getChannelData(0).set(d);
+  const s = audio.createBufferSource();
+  const g = audio.createGain();
+  const was = mouths.get(who);
+  if (was) { was.g.gain.setTargetAtTime(0, audio.currentTime, 0.008); try { was.s.stop(audio.currentTime + 0.05); } catch { /* Already finished. */ } }
+  s.buffer = b;
+  g.gain.value = LEVEL;
+  s.connect(g).connect(his);
+  mouths.set(who, { s, g });
+  s.onended = () => { if (mouths.get(who)?.s === s) mouths.delete(who); };
+  s.start();
+}
+/** Yours, at 0, is pitched just like the videos, give or take a hair. `who` gives everybody else's Georgie his own pitch. */
+const pitch = (who: number) => [1, 1.09, 0.91, 1.14, 0.95, 1.05, 0.87][Math.abs(Math.trunc(who)) % 7] * r(0.985, 1.015);
+/** Never the same take twice running, unless he's only got the one. */
+export function speak(m: Mood, who = 0) {
+  soon(() => {
+    const all = TAKES[m];
+    let i = Math.floor(Math.random() * all.length);
+    if (i === lately.get(m)) i = (i + 1) % all.length;
+    lately.set(m, i);
+    utter((rate) => sing(all[i], rate, pitch(who)), who);
+  });
+}
+/** For when he's had quite enough. */
+const blow = () => soon(() => utter((rate) => raspberry(rate, r(0.95, 1.05)), 0));
 /** What he might do when somebody taps him: how he sounds, how he moves, and what pops up over his head. */
 export type Poke = { mood: Mood; move: Move; puff: string };
 const POKES: Poke[] = [
@@ -92,7 +116,7 @@ export function poke(): Poke {
   wake();
   const now = Date.now();
   taps = [...taps.filter((t) => now - t < 2600), now];
-  if (taps.length >= 8) { taps = []; speak("oops"); sound("boing"); return { mood: "oops", move: "zoom", puff: "★" }; }
+  if (taps.length >= 8) { taps = []; blow(); sound("boing"); return { mood: "oops", move: "zoom", puff: "★" }; }
   if (taps.length >= 4) { speak("giggle"); return { mood: "giggle", move: taps.length % 2 ? "hop" : "roll", puff: "♪" }; }
   if (!deck.length) deck = [...POKES].sort(() => Math.random() - 0.5);
   const p = deck.pop()!;

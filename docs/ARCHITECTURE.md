@@ -292,7 +292,7 @@ A full chat, not a side box. `/api/home/talk` streams from Grok when `XAI_API_KE
 
 **Bringing a memory over** (`bring.ts`, `Bring.tsx`): they copy a prompt into another AI and paste its answer back. `readBrought()` sorts it onto the page, drops anything that looks like a password, card or ID number, and marks every line private. Nothing's saved until they've ticked it.
 
-**Georgie's sounds** (`chirps.ts`) are made on the spot, with no files. `poke()` answers a tap on any 3D Georgie, and `listenForHim()` covers every picture of him (`data-him`). One switch, `hush()`, turns him off everywhere. An iPhone only lets a page make sound from the end of a tap, so `arm()` listens for that.
+**Georgie's sounds** (`chirps.ts`) are made on the spot, with no files. His voice (`georgie-voice.ts`) is the same synth as his videos, sample for sample, and `TAKES` holds the phrases he says in them, sorted by mood. `voice.test.ts` checks it against numbers from the videos, so change the recipe there and here together. A new episode's phrases go in `TAKES`. `poke()` answers a tap on any 3D Georgie, and `listenForHim()` covers every picture of him (`data-him`). One switch, `hush()`, turns him off everywhere. An iPhone only lets a page make sound from the end of a tap, so `arm()` listens for that.
 
 **Under the chat** (`pocket.ts`, `Pockets.tsx`): Goals, Notes, Memory and Sketch. In private chats only, he can add to them by ending a reply with `[[goal: ...]]`, `[[note: ...]]` or `[[done: ...]]`, taken out by `splitNotes()` like the memory ones. A sketch is sent to him as a picture.
 
