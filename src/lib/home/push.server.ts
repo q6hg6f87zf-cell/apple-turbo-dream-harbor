@@ -92,6 +92,15 @@ async function shout(sql: Sql, keys: Keys, subs: Sub[], text: string, send: type
     );
   return sent;
 }
+/** Everybody who's asked for alerts but one, each in their own language. */
+export async function everyPhone(sql: Sql, but: string, say: (lang: string) => { title: string; body: string; url: string }, send: typeof fetch = fetch): Promise<number> {
+  const all = await sql.query<Sub & { lang: string | null }>("select p.endpoint, p.p256dh, p.auth, a.settings ->> 'lang' as lang from squad_push p join squad_account a on a.id = p.account_id where not a.banned and a.id <> $1", [but]);
+  if (!all.length) return 0;
+  const keys = await pushKeys(sql);
+  let sent = 0;
+  for (const lang of new Set(all.map((s) => s.lang ?? "en"))) sent += await shout(sql, keys, all.filter((s) => (s.lang ?? "en") === lang), JSON.stringify(say(lang)), send);
+  return sent;
+}
 /** One person, on whatever they've switched alerts on for. */
 export async function tell(sql: Sql, accountId: string, what: { title: string; body: string; url: string }, send: typeof fetch = fetch): Promise<number> {
   const subs = await sql.query<Sub>("select endpoint, p256dh, auth from squad_push where account_id = $1", [accountId]);

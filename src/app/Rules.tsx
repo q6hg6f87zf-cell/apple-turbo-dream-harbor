@@ -23,6 +23,8 @@ export function Rules() {
           <li>What you told Tyrone when you joined, and anything you add later. Your password is scrambled, so nobody can read it.</li>
           <li>Your spot on the world map, if you pin it yourself. It's rounded to about a kilometre before it leaves your phone, so the exact one never gets here, and it doesn't follow you. Take the pin out or switch your light off and it's deleted.</li>
           <li>Not how you're holding your phone. If you let Georgie feel it move, that's worked out on your phone and never sent anywhere.</li>
+          <li>Whether you've got the site open right now. While you're on your home screen, other members can see that you're on, so they can send Georgie over. It's one line that's written over each time, so there's no list of when you've been on before. Switch off Other people's Georgies can drop by in Settings and nobody's shown it.</li>
+          <li>Georgie's diary: what each page is a picture of, like who visited or what hatched. Only you and Tyrone can see it. The drawing's done on your phone. Anything in it about how you held your phone is kept on your phone and nowhere else.</li>
           <li>What you post: campfire messages, photos, files, stickers, voice messages, notes, votes and high fives.</li>
           <li>Your playground, Georgie's house and what's on his shelves, your card, what you're carrying in Moon Club, and which critters Georgie has made friends with.</li>
           <li>Georgie's habits, and what he goes by to pick them up: how many days you've been here late at night or early in the morning, and how often you've used some of the apps. Members can see the habits. The counts, and where he got each one, are only ever shown to you.</li>

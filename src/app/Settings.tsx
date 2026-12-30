@@ -46,6 +46,7 @@ export function Settings({ go, onWallpaper, home, widgets, setWidgets, resetHome
       <div className="stack"><button className="b sec" onClick={() => { if (sure !== "home") return setSure("home"); setSure(""); resetHome(); say("Back to how it came, partner.", "nod"); }}>{sure === "home" ? "Put every app back?" : "Reset my home screen"}</button></div>
       <Lever on={!still} flip={pause}>Moving background</Lever>
       <Lever on={home.settings.roam} flip={(roam) => void set({ roam }, roam ? "He's out, partner. Mind your apps." : "He'll stay in his playground, partner.")}>Georgie on my home screen</Lever>
+      {home.settings.roam && <Lever on={home.settings.drops} flip={(drops) => void set({ drops }, drops ? "Door's open, partner. Folks can send theirs over." : "Nobody's will drop in, partner.")}>Other people's Georgies can drop by</Lever>}
       {home.settings.roam && <Feels />}
       <GeorgieSounds />
       <h3>Tyrone</h3>

@@ -16,7 +16,9 @@ function find(k: string, deep = 0): string | undefined {
   for (const [r, to, weak] of words!.fit) {
     const m = r.exec(k);
     if (!m) continue;
-    const parts = m.slice(1).map((v) => (/\p{L}/u.test(v) ? find(v.trim(), deep + 1) : v));
+    // Something with a capital in the list ("Yellow daisy") can turn up in the middle of a sentence without one.
+    const low = (v: string) => { const c = v.charAt(0); if (c === c.toUpperCase()) return undefined; const t = find(c.toUpperCase() + v.slice(1), deep + 1); return t && t.charAt(0).toLowerCase() + t.slice(1); };
+    const parts = m.slice(1).map((v) => (/\p{L}/u.test(v) ? find(v.trim(), deep + 1) ?? low(v.trim()) : v));
     // "{0} in {1}" would fit half the sentences there are, so with so little to go on every part has to be a word we know.
     if (weak && parts.includes(undefined)) continue;
     return to.replace(/\{(\d)\}/g, (_, i: string) => parts[Number(i)] ?? m[Number(i) + 1] ?? "");

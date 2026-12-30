@@ -76,7 +76,7 @@ test("nothing's left out by accident", async () => {
   const names = (await a.sql.query<{ relname: string }>("select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'")).map((r) => r.relname);
   const kept = new Set((await a.sql.query<{ name: string }>("select name from squad_tables()")).map((r) => r.name));
   // Add to this only when it's a pass, a code, something half-sent, or something that fills itself up again.
-  assert.deepEqual(names.filter((n) => !kept.has(n)).sort(), ["hollow_command_receipt", "live_ear", "live_face", "live_seen", "squad_back", "squad_code", "squad_oops", "squad_paper_part", "squad_scrap", "squad_session", "squad_try", "tyrone_identity_claim"]);
+  assert.deepEqual(names.filter((n) => !kept.has(n)).sort(), ["hollow_command_receipt", "live_ear", "live_face", "live_seen", "squad_back", "squad_code", "squad_here", "squad_oops", "squad_paper_part", "squad_scrap", "squad_session", "squad_try", "tyrone_identity_claim"]);
 });
 
 test("lose the whole database, and get everybody back", async () => {

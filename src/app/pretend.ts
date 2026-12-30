@@ -1,3 +1,5 @@
+import type { Beat, Deed, Who } from "../lib/home/dash";
+import { runs } from "./pretend-runs";
 import { nameFor, readName, type Copies, type Copy, type Inside } from "../lib/home/copies";
 import { wornOf } from "../lib/home/journey";
 import { practicePictures } from "./pretend-pictures";
@@ -95,6 +97,27 @@ const aboutPicture = (s: Said) => Boolean(s.media?.kind === "photo" || (s.re && 
 const answers = (t: string) => (/joke/i.test(t) ? "One wheel walks into a bar. That's the joke, partner. It was a short trip." : /how are|you up|you good/i.test(t) ? "Running warm, partner. One valve's ticking and I've decided it's a personality." : pick("practice", MOON.practice));
 
 export const pretend = {
+  /** Georgie between phones, with a few people who are always in. */
+  running() {
+    const k = stage.read()!;
+    const people: Who[] = ["maple_jo", "tuck", "juniper", "wren", "bayou"].map((u) => { const d = someone(u); return { u: d.u, name: d.name, mini: d.mini }; });
+    const me = { who: { u: k.username, name: k.profile.callName, mini: k.look.mini }, owner: Boolean(k.owner) };
+    return {
+      beat: (home: boolean): Beat => runs.beat(home, me, people),
+      who: () => people.map((p) => ({ ...p, busy: false })),
+      diary: () => runs.diary(k.profile.callName), due: () => runs.due(), read: () => runs.read(),
+      act(b: Record<string, unknown>): object {
+        if (b.do === "send") { const to = people.find((p) => p.u === b.to); return to ? runs.send(to, b.side === -1 ? -1 : 1, Number(b.high)) : { ok: false, error: "nobody" }; }
+        if (b.do === "on") return runs.on(Number(b.id));
+        if (b.do === "home") return runs.home(Number(b.id));
+        if (b.do === "deed") return runs.deed(Number(b.id), b.kind as Deed);
+        if (b.do === "catch") return runs.grab(String(b.race));
+        if (b.do === "race") return runs.start(Number(b.secs), me, people);
+        if (b.do === "stop") return runs.stop();
+        return { ok: false, error: "check" };
+      },
+    };
+  },
   club: (): Club => ({ bag: readBag(stage.read()?.bag), facts: facts(), said: room().at(-1)?.id ?? 0 }),
   stats: () => statsOf(readBag(stage.read()?.bag), facts()),
   /** Enough of everything that he's always about to pick something up. */

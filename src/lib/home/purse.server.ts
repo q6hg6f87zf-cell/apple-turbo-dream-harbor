@@ -1,6 +1,7 @@
 import type { Sql } from "@/lib/db";
 import { byName, faceFor, setting, standingOf, type Account } from "./accounts.server";
 import { dayOf, GAME_TIME, play, readBag, statsOf, type Act, type Arcade, type Bag, type Facts, type Played } from "./bag";
+import { noteAct } from "./diary.server";
 import { wornOf } from "./journey";
 import { readLook, readProfile, type Mini } from "./shape";
 import { solves, starMap } from "./starmap";
@@ -39,7 +40,8 @@ export async function doIt(sql: Sql, a: Account, act: Act, now = Date.now(), dic
   for (let i = 0; i < 4; i += 1) {
     const p = await readPurse(sql, a, now);
     const r = play(p.bag, act, p.facts, now, dice());
-    if (!r.ok || (await put(sql, a.id, r.bag, p.rev))) return r;
+    if (!r.ok) return r;
+    if (await put(sql, a.id, r.bag, p.rev)) { await noteAct(sql, a.id, act, r.gave, p.bag, r.bag); return r; }
   }
   return { ok: false, error: "busy" };
 }

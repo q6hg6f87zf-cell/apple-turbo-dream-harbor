@@ -16,7 +16,7 @@ export type Aim = { lean: number; nod: number; turn: number; squash: number; sit
 export type Hang = { x: number; y: number; dir: number; long: number };
 /** Where he is. `x` and `y` are where his wheel touches, and `rot` is which way up that is, clockwise. */
 export type State = { x: number; y: number; vx: number; vy: number; g: number; up: boolean; want: number; clip: number; at: string; here: Perch | null; rot: number; /** Off whatever he's stood on by this much. */ lift: number; side: Side; hang: Hang | null; /** One of these has got him, so nothing else moves him. */ free: boolean; /** Flat up against the side of the phone. */ flat: number; /** How he was going when he lost it: spinning, and how hard he'd been shaken. */ spun: [spin: number, dazed: number] };
-export type Bump = "slip" | "over" | "hook" | "heave" | "bonk" | "stomp" | "grump" | "woozy" | "phew" | "land" | "jump";
+export type Bump = "slip" | "over" | "hook" | "heave" | "bonk" | "stomp" | "grump" | "ceiling" | "wall" | "woozy" | "phew" | "land" | "jump";
 export type Holding = Pose & { /** What he's looking at, or null and he'll please himself. */ look: [number, number] | null };
 export type Body = {
   s: State; pose: Holding; aim: Aim; stage: Roamer; air: ReturnType<typeof motes>;
@@ -250,6 +250,7 @@ export function tumbling(b: Body) {
         b.noise(hits === 1 ? "bonk" : "land", hard);
         if (hits < 3 && speed > 420) { const n1 = -speed * (hits === 1 ? 0.3 : 0.18); vx = vx * (ex ? 0 : 0.4) + ex * n1; vy = vy * (ey ? 0 : 0.4) + ey * n1; } else {
           s.side = f.side;
+          if (f.side !== "down") b.noise(f.side === "up" ? "ceiling" : "wall");
           // Finish getting upright, whatever's left of it.
           for (let k = 0; k < 0.12; k += b.dt()) { s.rot += between(s.rot, right) * Math.min(1, b.dt() * 26); put(x, y); yield 0; }
           s.rot = right;

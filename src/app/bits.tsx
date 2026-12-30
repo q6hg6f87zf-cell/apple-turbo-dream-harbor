@@ -24,7 +24,7 @@ export const Icon = ({ d }: { d: string }) => (
 
 type Shot = { pic: Promise<string>; wants: number };
 const shots = new Map<string, Shot>();
-function shot({ perch: _p, plate: _q, ...mini }: Mini, kind: "face" | "full" | "pack" | "wheel" | "back", px: number): Shot {
+function shot({ perch: _p, plate: _q, ...mini }: Mini, kind: "face" | "full" | "stand" | "pack" | "wheel" | "back", px: number): Shot {
   const key = `${kind}${px}${JSON.stringify(mini)}`;
   let s = shots.get(key);
   if (!s) {
@@ -39,9 +39,9 @@ function shot({ perch: _p, plate: _q, ...mini }: Mini, kind: "face" | "full" | "
   return s;
 }
 /** A picture of a mini, taken once and kept for as long as the page is open. */
-export const snap = (mini: Mini, kind: "face" | "full" | "pack" | "wheel" | "back" = "face", px = 176) => shot(mini, kind, px).pic;
+export const snap = (mini: Mini, kind: "face" | "full" | "stand" | "pack" | "wheel" | "back" = "face", px = 176) => shot(mini, kind, px).pic;
 /** Somebody's mini Tyrone, dressed the way they dressed him. Waits until it's nearly on screen before it's drawn. */
-export function MiniPic({ mini, kind = "face", px = 176, className = "" }: { mini: Mini; kind?: "face" | "full" | "pack" | "wheel" | "back"; px?: number; className?: string }) {
+export function MiniPic({ mini, kind = "face", px = 176, className = "" }: { mini: Mini; kind?: "face" | "full" | "stand" | "pack" | "wheel" | "back"; px?: number; className?: string }) {
   const el = useRef<HTMLImageElement>(null);
   const [src, setSrc] = useState("");
   const key = JSON.stringify({ ...mini, perch: undefined, plate: undefined });

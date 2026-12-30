@@ -1,3 +1,5 @@
+import type { Beat, Who } from "../lib/home/dash";
+import type { Diary } from "../lib/home/diary";
 import type { Copies } from "../lib/home/copies";
 import type { Backdrop } from "../lib/home/backdrop";
 import type { Edit } from "../lib/home/book";
@@ -257,6 +259,17 @@ export async function sendMedia(b: Blob, size: { w?: number; h?: number; seconds
   if ((b.type === "image/jpeg" || b.type === "image/png") && b.size > 160_000) try { const i = await createImageBitmap(b); small = await lightCopy(i, i.width, i.height); } catch { /* No light copy, then. */ }
   return call("media", { data, still, small, ...size }) as Promise<{ ok: true; id: string } | { ok: false; error: string }>;
 }
+
+// ---- Georgie between phones, and his diary ----
+const beatOf = (home: boolean) => pretend.running().beat(home);
+export const getBeat = async (home: boolean): Promise<Beat | null> => { if (practice) return beatOf(home); const r = await call(`run?home=${home ? 1 : 0}`); return r.ok ? (r as unknown as Beat) : null; };
+export const whosOn = async (): Promise<(Who & { busy: boolean })[]> => { if (practice) return pretend.running().who(); const r = await call("run?who"); return r.ok ? (r.who as (Who & { busy: boolean })[]) : []; };
+export const runDo = async <T,>(b: object): Promise<T> => (practice ? pretend.running().act(b as Record<string, unknown>) : call("run", b)) as Promise<T>;
+/** Off the home screen, or the page is going away: said on the way out, so nobody sends him to an empty room. */
+export function leavingHome() { if (practice) return; try { void fetch("/api/home/run", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: '{"do":"gone"}' }).catch(() => undefined); } catch { /* They'll work it out in half a minute. */ } }
+export const getDiary = async (before = ""): Promise<Diary | null> => { if (practice) return pretend.running().diary(); const r = await call(`diary${before ? `?before=${before}` : ""}`); return r.ok ? (r as unknown as Diary) : null; };
+export const diaryDue = async (): Promise<{ fresh: boolean; n: number }> => { if (practice) return pretend.running().due(); const r = await call("diary", { do: "due", off: new Date().getTimezoneOffset() }); return r.ok ? (r as unknown as { fresh: boolean; n: number }) : { fresh: false, n: 0 }; };
+export const diaryRead = async () => { if (practice) return void pretend.running().read(); await call("diary", { do: "read" }); };
 
 // ---- what's on ----
 export const getNow = async (): Promise<Now | null> => { if (practice) return pretend.now(); const r = await call("now"); return r.ok ? (r as unknown as Now) : null; };

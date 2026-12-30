@@ -70,6 +70,25 @@ Everybody has their own Georgie, the mini bot ("mini" in the code). `public/worl
 - For reduced motion there's none of the tilting, and the close-up is a fade in and out.
 - To try it without a phone: on a practice copy `window.georgie` has `skip(seconds)`, `go(deed, where)`, `knock(x, y)` and `call()`, and a made-up `deviceorientation` event does the rest.
 
+### He goes from phone to phone
+
+Two sorts of run, one set of rules in `lib/home/dash.ts`: a member flicks theirs off the edge and he turns up on a friend's screen, and Brent sends his through everybody's at once. `dash.server.ts` keeps where he is. Every time that matters is the database's clock, never a server's or a phone's, and unique indexes make sure there's only ever one of him out, one visitor on a phone, and one big run going.
+
+- There's no socket. `app/between.ts` asks `/api/home/run?home=1` every 1.6 to 36 seconds depending on how much is going on (`ASKS`), and asking is also what says "I'm here" (`squad_here`, one row each, written over, left out of the nightly copies). It works out how far the phone's clock is from the server's from the quickest answers, so what happens at a set time happens on every phone together.
+- `app/Runs.tsx` is everything you see: choosing a phone, the little phone on the dock, the visitor's card, the strip across the top in the big run, and the result. `app/guest.ts` is somebody else's Georgie, his own small canvas and his own script. `app/shower.ts` is the Moon Dust coming down.
+- `Roam.tsx` hands its Georgie to `Runs.tsx` through `useYard`. `roaming.ts` has `leave`, `enter` and `greet`, and `edge()` decides whether the side of the screen is a way out or a wall.
+- The big run's order is worked out once, the second it starts, by whoever asks first. Up to about sixty people he goes one at a time. Past that he's on two or three phones at once, so it never takes more than about three minutes.
+- On a test machine `window.visitor` and `window.racer` have `skip(seconds)`. A practice copy has made-up friends who are always in (`pretend-runs.ts`), and somebody drops by after 25 seconds.
+
+### His diary
+
+One page a night, about something that really happened. `lib/home/diary.ts` decides what counts, which thing he'd most want to draw, and what's said underneath, and it's plain logic with tests. `diary.server.ts` gathers the day from where it's already written down (visits, notes, runs) and from `squad_did`, a short list of what they did with their purse, and keeps one small row per page: ids and names, never a picture.
+
+- The page is drawn on the phone from that row, the same way every time, so there's nothing to store and no AI in it. `app/crayon.ts` is the wax: paper with a tooth, strokes that only stick to the high bits, colours that mix. `app/doodles.ts` is everything he can draw. To add a new sort of day, add it to `KINDS`, `WANT`, `caption`, `TAKES` and `SCENES`.
+- What everybody was wearing is kept with the page, so an old one never changes its clothes.
+- `app/Diary.tsx` is the book. Pages are drawn as they're needed and five are kept.
+- What the phone felt that day (`app/mischief.ts`) goes in the margin, out of `localStorage`. It's never sent.
+
 ### Habits
 
 `src/lib/home/habits.ts` is the rules and the words, with no clock or dice in it. There are twelve. Each has what he does (public), a hint and a three part story (only ever for his own person), what it takes, and a line from Tyrone for each of the three steps of getting better at it (days 0, 3 and 10).

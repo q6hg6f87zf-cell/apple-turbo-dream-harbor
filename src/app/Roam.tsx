@@ -10,7 +10,9 @@ import { poke, sound, speak } from "./chirps";
 import { tr } from "./lang";
 import { feelIt, keen, letHimFeel, sense, useSense } from "./motion";
 import type { Hooks, Loose, Truth } from "./roaming";
+import type { Yard } from "./between";
 import { buzz } from "./sound";
+import { happened } from "./mischief";
 
 /** When he'll run out, said the way you'd say it. */
 export function lasts(f: Fuel, now = Date.now()): string {
@@ -50,9 +52,9 @@ const GLASS: Partial<Record<Parameters<Hooks["glass"]>[0], (a: number) => void>>
 };
 const told = () => { try { return localStorage.getItem("georgie-told") === "1"; } catch { return true; } };
 const tell = () => { try { localStorage.setItem("georgie-told", "1"); } catch { /* They'll hear it again, then. */ } };
-type Props = { mini: Mini; bag: Bag; /** Something's open over the Home Screen. */ hidden: boolean; edit: boolean; still: boolean; live: boolean; calls: string[]; act(a: Act): Promise<Gave | null>; pour(): void; trips(): void; home(): void };
+type Props = { mini: Mini; bag: Bag; /** Something's open over the Home Screen. */ hidden: boolean; edit: boolean; still: boolean; live: boolean; calls: string[]; act(a: Act): Promise<Gave | null>; pour(): void; trips(): void; home(): void; /** The way off this phone and onto somebody else's. `Runs.tsx` looks after it. */ yard: Yard };
 /** Georgie, loose on the Home Screen. He's only there when he's home: if he's off on a trip there's a sign up instead. */
-export function Roam({ mini, bag, hidden, edit, still, live, calls, act, pour, trips, home }: Props) {
+export function Roam({ mini, bag, hidden, edit, still, live, calls, act, pour, trips, home, yard }: Props) {
   const layer = useRef<HTMLDivElement>(null);
   const loose = useRef<Loose | null>(null);
   const [card, setCard] = useState<{ x: number; y: number } | null>(null);
@@ -94,18 +96,20 @@ export function Roam({ mini, bag, hidden, edit, still, live, calls, act, pour, t
           lifted: () => { setCard(null); speak("wow"); },
           dropped: () => speak("giggle"),
           caught: async () => Boolean(await at.current.act({ do: "speck" })),
-          noise: (n, hard = 0.5) => BUMPS[n]?.(hard),
-          glass: (what, a = 0) => GLASS[what]?.(a), words: { leave: tr("Let him go back"), pane: tr("Georgie, up at the glass") }, bare() { if (sense() === "ask" && keen()) void letHimFeel(); },
+          noise: (n, hard = 0.5) => { BUMPS[n]?.(hard); if (n === "ceiling" || n === "wall") happened(n); else if (n === "hook") happened("hung"); else if (n === "woozy") happened("shook"); },
+          glass: (what, a = 0) => { GLASS[what]?.(a); if (what === "leap") happened("knocked"); else if (what === "tune") happened("tune"); }, words: { leave: tr("Let him go back"), pane: tr("Georgie, up at the glass") }, bare() { if (sense() === "ask" && keen()) void letHimFeel(); },
           atGlass(up) { setCard(null); document.querySelector(".os")?.classList.toggle("atglass", up); },
           feel: (dt) => feeling.read(dt), jolt: () => feeling.jolt(),
+          edge: (side) => yard.edge(side), left: (side, high) => yard.left(side, high),
         });
         if (dead) return mine.dispose();
         loose.current = mine;
+        yard.him(mine);
         if (/^(localhost|127\.)/.test(location.hostname)) (window as unknown as { georgie?: Loose }).georgie = mine;
         mine.show(showing.current);
       } catch (e) { if (/^(localhost|127\.)/.test(location.hostname)) console.warn("georgie", e); /* No 3D on this phone, or no signal. The Georgie app still has him. */ }
     }, 900);
-    return () => { dead = true; clearTimeout(t); feeling.stop(); mine?.dispose(); loose.current = null; };
+    return () => { dead = true; clearTimeout(t); feeling.stop(); mine?.dispose(); loose.current = null; yard.him(null); };
   }, [away]);
   useEffect(() => { loose.current?.show(!hidden); if (hidden) setCard(null); }, [hidden]);
   useEffect(() => { if (worn.current === look) return; worn.current = look; loose.current?.wear(JSON.parse(look) as Mini); }, [look]);
@@ -114,7 +118,7 @@ export function Roam({ mini, bag, hidden, edit, still, live, calls, act, pour, t
   // Told once, when he's out and there's nothing else going on. After that it's in Settings.
   useEffect(() => {
     if (hidden || edit || away || out || calm || tip || (feels !== "ask" && feels !== "on") || told()) return;
-    const t = setInterval(() => { if (document.querySelector("dialog[open],.toast,.os.atglass,.os.lampout") || !loose.current) return; setCard(null); setTip(sense() === "ask" ? "ask" : "tell"); loose.current.go("sit", undefined, 14); }, 7000);
+    const t = setInterval(() => { if (document.querySelector("dialog[open],.toast,.os.atglass,.os.lampout,.runcard") || !loose.current) return; setCard(null); setTip(sense() === "ask" ? "ask" : "tell"); loose.current.go("sit", undefined, 14); }, 7000);
     return () => clearInterval(t);
   }, [hidden, edit, away, out, calm, tip, feels]);
   useEffect(() => { if (hidden || edit) setTip(""); }, [hidden, edit]);
@@ -131,6 +135,9 @@ export function Roam({ mini, bag, hidden, edit, still, live, calls, act, pour, t
     );
   }
   const spirit = spiritOf(glow);
+  /** There's somebody he could go and see. */
+  const visit = yard.open;
+  const broad = visit ? 292 : 240;
   return (
     <div className={`roam${hidden ? " away" : ""}`} ref={layer}>
       <canvas className="roamdark" aria-hidden="true" hidden />
@@ -148,10 +155,10 @@ export function Roam({ mini, bag, hidden, edit, still, live, calls, act, pour, t
         </div>
       )}
       {card && !hidden && !tip && (
-        <div className="dustcard" role="dialog" aria-label="Georgie's Moon Dust" style={{ left: `clamp(12px,${card.x - 120}px,calc(100vw - 252px))`, bottom: `calc(100% - ${card.y}px)`, "--tail": `${Math.min(214, Math.max(26, card.x - Math.min(Math.max(12, card.x - 120), innerWidth - 252)))}px` } as CSSProperties}>
+        <div className="dustcard" role="dialog" aria-label="Georgie's Moon Dust" style={{ width: broad, left: `clamp(12px,${card.x - broad / 2}px,calc(100vw - ${broad + 12}px))`, bottom: `calc(100% - ${card.y}px)`, "--tail": `${Math.min(broad - 26, Math.max(26, card.x - Math.min(Math.max(12, card.x - broad / 2), innerWidth - broad - 12)))}px` } as CSSProperties}>
           <DustJar glow={glow} />
           <div><b>{SPIRITS[spirit]}</b><small>{lasts(bag.fuel, now)}</small></div>
-          <span>{roomFor(bag.fuel, now) > 0 && <button className="b pri" onClick={() => { setCard(null); pour(); }}>Pour</button>}<button className="rd" aria-label="Call him up to the glass" onClick={() => { setCard(null); loose.current?.call(); }}><Icon d="M4 8V5.500A1.500 1.500 0 0 1 5.500 4H8M16 4h2.500A1.500 1.500 0 0 1 20 5.500V8M20 16v2.500a1.500 1.500 0 0 1-1.500 1.500H16M8 20H5.500A1.500 1.500 0 0 1 4 18.500V16M9 10.500v1.500M15 10.500v1.500M9.500 15.200c1.500 1 3.500 1 5 0" /></button><button className="rd" aria-label="Open Georgie" onClick={() => { setCard(null); home(); }}><Icon d="M9 5l7 7-7 7" /></button></span>
+          <span>{roomFor(bag.fuel, now) > 0 && <button className="b pri" onClick={() => { setCard(null); pour(); }}>Pour</button>}<button className="rd" aria-label="Call him up to the glass" onClick={() => { setCard(null); loose.current?.call(); }}><Icon d="M4 8V5.500A1.500 1.500 0 0 1 5.500 4H8M16 4h2.500A1.500 1.500 0 0 1 20 5.500V8M20 16v2.500a1.500 1.500 0 0 1-1.500 1.500H16M8 20H5.500A1.500 1.500 0 0 1 4 18.500V16M9 10.500v1.500M15 10.500v1.500M9.500 15.200c1.500 1 3.500 1 5 0" /></button>{visit && <button className="rd" aria-label="Send him to somebody's phone" onClick={() => { setCard(null); loose.current?.leave(card.x < innerWidth / 2 ? -1 : 1); }}><Icon d="M12.500 3.500h5a1.500 1.500 0 0 1 1.500 1.500v14a1.500 1.500 0 0 1-1.500 1.500h-5M3.500 12h10M10 8.500l3.500 3.500-3.500 3.500" /></button>}<button className="rd" aria-label="Open Georgie" onClick={() => { setCard(null); home(); }}><Icon d="M9 5l7 7-7 7" /></button></span>
         </div>
       )}
     </div>

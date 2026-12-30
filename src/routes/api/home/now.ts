@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
 import { allMine, opened } from "@/lib/home/bonus.server";
 import { nightly } from "@/lib/home/copies.server";
+import { tidyDid } from "@/lib/home/diary.server";
 import { members } from "@/lib/home/guard.server";
 import { newest } from "@/lib/home/fire.server";
 import { cry, dropEvent, goTo, happenings, readNow, saveEvent } from "@/lib/home/town.server";
@@ -19,7 +20,7 @@ export const Route = createFileRoute("/api/home/now")({
         if (new URL(request.url).searchParams.has("calendar")) return json({ all: await happenings(sql, me, 366) });
         const now = await readNow(sql, me, await newest(sql));
         void inBackground(cry(sql));
-        if (Date.now() - wondered > 300_000) { wondered = Date.now(); void inBackground(nightly(sql)); }
+        if (Date.now() - wondered > 300_000) { wondered = Date.now(); void inBackground(nightly(sql)); void inBackground(tidyDid(sql)); }
         for (const id of now.knocks) void inBackground(deskOf(sql, id).then((desk) => desk && listen(sql, { desk })));
         return json({ ...now, knocks: [] });
       }),

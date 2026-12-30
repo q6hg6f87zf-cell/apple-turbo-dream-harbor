@@ -5,6 +5,7 @@ import type { Home, Profile } from "../lib/home/shape";
 import type { Check } from "../lib/home/check.server";
 import type { Oops } from "../lib/home/oops.server";
 import { Copies } from "./Copies";
+import { DeskRun } from "./Runs";
 import { pictureLedger, change, desk, doc, getLessons, getRings, getSoul, runChecks, isPractice, listen, type Souls } from "./api";
 import type { Ledger } from "../lib/home/images.server";
 import type { Lesson } from "../lib/home/lessons";
@@ -223,6 +224,9 @@ function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
       <h3>Egg drop</h3>
       <p>Opens one egg each for everybody on the site, for 15 minutes. While you're LIVE they also open by themselves: 20 minutes in, then every hour.</p>
       <div className="stack"><button className="b sec" onClick={() => void act({ eggs: true }, "Eggs away, boss. Fifteen minutes.")}>Drop eggs now</button></div>
+      <h3>Send your Georgie round everybody</h3>
+      <p>He goes through the phone of everybody who's on their home screen, one after another, and comes back to you. Anybody who taps him on the way past has caught him, and then Moon Dust comes down on every phone at once.</p>
+      <DeskRun go={go} say={say} />
       <h3 id="dust">Give Moon Dust</h3>
       <DeskDust go={go} />
       <h3>Profile rings</h3>

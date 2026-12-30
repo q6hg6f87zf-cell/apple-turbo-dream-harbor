@@ -1,3 +1,4 @@
+import { glowOf } from "../lib/home/dust";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Bonus } from "../lib/home/bonus";
 import { statsOf, waiting, type Act, type Bag, type Gave } from "../lib/home/bag";
@@ -7,12 +8,14 @@ import type { Home } from "../lib/home/shape";
 import type { Pulse } from "../lib/squad/contract";
 import { news, partOf } from "../lib/home/habits";
 import { homeDay } from "../lib/home/zone";
-import { change, club as clubDo, getClub, listen, openGift, type Club as Purse } from "./api";
+import { change, club as clubDo, diaryDue, getClub, listen, openGift, type Club as Purse } from "./api";
 import { isPale, TWO_TONE, type Backdrop as Back } from "../lib/home/backdrop";
 import { Arcade } from "./Arcade";
 import { Backdrop } from "./Backdrop";
 import { Pour } from "./Pour";
 import { Roam } from "./Roam";
+import { Runs, useYard } from "./Runs";
+import { DiaryBook, DiaryCover } from "./Diary";
 import { Looks, type Where } from "./Looks";
 import { Face, Icon, MiniPic, num, snap, Wordmark } from "./bits";
 import { Standings } from "./Board";
@@ -130,6 +133,10 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   const [met, setMet] = useState(false);
   /** They're being shown what he's picked up. */
   const [habit, setHabit] = useState(false);
+  /** His diary: whether it's open, and whether there's a page in it they haven't seen. */
+  const [book, setBook] = useState(false);
+  const [penned, setPenned] = useState(false);
+  useEffect(() => { if (place !== "home" || book) return; let old = false; const look = () => { if (!document.hidden) void diaryDue().then((d) => !old && setPenned(d.fresh), () => undefined); }; const first = setTimeout(look, 2500); const t = setInterval(look, 300_000); document.addEventListener("visibilitychange", look); return () => { old = true; clearTimeout(first); clearInterval(t); document.removeEventListener("visibilitychange", look); }; }, [place, book]);
   useEffect(() => { if (place === "play") setMet(true); }, [place]);
   useEffect(() => setMet(false), [town]);
   const [unwrapped, setUnwrapped] = useState<number[]>([]);
@@ -382,9 +389,10 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p === "play") return <Playground look={look} bag={openPurse.bag} stats={stats} act={act} say={say} onSaved={refresh} still={still} go={go} pour={() => setPouring(true)} pouring={pouring} />;
     if (p === "garden") return <Garden mini={look.mini} bag={openPurse.bag} owner={home.owner} act={act} onBag={bag} earn={() => { setClubTab("more"); go("club"); }} pour={() => setPouring(true)} store={() => go("store")} />;
     if (p === "arcade") return <Arcade purse={openPurse} mini={look.mini} onBag={bag} go={go} />;
-    return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} onSaved={refresh} say={say} still={still} pour={() => setPouring(true)} />;
+    return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} onSaved={refresh} say={say} still={still} pour={() => setPouring(true)} diary={() => setBook(true)} penned={penned} />;
   };
-  const badge = (a: App): string => (a === "garden" ? (left?.garden ? "new" : "") : a === "play" ? (town?.door?.length && !met ? String(town.door.length) : left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "board" && left?.goals ? String(left.goals) : a === "fire" && Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : a === "mini" && left?.home ? "new" : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
+  const badge = (a: App): string => (a === "garden" ? (left?.garden ? "new" : "") : a === "play" ? (town?.door?.length && !met ? String(town.door.length) : left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "board" && left?.goals ? String(left.goals) : a === "fire" && Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : a === "mini" && (left?.home || penned) ? "new" : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
+  const yard = useYard(Boolean(openPurse && home.settings.roam), home.owner);
   const opened = place !== "home";
   // What Georgie would point at, if he's loose out there.
   const calls = purse ? ALL.filter((a) => a !== "you" && badge(a)) : [];
@@ -416,13 +424,16 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
           {live && <LiveButton live={live} />}
           {!live && town?.draw && <button className="drawnow" onClick={() => { setToDraw(town.draw!.id); go("draws"); }}><img src="/icons/draws.webp" alt="" /><span><b translate="no">{town.draw.title}</b><small>{town.draw.starts ? "The draw's on right now" : "The draw's about to start"}</small></span><em>Watch</em></button>}
           {!live && !town?.draw && novel && openPurse && <button className="drawnow atdoor" onClick={() => setHabit(true)}><MiniPic mini={look.mini} px={176} /><span><b>A new habit</b><small>Georgie picked it up from you. Come and see.</small></span><em>Show me</em></button>}
-          {!live && !town?.draw && !novel && town?.door?.[0] && !met && <button className="drawnow atdoor" onClick={() => { setMet(true); go("play"); }}><MiniPic mini={town.door[0].mini} px={176} /><span><b>{`${town.door[0].name}'s Georgie`}</b><small>{town.door.length > 1 ? "Come over to play, and he's not the only one" : "Come over to play. He's in your playground."}</small></span><em>Go see</em></button>}
+          {!live && !town?.draw && !novel && !penned && town?.door?.[0] && !met && <button className="drawnow atdoor" onClick={() => { setMet(true); go("play"); }}><MiniPic mini={town.door[0].mini} px={176} /><span><b>{`${town.door[0].name}'s Georgie`}</b><small>{town.door.length > 1 ? "Come over to play, and he's not the only one" : "Come over to play. He's in your playground."}</small></span><em>Go see</em></button>}
+          {!live && !town?.draw && !novel && penned && openPurse && <button className="drawnow atdoor" onClick={() => setBook(true)}><DiaryCover mini={look.mini} /><span><b>Georgie's diary</b><small>He's got a new page to draw. He's waiting for you.</small></span><em>Open it</em></button>}
           <HomeGrid layout={placed} edit={edit} setEdit={setEdit} save={(l) => void keepLayout(l)} art={face} badge={badge} open={launch} onWidgets={() => setPicking(true)} onWallpaper={() => setLooks("home")} hidden={opened}
             widgets={<Widgets on={placed.widgets} home={home} now={town} pulse={pulse} bag={purse?.bag ?? null} left={left} act={async (a, line) => { const g = await act(a); if (g) say(line, "cheer"); }} go={go} club={() => { setClubTab("more"); go("club"); }} />} />
         </div>
       </main>
       <div id="shelf" data-icons={icons} style={{ "--tint": tint } as CSSProperties} />
-      {openPurse && home.settings.roam && <Roam mini={look.mini} bag={openPurse.bag} hidden={opened || pouring || habit} edit={edit} still={still} live={isLive} calls={calls} act={act} pour={() => setPouring(true)} trips={() => go("mini")} home={() => go("mini")} />}
+      {openPurse && home.settings.roam && <Roam mini={look.mini} bag={openPurse.bag} hidden={opened || pouring || habit || book} edit={edit} still={still} live={isLive} calls={calls} act={act} pour={() => setPouring(true)} trips={() => go("mini")} home={() => go("mini")} yard={yard} />}
+      {openPurse && <Runs mini={look.mini} u={home.username} owner={home.owner} yard={yard} front={!opened && !edit && !picking && !pouring && !habit && !book && !looks && !shelf && !ask && !gift} roam={home.settings.roam} drops={home.settings.drops} still={still} stuck={openPurse.bag.trip ? "trip" : glowOf(openPurse.bag.fuel, Date.now()) <= 0 ? "dust" : ""} say={say} paid={() => void load()} goHome={() => go("home")} />}
+      {book && <DiaryBook mini={look.mini} name={name} still={still} read={() => setPenned(false)} close={() => setBook(false)} />}
       {habit && openPurse && <FreshHabit bag={openPurse.bag} mini={look.mini} act={act} still={still} close={() => setHabit(false)} />}
       {pouring && openPurse && <Pour mini={look.mini} bag={openPurse.bag} act={act} still={still} close={() => setPouring(false)} earn={() => { setClubTab("more"); go("club"); }} />}
       {party && <Party id={party} mini={look.mini} />}

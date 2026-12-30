@@ -26,6 +26,9 @@ export type Hooks = {
   noise(what: "notice" | "miss" | "live" | "eat" | Bump, /** 0 to 1, how hard. */ hard?: number): void;
   /** Somebody's knocked and he's on his way over, or he's gone home again. */
   atGlass(up: boolean): void;
+  /** Flung at the edge of the screen. Whether there's anywhere for him to go, and if so he's just gone. */
+  edge(side: -1 | 1): boolean;
+  left(side: -1 | 1, high: number): void;
   /** How it sounds while he's there. */
   glass(what: AtGlass | "knock", a?: number, b?: number): void;
   /** They've tapped bare glass: a proper tap, the sort a phone will take an answer from. */
@@ -37,13 +40,13 @@ export type Hooks = {
   /** The last push it was given. */
   jolt(): Pull;
 };
-export type Loose = { show(on: boolean): void; wear(m: Mini): void; at(): { x: number; y: number; tall: number }; changed(): void; act(m: Move, puff?: string): void; call(): void; /** Straight to something. */ go(d: Deed, to?: string, long?: number): void; speck(x?: number): void; knock(x: number, y: number): Promise<void>; skip(sec: number): object; dispose(): void };
+export type Loose = { show(on: boolean): void; wear(m: Mini): void; at(): { x: number; y: number; tall: number }; changed(): void; act(m: Move, puff?: string): void; call(): void; leave(side: -1 | 1): void; out(on: boolean, side?: -1 | 1, high?: number, proud?: boolean): void; away(): boolean; greet(x: number, kind: "hello" | "five" | "dance"): void; spots(): Perch[]; /** Straight to something. */ go(d: Deed, to?: string, long?: number): void; speck(x?: number): void; knock(x: number, y: number): Promise<void>; skip(sec: number): object; dispose(): void };
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const TAU = Math.PI * 2;
 /** Facing one way or the other, but never quite side on, so you always see some of his face. */
 const SIDE = 0.98;
 /** What the phone does to him. Nothing he'd sooner be doing gets in the way of these. */
-const THROWN = new Set(["slip", "fall", "toss"]);
+const THROWN = new Set(["slip", "fall", "toss", "leave", "enter"]);
 
 export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
   const { makeRoamer, ROOM } = await import("../scene/roam.js");
@@ -67,12 +70,16 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
   let last = 0;
   let clock = 0;
   let measured = -9;
-  let doing: { it: Script; wait: number | (() => boolean); name: Deed | "chase" | "held" | "poke" | "slip" | "fall" | "toss" } | null = null;
+  let doing: { it: Script; wait: number | (() => boolean); name: Deed | "chase" | "held" | "poke" | "slip" | "fall" | "toss" | "leave" | "enter" | "greet" } | null = null;
   let step = 1 / 60;
   /** Stood as straight as he's going to be. */
   let steady = true;
   let felt: Felt = { side: "down", lean: 0, slip: false, shake: 0, tossed: false };
   const lately: Deed[] = [];
+  /** He isn't on this phone at all. */
+  let off1 = false;
+  /** How fast he was going when they let go of him. */
+  let flung = { vx: 0, vy: 0 };
   let truth = h.read();
   let glow = truth.glow;
   stage.dust(glow, true);
@@ -475,6 +482,7 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
     if (!grip || grip.id !== e.pointerId) return;
     const was = grip;
     grip = null;
+    flung = e.timeStamp - was.t < 90 ? { vx: was.vx, vy: was.vy } : { vx: 0, vy: 0 };
     if (was.far) return;
     if (e.type === "pointerup") poked();
   };
@@ -506,6 +514,17 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
     }
     aim.stretch = 0;
     aim.tilt = 0;
+    // Thrown at the side of the phone, or let go right on the edge of it. If there's anybody to see, that's him off.
+    const on1 = s.x + flung.vx * 0.13;
+    const lip = tall * 0.3;
+    const side = on1 < lip ? -1 : on1 > innerWidth - lip ? 1 : 0;
+    if (side && (Math.abs(flung.vx) > 560 || s.x < lip || s.x > innerWidth - lip)) {
+      if (h.edge(side)) return yield* leave(side, Math.max(700, Math.abs(flung.vx)), flung.vy);
+      // Nobody about. The glass is as far as he gets.
+      const x = side < 0 ? tall * 0.4 : innerWidth - tall * 0.4;
+      for (let i = 0; i < 12 && (x - s.x) * side > 2; i += 1) { s.x += side * Math.min((x - s.x) * side, Math.max(500, Math.abs(flung.vx)) * step); yield 0; }
+      s.x = x; pose.squash = 0.2; h.noise("bonk", 0.8); air.burst(x + side * tall * 0.3, s.y - tall * 0.5, 7, 90); face("squint"); yield 0.16;
+    }
     h.dropped();
     // Whatever's under him when he's let go.
     const p = closest(perches.filter((q) => q.y >= s.y - 10 && s.x > q.l - 26 && s.x < q.r + 26), s.x, s.y) ?? closest(perches, s.x, s.y);
@@ -520,6 +539,84 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
     air.puff(s.x, s.y, 1 + far / 300);
     h.noise("land");
     if (far > 180) { face("wink"); aim.lean = 0.2; yield 0.5; aim.lean = -0.16; yield 0.4; aim.lean = 0; yield 0.3; } else { face("happy"); yield 0.8; }
+    face(null);
+  }
+  /** Off the side of the screen, and out of this phone. */
+  function* leave(side: number, v = 900, vy = 0): Script {
+    s.free = true; s.here = null; s.up = false; s.clip = 0;
+    face("wide");
+    h.noise("jump");
+    aim.sit = 0;
+    s.want = side * SIDE;
+    const high = clamp((s.y - tall * 0.4) / innerHeight, 0.08, 0.92);
+    let puff = 0;
+    let [vx, dy] = [side * Math.min(2200, v), clamp(vy, -900, 500)];
+    while (s.x > -size * 0.5 && s.x < innerWidth + size * 0.5) { const dt = step; vx += side * 1800 * dt; dy += 700 * dt; s.x += vx * dt; s.y += dy * dt; s.rot += side * 5 * dt; pose.roll = side * 30; aim.stretch = 0.12; if (clock > puff) { puff = clock + 0.02; air.dust(s.x - side * tall * 0.3, s.y - tall * (0.2 + Math.random() * 0.7), 7); } yield 0; }
+    vanish(true);
+    h.left(side < 0 ? -1 : 1, high);
+  }
+  function vanish(on: boolean) {
+    off1 = on;
+    box.style.visibility = on ? "hidden" : "";
+    if (on) { doing = null; s.free = false; s.hang = null; s.up = false; s.rot = s.lift = s.flat = s.clip = 0; s.vx = s.vy = 0; hand.style.pointerEvents = "none"; if (mote.on) { mote.on = false; bit.hidden = true; } }
+    end.on = false;
+  }
+  /** In from the side, the way he went out, with a skid at the end of it. */
+  function* enter(side: number, high: number, proud: boolean): Script {
+    const d = perch("dock") ?? perches[0];
+    if (!d) return;
+    s.free = true; s.here = null; s.up = false; s.rot = side * 0.5;
+    s.x = side < 0 ? -tall : innerWidth + tall;
+    s.y = clamp(high * innerHeight + tall * 0.4, tall, d.y - 20);
+    pose.yaw = s.want = -side * SIDE;
+    face("wide");
+    h.noise("jump");
+    const to = clamp(side < 0 ? innerWidth * 0.4 : innerWidth * 0.6, d.l + 20, d.r - 20);
+    const j = leap([s.x, s.y], [to - (to - s.x) * 0.3, d.y], 40);
+    const [x0, y0] = [s.x, s.y];
+    for (let t = 0; t < j.long; t += step) { const k = t / j.long; s.x = x0 + j.vx * t; s.y = y0 + j.vy * t + (j.g * t * t) / 2; s.rot = side * 0.5 * (1 - k) - side * TAU * (proud ? 0 : k); pose.roll = -side * 26; if (Math.random() < 0.6) air.dust(s.x + side * tall * 0.2, s.y - tall * 0.5, 7); yield 0; }
+    s.rot = 0; s.y = d.y; s.at = d.id; s.x = x0 + j.vx * j.long;
+    pose.squash = -0.3;
+    air.puff(s.x, s.y, 1.3);
+    h.noise("land");
+    // Brakes on, and leaning right back against it.
+    h.noise("slip");
+    for (let v = j.vx; Math.abs(v) > 24; ) { v *= Math.exp(-step * 5.2); s.x = clamp(s.x + v * step, d.l, d.r); aim.lean = clamp(v / 900, -0.34, 0.34); pose.roll = 0; if (Math.random() < step * 40) air.puff(s.x + Math.sign(v) * 6, s.y, 0.6); yield 0; }
+    s.free = false;
+    land();
+    aim.lean = 0;
+    s.want = -0.2;
+    yield 0.2;
+    face("happy");
+    if (proud) { stage.act("spin"); air.burst(s.x, s.y - tall, 16, 120); say("★"); } else say("♪");
+    yield 1.2;
+    face(null);
+  }
+  /** Company. He goes over and looks pleased about it. */
+  function* greet(x: number, kind: "hello" | "five" | "dance"): Script {
+    const d = perch("dock");
+    if (!d) return;
+    const side = s.x < x ? -1 : 1;
+    const gap = tall * (kind === "hello" ? 1.5 : 0.86);
+    const at = clamp(x + side * gap, d.l, d.r);
+    if (s.at !== "dock") yield* jump("dock", at);
+    if (Math.abs(at - s.x) > 6) yield* roll(at, 2.2);
+    s.want = -side * 0.8;
+    yield 0.16;
+    if (kind === "dance") { s.want = 0; face("happy"); stage.act("dance"); say("♪"); yield 3.1; face(null); return; }
+    if (kind === "hello") { face("happy"); stage.act("wave"); say("!"); yield 1; stage.act("hop"); yield 1.1; face(null); return; }
+    // Up together, and their antennas meet at the top.
+    aim.squash = -0.28; yield 0.2; aim.squash = 0;
+    const j = leap([s.x, d.y], [s.x, d.y], tall * 0.62);
+    s.here = null; s.up = true; s.vx = 0; s.vy = j.vy; s.g = j.g; pose.stretch = 0.16; aim.lean = -side * 0.34; face("happy");
+    const [mid, down1] = [clock + j.long / 2, clock + j.long];
+    yield () => clock >= mid;
+    air.burst(x + side * tall * 0.42, s.y - tall * 1.05, 18, 150);
+    air.twinkle(x + side * tall * 0.42, s.y - tall * 1.05, 2);
+    yield () => clock >= down1;
+    s.y = d.y; land(); pose.squash = -0.26; aim.lean = 0; air.puff(s.x, s.y, 1);
+    say("★");
+    yield 0.8;
     face(null);
   }
   let hold: { id: number; x: number; y: number; t: number } | null = null;
@@ -548,13 +645,13 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
     const d = down1;
     down1 = null;
     // Something's already answered it, if it was Tyrone they tapped, or the moon.
-    if (!d || e.defaultPrevented || near || coming || !shown || glow <= 0 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12 || e.timeStamp - d.t > 320) return;
+    if (!d || e.defaultPrevented || near || coming || !shown || off1 || glow <= 0 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12 || e.timeStamp - d.t > 320) return;
     const two = tapped && e.timeStamp - tapped.t < 460 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 80 ? tapped : null;
     tapped = { x: e.clientX, y: e.clientY, t: e.timeStamp };
     h.glass("knock", two ? 1 : 0.55);
     if (two) { tapped = null; return void approach([[two.x, two.y, two.t / 1000], [e.clientX, e.clientY, e.timeStamp / 1000]]); }
     // Once, and he only looks up.
-    if (!truth.calm && !s.up && !s.free && !s.clip && !grip && s.side === "down" && !stage.habited && doing && !["nap", "chase", "poke", "slip", "fall", "toss", "held"].includes(doing.name)) {
+    if (!truth.calm && !s.up && !s.free && !s.clip && !grip && s.side === "down" && !stage.habited && doing && !["nap", "chase", "poke", "slip", "fall", "toss", "held", "leave", "enter", "greet"].includes(doing.name)) {
       const side = clamp((e.clientX - s.x) / 160, -1, 1);
       start("look", (function* (): Script { s.want = side * 0.7; aim.nod = e.clientY < s.y ? -0.2 : 0.1; face("wide"); say("?"); yield 1.1; aim.nod = 0; face(null); yield 0.2; })());
     }
@@ -657,7 +754,7 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
     if (r.done) {
       doing = null;
       // He's not holding on to anything any more.
-      if (s.free) { const [spin, dazed] = s.spun; s.spun = [0, 0]; start("fall", thrown.fall(spin, dazed)); }
+      if (s.free && !off1) { const [spin, dazed] = s.spun; s.spun = [0, 0]; start("fall", thrown.fall(spin, dazed)); }
       return;
     }
     doing.wait = typeof r.value === "number" ? clock + r.value : r.value;
@@ -695,7 +792,7 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
   function sway() {
     if (truth.calm || truth.edit || grip) return;
     const now = doing?.name ?? "";
-    if (now === "toss") return;
+    if (now === "toss" || now === "leave" || now === "enter") return;
     if (felt.tossed) return start("toss", thrown.toss());
     if (felt.side !== s.side && !(now === "fall" && s.free)) return start("fall", thrown.fall());
     if (felt.slip && s.side === "down" && s.here && !s.up && !s.clip && glow > 0 && !THROWN.has(now)) start("slip", thrown.slip());
@@ -721,6 +818,7 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
     pose.shade = toward(pose.shade, s.up || s.clip || s.free || s.lift > 3 || (!s.here && s.side === "down" && doing?.name !== "slip") || pose.sit > 0.5 ? 0 : 1, k);
   }
   function paint(dt: number) {
+    if (off1) return;
     const px = Math.round(size * Math.min(3, devicePixelRatio || 1));
     stage.draw(dt, pose, px);
     // Held by his wheel, or by the bend in his antenna, and turned round that.
@@ -749,6 +847,7 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
     if (stage.lost.on && near) goneHome();
     if (document.hidden || stage.lost.on) { last = now; return; }
     // Flat out while he's going somewhere, half as often while he isn't.
+    if (off1) { const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now; tick(dt); lamp(dt); air.draw(dt); return; }
     const lazy = !lights && !s.up && !s.vx && !mote.on && !grip && !air.busy() && doing?.name !== "chase" && !stage.habited && !s.free && !(doing && THROWN.has(doing.name)) && Math.abs(pose.whip) < 0.05 && steady;
     if (lazy && !near && (odd ^= 1)) return;
     const dt = Math.min(0.05, (now - (last || now)) / 1000);
@@ -779,6 +878,7 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
     air.down.x = Math.sin(a);
     air.down.y = Math.cos(a);
     if (clock - measured > 0.5) look();
+    if (off1) return;
     // What he's on might be moving: a page swiped away, a card that just grew.
     if (s.here && !s.up && !grip) {
       const el = s.here.kind === "app" ? document.querySelector(`#hero .strip .tile[data-id="${CSS.escape(s.here.id)}"]>span`) : null;
@@ -814,15 +914,23 @@ export async function letLoose(layer: HTMLElement, h: Hooks): Promise<Loose> {
       stirred = clock;
       look();
       const p = perch(s.at) ?? perch("dock");
-      if (p) { s.up = false; s.vx = s.vy = 0; s.at = p.id; s.here = p; s.y = p.y; s.x = clamp(s.x, p.l, p.r); s.clip = 0; }
+      if (p && !off1) { s.up = false; s.vx = s.vy = 0; s.at = p.id; s.here = p; s.y = p.y; s.x = clamp(s.x, p.l, p.r); s.clip = 0; }
       raf = requestAnimationFrame(frame);
     },
     wear: (m) => void stage.wear(m).then(() => { const f = feel; feel = "wide"; face(f); }),
     at: () => ({ x: s.x, y: s.y, tall }),
     changed() { measured = -9; },
     act(m, puff) { stage.act(m); if (puff) say(puff); },
+    /** Off he goes, out of the side. */
+    leave(side) { if (off1) return h.left(side, 0.8); goneHome(); if (h.read().calm) { vanish(true); return h.left(side, 0.8); } start("leave", leave(side, 500)); },
+    /** He's somewhere else, or he's not any more. `side` brings him in from there. */
+    out(on, side, high = 0.8, proud = false) { if (on) { goneHome(); vanish(true); } else if (off1) { vanish(false); look(); if (side && shown && !truth.calm) start("enter", enter(side, high, proud)); else { const p = perch("dock") ?? perches[0]; if (p) { s.at = p.id; s.here = p; s.x = clamp(p.l + (p.r - p.l) * 0.6, p.l, p.r); s.y = p.y; } } } },
+    away: () => off1,
+    greet(x, kind) { if (!off1 && !near && !truth.calm && glow > 0 && !(doing && THROWN.has(doing.name)) && s.side === "down") start("greet", greet(x, kind)); },
+    /** Where there is to stand. */
+    spots: () => { look(); return perches; },
     /** Calls him up, as if they'd knocked in the middle. */
-    call() { if (!near && !coming && glow > 0) void approach([[innerWidth / 2, innerHeight * 0.36, 1], [innerWidth / 2, innerHeight * 0.36, 1.24]], true); },
+    call() { if (!near && !coming && !off1 && glow > 0) void approach([[innerWidth / 2, innerHeight * 0.36, 1], [innerWidth / 2, innerHeight * 0.36, 1.24]], true); },
     go(d, id, long = 4) { const p = perch(id ?? s.at) ?? perches[0]; start(d, carry({ do: d, to: p.id, x: p.kind === "app" ? (p.l + p.r) / 2 : clamp(s.x, p.l, p.r), long })); },
     speck: (x) => drift(x),
     knock: (x, y) => approach([[x, y, 1], [x, y, 1.24]]),
