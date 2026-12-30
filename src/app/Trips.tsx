@@ -46,8 +46,8 @@ export const Keepsake = ({ l, lv = 0 }: { l: Letter; /** What it does for him, o
 
 /** The same look for as long as nothing's changed, so a ticking clock never makes him get dressed again. */
 const usePacked = (mini: Mini, kit: Kit, pack: string, pal: string, level: number, lv: number) => { const key = JSON.stringify([mini, kit]); return useMemo(() => packed(mini, kit, pack, pal, level, lv), [key, pack, pal, level, lv]); }; // eslint-disable-line react-hooks/exhaustive-deps
-/** Turned a little, so you can see his face and his pack, and whoever's sitting on it. */
-const SIDE = 0.66;
+/** Turned a little, so you can see his face and his pack. This way round, his antenna is on the far side of whoever's riding, and you can see their face as well. */
+const SIDE = -0.8;
 /** Him, live, in front of wherever he's off to or wherever he is. Tap the name to see it on the map. */
 function View({ place, look, again, show = false, still, under, map }: { place: string; look: Mini; /** Changes when there's something new to show off. */ again: string; /** Somebody's just climbed on, so he starts with a turn. */ show?: boolean; still: boolean; under: ReactNode; map(): void }) {
   const stage = useRef<Stage | null>(null);
