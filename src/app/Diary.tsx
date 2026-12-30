@@ -220,7 +220,7 @@ export function DiaryBook({ mini, name, still, read, close }: { mini: Mini; name
         const [px, py] = [(tip[0] / WIDE) * w, (tip[1] / WIDE) * w];
         el.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) rotate(${(-18 + (px / w) * 26).toFixed(1)}deg)`;
         // His antenna, all the way over from wherever he's stood.
-        const h = (w * TALL) / WIDE; const him = hold.current!.querySelector<HTMLElement>(".dihim"); const size = him?.offsetWidth ?? w * 0.6; const [bx, by] = [(him?.offsetLeft ?? w * 0.45) + size * 0.47, (him?.offsetTop ?? h - 46) + size * 0.17]; const a = ((-18 + (px / w) * 26 - 90 + 46) * Math.PI) / 180; const [ex, ey] = [px + Math.cos(a) * 56, py + Math.sin(a) * 56];
+        const h = (w * TALL) / WIDE; const him = hold.current!.querySelector<HTMLElement>(".dihim"); const size = him?.offsetWidth ?? w * 0.6; const [bx, by] = [(him?.offsetLeft ?? w * 0.45) + size * 0.435, (him?.offsetTop ?? h - 46) + size * 0.29]; const a = ((-18 + (px / w) * 26 - 90 + 46) * Math.PI) / 180; const [ex, ey] = [px + Math.cos(a) * 56, py + Math.sin(a) * 56];
         wire.current?.setAttribute("d", `M${bx.toFixed(1)} ${by.toFixed(1)}C${(bx + 26).toFixed(1)} ${(by - 90).toFixed(1)} ${(ex + 70).toFixed(1)} ${(ey - 34).toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`);
       }
       scratch -= dt;
