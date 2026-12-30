@@ -182,10 +182,12 @@ export class Engine {
       if (p.moved <= 12 && e.type === "pointerup" && !this.world?.hit(e.clientX, e.clientY)) {
         const what = this.world?.tapTitle(e.clientX, e.clientY);
         if (what === "moon") this.o.onMoon();
-        if (what) return;
+        // So nobody else thinks it was for them.
+        if (what) return e.preventDefault();
       }
-      if (p.moved <= 12 && e.type === "pointerup" && !this.world?.hit(e.clientX, e.clientY) && this.world?.tapEarth(e.clientX, e.clientY)) return this.say(pick("earth", MOON.earth), "bow");
+      if (p.moved <= 12 && e.type === "pointerup" && !this.world?.hit(e.clientX, e.clientY) && this.world?.tapEarth(e.clientX, e.clientY)) { e.preventDefault(); return this.say(pick("earth", MOON.earth), "bow"); }
       if (p.moved <= 12 && e.type === "pointerup" && this.world?.hit(e.clientX, e.clientY)) {
+        e.preventDefault();
         // Every other tap gets one of his tricks, and he works through them all.
         const n = this.taps;
         this.taps += 1;

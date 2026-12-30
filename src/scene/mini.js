@@ -79,10 +79,15 @@ const topOn = async (g, kind, c, tick) => (await import('./tops.js')).makeTop(TO
 const wheelOf = async (kind, c, tick) => (await import('./wheels.js')).makeWheel({ T, U, PX, slab, starS, moonS, glow }, kind, c, tick);
 function eyes(kind, c, P, tick) {
   const g = new T.Group(), m = glow(c.glow, 1.25), arc = (up) => new T.TorusGeometry(.034, .0095, 10, 28, PI).rotateZ(up ? 0 : PI), dot = (x) => put(P.eye, m, x, 0, 0), each = (f) => [-.07, .07].forEach((x, i) => { const o = f(x, i); o.position.x += o.position.x ? 0 : x; g.add(o); });
-  const Z = .006, blink = []; g.position.set(0, .035, .205);
+  const Z = .006, blink = []; g.position.set(0, .035, .205); g.userData.stays = kind === 'shades' || kind === 'pulse' || kind === 'off';
   if (kind === 'off') return g; // Nothing on it at all.
   if (kind === 'shades') { const m2 = flat('#0c0a14', .08, .3), s = new T.Shape(); s.moveTo(-.062, .036); s.lineTo(.062, .036); s.quadraticCurveTo(.066, -.045, 0, -.046); s.quadraticCurveTo(-.066, -.045, -.062, .036); for (const x of [-1, 1]) g.add(put(slab(s, .012, .005), m2, x * .078, 0, .012), put(new T.BoxGeometry(.05, .008, .002), glow('#8fe0ff', .9), x * .078 - .012, .014, .026, [0, 0, .5])); g.add(put(new T.BoxGeometry(.05, .012, .012), m2, 0, .03, .012)); return g; }
-  if (kind === 'cat') each((x, i) => put(slab((() => { const s = new T.Shape(); s.moveTo(-.042, -.012); s.quadraticCurveTo(0, .055, .046, .024); s.quadraticCurveTo(.02, -.045, -.042, -.012); return s; })(), .005, .004), m, 0, 0, Z, [0, i ? 0 : PI, 0])), each((x) => put(ball(.012, 12), flat('#04100a', .3), x, .004, Z + .008, [0, 0, 0], [.45, 2.1, .6]));
+  // Not amused: the lids come down towards the middle.
+  if (kind === 'cross') each((x, i) => { const s = new T.Shape(), k = i ? 1 : -1, n = 30, lid = (q) => .004 + .024 * q / .035; let on = false; for (let j = 0; j <= n; j++) { const a = PI * 2 * j / n, u = Math.cos(a) * .035, y = Math.min(Math.sin(a) * .043, lid(u)); s[on ? 'lineTo' : 'moveTo'](u * k, y); on = true; } return put(slab(s, .007, .004), m, 0, -.004, Z); });
+  else if (kind === 'squint') each(() => put(P.eye, m, 0, -.002, 0, [0, 0, 0], [1.2, .34, 1]));
+  // Round and round.
+  else if (kind === 'dizzy') each((x, i) => { const o = put(tube(Array.from({ length: 34 }, (_, j) => { const a = j * .46, r = .003 + j * .00112; return [Math.cos(a) * r, Math.sin(a) * r, 0]; }), .0052, 120, 8), m, 0, 0, Z); tick.push(t => { o.rotation.z = -t * (i ? 7 : 6.2) + i * 2; }); return o; });
+  else if (kind === 'cat') each((x, i) => put(slab((() => { const s = new T.Shape(); s.moveTo(-.042, -.012); s.quadraticCurveTo(0, .055, .046, .024); s.quadraticCurveTo(.02, -.045, -.042, -.012); return s; })(), .005, .004), m, 0, 0, Z, [0, i ? 0 : PI, 0])), each((x) => put(ball(.012, 12), flat('#04100a', .3), x, .004, Z + .008, [0, 0, 0], [.45, 2.1, .6]));
   else if (kind === 'wide') each((x) => { const w = new T.Group(); w.add(put(P.eye, m, 0, 0, 0, [0, 0, 0], 1.5), put(ball(.013, 12), glow('#ffffff', 1.1), .014, .018, .014)); w.position.x = x; blink.push(w); return w; });
   else if (kind === 'happy') each(() => put(arc(true), m, 0, -.012, Z)); else if (kind === 'sleepy') each(() => put(arc(false), m, 0, .008, Z, [0, 0, 0], [1, .55, 1]));
   else if (kind === 'wink') { const d = dot(-.07); blink.push(d); g.add(d, put(arc(true), m, .07, -.008, Z, [0, 0, 0], [1, .7, 1])); }
@@ -139,7 +144,7 @@ export async function makeMini(look) {
     /** Shows a feeling: happy, wide, hearts, stars, sleepy, wink. Nothing puts his own eyes back. */
     face(kind) { const next = kind ? moods[kind] ??= eyes(kind, c, P, tick) : own; if (next === shown) return; body.remove(shown); body.add(next); shown = next; },
     /** Leaning, looking and squashing on top of whatever he's doing. */
-    pose: { lean: 0, nod: 0, turn: 0, squash: 0 }, get busy() { return Boolean(act); }, ant,
+    pose: { lean: 0, nod: 0, turn: 0, squash: 0 }, /** What he's looking at, across and up his screen, -1 to 1. Only the eyes move. */ gaze: { x: 0, y: 0 }, get busy() { return Boolean(act); }, ant,
     /** Rolling speed, for the games. */
     /** The very tip of his antenna, for anybody pouring dust on it. */
     tip: top,
@@ -163,6 +168,7 @@ export async function makeMini(look) {
         if (act === 'nap') { rz += .34 * ease; y -= .035 * ease; sq = -(.05 + .04 * Math.sin(at * 3.2)) * ease; }
         if (k >= 1) act = null;
       }
+      if (!shown.userData.stays) { shown.position.x = this.gaze.x * .034; shown.position.y = .035 + this.gaze.y * .024; }
       rig.position.set(gx, gy, gz); rig.rotation.x = tip;
       wheel.rotation.x += roll * dt; body.position.y = .37 + y; const q = this.pose; sq += q.squash; body.rotation.set(rx + q.nod, q.turn, rz + q.lean); body.scale.set(1 - sq * .4, 1 + sq, 1 - sq * .4); rig.rotation.y = ry; tick.forEach(f => f(t));
     },

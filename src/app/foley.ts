@@ -251,6 +251,18 @@ export const KIT = {
   snip: [-31, 0.32, (b) => { for (const t of [0, 0.15]) { b.air(t, 0.05, (u) => 3600 + 2600 * u, 2, swell(1), 0.7); b.hit(t + 0.045, 3300, TIN, 0.24); b.tap(t + 0.045, 5200, 1.1, 0.004); } }],
   /** The seal, the hum and a couple of bottles. */
   fridge: [-31, 0.9, (b) => { b.air(0, 0.07, (u) => 400 + 700 * u, 0.7, swell(0.6), 1); b.tone(0, 0.08, (u) => 90 + 60 * u, fade(3), 1); b.tone(0.08, 0.75, 120, swell(0.6), 0.22, 0.7); b.hit(0.14, 2300, GLASS, 0.25); b.hit(0.21, 2750, GLASS, 0.18); }],
+  /** A knuckle on a window: the pane more than the knuckle. 0 a big window, 1 a small one. */
+  pane: [-28, 0.4, (b, n) => { const f = 300 * 2 ** n; for (const [k, t, v] of [[1, 0.11, 1], [1.83, 0.09, 0.55], [2.71, 0.07, 0.5], [4.2, 0.05, 0.28], [6.9, 0.03, 0.14]]) b.ring(0, f * k * rnd(0.98, 1.02), t * rnd(0.9, 1.1), v); b.tone(0, 0.05, (u) => 190 - 70 * u, fade(4), 0.7); b.tap(0, 2600, 0.5, 0.004); }],
+  /** All of him against the inside of the glass: a clonk with some tin in it. 0 hard, 1 hardly. */
+  smack: [-26, 0.5, (b, n) => { b.tone(0, 0.1, (u) => 150 + 60 * n - 60 * u, fade(4.5), 1.2 * (1 - n * 0.6)); b.hit(0, 380 * 1.7 ** n, TIN, 0.45); for (const [k, t, v] of [[340, 0.12, 0.6], [622, 0.1, 0.35], [921, 0.07, 0.3]]) b.ring(0, k * 1.4 ** n * rnd(0.97, 1.03), t, v); b.tap(0, 2100, 0.6); }],
+  /** A rubber wheel going round on glass and getting nowhere. */
+  skid: [-33, 0.62, (b) => { for (let t = 0; t < 0.5; t += rnd(0.045, 0.08)) { const f = rnd(980, 1500) * (1 + t * 0.5), s = rnd(0.03, 0.055); b.tone(t, s, (u) => f * (1 + 0.12 * Math.sin(u * 9)), swell(0.7), rnd(0.4, 0.8), 0.5); } b.air(0, 0.58, (u) => 1500 + 700 * u, 1.3, hold(0.08, 0.35), 0.9, 90); }],
+  /** His antenna taking his weight all at once, and thinking about it. */
+  spring: [-29, 0.95, (b) => { const f = rnd(150, 172); b.tone(0, 0.9, (u) => f * (1 + 0.55 * Math.exp(-u * 5) * Math.sin(TAU * (13 * u + 5 * u * u))), fade(3.6), 1, 0.9); b.tone(0, 0.6, (u) => f * 3.02 * (1 + 0.5 * Math.exp(-u * 5) * Math.sin(TAU * (9 * u + 2.2 * u * u))), fade(5), 0.35, 0.4); b.tap(0, 1900, 0.7); }],
+  /** A dry cloth on a clean window. */
+  rub: [-34, 0.34, (b) => { const f = rnd(1050, 1500), up = rnd(-0.18, 0.28); b.tone(0.02, 0.26, (u) => f * (1 + up * u + 0.02 * Math.sin(u * 70)), (u) => swell(0.6)(u) * (0.6 + 0.4 * Math.sin(u * 46)), 0.75, 0.55); b.air(0, 0.32, 2300, 0.9, swell(0.7), 0.7, 60); }],
+  /** Breathing on it first. */
+  huff: [-35, 0.62, (b) => { b.air(0, 0.6, (u) => 950 - 380 * u, 0.8, (u) => Math.min(1, u * 5) * (1 - u) ** 0.8, 1); b.air(0, 0.5, 260, 1.2, swell(0.8), 0.5); }],
   /** Two pieces of glass, or a jar that's full. */
   glass: [-30, 1, (b) => { b.hit(0, 1760, GLASS, 0.8); b.tap(0, 5000, 0.4, 0.003); }],
   /** Paid for. */

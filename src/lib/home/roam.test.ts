@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closest, decide, leap, type Around, type Deed, type Perch } from "./roam";
+import { closest, decide, leap, onRounds, type Around, type Deed, type Perch } from "./roam";
 
 const app = (id: string, x: number, y: number): Perch => ({ id, kind: "app", l: x, r: x + 62, y });
 const PERCHES: Perch[] = [{ id: "dock", kind: "dock", l: 30, r: 398, y: 792 }, app("live", 33, 556), app("play", 133, 556), app("club", 233, 556), app("store", 333, 556), app("mini", 33, 659), app("stories", 133, 659), { id: "card", kind: "card", l: 30, r: 220, y: 453 }, { id: "name", kind: "name", l: 90, r: 280, y: 103 }];
@@ -51,4 +51,9 @@ test("he lands where he meant to", () => {
   }
   assert.equal(closest(PERCHES, 60, 700)?.id, "mini");
   assert.equal(closest([], 0, 0), undefined);
+});
+test("he only goes on his rounds after dark, when nobody's about", () => {
+  const a = { hour: 22, idle: 30, since: 900, spirit: "fine" as const, live: false, perches: PERCHES };
+  assert.ok(onRounds(a) && onRounds({ ...a, hour: 3 }));
+  for (const no of [{ hour: 14 }, { idle: 5 }, { since: 60 }, { spirit: "low" as const }, { spirit: "out" as const }, { live: true }, { perches: PERCHES.slice(0, 1) }]) assert.equal(onRounds({ ...a, ...no }), false);
 });

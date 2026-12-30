@@ -5,8 +5,8 @@ import type { Spirit } from "./dust";
  * every which way. The moving about is in app/roaming.ts and he's drawn by scene/roam.js.
  */
 /** Somewhere he can stand: the top edge of something, in page pixels. */
-export type Perch = { id: string; kind: "dock" | "app" | "card" | "name"; l: number; r: number; y: number };
-export type Deed = "look" | "roll" | "hop" | "peek" | "sit" | "trick" | "polish" | "show" | "live" | "nap" | "yawn" | "gaze" | "habit";
+export type Perch = { id: string; kind: "dock" | "app" | "card" | "name"; l: number; r: number; y: number; /** Where it really ends, left and right. He keeps back from there. */ e?: [number, number] };
+export type Deed = "look" | "roll" | "hop" | "peek" | "sit" | "trick" | "polish" | "show" | "live" | "nap" | "yawn" | "gaze" | "habit" | "rounds";
 export type Plan = { do: Deed; /** Which perch, and how far along it. */ to: string; x: number; /** Seconds, where he gets to choose. */ long: number };
 export type Around = {
   perches: Perch[]; at: string; x: number; spirit: Spirit; hour: number; live: boolean;
@@ -19,6 +19,8 @@ export type Around = {
 };
 /** Seven in the evening he starts to flag. By eleven he'd rather be asleep. */
 export const bedtime = (hour: number) => hour >= 23 || hour < 6;
+/** After dark, when nobody's touched anything for a bit, the lights go down and he goes round with his antenna lit. Not every five minutes. */
+export const onRounds = (a: { hour: number; idle: number; since: number; spirit: Spirit; live: boolean; perches: Perch[] }) => (a.hour >= 20 || a.hour < 6) && a.idle > 24 && a.since > 240 && a.spirit !== "out" && a.spirit !== "low" && !a.live && a.perches.some((p) => p.kind === "dock") && a.perches.some((p) => p.kind === "app");
 const HOME: Deed[] = ["look", "roll", "sit", "nap", "yawn", "gaze", "trick"];
 /** How likely each thing is, by how much dust he's got in him. */
 const WANTS: Record<Exclude<Spirit, "out">, Partial<Record<Deed, number>>> = {

@@ -59,6 +59,17 @@ Everybody has their own Georgie, the mini bot ("mini" in the code). `public/worl
 
 `lib/home/roam.ts` decides what he does next and is plain logic with tests. `app/roaming.ts` finds what he can stand on (the dock, the apps on this page, the first widget, the name at the top), moves one small canvas about, and draws the specks. `scene/roam.js` only draws him. The canvas never takes a tap. A small handle over him does, cut down wherever it would cover an app. Everything stops when a page or a dialog's open, and Settings has a switch (`settings.roam`). On a test machine `georgie.go(deed, perch)`, `georgie.skip(seconds)` and `georgie.speck()` move things along.
 
+### He knows he's in your phone
+
+`lib/home/tilt.ts` turns a phone's tilt into the few things he cares about: which edge of the screen is down, how far off level it is, whether that's too steep to stand on, and whether it's being shaken. It's plain logic with tests, and it gets used to somebody lying on their side. `app/motion.ts` does the listening, only while he's out on the Home Screen. An iPhone needs `requestPermission()` from inside a tap, once each time the app's been shut, so there's one card about it ever (`georgie-told`), a switch in Settings, and after a yes (`georgie-feels`) tapping him asks again. Nothing about it leaves the phone.
+
+- `app/tumble.ts` is what it does to him: slipping, hanging off an icon by his antenna, falling to whichever edge is down, living up there, and being shaken. `roaming.ts` hands him over to one of those and takes him back after. His canvas is turned round his wheel, or round the bend in his antenna when he's hanging.
+- `scene/whip.js` is his antenna when it bends: whipping about, hooked over something, or reaching.
+- Two taps on bare glass is a knock. `scene/glass.js` borrows the same canvas and the same Georgie, makes it the size of the screen and plays the close-up; `app/pane.ts` draws what's on the glass (prints, breath, the clean bit) over the top. `answer()` in `tilt.ts` works out what he knocks back.
+- After dark, with nobody touching anything (`onRounds` in `roam.ts`), he goes round with his antenna lit. The dark is one 256 px picture with a hole in it, stretched and moved, so it costs nothing to draw.
+- For reduced motion there's none of the tilting, and the close-up is a fade in and out.
+- To try it without a phone: on a practice copy `window.georgie` has `skip(seconds)`, `go(deed, where)`, `knock(x, y)` and `call()`, and a made-up `deviceorientation` event does the rest.
+
 ### Habits
 
 `src/lib/home/habits.ts` is the rules and the words, with no clock or dice in it. There are twelve. Each has what he does (public), a hint and a three part story (only ever for his own person), what it takes, and a line from Tyrone for each of the three steps of getting better at it (days 0, 3 and 10).

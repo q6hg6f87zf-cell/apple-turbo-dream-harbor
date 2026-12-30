@@ -9,6 +9,7 @@ import { hush, hushed, onHush, speak, wake } from "./chirps";
 import { DISCORD_INVITE } from "./content";
 import type { Engine } from "./engine";
 import { Box, Code, Lever } from "./fields";
+import { keen, letHimFeel, stopFeeling, useSense } from "./motion";
 import { ERRORS, MOON, pick } from "./voice";
 import { Page } from "./Win";
 import { pinNext } from "./WorldBits";
@@ -45,6 +46,7 @@ export function Settings({ go, onWallpaper, home, widgets, setWidgets, resetHome
       <div className="stack"><button className="b sec" onClick={() => { if (sure !== "home") return setSure("home"); setSure(""); resetHome(); say("Back to how it came, partner.", "nod"); }}>{sure === "home" ? "Put every app back?" : "Reset my home screen"}</button></div>
       <Lever on={!still} flip={pause}>Moving background</Lever>
       <Lever on={home.settings.roam} flip={(roam) => void set({ roam }, roam ? "He's out, partner. Mind your apps." : "He'll stay in his playground, partner.")}>Georgie on my home screen</Lever>
+      {home.settings.roam && <Feels />}
       <GeorgieSounds />
       <h3>Tyrone</h3>
       <Lever on={home.settings.cheer} flip={(cheer) => void set({ cheer }, cheer ? "I'll make a fuss, partner." : "Quiet as a mouse, partner.")}>Celebrate my milestones at the campfire</Lever>
@@ -126,4 +128,10 @@ function Version() {
 function GeorgieSounds() {
   const quiet = useSyncExternalStore(onHush, hushed, () => false);
   return <Lever on={!quiet} flip={(on) => { wake(); hush(!on); if (on) speak("hello"); }}>Georgie makes sounds</Lever>;
+}
+/** Only on something that can tell which way up it is. */
+function Feels() {
+  const s = useSense();
+  if (s === "none") return null;
+  return <Lever on={s === "on" || (s === "ask" && keen())} flip={(on) => { if (on) void letHimFeel(); else stopFeeling(); }}>Georgie feels my phone move</Lever>;
 }
