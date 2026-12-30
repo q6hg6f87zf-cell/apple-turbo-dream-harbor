@@ -1,5 +1,5 @@
 import { HABIT_IDS, type Quirk } from "../lib/home/habits";
-import { FLOWERS, type Shown } from "../lib/home/garden";
+import { FLOWERS, TREES, type Shown } from "../lib/home/garden";
 import { EMPTY_MINI, type Between, type Dot, type Flair, type Ink, type Mini, type Tie } from "../lib/home/shape";
 
 /** People who don't exist, for the practice copy only, so the map can show what it does. The real site never loads them. */
@@ -37,4 +37,4 @@ export function madeUpTie(who: string, you?: Dot): Tie | null {
 /** A few habits each, so nobody on the practice site acts the same. */
 export const quirksOf = (u: string): Quirk[] => { const i = Math.max(0, MADE_UP.findIndex((m) => m.dot.u === u)); return [0, 5, 9].map((n, j): Quirk => { const id = HABIT_IDS[(i * 5 + n) % HABIT_IDS.length]; return { id, k: ((i + j) % 3) as 0 | 1 | 2, ...(id === "copycat" ? { pal: ["alley-fox", "bumblebee", "bull-moose"][i % 3] } : {}) }; }); };
 /** Something growing behind each of them. */
-export const sample = (seed: number): Shown => ({ beds: Array.from({ length: 5 + (seed % 5) }, (_, i) => { const k = FLOWERS[(seed * 5 + i * 3) % FLOWERS.length].id; return (seed + i) % 6 === 5 ? null : { k, s: seed * 11 + i, age: (seed + i) % 5 === 1 ? 0.5 : 1, bloom: (seed + i) % 5 !== 1, wet: i % 4 !== 2, ready: false, left: 0, dry: 0 }; }), vase: [FLOWERS[seed % 14].id, FLOWERS[(seed + 4) % 14].id, FLOWERS[(seed + 9) % 14].id], dry: 2 });
+export const sample = (seed: number): Shown => ({ beds: Array.from({ length: 5 + (seed % 5) }, (_, i) => { const k = FLOWERS[(seed * 5 + i * 3) % FLOWERS.length].id; return (seed + i) % 6 === 5 ? null : { k, s: seed * 11 + i, age: (seed + i) % 5 === 1 ? 0.5 : 1, bloom: (seed + i) % 5 !== 1, wet: i % 4 !== 2, ready: false, left: 0, dry: 0 }; }), trees: Array.from({ length: 8 }, (_, i) => { const k = TREES[(seed * 3 + i) % 8].id; return (seed + i) % 3 === 2 ? null : { k, s: seed * 7 + i, age: (seed + i) % 4 === 1 ? 0.45 : 1, bloom: (seed + i) % 4 !== 1, wet: true, ready: false, left: 0, dry: 0 }; }), vase: [FLOWERS[seed % 14].id, FLOWERS[(seed + 4) % 14].id, FLOWERS[(seed + 9) % 14].id], dry: 2 });

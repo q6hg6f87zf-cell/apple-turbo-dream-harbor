@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { claimFor, EGG_PRICE, PITY, tracksFor, dayOf, waiting, type Act, type Gave } from "../lib/home/bag";
+import { claimFor, EGG_PRICE, liveDust, PITY, tracksFor, dayOf, waiting, type Act, type Gave } from "../lib/home/bag";
 import { critter, CRITTERS, ODDS, RARITIES, WAYS, type Rarity, type Way } from "../lib/home/goods";
 import { kinOf, LOOKS, TOP_KIN } from "../lib/home/growth";
 import type { Look } from "../lib/home/shape";
@@ -142,7 +142,7 @@ function Acquire({ purse, act, say, go, show }: { purse: Purse; act: Do; say: En
     setBusy(true);
     const r = await act(a);
     setBusy(false);
-    if (r) say(line, "cheer");
+    if (r) say(r.saved ? "You missed a day, and your Black Dahlia covered for it. The streak's still standing." : line, "cheer");
   };
   const c = got?.critter ? critter(got.critter) : null;
   const step = left.daily ? bag.streak % 7 : ((bag.streak - 1) % 7) + 1;
@@ -173,7 +173,7 @@ function Acquire({ purse, act, say, go, show }: { purse: Purse; act: Do; say: En
           <ol className="week" aria-label={`Day ${step} of 7`}>{Array.from({ length: 7 }, (_, i) => <li key={i} className={i < step ? "on" : undefined}>{i === 6 ? <img src="/icons/egg.webp" alt="egg" /> : i + 1}</li>)}</ol>
         </Way>
         <Tracks purse={purse} act={act} open={left.tracks} now={now} show={show} />
-        <Way icon="live" name="Come to a LIVE" hot={left.live > 0} text={left.live ? `You were counted in ${left.live === 1 ? "one" : left.live}. That's an egg and 10 dust each.` : "Say something in the chat. One egg and 10 dust for every LIVE."}
+        <Way icon="live" name="Come to a LIVE" hot={left.live > 0} text={left.live ? `You were counted in ${left.live === 1 ? "one" : left.live}. That's an egg and ${liveDust(bag, Date.now())} dust each.` : `Say something in the chat. One egg and ${liveDust(bag, Date.now())} dust for every LIVE.`}
           act={left.live ? <button className="b pri" disabled={busy} onClick={() => void claim({ do: "live" }, "Attendance noted, partner. In egg form.")}>Claim</button> : <button className="b sec" onClick={() => go("live")}>Live</button>} />
         {!left.drop && <Way icon="egg" name="Egg drops" text="20 minutes into every LIVE, then every hour, one egg each for anyone on the site. Brent can also start one any time." />}
         <Way icon="board" name="Moon Points" hot={left.points > 0} text={left.points ? `Your points have earned you ${left.points} dust.` : "Every point you earn in a LIVE is a dust here too, and you keep the point."}

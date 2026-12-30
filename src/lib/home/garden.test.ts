@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ageAt, AGAIN, calling, DAILY_DUST, dryBeds, FIRST_SEEDS, flower, FLOWERS, HOUR, lookAt, MOST_SPOTS, NO_GARDEN, out, PLOT, readGarden, seedFrom, shown, SPOTS, spotCost, tend, type Garden, type Tend } from "./garden";
+import { ageAt, AGAIN, calling, covers, DAILY_DUST, dailyMost, dryBeds, FIRST_SEEDS, flower, FLOWERS, givesFor, GIVES, GROVE, GROWS, HOUR, isTree, lookAt, MEALS, MOONRISE, MOST_SPOTS, NEAR, NO_GARDEN, out, PLOT, readGarden, seedFrom, shown, SPOTS, spotCost, sunny, tend, TREE_DUST, TREES, type Garden, type Tend } from "./garden";
 
 const T0 = 1_790_000_000_000;
 const DAY = "2026-12-28";
 const ok = (g: Garden, a: Tend, at = T0, dust = 999, day = DAY, roll = 0.5, all = false) => { const r = tend(g, a, dust, at, day, roll, all); assert.ok(typeof r === "object", `${JSON.stringify(a)}: ${String(r)}`); return r; };
 const plot = ok(NO_GARDEN, { do: "plot" }).garden;
 /** Planted, watered every day, and grown right up. */
-const grown = (k: string, from = plot, i = 0) => { let g = ok({ ...from, seeds: { ...from.seeds, [k]: 1 } }, { do: "plant", i, k }).garden; let t = T0; for (let d = 0; d < 8; d += 1) { g = ok(g, { do: "water", at: "all" }, t).garden; t += 23 * HOUR; } return { g: ok(g, { do: "water", at: "all" }, t).garden, t }; };
+const grown = (k: string, from = plot, i = 0) => { let g = ok({ ...from, seeds: { ...from.seeds, [k]: 1 } }, { do: "plant", i, k }).garden; let t = T0; for (let d = 0; d < Math.max(8, Math.ceil(flower(k)!.hours / 23) + 1); d += 1) { g = ok(g, { do: "water", at: "all" }, t).garden; t += 23 * HOUR; } return { g: ok(g, { do: "water", at: "all" }, t).garden, t }; };
 
 test("a plot costs dust, and comes with something to put in it", () => {
   assert.equal(tend(NO_GARDEN, { do: "plot" }, PLOT - 1, T0, DAY, 0), "dust");
@@ -89,14 +89,96 @@ test("whatever's been saved reads back, and nonsense doesn't", () => {
   assert.deepEqual(readGarden(JSON.parse(JSON.stringify(g))), g);
   assert.deepEqual(readGarden(null), { ...NO_GARDEN, beds: [null, null, null, null] });
   const odd = readGarden({ own: true, spots: 400, beds: [{ k: "triffid" }, 7], seeds: { rose: -4, lily: "x" }, vase: ["triffid"], cut: { rose: 1e9 } });
-  assert.deepEqual([odd.spots, odd.beds[0], odd.seeds, odd.vase, odd.cut.rose], [9, null, {}, [], 99]);
+  assert.deepEqual([odd.spots, odd.beds[0], odd.seeds, odd.vase, odd.cut.rose], [MOST_SPOTS, null, {}, [], 99]);
 });
 test("visitors see the flowers and nothing else, and the dot means something", () => {
   const { g, t } = grown("rose");
   const s = shown(g, t, DAY)!;
-  assert.deepEqual(Object.keys(s).sort(), ["beds", "dry", "vase"]);
+  assert.deepEqual(Object.keys(s).sort(), ["beds", "dry", "trees", "vase"]);
   assert.equal(shown(NO_GARDEN, t, DAY), null);
   assert.equal(calling(g, t, DAY), true);
   assert.equal(calling(ok(g, { do: "gather", i: 0 }, t).garden, t, DAY), false);
   assert.equal(calling(NO_GARDEN, t, DAY), false);
+});
+
+/** A tree, put in a spot in the orchard and grown right up. */
+const treed = (k: string, from = plot, at = 0) => grown(k, from, GROVE + at);
+test("the first nine beds cost what they always did, and the ones by the river don't run away with it", () => {
+  assert.deepEqual([4, 5, 6, 7, 8].map(spotCost), [30, 50, 70, 90, 110]);
+  assert.deepEqual([NEAR, NEAR + 1, MOST_SPOTS - 1].map(spotCost), [120, 130, 200]);
+});
+test("a garden from before there was an orchard loses nothing", () => {
+  const old = { own: true, spots: 9, beds: Array.from({ length: 9 }, (_, i) => ({ k: "rose", s: i + 1, g: 30, t: T0, wet: T0 + HOUR, got: "", n: 3 })), seeds: { rose: 2 }, cut: { lily: 4 }, vase: ["lily"], book: { rose: DAY }, took: { day: DAY, n: 4 }, gave: { day: "", n: 0 }, splash: { day: "", who: [] }, by: { day: "", who: [] }, rosed: DAY, post: [] };
+  const now = readGarden(old);
+  assert.deepEqual(JSON.parse(JSON.stringify({ ...now, trees: undefined, fruit: undefined, ate: undefined, moon: undefined, saved: undefined })), old);
+  assert.deepEqual([now.trees.length, now.trees.every((x) => x === null), now.fruit, now.moon], [8, true, {}, false]);
+});
+test("trees go in the orchard and flowers go in beds, never the other way about", () => {
+  const g: Garden = { ...plot, seeds: { cherry: 1, rose: 1 } };
+  assert.equal(tend(g, { do: "plant", i: 0, k: "cherry" }, 0, T0, DAY, 0), "nothing");
+  assert.equal(tend(g, { do: "plant", i: GROVE, k: "rose" }, 0, T0, DAY, 0), "nothing");
+  assert.equal(tend(g, { do: "plant", i: GROVE + 8, k: "cherry" }, 0, T0, DAY, 0), "nothing");
+  const on = ok(g, { do: "plant", i: GROVE + 7, k: "cherry" }).garden;
+  assert.equal(on.trees[7]?.k, "cherry");
+  assert.deepEqual(readGarden({ ...on, beds: [{ ...on.trees[7] }], trees: [{ ...on.trees[7], k: "rose" }] }).beds[0], null);
+  assert.equal(readGarden({ ...on, trees: [{ ...on.trees[7], k: "rose" }] }).trees[0], null);
+  // They drink deep: three days off one watering.
+  const wet = ok(on, { do: "water", at: [GROVE + 7] }).garden;
+  assert.equal(wet.trees[7]!.wet, T0 + 72 * HOUR);
+  assert.deepEqual(dryBeds(wet, T0 + 73 * HOUR), [GROVE + 7]);
+});
+test("every tree flowers, gives, and lifts what the day allows", () => {
+  for (const f of TREES) {
+    const { g, t } = treed(f.id);
+    assert.equal(lookAt(g, GROVE, t, DAY)?.bloom, true, f.id);
+    assert.ok(g.book[f.id]);
+    assert.equal(dailyMost(g, t), DAILY_DUST + TREE_DUST);
+    const r = ok(g, { do: "gather", i: GROVE }, t);
+    assert.equal(r.got, f.gives);
+    // A sprig doesn't set it back, and there's one a day.
+    const c = ok(g, { do: "cut", i: GROVE }, t);
+    assert.deepEqual([c.garden.cut[f.id], lookAt(c.garden, GROVE, t, DAY)!.bloom], [1, true]);
+    assert.equal(tend(c.garden, { do: "cut", i: GROVE }, 0, t, DAY, 0), "already");
+    ok(c.garden, { do: "cut", i: GROVE }, t, 0, "2026-12-29");
+    assert.equal(ok(g, { do: "dig", i: GROVE }, t).garden.seeds[f.id], f.id === "moon" ? 1 : 1);
+    if (f.id !== "moon") ok(plot, { do: "packet", k: f.id, n: 1 });
+  }
+  assert.equal(new Set(GROWS.map((f) => f.id)).size, GROWS.length);
+  assert.ok(FLOWERS.every((f) => !isTree(f.id)));
+});
+test("the moon tree can't be bought. It turns up once, when five others have flowered", () => {
+  assert.equal(tend(plot, { do: "packet", k: "moon", n: 1 }, 9999, T0, DAY, 0), "locked");
+  const book = Object.fromEntries(TREES.slice(0, MOONRISE - 1).map((f) => [f.id, DAY]));
+  const four = ok({ ...plot, book, seeds: { rose: 1 } }, { do: "plant", i: 0, k: "rose" }).garden;
+  assert.deepEqual([four.moon, four.seeds.moon], [false, undefined]);
+  const five = ok({ ...four, book: { ...book, [TREES[MOONRISE - 1].id]: DAY } }, { do: "water", at: "all" }).garden;
+  assert.deepEqual([five.moon, five.seeds.moon], [true, 1]);
+  assert.equal(ok(five, { do: "water", at: "all" }).garden.seeds.moon, 1, "only the once");
+});
+test("fruit goes in the basket, and Georgie gets three goes at it a day", () => {
+  for (const f of GROWS.filter((x) => x.fruit)) {
+    const at = isTree(f.id) ? GROVE : 0, { g, t } = grown(f.id, plot, at), r = ok(g, { do: "gather", i: at }, t);
+    assert.deepEqual([r.fruit, r.picked, r.garden.fruit[f.id]], [f.id, f.fruit!.n ?? 1, f.fruit!.n ?? 1]);
+    assert.equal(ok(r.garden, { do: "eat", k: f.id }, t).fed, f.fruit!.hours);
+  }
+  let g: Garden = { ...plot, fruit: { apple: 5 } };
+  assert.equal(tend(g, { do: "eat", k: "rose" }, 0, T0, DAY, 0), "locked");
+  for (let i = 0; i < MEALS; i += 1) g = ok(g, { do: "eat", k: "apple" }).garden;
+  assert.equal(tend(g, { do: "eat", k: "apple" }, 0, T0, DAY, 0), "already");
+  assert.equal(g.fruit.apple, 5 - MEALS);
+  assert.deepEqual(readGarden({ ...g, fruit: { apple: 2, rose: 4, triffid: 9 } }).fruit, { apple: 2 }, "nobody picks a rose off a rose");
+  ok(g, { do: "eat", k: "apple" }, T0, 0, "2026-12-29");
+});
+test("the new ones do what they say", () => {
+  const w = treed("wisteria");
+  assert.equal(w.g.trees[0]!.wet, w.t + (72 + 24) * HOUR);
+  const h = grown("hydrangea");
+  assert.deepEqual([givesFor(h.g, h.t), givesFor(plot, T0)], [GIVES + 2, GIVES]);
+  const s = grown("sunflower");
+  assert.deepEqual([sunny(s.g, "juniper", s.t, DAY), sunny({ ...s.g, by: { day: DAY, who: ["juniper"] } }, "juniper", s.t, DAY), sunny(plot, "juniper", T0, DAY)], [1, 0, 0]);
+  const b = grown("blackdahlia");
+  assert.equal(covers(b.g, b.t + 90 * HOUR, "2026-12-30"), true, "dry or not");
+  assert.equal(covers({ ...b.g, saved: "2026-12-28" }, b.t, "2026-12-30"), false);
+  assert.equal(covers({ ...b.g, saved: "2026-12-28" }, b.t, "2027-01-04"), true, "once a week");
+  assert.equal(covers(plot, T0, DAY), false);
 });

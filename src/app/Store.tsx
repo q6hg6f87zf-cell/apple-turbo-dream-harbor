@@ -4,7 +4,7 @@ import { EGG_PRICE, type Act, type Bag, type Gave } from "../lib/home/bag";
 import { START_BOARD, type Ink, type Note } from "../lib/home/board";
 import type { Wall } from "../lib/home/board.server";
 import { CARD_SLOTS, HOUSE_SLOTS, inSlot, item, MINI_SLOTS, owns, PAGE_SLOTS, PORCH_SLOTS, SLOT_NAME, toGet, type Item, type Slot, type Stats } from "../lib/home/goods";
-import { FLOWERS } from "../lib/home/garden";
+import { GROWS } from "../lib/home/garden";
 import type { Look, Mini } from "../lib/home/shape";
 import { change } from "./api";
 import { Backdrop } from "./Backdrop";
@@ -232,7 +232,7 @@ export function Store({ stats: real, bag, act, buy, refresh, go, earn, at, use, 
         {note && !open && <p className="fine" role="status">{note}</p>}
         <ul className="aisles">
           {SHELVES.map((s) => <li key={s.id}><button onClick={() => to(s.slots[0])}>{s.id === "wall" ? <BoardBit g={item("lights:bulbs")!} look={who.look} /> : s.id === "georgie" ? <MiniPic mini={{ ...who.look.mini, aura: "none" }} /> : <img src={{ play: "/icons/play.webp", house: "/house/icon.webp", inside: "/house/furn-armchair.webp", backs: "/camp/looks.webp", page: "/icons/you.webp", cards: "/icons/cards.webp" }[s.id]} alt="" />}<span><b>{s.name}</b><small>{s.what}</small><em>{tally(s.slots)}</em></span><Icon d="M9 5l7 7-7 7" /></button></li>)}
-          <li><button onClick={() => to(PLANTS)}><img src="/icons/garden.webp" alt="" /><span><b>Garden</b><small>A plot of your own, and seeds for it</small><em>{bag.garden.own ? `${Object.keys(bag.garden.book).length} of ${FLOWERS.length} grown` : "Not yours yet"}</em></span><Icon d="M9 5l7 7-7 7" /></button></li>
+          <li><button onClick={() => to(PLANTS)}><img src="/icons/garden.webp" alt="" /><span><b>Garden</b><small>A plot of your own, seeds, berries and trees</small><em>{bag.garden.own ? `${Object.keys(bag.garden.book).length} of ${GROWS.length} grown` : "Not yours yet"}</em></span><Icon d="M9 5l7 7-7 7" /></button></li>
         </ul>
         <p className="fine">Nothing here costs real money. Some things can't be bought with dust at all. Tap one and it says how to earn it.</p>
         {real.owner && <label className="guest"><input type="checkbox" checked={guest} onChange={() => setGuest(!guest)} /><span>You're the owner, so all of it's yours. Tick this to see it like everybody else.</span></label>}

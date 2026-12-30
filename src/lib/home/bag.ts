@@ -4,7 +4,7 @@ import { kinOf, LEARN, KIN, NO_SKILLS, readKin, readSkills, spare, TOP_KIN, TOP_
 import { CHARMS, COST, gearLevel, legDone, legOf, legPrize, legsDone, mayBuild, openTo, partsIn, readFinds, readGear, ROAD, STORY, suited, told, TOP_GEAR, TREAT, TREAT_TAKES, type Find } from "./journey";
 import { BRIGHT, glowOf, GRAIN, jarOpen, JAR, NO_FUEL, readFuel, roomFor, SPECK, SPECKS, SPRING, topUp, type Fuel } from "./dust";
 import { owed, tally } from "./goals";
-import { addSeed, BERRY, calling, DAISY, give, given, IRIS, LAVENDER, LILY, NO_GARDEN, out, rained, readGarden, seedFrom, settle as grow, splash, SPLASH_DUST, tend, type Garden, type Tend } from "./garden";
+import { addSeed, BERRY, calling, covers, DAISY, FOXED, give, given, HANAMI, IRIS, LAVENDER, LEMONADE, LILY, NO_GARDEN, ORANGES, out, rained, readGarden, seedFrom, settle as grow, splash, SPLASH_DUST, sunny, tend, WHITTLE, type Bed, type Garden, type Tend } from "./garden";
 import { around, isHabit, mark, NO_HABITS, NO_TALLY, readHabits, type HabitId, type Habits, type Tally } from "./habits";
 import { homeDay } from "./zone";
 import { away, finish, haul, LETTER_DUST, LENGTHS, MOST_TALES, PACKS, PATCH_AFTER, PLACES, readBeen, readCards, readTales, readTrip, route, settle, stopAt, type Crew, type Hours, type Stop, type Tale2, type Trip } from "./trips";
@@ -79,6 +79,7 @@ export type Bag = {
 export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, goal: 0, dry: 0, run: 0, trail: 0, hop: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 }, trip: null, trips: 0, cards: {}, visited: "", bond: {}, mates: { day: "", who: [] }, xp: 0, skills: NO_SKILLS, kin: {}, been: {}, finds: {}, gear: {}, tales: [], making: null, made: [], fuel: NO_FUEL, specks: { day: "", n: 0 }, garden: NO_GARDEN, habits: NO_HABITS };
 export const EGG_PRICE = 40;
 export const ARCADE_DAILY = 60;
+export const LIVE_DUST = 10;
 /** No more than this many hatches without something rare. */
 export const PITY = 12;
 /** Dust for dropping in on somebody, once a day. */
@@ -144,7 +145,7 @@ export type Act =
   | { do: "habit"; id: HabitId; off?: boolean }
   /** Only ever done by the server, once the visit itself is written down. */
   | { do: "visit" };
-export type Gave = { /** Which goals on the standings that was for. */ goals?: number[]; /** Something he's picked up from them. */ habit?: HabitId; /** What came out of the garden: a seed, a flower for the basket. */ seed?: string; bloom?: string; /** How much Moon Dust went on him, and whether that woke him up. */ poured?: number; woke?: boolean; dust?: number; eggs?: number; critter?: string; fresh?: boolean; item?: string; line?: string; best?: boolean; caught?: boolean; card?: string; to?: string; pal?: string; opened?: string; /** What he learned, what his friend did, and what grew. */ xp?: number; kin?: number; grew?: number; patch?: string; stops?: Stop[]; stop?: Stop; /** Which part of the letter's story this trip got to: 1, 2 or 3, and how many parts it told. */ part?: number; parts?: number; /** What he found to build with. */ find?: Find; finds?: number; /** What got built up, and how far. */ built?: string; level?: number; /** A chapter he's just finished, and what came with it. */ chapter?: number; prize?: string; /** What he's just finished making. */ made?: Made };
+export type Gave = { /** Which goals on the standings that was for. */ goals?: number[]; /** Something he's picked up from them. */ habit?: HabitId; /** What came out of the garden: a seed, a flower for the basket, what was picked and how many, and the moon tree's sapling turning up. */ seed?: string; bloom?: string; fruit?: string; picked?: number; moon?: boolean; /** Hours of going he got from something he ate. */ fed?: number; /** A black dahlia covered for the day that was missed. */ saved?: boolean; /** How much Moon Dust went on him, and whether that woke him up. */ poured?: number; woke?: boolean; dust?: number; eggs?: number; critter?: string; fresh?: boolean; item?: string; line?: string; best?: boolean; caught?: boolean; card?: string; to?: string; pal?: string; opened?: string; /** What he learned, what his friend did, and what grew. */ xp?: number; kin?: number; grew?: number; patch?: string; stops?: Stop[]; stop?: Stop; /** Which part of the letter's story this trip got to: 1, 2 or 3, and how many parts it told. */ part?: number; parts?: number; /** What he found to build with. */ find?: Find; finds?: number; /** What got built up, and how far. */ built?: string; level?: number; /** A chapter he's just finished, and what came with it. */ chapter?: number; prize?: string; /** What he's just finished making. */ made?: Made };
 export type Played = { ok: true; bag: Bag; gave: Gave } | { ok: false; error: "already" | "nothing" | "dust" | "eggs" | "locked" };
 
 /** Days turn over where Brent is. */
@@ -211,10 +212,11 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
   switch (a.do) {
     case "daily": {
       if (b.day === day) return no("already");
-      const streak = b.day === before(day) ? b.streak + 1 : 1;
+      const saved = holds(b, now);
+      const streak = b.day === before(day) || saved ? b.streak + 1 : 1;
       const eggs = streak % 7 === 0 ? 1 : 0;
       const dust = claimFor(b, now);
-      return yes({ day, streak, longest: Math.max(b.longest, streak), dust: b.dust + dust, eggs: b.eggs + eggs, xp: b.xp + LEARN.daily }, { dust, ...(eggs ? { eggs } : {}) });
+      return yes({ ...(saved ? { garden: { ...b.garden, saved: day } } : {}), day, streak, longest: Math.max(b.longest, streak), dust: b.dust + dust, eggs: b.eggs + eggs, xp: b.xp + LEARN.daily }, { dust, ...(saved ? { saved: true } : {}), ...(eggs ? { eggs } : {}) });
     }
     case "goal": {
       const list = owed(Math.floor(f.points), b.goal);
@@ -232,7 +234,7 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
     case "live": {
       const mine = f.sessions.filter((s) => !b.lives.includes(s));
       if (!mine.length) return no("nothing");
-      return yes({ lives: [...b.lives, ...mine].slice(-60), eggs: b.eggs + mine.length, dust: b.dust + 10 * mine.length }, { eggs: mine.length, dust: 10 * mine.length });
+      return yes({ lives: [...b.lives, ...mine].slice(-60), eggs: b.eggs + mine.length, dust: b.dust + liveDust(b, now) * mine.length }, { eggs: mine.length, dust: liveDust(b, now) * mine.length });
     }
     case "drop":
       if (!f.drop || b.drop === f.drop) return no("nothing");
@@ -248,7 +250,9 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
       return b.dust < EGG_PRICE ? no("dust") : yes({ dust: b.dust - EGG_PRICE, eggs: b.eggs + 1 }, { eggs: 1 });
     case "hatch": {
       if (b.eggs < 1) return no("eggs");
-      const x = fromEgg(roll, b.dry);
+      let x = fromEgg(roll, b.dry);
+      // With a magnolia out, an egg gets a second go at being somebody new.
+      if (b.critters[x.id] && out(b.garden, "magnolia", now)) { const y = fromEgg((roll * 7919) % 1, b.dry); if (!b.critters[y.id]) x = y; }
       const big: Rarity[] = ["rare", "legendary"];
       const k = keep({ ...b, eggs: b.eggs - 1, dry: big.includes(x.rarity) ? 0 : b.dry + 1 }, x.id);
       return { ok: true, bag: k.bag, gave: { ...k.gave, line: x.line } };
@@ -263,7 +267,7 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
     case "game": {
       const score = int(a.score, a.game === "run" ? 100_000 : a.game === "hop" ? 9999 : 99);
       const spent = b.played.day === day ? b.played.dust : 0;
-      const dust = Math.max(0, Math.min(ARCADE_DAILY - spent, GAME_DUST[a.game](score)));
+      const dust = Math.max(0, Math.min(arcadeMost(b, now) - spent, GAME_DUST[a.game](score)));
       return yes({ [a.game]: Math.max(b[a.game], score), dust: b.dust + dust, played: { day, dust: spent + dust } }, { dust, best: score > b[a.game] });
     }
     case "map": {
@@ -308,7 +312,7 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
       const leg = legOf(to);
       const chapter = part === STORY && legDone(leg, been) ? leg.n : 0;
       const won = chapter ? legPrize(chapter) : { eggs: 0, dust: 0, finds: 0 };
-      const thanks = (part === STORY ? LETTER_DUST : 0) + won.dust;
+      const thanks = (part === STORY ? LETTER_DUST : 0) + won.dust + (out(b.garden, "orange", now) ? ORANGES : 0);
       const eggs = (got.egg ? 1 : 0) + won.eggs;
       const seed = seedFrom(leg.n, chapter > 0, (roll * 733) % 1);
       const next = ROAD[ROAD.indexOf(to) + 1];
@@ -350,7 +354,7 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
       if (b.making) return no("already");
       if (b.dust < c.dust) return no("dust");
       const e = a.k === "portrait" ? (critter(a.of)?.id ?? "") : a.k === "map" ? Object.keys(b.been).join(",") : "";
-      return yes({ dust: b.dust - c.dust, making: { k: c.id, at: now, back: now + c.mins * 60_000, seed: Math.floor(roll * 1e9) + 1, e } }, {});
+      return yes({ dust: b.dust - c.dust, making: { k: c.id, at: now, back: now + Math.round(c.mins * 60_000 * (out(b.garden, "maple", now) ? 1 - WHITTLE : 1)), seed: Math.floor(roll * 1e9) + 1, e } }, {});
     }
     case "made": {
       const m = b.making;
@@ -382,16 +386,20 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
       return yes({ specks: { day, n: had + 1 }, ...(full ? { dust: b.dust + 1 } : { fuel: topUp(b.fuel, now, SPECK) }) }, full ? { dust: 1 } : { woke: glowOf(b.fuel, now) <= 0 });
     }
     case "garden": {
+      // He won't eat when he's full.
+      if (a.act.do === "eat" && roomFor(b.fuel, now) < 1) return no("nothing");
       const r = tend(b.garden, a.act, f.owner ? Infinity : b.dust, now, day, roll, f.owner);
       if (typeof r === "string") return no(r);
-      const { garden, dust, eggs, xp, seed, bloom, got } = r;
-      return yes({ garden, ...(a.act.do === "water" ? { habits: mark(b.habits, "water", day) } : {}), dust: b.dust + (f.owner ? Math.max(0, dust) : dust), ...(eggs ? { eggs: b.eggs + eggs } : {}), ...(xp ? { xp: b.xp + xp } : {}) }, { ...(got !== undefined ? { dust: got } : {}), ...(eggs ? { eggs } : {}), ...(xp ? { xp } : {}), ...(seed ? { seed } : {}), ...(bloom ? { bloom } : {}) });
+      const { garden, dust, eggs, xp, seed, bloom, got, fruit, picked, fed } = r;
+      const moon = garden.moon && !b.garden.moon;
+      return yes({ garden, ...(a.act.do === "water" ? { habits: mark(b.habits, "water", day) } : {}), dust: b.dust + (f.owner ? Math.max(0, dust) : dust), ...(eggs ? { eggs: b.eggs + eggs } : {}), ...(xp ? { xp: b.xp + xp } : {}), ...(fed ? { fuel: topUp(b.fuel, now, fed) } : {}) }, { ...(got !== undefined ? { dust: got } : {}), ...(fruit ? { fruit } : {}), ...(picked ? { picked } : {}), ...(fed ? { fed, woke: glowOf(b.fuel, now) <= 0 } : {}), ...(moon ? { moon } : {}), ...(eggs ? { eggs } : {}), ...(xp ? { xp } : {}), ...(seed ? { seed } : {}), ...(bloom ? { bloom } : {}) });
     }
     case "skip": {
       if (!f.owner || !b.garden.own) return no("locked");
       const g = grow(b.garden, now, day);
       const back = 24 * 3600_000;
-      return yes({ garden: grow({ ...g, took: { day: "", n: 0 }, beds: g.beds.map((x) => x && { ...x, t: now - back, wet: Math.max(x.wet, now + 1), got: "" }) }, now, day) }, {});
+      const aged = (x: Bed | null) => x && { ...x, t: now - back, wet: Math.max(x.wet, now + 1), got: "", ...(x.c ? { c: "" } : {}) };
+      return yes({ garden: grow({ ...g, took: { day: "", n: 0 }, ate: { day: "", n: 0 }, beds: g.beds.map(aged), trees: g.trees.map(aged) }, now, day) }, {});
     }
     case "around": {
       const r = around(b.habits, a.tally ?? NO_TALLY, int(a.hour, 23), day);
@@ -405,14 +413,15 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
     }
     case "splash": {
       const g = splash(b.garden, a.who, day);
-      return typeof g === "string" ? no(g) : yes({ garden: g, dust: b.dust + SPLASH_DUST }, { dust: SPLASH_DUST });
+      return typeof g === "string" ? no(g) : yes({ garden: g, dust: b.dust + splashDust(b, now) }, { dust: splashDust(b, now) });
     }
     case "rained": {
       const g = rained(b.garden, a.by, now, day);
-      return typeof g === "string" ? no(g) : yes({ garden: g }, {});
+      const left = sunny(b.garden, a.by, now, day);
+      return typeof g === "string" ? no(g) : yes({ garden: g, dust: b.dust + left }, left ? { dust: left } : {});
     }
     case "give": {
-      const r = give(b.garden, a.k, day);
+      const r = give(b.garden, a.k, day, now);
       return typeof r === "string" ? no(r) : yes({ garden: r.garden, dust: b.dust + r.dust }, { bloom: a.k, ...(r.dust ? { dust: r.dust } : {}) });
     }
     case "given": {
@@ -434,6 +443,12 @@ export function waiting(b: Bag, f: Pick<Facts, "points" | "sessions" | "drop">, 
   return { goals: owed(points, b.goal).length, daily: b.day !== day, tracks: b.tracked !== day, live: f.sessions.filter((s) => !b.lives.includes(s)).length, drop: Boolean(f.drop && b.drop !== f.drop), points: b.turned < 0 ? Math.min(300, points) : Math.max(0, Math.min(500, points - b.turned)), eggs: b.eggs, home: Boolean(b.trip && b.trip.back <= now), made: Boolean(b.making && b.making.back <= now), garden: calling(b.garden, now, day) };
 }
 /** What the next daily claim pays: more every day in a row, and more again with a daisy out. */
-export const claimFor = (b: Pick<Bag, "day" | "streak" | "garden">, now: number) => DAILY(b.day === before(dayOf(now)) ? b.streak + 1 : 1) + (out(b.garden, "daisy", now) ? DAISY : 0);
+export const claimFor = (b: Pick<Bag, "day" | "streak" | "garden">, now: number) => DAILY(b.day === before(dayOf(now)) || holds(b, now) ? b.streak + 1 : 1) + (out(b.garden, "daisy", now) ? DAISY : 0);
 /** How many specks come down today. */
 export const specksFor = (b: Pick<Bag, "garden">, now: number) => SPECKS + (out(b.garden, "lily", now) ? LILY : 0);
+/** One day was missed, and there's a black dahlia to cover for it. */
+export const holds = (b: Pick<Bag, "day" | "garden">, now: number) => b.day !== "" && b.day === before(before(dayOf(now))) && covers(b.garden, now, dayOf(now));
+/** What the trees and the flowers do for what everything else pays. */
+export const splashDust = (b: Pick<Bag, "garden">, now: number) => SPLASH_DUST + (out(b.garden, "cherry", now) ? HANAMI : 0);
+export const liveDust = (b: Pick<Bag, "garden">, now: number) => LIVE_DUST + (out(b.garden, "lemon", now) ? LEMONADE : 0);
+export const arcadeMost = (b: Pick<Bag, "garden">, now: number) => ARCADE_DAILY + (out(b.garden, "foxglove", now) ? FOXED : 0);

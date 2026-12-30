@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ARCADE_DAILY, dayOf, GAME_DUST, type Bag, type Gave } from "../lib/home/bag";
+import { arcadeMost, dayOf, GAME_DUST, type Bag, type Gave } from "../lib/home/bag";
 import type { Mini } from "../lib/home/shape";
 import type { Hop, Landed } from "../scene/hop.js";
 import type { Run } from "../scene/run.js";
@@ -17,6 +17,7 @@ export function Arcade({ purse, mini, onBag, go }: { purse: Club; mini: Mini; on
   const [game, setGame] = useState<Game | "map" | "">("");
   const [quiet, setQuiet] = useState(false);
   const { bag } = purse;
+  const most = arcadeMost(bag, Date.now());
   const today = bag.played.day === dayOf(Date.now()) ? bag.played.dust : 0;
   const finish = useCallback(async (g: Game, score: number): Promise<Gave | null> => {
     const r = await endGame(g, score);
@@ -44,7 +45,7 @@ export function Arcade({ purse, mini, onBag, go }: { purse: Club; mini: Mini; on
       </div>
       <h3>The squad's best</h3>
       <Ranks />
-      <div className="tally"><h3>Today's dust from playing</h3><span>{today} of {ARCADE_DAILY}</span><i className="meter"><u style={{ width: `${Math.max(3, (today / ARCADE_DAILY) * 100)}%` }} /></i></div>
+      <div className="tally"><h3>Today's dust from playing</h3><span>{today} of {most}</span><i className="meter"><u style={{ width: `${Math.max(3, Math.min(1, today / most) * 100)}%` }} /></i></div>
       <p className="fine">You can play as long as you like. Best scores unlock paint, hats and a jetpack.</p>
       <h3>More to do</h3>
       <ul className="ways2"><Way icon="world" name="Tracks in the yard" text="A new critter passes through every night. One try to meet it." act={<button className="b sec" onClick={() => go("club")}>Look</button>} /></ul>

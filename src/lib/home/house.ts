@@ -3,7 +3,7 @@
  * everything else about how somebody's page looks. The browser and the server share this file, so nobody can put up what isn't theirs.
  */
 import { critter, CRITTERS, inSlot, item, owns, type HouseSlot, type Stats } from "./goods";
-import { flower, FLOWERS } from "./garden";
+import { flower, GROWS } from "./garden";
 import { ROAD } from "./journey";
 
 /** Which wall something's on, looking in from the front door: the back, the front, and either side. */
@@ -89,7 +89,7 @@ export function treasures(s: Stats): { name: string; ids: string[] }[] {
     { name: "From his trips", ids: ROAD.map((p) => `keep:${p}`).filter((id) => hasOne(id, s)) },
     { name: "Critters", ids: (s.owner ? CRITTERS.map((c) => c.id) : s.critters).map((c) => `critter:${c}`).filter((id) => hasOne(id, s)) },
     { name: "Hats", ids: shop("hat") }, { name: "On his back", ids: shop("back") }, { name: "Packs", ids: shop("pack") }, { name: "Wheels", ids: shop("wheel") }, { name: "Antennas", ids: shop("top") },
-    { name: "Flowers", ids: FLOWERS.map((f) => `flower:${f.id}`).filter((id) => hasOne(id, s)) },
+    { name: "Flowers", ids: GROWS.map((f) => `flower:${f.id}`).filter((id) => hasOne(id, s)) },
     { name: "Little things", ids: shop("prop") },
   ].filter((g) => g.ids.length);
 }

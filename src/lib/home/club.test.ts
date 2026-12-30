@@ -7,6 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "../db";
 import { join, meet, openSession, readPage, renewSession, saveLook, saveProfile, sessionCookie, setBanned, whoIs } from "./accounts.server";
 import { claimFor, dayOf, EGG_PRICE, fromEgg, PITY, play, readBag, START_BAG, tracksFor, type Bag, type Facts } from "./bag";
+import { CRAFTS } from "./crafts";
 import { dropNow } from "./drops";
 import { HOUR, PLOT, SPLASH_DUST } from "./garden";
 import { readFire, summons } from "./fire";
@@ -283,6 +284,35 @@ test("a garden, all the way through the bag", () => {
   assert.equal(paid(having("iris"), { do: "visit" }), paid(b, { do: "visit" }) + 3);
   const pal = CRITTERS[0].id;
   assert.equal(paid({ ...having("bramble"), critters: { [pal]: 1 } }, { do: "play", critter: pal }), paid({ ...b, critters: { [pal]: 1 } }, { do: "play", critter: pal }) + 1);
+  // What the new ones and the trees do for everything else.
+  const tree = (k: string): Bag => ({ ...b, garden: { ...b.garden, trees: b.garden.trees.map((x, i) => (i ? x : { k, s: 1, g: 500, t: NOW, wet: NOW + 90 * HOUR, got: "", n: 0 })) } });
+  const live: Facts = { ...F, sessions: ["s1"] };
+  const at = (x: Bag, act: Parameters<typeof play>[1], f = F, now = NOW, roll = 0.5) => { const r = play(x, act, f, now, roll); assert.ok(r.ok, JSON.stringify(r)); return r; };
+  assert.deepEqual([at(b, { do: "live" }, live).gave.dust, at(tree("lemon"), { do: "live" }, live).gave.dust], [10, 13]);
+  assert.deepEqual([at(b, { do: "splash", who: "juniper" }).gave.dust, at(tree("cherry"), { do: "splash", who: "juniper" }).gave.dust], [2, 3]);
+  assert.deepEqual([at(having("sunflower"), { do: "rained", by: "juniper" }).gave.dust, at(b.garden.beds.some(Boolean) ? b : having("rose"), { do: "rained", by: "juniper" }).gave.dust], [1, undefined]);
+  assert.equal(home(tree("orange")).dust, home(b).dust! + 3);
+  const built = (x: Bag) => { const m = at({ ...x, dust: 500 }, { do: "make", k: CRAFTS[0].id, of: "" }).bag.making!; return m.back - m.at; };
+  assert.equal(built(tree("maple")), Math.round(built(b) * 0.8));
+  const most = (x: Bag) => at({ ...x, played: { day: dayOf(NOW), dust: 58 } }, { do: "game", game: "hop", score: 200 }).gave.dust;
+  assert.deepEqual([most(b), most(having("foxglove"))], [2, 7]);
+  // A magnolia gives an egg a second go, and only when the first one's somebody they've got.
+  const all = Object.fromEntries(CRITTERS.filter((x) => x.rarity === "common").map((x) => [x.id, 1]));
+  const met = (x: Bag) => { let n = 0; for (let i = 0; i < 200; i += 1) if (at({ ...x, critters: all, eggs: 1 }, { do: "hatch" }, F, NOW, (i + 0.5) / 200).gave.fresh) n += 1; return n; };
+  assert.ok(met(tree("magnolia")) > met(b) * 1.3, `${met(tree("magnolia"))} and ${met(b)}`);
+  // One day missed, and the black dahlia covers for it. Not two, and not twice in a week.
+  const DAYMS = 24 * HOUR, gone = (x: Bag, days: number): Bag => ({ ...x, day: dayOf(NOW - days * DAYMS), streak: 9 });
+  assert.equal(at(gone(b, 2), { do: "daily" }).bag.streak, 1);
+  const kept = at(gone(having("blackdahlia"), 2), { do: "daily" });
+  assert.deepEqual([kept.bag.streak, kept.gave.saved, kept.bag.garden.saved, kept.gave.dust], [10, true, dayOf(NOW), claimFor(gone(having("blackdahlia"), 2), NOW)]);
+  assert.equal(at(gone(having("blackdahlia"), 3), { do: "daily" }).bag.streak, 1);
+  assert.equal(at({ ...kept.bag, day: dayOf(NOW) }, { do: "daily" }, F, NOW + 2 * DAYMS).bag.streak, 1, "once a week");
+  // He eats when there's room, and it keeps him going.
+  const full = { ...b, garden: { ...b.garden, fruit: { apple: 2, blueberry: 1 } } };
+  const fed = at({ ...full, fuel: { at: NOW, n: 0 } }, { do: "garden", act: { do: "eat", k: "apple" } });
+  assert.deepEqual([fed.bag.fuel.n, fed.gave.fed, fed.gave.woke, fed.bag.garden.fruit.apple], [24, 24, true, 1]);
+  assert.equal(at({ ...full, fuel: { at: NOW, n: 0 } }, { do: "garden", act: { do: "eat", k: "blueberry" } }).bag.xp, full.xp + 5);
+  assert.ok(!play({ ...full, fuel: { at: NOW, n: 96 } }, { do: "garden", act: { do: "eat", k: "apple" } }, F, NOW, 0).ok, "not when he's full");
   // The last letter of a chapter always comes home with its seed.
   const last = home(b, { pines: 2, lake: 3, village: 3, peaks: 3 }, 0.9);
   assert.deepEqual([last.chapter, last.seed], [1, "tulip"]);

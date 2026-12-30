@@ -13,7 +13,7 @@ import { change, isPractice, oops } from "./api";
 import { EYE, Gazing, Icon, MiniPic, PetPic } from "./bits";
 import { arm, sound, speak, wake, type Mood } from "./chirps";
 import type { Engine } from "./engine";
-import { giveFile } from "./framing";
+import { CAMERA, Photo } from "./Photo";
 import { tr } from "./lang";
 import { DustJar } from "./Roam";
 import { useSpot } from "./spot";
@@ -267,7 +267,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
           {!build && !gazing && look.home.on && <button className={indoors ? "homekey on" : "homekey"} aria-label={indoors ? "Go outside" : "Go in the house"} aria-pressed={indoors} onClick={() => ask((w) => w.inside(!indoors))}><Icon d="M4 11.500L12 4.500l8 7M6 10v10h12V10M10 20v-6h4v6" /></button>}
           {!build && !gazing && <button aria-label="Bulletin board" onClick={() => setWall(true)}><Icon d="M4 5h16v12H4zM8 17l-1.500 4M16 17l1.500 4M8 9h4v4H8zM15 9h1.500M15 12h1.500" /></button>}
           {!build && !gazing && <button aria-label="Go to the garden" onClick={() => go("garden")}><Icon d="M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 14c0-3 2.500-5 7-5 0 4-3 5-7 5z" /></button>}
-          {!build && <button aria-label="Take a photo" onClick={() => void snap()}><Icon d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 10.2a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z" /></button>}
+          {!build && <button aria-label="Take a photo" onClick={() => void snap()}><Icon d={CAMERA} /></button>}
           <Voice />
         </div>
         {gazing && !build && <Gazing done={() => gaze(false)} />}
@@ -332,7 +332,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
       {wall && <WallScreen mine={{ bag, stats, act }} say={say} go={go} close={() => setWall(false)} />}
       {shelf >= 0 && !build && <ShelfSheet i={shelf} house={look.home} set={setHouse} stats={stats} mini={first.mini} kit={look.kit} close={() => setShelf(-1)} />}
       {chest && !build && <Chest house={look.home} set={setHouse} stats={stats} mini={first.mini} kit={look.kit} close={() => setChest(false)} />}
-      {photo && <Photo blob={photo} close={() => setPhoto(null)} />}
+      {photo && <Photo blob={photo} name="georgie.jpg" alt="Georgie's playground" close={() => setPhoto(null)} />}
     </div>
   );
 }
@@ -371,10 +371,4 @@ function Hours({ clock, world, set }: { clock: Clock; world: World | null; set(c
       <p className="fine">{clock.mode === "real" ? "It's morning in there when it's morning where you are." : clock.mode === "loop" ? "The day goes round by itself. Lamps come on when it gets dark." : "It stays like this until you change it."}</p>
     </section>
   );
-}
-function Photo({ blob, close }: { blob: Blob; close(): void }) {
-  const box = useRef<HTMLDialogElement>(null);
-  const [src, setSrc] = useState("");
-  useEffect(() => { box.current?.showModal(); const u = URL.createObjectURL(blob); setSrc(u); return () => URL.revokeObjectURL(u); }, [blob]);
-  return <dialog ref={box} className="lore sheet photo2" aria-label="Your photo" onClose={close} onClick={(e) => e.target === e.currentTarget && box.current?.close()}>{src && <img src={src} alt="Georgie's playground" />}<div className="row2"><button className="b pri" onClick={() => void giveFile(blob, "georgie.jpg")}>Save or share</button><button className="b sec" onClick={() => box.current?.close()}>Done</button></div></dialog>;
 }
