@@ -143,14 +143,15 @@ test("draws: everybody's chance is their share of the tickets, in every style", 
     for (let i = 0; i < N; i += 1) won[play({ ...s, winners: 1 }, d, `s${i}`).winners[0]] += 1;
     assert.ok(Math.abs(won.A / N - 0.6) < 0.05 && Math.abs(won.C / N - 0.1) < 0.035, `${s.style} ${s.knockout} ${JSON.stringify(won)}`);
   }
-  assert.deepEqual([drum(3), drum(100), drum(1001), drum(1002), drum(20_000)], [[10, 3], [14, 4], [14, 4], [16, 5], [24, 6]]);
+  assert.deepEqual([drum(1), drum(100), drum(4368), drum(4369), drum(20_000)], [[16, 5], [16, 5], [16, 5], [24, 5], [24, 5]]);
   // Everybody's numbers: theirs alone, in proportion, and the same for anybody who works them out.
   const d = deal("balls");
   const h = hands(d);
-  assert.deepEqual([...h].map(([n, c]) => [n, c.length]), [["A", 72], ["B", 36], ["C", 12]]);
-  assert.equal(new Set([...h.values()].flat()).size, 120);
+  assert.deepEqual([...h].map(([n, c]) => [n, c.length]), [["A", 2616], ["B", 1308], ["C", 436]]);
+  assert.equal(new Set([...h.values()].flat()).size, 4360);
   assert.deepEqual(hands(deal("balls")), h);
   assert.equal(hits("3-7-10", [10, 3, 1]), 2);
+  for (let i = 0; i < 300; i += 1) for (const x of play({ style: "balls", knockout: false, winners: 3 }, d, `t${i}`).balls!.draws) assert.ok(x.name && x.nums.length === 5 && new Set(x.nums).size === 5, "no go's wasted");
   const three = run({ style: "balls", knockout: false, winners: 3 }, d, "a secret");
   assert.equal(new Set(three.winners).size, 3);
   for (const x of three.balls!.draws) if (x.name) assert.ok(h.get(x.name)!.includes([...x.nums].sort((a, b) => a - b).join("-")));

@@ -217,6 +217,7 @@ export const MANUAL: Entry[] = [
     "Everybody's entries and chance are on show. More entries, better chance, exactly in proportion.",
     "Lock the list and it's dealt. With the balls, everybody holds their own sets of numbers and can see them before anything drops, members or not.",
     "Then it starts for everybody at once. Your numbers light up as the balls come out, and you can see who's still in it.",
+    "Mostly it's five balls out of sixteen, and the last one decides it: when there's one to go, every number left has a name on it. A knockout wheel sends somebody out on every spin, and nobody's called the winner until there's nobody else left.",
     "Afterwards you can see how close everybody's numbers came, and tap Check it now to work the whole thing out again yourself.",
     "Giving away something real? Keep the free word on. Prize draws people can only pay to get into are against the law in many places, and TikTok has rules of its own about giveaways.",
     "Official ones are Brent's. The winner's posted at the campfire."),

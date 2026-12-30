@@ -312,6 +312,20 @@ export const KIT = {
   /** Somebody won. */
   win: [-27, 1.8, (b) => { [[0, 5], [0.12, 7], [0.24, 8], [0.42, 10]].forEach(([t, k]) => { b.hit(t, step(k), MUSICBOX, 0.6); b.tone(t, t > 0.4 ? 0.7 : 0.11, step(k) / 2, hold(0.08, 0.5), 0.26, 0.7); }); }],
 
+  // ---- draws ----
+  /** Somebody's out: two notes going the wrong way, and the slice hitting the floor. */
+  out: [-28, 0.75, (b) => { b.tone(0, 0.15, (u) => 392 - 20 * u, hold(0.06, 0.3), 0.8, 0.7); b.tone(0.15, 0.3, (u) => 277 - 60 * u, hold(0.04, 0.5), 0.8, 0.7); b.hit(0.5, 190, WOOD, 1.1); b.tap(0.5, 1300, 0.8, 0.008); b.hit(0.6, 240, WOOD, 0.35); }],
+  /** A drum full of balls, going round. n is seconds. */
+  clatter: [-33, (n) => n + 0.2, (b, n) => { for (let t = 0; t < n; t += -Math.log(1 - Math.random()) / 30) { const v = Math.min(1, t / 0.35, (n - t) / 0.5) * rnd(0.15, 1) ** 2, f = rnd(1500, 2300); b.ring(t, f, 0.022, v * 0.7); b.ring(t, f * 2.3, 0.012, v * 0.35); b.tap(t, 3600, v * 0.7, 0.003); } b.air(0, n, 620, 0.5, hold(0.15, 0.2), 0.1); }],
+  /** Up the tube it goes. */
+  suck: [-28, 0.6, (b) => { b.air(0, 0.42, (u) => 500 + 2600 * u * u, 1.6, (u) => u ** 1.4 * Math.min(1, (1 - u) * 9), 1.4); b.tone(0, 0.42, (u) => 210 + 620 * u * u, (u) => u * Math.min(1, (1 - u) * 9), 0.5, 0.3); b.tone(0.4, 0.09, (u) => 520 + 560 * u, fade(3), 1.1); b.tap(0.4, 2300, 0.8, 0.006); }],
+  /** Round and down on two brass rails. n is seconds. */
+  rolling: [-32, (n) => n + 0.15, (b, n) => { b.air(0, n, (u) => 900 + 900 * u, 1.3, hold(0.12, 0.08), 0.5, 130); b.tone(0, n, (u) => 180 + 170 * u, hold(0.12, 0.08), 0.16, 0.8); for (let t = 0.05; t < n; t += 0.17 - 0.09 * (t / n)) { b.ring(t, rnd(2500, 2800), 0.05, 0.12); b.tap(t, 3400, 0.22, 0.003); } }],
+  /** Into its cup. n is which one along, so five of them go up like a tune. */
+  cup: [-26, 1.4, (b, n) => { b.hit(0, 1250, WOOD, 0.7); b.tap(0, 3200, 0.8, 0.004); b.hit(0.07, 1300, WOOD, 0.25); b.hit(0.02, step([0, 2, 3, 5, 7, 8][Math.min(5, n)] + 3), MUSICBOX, 0.8); b.hit(0.02, step([0, 2, 3, 5, 7, 8][Math.min(5, n)] + 8), GLASS, 0.2); }],
+  /** Nobody breathing. n is seconds, and it gets quicker. */
+  heartbeat: [-27, (n) => n + 0.4, (b, n) => { let t = 0.05; while (t < n) { for (const [d, v] of [[0, 1], [0.16, 0.7]]) { b.tone(t + d, 0.16, (u) => 62 + 50 * Math.exp(-u * 8), fade(4), 1.8 * v, 0.5); b.air(t + d, 0.05, 300, 0.7, fade(4), 0.9 * v); } t += 0.78 - 0.3 * (t / n); } b.air(0, n, (u) => 1200 + 2400 * u, 3, (u) => u * u, 0.12); }],
+
   // ---- the ones under your thumb ----
   /** A button going down. 0 low, 1 high. */
   pop: [-34, 0.12, (b, n) => { b.tone(0, 0.055, (u) => (330 + 300 * n) * (1 + 1.1 * u), (u) => Math.min(1, u * 12) * (1 - u) ** 1.4, 1); b.tap(0, 2600, 0.3, 0.004); }],
@@ -321,7 +335,7 @@ export const KIT = {
 export type Noise = keyof typeof KIT;
 
 /** What each one is when nobody says. */
-const USUAL: Partial<Record<Noise, number>> = { water: 1.7, bubbles: 1.6, blow: 0.4, wings: 0.8, crackle: 2.2, rocket: 5.6, claps: 2, grow: 1.6, ufo: 4.4, twinkle: 2, ding: 0, count: 0, poof: 2, creak: 0, twang: 0, piano: 0, cuckoo: 0 };
+const USUAL: Partial<Record<Noise, number>> = { water: 1.7, bubbles: 1.6, blow: 0.4, wings: 0.8, crackle: 2.2, rocket: 5.6, claps: 2, grow: 1.6, clatter: 2.4, rolling: 2.1, heartbeat: 3, cup: 0, ufo: 4.4, twinkle: 2, ding: 0, count: 0, poof: 2, creak: 0, twang: 0, piano: 0, cuckoo: 0 };
 /**
  * One of them, at the level it's meant to be. Ears judge a knock by its loudest instant and anything longer by how much of it there
  * is, and they hear treble better than rumble, so this goes by both: the loudest twentieth of a second, and the loudest half.
@@ -362,7 +376,7 @@ export function loop(kind: "stream" | "dust", rate: number): Float32Array<ArrayB
 }
 
 /** The notes that have to stay in tune with each other. The rest are played a hair fast or slow, like anything real. */
-const TUNED = new Set<Noise>(["ding", "twinkle", "bells", "twang", "piano", "cuckoo", "count", "win", "radio", "gramophone", "disco", "arcade", "comet", "shimmer", "grow", "bought", "train"]);
+const TUNED = new Set<Noise>(["ding", "twinkle", "bells", "twang", "piano", "cuckoo", "count", "win", "radio", "gramophone", "disco", "arcade", "comet", "shimmer", "grow", "bought", "train", "cup", "out"]);
 export type Play = { (kind: Noise, n?: number, loud?: number): void; /** Whatever's still going, gone. */ stop(): void };
 /** Plays them. Keeps three goes at each, so the second time costs nothing. */
 export function player(audio: AudioContext, to: AudioNode): Play {

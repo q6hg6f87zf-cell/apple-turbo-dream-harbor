@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { check, hands, shown, tidyEntries, type Deal, type Draw, type Entry, type Result, type Style } from "../lib/home/draws";
+import { ballBeats, check, hands, shown, tidyEntries, type Deal, type Draw, type Entry, type Result, type Style } from "../lib/home/draws";
+import type { BallShow } from "../scene/balls.js";
 import { drawing, getDraw, getDraws, type OneDraw } from "./api";
 import { ago, Face, Icon, Mug, num } from "./bits";
 import { PayWinners } from "./Bonus";
 import type { Engine } from "./engine";
 import { Box, Drop, Lever } from "./fields";
 import { draft } from "./now";
-import { balls, confetti, drawWheel, slices, wake, wheel, type Show } from "./spin";
+import { roughly } from "./rough";
+import { balls, COLOURS, confetti, drawWheel, hear, slices, wake, wheel, type Kind, type Show } from "./spin";
 import { Page } from "./Win";
 
-const STYLES: Record<Style, [string, string]> = { wheel: ["The wheel", "Every name on it, spin for a winner"], hat: ["The hat", "Names go in, one comes out"], balls: ["The balls", "Everybody holds numbers, the balls decide"] };
+const STYLES: Record<Style, [string, string]> = { wheel: ["The wheel", "Every name on it, spin for a winner"], hat: ["The hat", "Names go in, one comes out"], balls: ["The balls", "Five balls out of sixteen, and everybody holds numbers"] };
 const pct = (n: number) => (n >= 0.995 ? "100%" : n < 0.001 ? "<0.1%" : `${(n * 100).toFixed(n < 0.1 ? 1 : 0)}%`);
 type Say = Engine["say"];
+const rough = roughly("balls");
+const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 
 /** Run a draw three ways. Anybody can start one; Brent's official ones end at the campfire. */
 export function Draws({ owner, proven, start, say, go }: { owner: boolean; /** Their TikTok, once it's been proved. */ proven: string; /** Straight to one draw, from a banner. */ start?: string; say: Say; go(p: string): void }) {
@@ -23,7 +27,7 @@ export function Draws({ owner, proven, start, say, go }: { owner: boolean; /** T
   if (open) return <Table key={open} id={open} owner={owner} proven={proven} gifts={list?.gifts ?? []} say={say} go={go} back={() => setOpen("")} open={setOpen} />;
   if (making) return <Make owner={owner} gifts={list?.gifts ?? []} back={() => setMaking(false)} done={(id) => { setMaking(false); setOpen(id); say("Now we need some names, partner.", "nod"); }} />;
   const row = (d: Draw) => { const on = d.result ? !shown(d.result) : Boolean(d.deal); return (
-    <li key={d.id}><button onClick={() => setOpen(d.id)}><Mark s={d.style} /><span className="txt"><b translate="no">{d.title}</b><span>{on ? "Come and watch" : d.result ? <>Won by <span translate="no">{d.result.winners.join(", ")}</span></> : d.prize ? <span translate="no">{d.prize}</span> : "Open"}</span></span>{on ? <em className="onair">On now</em> : d.you === "won" && d.result ? <em className="gold">You won</em> : d.official && <em>Official</em>}</button></li>
+    <li key={d.id}><button onClick={() => { wake(); setOpen(d.id); }}><Mark s={d.style} /><span className="txt"><b translate="no">{d.title}</b><span>{on ? "Come and watch" : d.result ? <>Won by <span translate="no">{d.result.winners.join(", ")}</span></> : d.prize ? <span translate="no">{d.prize}</span> : "Open"}</span></span>{on ? <em className="onair">On now</em> : d.you === "won" && d.result ? <em className="gold">You won</em> : d.official && <em>Official</em>}</button></li>
   ); };
   const live = list?.draws.filter((d) => (d.result ? !shown(d.result) : d.deal)) ?? [];
   const mine = list?.draws.filter((d) => d.mine && !live.includes(d)) ?? [];
@@ -108,6 +112,8 @@ function Table({ id, owner, proven, gifts, say, go, back, open }: { id: string; 
   const [act, setAct] = useState<"" | "on" | "done">("");
   /** The balls out so far, while they're dropping. */
   const [call, setCall] = useState<{ go: number; nums: number[] }>({ go: 0, nums: [] });
+  /** How many spins have landed, on a knockout. */
+  const [landed, setLanded] = useState(0);
   /** This phone's clock against the site's, so everybody sees the same ball at the same moment. */
   const skew = useRef(0);
   const take = useCallback((r: OneDraw | null) => {
@@ -117,6 +123,8 @@ function Table({ id, owner, proven, gifts, say, go, back, open }: { id: string; 
   const load = useCallback(async () => take(await getDraw(id)), [id, take]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { draft.set(`draw-${id}`, text); }, [text, id]);
+  // Wherever they've scrolled to, they shouldn't miss it.
+  useEffect(() => { if (act === "on") document.querySelector(".draws .show")?.scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" }); }, [act]);
   // Quicker once it's locked: that's when people are waiting for it to start.
   const every = !d || d.draw.result ? 0 : d.draw.deal ? 1600 : d.draw.rule ? 6000 : 9000;
   useEffect(() => { if (!every) return; const t = setInterval(() => { if (!document.hidden) void load(); }, every); return () => clearInterval(t); }, [every, load]);
@@ -149,13 +157,17 @@ function Table({ id, owner, proven, gifts, say, go, back, open }: { id: string; 
   /** The balls that came closest to somebody's numbers, over every go. If they won, that's the go they won. */
   const nearest = (name: string) => { const sets = held?.get(name); const goes = res?.balls?.draws; if (!sets || !goes) return undefined; const won = goes.find((x) => x.name === name); if (won) return won.nums; let best = goes[goes.length - 1].nums; let n = -1; for (const g of goes) { const m = Math.max(...sets.map((c) => hitsOf(c, g.nums))); if (m >= n) { n = m; best = g.nums; } } return best; };
   const me = list.find((e) => e.id === d.me);
+  const finished = () => { setAct("done"); if (w.official && w.mine) setTimeout(() => void drawing({ do: "tell", id }), 1500); say(me && res?.winners.includes(me.name) ? "That's you, partner. That's YOU." : w.official ? "Winner's up at the campfire, partner." : "Fair and square, partner.", "cheer"); };
+  /** Won an earlier go of this one, so their numbers are out of it. */
+  const gone = res?.balls?.draws.slice(0, call.go).flatMap((x) => (x.name ? [x.name] : [])) ?? [];
   /** What to mark the numbers against: the balls dropping now, or the ones that decided it. */
   const out = on ? call.nums : me ? nearest(me.name) : undefined;
   return (
     <Page className="draws">
       <button className="b sec backto" onClick={back}><Icon d="M15 5l-7 7 7 7" />All draws</button>
       <header className="dhead"><h3 translate="no">{w.title}</h3>{w.prize && <p className="prize" translate="no">{w.prize}</p>}{w.about && <p translate="no">{w.about}</p>}<p className="fine"><span>Run by</span> <span translate="no">{w.host}</span>{w.official && <>. <span>Official draw</span></>}</p></header>
-      {res && deal ? <Stage key={res.at} draw={w} deal={deal} res={res} live={on} skew={skew.current} onCall={(g, nums) => setCall({ go: g, nums })} onDone={() => { setAct("done"); if (w.official && w.mine) setTimeout(() => void drawing({ do: "tell", id }), 1500); say(me && res.winners.includes(me.name) ? "That's you, partner. That's YOU." : w.official ? "Winner's up at the campfire, partner." : "Fair and square, partner.", "cheer"); }} />
+      {w.style === "balls" && deal && (!res || on) ? <Machine key={deal.at} deal={deal} res={res} skew={skew.current} onCall={(g, nums) => setCall({ go: g, nums })} onDone={finished} />
+        : res && deal ? <Stage key={res.at} draw={w} deal={deal} res={res} live={on} fresh={act === "done"} skew={skew.current} onStep={setLanded} onDone={finished} />
         : <Preview style={w.style} list={list} n={deal?.n} />}
       {deal && !res && <p className="waiton" role="status">{w.mine ? "The list's locked and everybody can see it. Start when you're ready." : "The list's locked. It starts any moment, and you'll see it here as it happens."}</p>}
       {!res && w.mine && (deal
@@ -164,7 +176,9 @@ function Table({ id, owner, proven, gifts, say, go, back, open }: { id: string; 
       {note && <p className="trouble" role="alert">{note}</p>}
       {me ? <Mine e={me} total={total} res={on ? null : res} balls={deal?.n ? held?.get(me.name) : undefined} deal={deal} out={out} on={on} />
         : !w.mine && list.length > 0 && <p className="fine notin">{proven ? "You're not in this one." : "You're not in this one, as far as we can tell. If you sent something in the LIVE, prove your TikTok is yours in the Live app and your entries show up here."}</p>}
-      {on && deal && held && call.nums.length > 0 && <Alive held={held} out={call.nums} list={list} me={me?.name} />}
+      {on && deal && held && call.nums.length > 0 && call.nums.length === deal.k - 1 && <LastBall held={held} deal={deal} out={call.nums} gone={gone} me={me?.name} />}
+      {on && deal && held && call.nums.length > 0 && <Alive held={held} out={call.nums} list={list} me={me?.name} gone={gone} all={deal.k} />}
+      {on && deal && res && w.style === "wheel" && w.knockout && <Standing deal={deal} steps={res.steps} landed={landed} me={me?.name} />}
       {!on && (
         <>
           {!deal && w.rule && <Ways w={w} />}
@@ -238,10 +252,28 @@ function Mine({ e, total, res, balls: sets, deal, out, on }: { e: Entry; total: 
   );
 }
 /** While the balls drop: whose numbers can still come up, and how good their chance is now. */
-function Alive({ held, out, list, me }: { held: Map<string, string[]>; out: number[]; list: Entry[]; me?: string }) {
-  const rows = list.map((e) => [e.name, held.get(e.name)!.filter((c) => hitsOf(c, out) === out.length).length] as const).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
+function Alive({ held, out, list, me, gone, all }: { held: Map<string, string[]>; out: number[]; list: Entry[]; me?: string; gone: string[]; all: number }) {
+  const rows = list.filter((e) => !gone.includes(e.name)).map((e) => [e.name, held.get(e.name)!.filter((c) => hitsOf(c, out) === out.length).length] as const).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
   const sum = rows.reduce((n, [, x]) => n + x, 0);
+  if (out.length >= all) return null;
   return <section className="alive2"><h3>Still in it</h3>{rows.length ? <ul className="ins">{rows.slice(0, 8).map(([n, x]) => <li key={n} className={n === me ? "me" : undefined}><b translate="no">{n}</b><span translate="no">{num(x)}</span><small translate="no">{pct(x / sum)}</small></li>)}</ul> : <p className="soft">Nobody holds these. The balls go back in.</p>}{rows.length > 8 && <p className="fine">{`And ${num(rows.length - 8)} more`}</p>}</section>;
+}
+/** One ball to go. Every number that can still come up has somebody's name on it. */
+function LastBall({ held, deal, out, gone, me }: { held: Map<string, string[]>; deal: Deal; out: number[]; gone: string[]; me?: string }) {
+  const who = useMemo(() => { const m = new Map<number, string>(); for (const [name, sets] of held) if (!gone.includes(name)) for (const c of sets) { const q = split(c); if (q.filter((x) => out.includes(x)).length === out.length) m.set(q.find((x) => !out.includes(x))!, name); } return [...m].sort((a, b) => a[0] - b[0]); }, [held, out.join(), gone.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!who.length || !deal.k) return null;
+  return <section className="lastball"><h3>One ball to go</h3><p>Whichever of these drops, that's who wins.</p><ul>{who.map(([n, name]) => <li key={n} className={name === me ? "me" : undefined}><i style={{ "--k": COLOURS[(n - 1) % COLOURS.length] } as Record<string, string>} translate="no">{n}</i><b translate="no">{name}</b></li>)}</ul></section>;
+}
+/** A knockout, as it goes: everybody, and who's out. Nobody's a winner here until there's only the winners left. */
+function Standing({ deal, steps, landed, me }: { deal: Deal; steps: string[]; landed: number; me?: string }) {
+  const rows = useMemo(() => {
+    const lost = new Map<string, number>();
+    const when = new Map<string, number>();
+    steps.slice(0, landed).forEach((n, i) => { lost.set(n, (lost.get(n) ?? 0) + 1); when.set(n, i); });
+    return deal.entries.map((e) => ({ name: e.name, left: e.tickets - (lost.get(e.name) ?? 0), had: e.tickets, at: when.get(e.name) ?? -1 })).sort((a, b) => Number(b.left > 0) - Number(a.left > 0) || (a.left > 0 ? b.left - a.left : b.at - a.at));
+  }, [deal, steps, landed]);
+  const up = rows.filter((r) => r.left > 0).length;
+  return <section className="standing"><h3>{up === 1 ? "Last one standing" : `${num(up)} still standing`}</h3><ul>{rows.slice(0, 60).map((r) => <li key={r.name} className={`${r.left ? "" : "gone4"}${r.name === me ? " me" : ""}`}><b translate="no">{r.name}</b>{r.left > 0 && r.had > 1 && <small translate="no">{r.left}</small>}{!r.left && <small>Out</small>}</li>)}</ul>{rows.length > 60 && <p className="fine">{`And ${num(rows.length - 60)} more`}</p>}</section>;
 }
 function People({ d, list, total, held, near, go, doing }: { d: OneDraw; list: Entry[]; total: number; held: Map<string, string[]> | null; near(name: string): number[] | undefined; go(p: string): void; doing(b: Record<string, unknown>): Promise<boolean> }) {
   const [find, setFind] = useState("");
@@ -280,46 +312,113 @@ function People({ d, list, total, held, near, go, doing }: { d: OneDraw; list: E
     </>
   );
 }
-function Preview({ style, list, n = 14 }: { style: Style; list: Entry[]; n?: number }) {
+function Preview({ style, list, n = 16 }: { style: Style; list: Entry[]; n?: number }) {
   const c = useRef<HTMLCanvasElement>(null);
   useEffect(() => { if (style === "wheel" && c.current) drawWheel(c.current, list.length ? slices(list) : slices(["", "", "", "", "", ""].map((name) => ({ name, tickets: 1 }))), 0); }, [style, list]);
   return style === "wheel" ? <div className="show"><canvas ref={c} className="wheelc" role="img" aria-label="The wheel" /></div> : <div className="show idle">{style === "hat" ? <img className="hatc" src="/icons/hat.webp" alt="" /> : <i className="ballsc">{(n ? Array.from({ length: Math.min(n, 24) }, (_, i) => i + 1) : [7, 14, 3]).map((x) => <u key={x}>{x}</u>)}</i>}</div>;
 }
-/** The show, then the winner. Anybody opening it afterwards just gets the winner. */
-function Stage({ draw, deal, res, live, skew, onDone, onCall }: { draw: Draw; deal: Deal; res: Result; live: boolean; skew: number; onDone(): void; onCall(go: number, nums: number[]): void }) {
+type Line = [string, string | undefined, Kind];
+/** What's just happened, under the show. A name going past is small and quiet, somebody out is crossed out, and gold's only ever for a winner. */
+const Calls = ({ soon, line }: { soon: number; line: Line }) => <p className={`calls${soon > 0 || !line[2] ? "" : ` is-${line[2]}`}`} role="status">{soon > 0 ? <><span>Starts in</span><b translate="no">{soon}</b></> : line[1] !== undefined ? <><span>{line[0]}</span><b key={`${line[2] === "pass" ? "" : line[0]}${line[2] === "pass" ? "" : line[1]}`} translate="no">{line[1]}</b></> : <b translate={/[a-z]/i.test(line[0]) ? undefined : "no"}>{line[0]}</b>}</p>;
+/** Seconds to go, for everybody at once. */
+function useSoon(res: Result | null, skew: number) {
+  const [soon, setSoon] = useState(0);
+  const starts = res?.starts;
+  useEffect(() => {
+    if (!starts) return;
+    const look = () => { const s = Math.ceil((Date.parse(starts) - Date.now() - skew) / 1000); setSoon(Math.max(0, s)); return s; };
+    if (look() <= 0) return;
+    const t = setInterval(() => { if (look() <= 0) clearInterval(t); }, 200);
+    return () => clearInterval(t);
+  }, [starts, skew]);
+  return soon;
+}
+/** The ball machine. It's rolled out as soon as the list's locked, so it's warm and turning before anybody presses anything. */
+function Machine({ deal, res, skew, onDone, onCall }: { deal: Deal; res: Result | null; skew: number; onDone(): void; onCall(go: number, nums: number[]): void }) {
+  const c = useRef<HTMLCanvasElement>(null);
+  const flat = useRef<HTMLCanvasElement>(null);
+  const [show, setShow] = useState<BallShow | null>(null);
+  const [state, setState] = useState<"" | "ready" | "flat">(() => (calm() ? "flat" : ""));
+  const [far, setFar] = useState(0);
+  const [line, setLine] = useState<Line>(["", undefined, ""]);
+  const soon = useSoon(res, skew);
+  const skip = useRef<() => void>(() => undefined);
+  const tell = useRef({ onDone, onCall });
+  tell.current = { onDone, onCall };
+  useEffect(() => {
+    if (state === "flat") return;
+    let dead = false;
+    let mine: BallShow | null = null;
+    const canvas = c.current!;
+    const lost = (e: Event) => { e.preventDefault(); rough.on(); if (!dead) setState("flat"); };
+    canvas.addEventListener("webglcontextlost", lost);
+    rough.start();
+    void document.fonts?.load?.('800 40px "National Park"').catch(() => undefined);
+    void import("../scene/balls.js").then((m) => m.makeBalls(canvas, { n: deal.n, k: deal.k, easy: rough.is() || (navigator.hardwareConcurrency || 8) < 5, hear, step: (n) => !dead && setFar(n), stop: () => dead })).then((s) => {
+      rough.done();
+      if (!s) return;
+      if (dead) return s.dispose();
+      mine = s;
+      setShow(s);
+      setState("ready");
+    }).catch((e: unknown) => { console.error("[balls]", e); rough.done(); if (!dead) setState("flat"); });
+    return () => { dead = true; rough.done(); canvas.removeEventListener("webglcontextlost", lost); mine?.dispose(); };
+  }, [state === "flat"]); // eslint-disable-line react-hooks/exhaustive-deps
+  const at = res?.at;
+  useEffect(() => {
+    if (!res?.balls || (state !== "flat" && !show)) return;
+    let over = false;
+    const clock = () => (Date.now() + skew - Date.parse(res.starts)) / 1000;
+    const say = (a: string, b?: string) => setLine([a, b, b ? "win" : ""]);
+    const end = () => { if (over) return; over = true; tell.current.onDone(); };
+    const call = (g: number, nums: number[]) => tell.current.onCall(g, nums);
+    if (state === "flat") { const s = balls(flat.current!, deal, res, { clock, onSay: say, onCall: call, onDone: end }); skip.current = s.skip; return () => s.stop(); }
+    show!.play({ draws: res.balls.draws, beats: ballBeats(res.balls.draws, deal.k), clock, onSay: say, onCall: call, onDone: end });
+    skip.current = () => show!.skip();
+    return () => { over = true; };
+    // Once for each result. It can't change.
+  }, [at, show, state === "flat"]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="show machine">
+      {state === "flat" ? <canvas ref={flat} className="ballc" role="img" aria-label={STYLES.balls[0]} /> : <div className={`drum9${state === "ready" ? " lit9" : ""}`}><canvas ref={c} role="img" aria-label={STYLES.balls[0]} />{state === "" && <p role="status"><i style={{ "--far": Math.max(0.06, far) } as Record<string, number>} />Rolling out the machine.</p>}</div>}
+      {res && <Calls soon={soon} line={line} />}
+      {res && <button className="b sec" onClick={() => skip.current()}>Skip to the winner</button>}
+    </div>
+  );
+}
+/** The wheel or the hat, then the winner. Anybody opening it afterwards just gets the winner. */
+function Stage({ draw, deal, res, live, fresh, skew, onDone, onStep }: { draw: Draw; deal: Deal; res: Result; live: boolean; /** They watched it, so it's worth a bit of paper in the air. */ fresh: boolean; skew: number; onDone(): void; onStep(done: number): void }) {
   const c = useRef<HTMLCanvasElement>(null);
   const bang = useRef<HTMLCanvasElement>(null);
   const show = useRef<Show | null>(null);
-  const [line, setLine] = useState<[string, string?]>([""]);
+  const [line, setLine] = useState<Line>(["", undefined, ""]);
   const [slip, setSlip] = useState(-1);
   const [over, setOver] = useState(!live);
-  const [soon, setSoon] = useState(0);
-  const done = useRef(onDone);
-  done.current = onDone;
+  const soon = useSoon(live ? res : null, skew);
+  const tell = useRef({ onDone, onStep });
+  tell.current = { onDone, onStep };
   useEffect(() => {
     if (!live) return;
-    const end = () => { setOver(true); done.current(); };
+    const end = () => { setOver(true); tell.current.onDone(); };
     const clock = () => (Date.now() + skew - Date.parse(res.starts)) / 1000;
-    const count = setInterval(() => { const s = Math.ceil(-clock()); setSoon(Math.max(0, s)); if (s <= 0) clearInterval(count); }, 200);
-    const tell = { clock, onSay: (a: string, b?: string) => setLine([a, b]), onDone: end, onCall };
-    if (draw.style === "wheel") show.current = wheel(c.current!, deal, res, draw.knockout, tell);
-    else if (draw.style === "balls") show.current = balls(c.current!, deal, res, tell);
+    if (draw.style === "wheel") show.current = wheel(c.current!, deal, res, draw.knockout, { clock, onSay: (a, b, k = "") => setLine([a, b, k]), onDone: end, onStep: (n) => tell.current.onStep(n) });
     else {
+      let was = -1;
       const t = setInterval(() => {
         const i = Math.floor((clock() - 1.7) / 3);
         if (i >= res.steps.length) { clearInterval(t); return end(); }
-        if (i >= 0) { setSlip(i); setLine(["Winner", res.steps[i]]); }
+        if (i > was) { was = i; setSlip(i); setLine(["Winner", res.steps[i], "win"]); hear("page"); hear("win"); }
       }, 120);
       show.current = { stop: () => clearInterval(t), skip: () => { clearInterval(t); end(); } };
     }
-    return () => { clearInterval(count); show.current?.stop(); };
+    return () => show.current?.stop();
     // Once. The result can't change.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (over && live && bang.current) return confetti(bang.current); }, [over, live]);
+  useEffect(() => { if (over && fresh && bang.current) return confetti(bang.current); }, [over, fresh]);
   return (
     <div className={`show${over ? " ended" : ""}`}>
-      {!over && (draw.style === "hat" ? <div className={`hatshow${slip >= 0 ? " out" : ""}`}>{slip >= 0 && <b key={slip} className="slip" translate="no">{res.steps[slip]}</b>}<img className="hatc" src="/icons/hat.webp" alt="" /></div> : <canvas ref={c} className={draw.style === "wheel" ? "wheelc" : "ballc"} role="img" aria-label={STYLES[draw.style][0]} />)}
-      {!over && <p className="calls" role="status">{soon > 0 ? <><span>Starts in</span><b translate="no">{soon}</b></> : line[1] ? <><span>{line[0]}</span><b translate="no">{line[1]}</b></> : <b translate={/^[A-Z][a-z]+ .*\./.test(line[0]) ? undefined : "no"}>{line[0]}</b>}</p>}
+      {!over && (draw.style === "hat" ? <div className={`hatshow${slip >= 0 ? " out" : ""}`}>{slip >= 0 && <b key={slip} className="slip" translate="no">{res.steps[slip]}</b>}<img className="hatc" src="/icons/hat.webp" alt="" /></div> : <canvas ref={c} className="wheelc" role="img" aria-label={STYLES[draw.style][0]} />)}
+      {!over && <Calls soon={soon} line={line} />}
       {!over && <button className="b sec" onClick={() => show.current?.skip()}>Skip to the winner</button>}
       {over && <div className="won"><canvas ref={bang} aria-hidden="true" /><span>{res.winners.length > 1 ? "The winners" : "The winner"}</span>{res.winners.map((n) => { const e = deal.entries.find((x) => x.name === n); return <strong key={n} translate="no">{n}{e?.at && !n.includes(`@${e.at}`) && <small>@{e.at}</small>}</strong>; })}{draw.prize && <p translate="no">{draw.prize}</p>}<small>{ago(res.at)}</small>{draw.sentAt && <small>The prize has been sent</small>}</div>}
     </div>
@@ -342,6 +441,7 @@ function Proof({ w }: { w: Draw }) {
         {line(ok.result, "Working it out again gives the same result, in the same order.", "Working it out again gives a different result.")}
       </ul>}
       {b && deal && <><h4>The balls</h4><ol className="proof2">{b.draws.map((x, i) => <li key={i}><span translate="no">{x.nums.join(" ")}</span> <b translate={x.name ? "no" : undefined}>{x.name ?? "Nobody left holds those"}</b></li>)}</ol></>}
+      {b && deal?.v === 2 && <p>Every set of numbers anybody held was as likely as any other. Sets nobody held couldn't come up, so no go was wasted.</p>}
       {res && !b && <p>{w.knockout ? "Each spin knocked out one entry at random. Somebody's gone when their last entry is, so more entries really is a better chance." : w.style === "wheel" ? "Each slice is as wide as that person's share of the entries, and the stop was picked at random before it spun." : "One slip in the hat for every entry, pulled at random."}</p>}
       {res && w.knockout && res.steps.length > 0 && <p className="fine"><span>Out, in order:</span> <span translate="no">{res.steps.slice(-40).join(", ")}</span></p>}
       {deal && deal.again > 0 && <p className="fine">{deal.again === 1 ? "The list was opened up again once before it was drawn." : `The list was opened up again ${deal.again} times before it was drawn.`}</p>}

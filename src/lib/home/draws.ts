@@ -5,7 +5,7 @@ export type Entry = { id?: string; name: string; tickets: number; at?: string; u
 /** How a LIVE fills the list. `min` is coins in one LIVE, 0 for no gift rule; different LIVEs are never added together. `word` gets anybody who says it one entry, for free. `site` leaves out anybody with no account here, for prizes only somebody here could use. */
 export type Rule = { min: number; gift: string; each: boolean; word: string; site?: boolean };
 /** The list, frozen, and for the balls who holds what: `each` combinations an entry, of `k` balls out of `n`. */
-export type Deal = { at: string; entries: Entry[]; seed: string; n: number; k: number; each: number; /** How many times it was opened up again before this. */ again: number };
+export type Deal = { at: string; entries: Entry[]; seed: string; n: number; k: number; each: number; /** How many times it was opened up again before this. */ again: number; /** 2 since the balls only ever land on numbers somebody holds. Without it, the way it was before, so an old draw still checks out. */ v?: 2 };
 export type Result = {
   at: string;
   /** When the show starts, for everybody at once, and how long it runs, in seconds. */
@@ -90,8 +90,8 @@ function pull(pot: Entry[], dice: Dice): string {
   return pot.find((e) => (n -= e.tickets) < 0)!.name;
 }
 const choose = (n: number, k: number) => { let r = 1; for (let i = 0; i < k; i += 1) r = (r * (n - i)) / (i + 1); return Math.round(r); };
-/** The smallest drum with enough combinations that hardly any are left over, so the balls rarely land on numbers nobody holds. */
-export const drum = (tickets: number): [n: number, k: number] => ([[10, 3], [14, 4], [16, 5], [20, 5]] as [number, number][]).find(([n, k]) => { const c = choose(n, k); return c >= tickets && (Math.floor(c / tickets) * tickets) / c >= 0.85; }) ?? [24, 6];
+/** Five balls out of sixteen: 4,368 ways it can go. A really big draw gets twenty-four balls, so there's still a set for every entry. */
+export const drum = (tickets: number): [n: number, k: number] => [tickets <= choose(16, 5) ? 16 : 24, 5];
 /** Who holds which numbers. Worked out from the locked list alone, so anybody can check it. */
 export function combos(entries: Entry[], n: number, k: number, seed: string, each: number): Map<string, string> {
   const all: string[] = [];
@@ -122,7 +122,7 @@ export function lock(style: Style, list: Entry[], seal: string, again = 0, now =
   if (!entries.length) return "empty";
   if (total > MOST_TICKETS) return "many";
   const [n, k] = style === "balls" ? drum(total) : [0, 0];
-  return { at: new Date(now).toISOString(), entries, seed: sha256(`${seal}\n${listed(entries)}`), n, k, each: n ? Math.floor(choose(n, k) / total) : 0, again };
+  return { at: new Date(now).toISOString(), entries, seed: sha256(`${seal}\n${listed(entries)}`), n, k, each: n ? Math.floor(choose(n, k) / total) : 0, again, ...(n && { v: 2 as const }) };
 }
 type How = { style: Style; knockout: boolean; winners: number };
 /** The draw itself. Everything follows from the locked list and the secret, so it comes out the same for anybody who works it out again. */
@@ -134,6 +134,19 @@ export function play(d: How, deal: Deal, secret: string): Pick<Result, "winners"
     const held = combos(entries, deal.n, deal.k, deal.seed, deal.each);
     const draws: { nums: number[]; name: string | null }[] = [];
     const winners: string[] = [];
+    if (deal.v === 2) {
+      // Every set anybody holds is as likely as every other, and a set nobody holds can't come up, so no go is ever wasted.
+      let left = [...held];
+      while (winners.length < want) {
+        const [set, name] = left[dice(left.length)];
+        const nums = set.split("-").map(Number);
+        for (let i = nums.length - 1; i > 0; i -= 1) { const j = dice(i + 1); [nums[i], nums[j]] = [nums[j], nums[i]]; }
+        draws.push({ nums, name });
+        winners.push(name);
+        left = left.filter(([, who]) => who !== name);
+      }
+      return { winners, steps: [], balls: { draws } };
+    }
     while (winners.length < want && draws.length < 400) {
       const drumful = Array.from({ length: deal.n }, (_, i) => i + 1);
       const nums = Array.from({ length: deal.k }, () => drumful.splice(dice(drumful.length), 1)[0]);
@@ -167,14 +180,35 @@ export function play(d: How, deal: Deal, secret: string): Pick<Result, "winners"
 }
 /** Seconds of countdown before the show, so everybody watching has time to look up. */
 export const COUNTDOWN = 8;
-/** The timing of the balls: until the first one, between them, and the pause at the end. A miss goes by quicker than a win. */
-export const BEAT = { first: 2.4, again: 2, gap: 1.25, hold: 2.2, miss: 2.6 };
-export const wheelBeat = (steps: number, knockout: boolean) => { const slow = Math.min(steps, knockout ? 4 : 10); const quick = steps - slow; return { slow, quick, each: quick ? Math.min(0.85, 11 / quick) : 0, spin: knockout ? 3.4 : 5.6, hold: knockout ? 0.9 : 1.4, last: knockout ? 0.9 : 0.6 }; };
+/** One go at the balls, in seconds from when the show starts: when each ball's picked, how long its ride down is, when the winner's named, and when it's over. */
+export type Go = { start: number; picks: number[]; ride: number; named: number; end: number };
+/** The last ball takes its time. When there's a string of winners the later goes move along, and a go nobody won moves quicker still. */
+export function ballBeats(draws: { name: string | null }[], k: number): Go[] {
+  let at = 0;
+  return draws.map(({ name }, g) => {
+    const s = (g === 0 ? (draws.length > 3 ? 0.85 : 1) : draws.length > 7 ? 0.42 : draws.length > 4 ? 0.55 : 0.74) * (name ? 1 : 0.45);
+    const start = at;
+    const lead = start + (g ? 2.2 : 1.6) * s;
+    const picks = Array.from({ length: k }, (_, j) => lead + j * 3.1 * s + (j === k - 1 && k > 1 ? 3.7 * s : 0));
+    const ride = 2.7 * s;
+    const named = picks[k - 1] + ride + 0.3;
+    at = named + (g === draws.length - 1 ? 4.6 : 3.4 * Math.max(0.6, s));
+    return { start, picks, ride, named, end: at };
+  });
+}
+const LAST = [[6.4, 2], [4.8, 1.6], [3.9, 1.4], [3.3, 1.3], [2.8, 1.2], [2.4, 1.1], [2.1, 1]];
+/** The wheel, spin by spin: how long it turns and how long it rests on the name. A knockout ends with whoever's left having it to themselves. */
+export function wheelBeats(steps: number, knockout: boolean): { spins: { spin: number; hold: number }[]; last: number } {
+  if (!knockout) return { spins: Array.from({ length: steps }, (_, i) => ({ spin: i ? 4.6 : 6.2, hold: 2.2 })), last: 0.4 };
+  const rest = steps - LAST.length;
+  const q = rest > 0 ? Math.min(2.8, 20 / rest) : 0;
+  return { spins: Array.from({ length: steps }, (_, i) => { const [spin, hold] = LAST[steps - 1 - i] ?? [q * 0.64, q * 0.36]; return { spin, hold }; }), last: 3.6 };
+}
 export function howLong(d: How, r: Pick<Result, "steps" | "balls">, k: number): number {
-  if (r.balls) return r.balls.draws.reduce((t, x, i) => t + ((i ? BEAT.again : BEAT.first) + (k - 1) * BEAT.gap + BEAT.hold) / (x.name ? 1 : BEAT.miss), 0);
+  if (r.balls) return ballBeats(r.balls.draws, k).at(-1)?.end ?? 0;
   if (d.style === "hat") return 1.7 + r.steps.length * 3;
-  const b = wheelBeat(r.steps.length, d.knockout);
-  return b.quick * b.each + b.slow * (b.spin + b.hold) - b.hold + b.last;
+  const b = wheelBeats(r.steps.length, d.knockout);
+  return b.spins.reduce((t, x) => t + x.spin + x.hold, b.last);
 }
 export function run(d: How, deal: Deal, secret: string, now = Date.now()): Result {
   const got = play(d, deal, secret);
