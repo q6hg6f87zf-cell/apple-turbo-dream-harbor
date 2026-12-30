@@ -21,7 +21,8 @@ import { DRESSED, sample, MADE_UP, madeUpTie, quirksOf } from "./made-up";
 import { type KeptPocket, pretend, rolesOf, STANDING } from "./pretend";
 import { dayOf, readBag, type Act, type Arcade, type Bag, type Facts, type Gave } from "../lib/home/bag";
 import { habitsShown, NO_TALLY, type Tally } from "../lib/home/habits";
-import type { Fire, Mark, Said } from "../lib/home/fire";
+import type { Fire, Nod, Said, Someone } from "../lib/home/fire";
+import type { Mark } from "../lib/home/marks";
 import type { Sticker } from "../lib/home/fire";
 import type { Draw } from "../lib/home/draws";
 import type { OneDraw } from "../lib/home/draws.server";
@@ -148,11 +149,16 @@ export async function getBoard(period: Period, category: Category, signal: Abort
 }
 
 // ---- the campfire ----
-export async function getFire(q: { after?: number; before?: number; around?: number } = {}): Promise<Fire | null> {
-  if (practice) return pretend.fire();
-  const r = await call(`fire?${q.after !== undefined ? `after=${q.after}` : q.before !== undefined ? `before=${q.before}` : q.around !== undefined ? `around=${q.around}` : ""}`);
+export async function getFire(q: { after?: number; before?: number; around?: number; /** Walking up to it, so it says what they missed. */ open?: boolean; writing?: boolean } = {}): Promise<Fire | null> {
+  if (practice) return pretend.fire(q.open);
+  const r = await call(`fire?${q.writing ? "writing=1&" : ""}${q.open ? "open=1&" : ""}${q.after !== undefined ? `after=${q.after}` : q.before !== undefined ? `before=${q.before}` : q.around !== undefined ? `around=${q.around}` : ""}`);
   return r.ok ? (r as unknown as Fire) : null;
 }
+/** Who put what on a message. Null if it couldn't be fetched. */
+export const getFans = async (id: number): Promise<Nod[] | null> => { if (practice) return pretend.fans(id); const r = await call(`fire?fans=${id}`); return r.ok ? (r.fans as Nod[]) : null; };
+/** A whole conversation, from anything said in it. */
+export const getTalk = async (id: number): Promise<{ said: Said[]; folk: Record<string, Someone> } | null> => { if (practice) return pretend.thread(id); const r = await call(`fire?thread=${id}`); return r.ok ? (r as unknown as { said: Said[]; folk: Record<string, Someone> }) : null; };
+export const getHere = async (): Promise<Someone[] | null> => { if (practice) return pretend.fire().here.faces; const r = await call("fire?here=1"); return r.ok ? (r.here as Someone[]) : null; };
 /** Every picture and file that's still up, newest first. */
 export const getShared = async (before?: number): Promise<Said[] | null> => { if (practice) return pretend.fire().said.filter((s) => s.media && s.media.kind !== "voice" && !s.gone && (!before || s.id < before)).reverse(); const r = await call(`fire?shared=1${before ? `&before=${before}` : ""}`); return r.ok ? (r.said as Said[]) : null; };
 export async function findFire(words: string): Promise<Said[]> {
@@ -171,7 +177,7 @@ export async function moreGifs(q: string, page = 1): Promise<{ on: boolean; gifs
   const r = await call(`fire?gifs=1&page=${page}&q=${encodeURIComponent(q)}`);
   return r.ok ? { on: Boolean(r.on), gifs: r.gifs as Gif[] } : { on: false, gifs: [] };
 }
-export type FireAct = { do: "say"; text: string; to: number | null; media?: string; sticker?: string; gif?: Gif } | { do: "wake" | "drop" | "flag"; id: number } | { do: "mark"; id: number; mark: Mark; on: boolean } | { do: "edit"; id: number; text: string } | { do: "pin"; id: number; on: boolean }
+export type FireAct = { do: "say"; text: string; to: number | null; media?: string; sticker?: string; gif?: Gif; /** Made up when Send was pressed, so trying again never says it twice. */ nonce?: string } | { do: "wake" | "drop" | "flag"; id: number } | { do: "mark"; id: number; mark: Mark; on: boolean } | { do: "edit"; id: number; text: string } | { do: "pin"; id: number; on: boolean }
   | { do: "tongue"; id: number } | { do: "poll"; question: string; options: string[]; minutes: number; many: boolean; secret: boolean } | { do: "vote"; id: string; pick: number } | { do: "endpoll" | "unsticker"; id: string } | { do: "sticker"; id: string; name: string } | { do: "back"; back: Backdrop | null | "calendar" };
 export const fire = (body: FireAct): Promise<Reply> => (practice ? pretend.onFire(body) : call("fire", body));
 

@@ -1,4 +1,6 @@
 import { readFits, type Fit } from "./outfits";
+import { readSix, type Mark } from "./marks";
+import { readLines } from "./replies";
 import { readGoal } from "./shop";
 import { isHex, readBackdrop, ICON_STYLES, TINT_PICKS, type Backdrop, type IconStyle } from "./backdrop";
 
@@ -11,8 +13,8 @@ export type Slot = string | Folder;
 export const WIDGETS = ["today", "rank", "next", "fire", "live", "stars", "goal"] as const;
 export type Widget = (typeof WIDGETS)[number];
 export type Layout = { dock: string[]; pages: Slot[][]; widgets: Widget[] };
-export type Settings = { lang: Lang; /** Shout-outs at the campfire. */ cheer: boolean; /** Tyrone may add to their memory. */ remember: boolean; /** Georgie's loose on the Home Screen. */ roam: boolean; /** Other people's Georgies can drop by on it. */ drops: boolean; layout: Layout | null; /** What's behind each of them. Null is how it comes: Tyrone's moon, and at the campfire whatever Brent's put up. */ wallHome: Backdrop | null; wallChat: Backdrop | null; wallFire: Backdrop | null; icons: IconStyle; /** The one colour, when the icons are tinted. */ tint: string; /** Georgie's outfits, by name. */ fits: Fit[]; /** What they're saving up for in the Store, by its id. */ goal: string };
-export const START_SETTINGS: Settings = { lang: "en", cheer: true, remember: true, roam: true, drops: true, layout: null, wallHome: null, wallChat: null, wallFire: null, icons: "now", tint: TINT_PICKS[0], fits: [], goal: "" };
+export type Settings = { lang: Lang; /** Shout-outs at the campfire. */ cheer: boolean; /** Tyrone may add to their memory. */ remember: boolean; /** Georgie's loose on the Home Screen. */ roam: boolean; /** Other people's Georgies can drop by on it. */ drops: boolean; layout: Layout | null; /** What's behind each of them. Null is how it comes: Tyrone's moon, and at the campfire whatever Brent's put up. */ wallHome: Backdrop | null; wallChat: Backdrop | null; wallFire: Backdrop | null; icons: IconStyle; /** The one colour, when the icons are tinted. */ tint: string; /** Georgie's outfits, by name. */ fits: Fit[]; /** What they're saving up for in the Store, by its id. */ goal: string; /** The six reactions that come up first, once they've picked their own. */ six: Mark[]; /** Quick answers they've written themselves. */ lines: string[] };
+export const START_SETTINGS: Settings = { lang: "en", cheer: true, remember: true, roam: true, drops: true, layout: null, wallHome: null, wallChat: null, wallFire: null, icons: "now", tint: TINT_PICKS[0], fits: [], goal: "", six: [], lines: [] };
 export const PER_PAGE = 8;
 export const IN_DOCK = 4;
 export const IN_FOLDER = 4;
@@ -50,5 +52,5 @@ export function readSettings(v: unknown): Settings {
   const s = (v && typeof v === "object" ? v : {}) as Partial<Settings>;
   const raw = JSON.stringify(s.layout ?? null);
   return { lang: s.lang && s.lang in LANGS ? s.lang : "en", cheer: s.cheer !== false, remember: s.remember !== false, roam: s.roam !== false, drops: s.drops !== false, layout: raw.length < 6000 && s.layout && typeof s.layout === "object" ? s.layout : null,
-    wallHome: readBackdrop(s.wallHome), wallChat: readBackdrop(s.wallChat), wallFire: readBackdrop(s.wallFire), icons: ICON_STYLES.find(([k]) => k === s.icons)?.[0] ?? "now", tint: isHex(s.tint) ? s.tint : TINT_PICKS[0], fits: readFits(s.fits), goal: readGoal(s.goal) };
+    wallHome: readBackdrop(s.wallHome), wallChat: readBackdrop(s.wallChat), wallFire: readBackdrop(s.wallFire), icons: ICON_STYLES.find(([k]) => k === s.icons)?.[0] ?? "now", tint: isHex(s.tint) ? s.tint : TINT_PICKS[0], fits: readFits(s.fits), goal: readGoal(s.goal), six: readSix(s.six), lines: readLines(s.lines) };
 }

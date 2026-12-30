@@ -200,6 +200,18 @@ Four games. Moon Run (`scene/run.js`) and Moon Hop (`scene/hop.js`) are 3D and s
 
 The group chat: `src/app/Fire.tsx`, `fire.ts`, `fire.server.ts`. Pages ask "what's changed since N?" every 2.5 seconds while people talk, slower when it's quiet, never in a hidden tab. Every change to a message moves its `rev` up, so edits, marks and removals travel the same way as new words.
 
+**Reactions** (`marks.ts`, `Marks.tsx`). The site keeps the list: Georgie's twelve (`scripts/mark-pics.js` draws them into `public/marks`), Tyrone, emoji, and `c:` keys for critters. The database only checks the shape of a key. Starting a critter off takes having met it (`mayUse`), joining in doesn't. A message holds 20 kinds, 6 from one person. Each message comes with the last three people who reacted (`fans`, usernames) and the reply carries their faces once in `folk`. `?fans=` is the whole list. Order is by who was first, so nothing moves under a thumb.
+
+**Tyrone's own** goes in `squad_say.nod`. He ends an answer with `[[react: fire]]`, from the list in `HIS`. If that's all he sends, his seat is taken down and only the reaction stays. Answering one of the announcements that go out in his name doesn't wake him.
+
+**What fingers do** is one set of listeners on the list (`touches()` in `Talk.tsx`): hold or tap lifts a message (`Lift.tsx`), two taps love it, dragging right answers it. A message is `Line`, memoed, and only drawn again when something in it changes. The lifted one is a copy of what's on the page. While the finger that lifted it is still down nothing can be pressed, but sliding onto something and letting go picks it.
+
+**Quick answers** (`replies.ts`) come from the words alone, on the phone, with no AI. People's own (`settings.lines`) and their six (`settings.six`) are private.
+
+**Coming back.** The first request says `open=1`. `whatTheyMissed()` counts from `fire_seen` (the newest message they'd been given, on any device) and `fire_at`, before either is moved on. Typing travels on the same requests as `writing=1`, so it costs nothing extra.
+
+**Sending.** A message is on the page the moment Send's pressed, and goes off in order. Each has a `nonce`, unique per person, so trying again after a lost answer never says it twice. `?thread=` is one conversation, from anything said in it.
+
 Tyrone answers when his name is anywhere in the message, when somebody replies to him, or while he's still talking with the same person (3 minutes, nobody else in between). He can see pictures: the one they sent, the one they replied to, or the last three that went by if it sounds like that's what they mean (`aboutPicture()`). Grok only reads JPEG and PNG, so a GIF or WebP brings one still frame with it (`squad_media.still`). He's told the last 18 messages and what members' pages show, nothing private. 80 answers a day each, out of the same 1,500 a day for everyone as his own chat.
 
 Links are refused except TikTok, YouTube, Spotify and this site. Writers take down their own, Brent takes down any, and reports land on his desk. Every message is kept.

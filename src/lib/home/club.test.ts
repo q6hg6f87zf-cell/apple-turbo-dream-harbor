@@ -205,7 +205,7 @@ test("the campfire: marks, taking down, reporting, and removed people go quiet",
   await mark(sql, b, m.id, "moon", true);
   await mark(sql, b, m.id, "moon", true);
   let now = await listen(sql, b, { after: first.rev });
-  assert.deepEqual(now.said[0].marks, { moon: [1, true] });
+  assert.deepEqual(now.said[0].marks.moon.slice(0, 2), [1, true]);
   assert.equal(now.here.n, 2);
   assert.equal(await hush(sql, b, m.id), false);
   await report(sql, m.id);

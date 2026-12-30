@@ -25,7 +25,8 @@ import { SOUL_MD } from "../lib/home/soul";
 import type { Happening, Now } from "../lib/home/town.server";
 import { readBackdrop, seasonOn, type Badge } from "../lib/home/backdrop";
 import { homeDay } from "../lib/home/zone";
-import { MARKS, readFire, readPoll, summons, type Fire, type Mark, type Said, type Sticker } from "../lib/home/fire";
+import { readFire, readPoll, summons, type Fire, type Nod, type Said, type Sticker } from "../lib/home/fire";
+import { inOrder, markAt, type Mark } from "../lib/home/marks";
 import { readRing, type Ring, type RingSet } from "../lib/home/rings";
 import { readGoal, readJot, tally, type Goal, type Jot, type Pocket } from "../lib/home/pocket";
 import { welcome } from "../lib/home/hello";
@@ -51,7 +52,7 @@ function remember(id: string, b: Blob) {
   r.onload = () => { let all = [...album().filter(([k]) => k !== id), [id, String(r.result)] as [string, string]].slice(-8); while (all.length) { try { localStorage.setItem(ALBUM, JSON.stringify(all)); return; } catch { all = all.slice(1); } } };
   r.readAsDataURL(b);
 }
-const state: { sets: RingSet[]; names: Map<string, { name: string; bytes: number }>; drop: Drop | null; live: boolean; said: Said[]; next: number; rings: { ring: Ring; blob: Blob; url: string }[]; bits: { id: string; ring: unknown; parts: Uint8Array[] } | null; edits: Record<string, Partial<Ring>>; files: Map<string, string>; stickers: Sticker[]; draws: { draw: Draw; typed: Typed[]; live: Entry[]; secret: string; auto?: number }[]; events: Happening[]; soul: string; skills: string; watch: boolean; stories: Story[]; films: Map<string, string>; opened: number; best: Record<string, number>; met?: boolean; romp?: { at: number; who: string; one: Romped } } = { sets: [{ name: "The first two", about: "The ones that started it. Drawn the week the site went up.", openedAt: "2026-01-02T00:00:00Z", retiredAt: "", place: 0 }, { name: "Winter 2025", about: "Drawn in one long weekend with the power out. They were only ever going to be around for the season.", openedAt: "2025-12-01T00:00:00Z", retiredAt: "2026-03-20T00:00:00Z", place: 1 }], names: new Map(), drop: null, live: false, said: [], next: 100, rings: [], bits: null, edits: {}, files: new Map(), stickers: [], draws: [], events: [], soul: SOUL_MD, skills: SKILLS_MD, watch: false, stories: [], films: new Map(), opened: 0, best: {} };
+const state: { sets: RingSet[]; names: Map<string, { name: string; bytes: number }>; drop: Drop | null; live: boolean; said: Said[]; back?: boolean; next: number; rings: { ring: Ring; blob: Blob; url: string }[]; bits: { id: string; ring: unknown; parts: Uint8Array[] } | null; edits: Record<string, Partial<Ring>>; files: Map<string, string>; stickers: Sticker[]; draws: { draw: Draw; typed: Typed[]; live: Entry[]; secret: string; auto?: number }[]; events: Happening[]; soul: string; skills: string; watch: boolean; stories: Story[]; films: Map<string, string>; opened: number; best: Record<string, number>; met?: boolean; romp?: { at: number; who: string; one: Romped } } = { sets: [{ name: "The first two", about: "The ones that started it. Drawn the week the site went up.", openedAt: "2026-01-02T00:00:00Z", retiredAt: "", place: 0 }, { name: "Winter 2025", about: "Drawn in one long weekend with the power out. They were only ever going to be around for the season.", openedAt: "2025-12-01T00:00:00Z", retiredAt: "2026-03-20T00:00:00Z", place: 1 }], names: new Map(), drop: null, live: false, said: [], next: 100, rings: [], bits: null, edits: {}, files: new Map(), stickers: [], draws: [], events: [], soul: SOUL_MD, skills: SKILLS_MD, watch: false, stories: [], films: new Map(), opened: 0, best: {} };
 /** A practice goal carries its own ticks. */
 export type KeptGoal = Pick<Goal, "id" | "title" | "kind" | "target" | "due" | "finished" | "by"> & { ticks: Record<string, number> };
 export type KeptPocket = { goals: KeptGoal[]; jots: Jot[] };
@@ -66,11 +67,38 @@ const someone = (u: string) => { const d = MADE_UP.find((m) => m.dot.u === u)!.d
 const kept: Copy[] = [];
 const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 const line = (u: string | null, body: string, m: number, more: Partial<Said> = {}): Said => ({ id: (state.next += 1), at: ago(m), body, gone: false, thinking: false, mine: false, from: u ? someone(u) : null, re: null, marks: {}, ...more });
+/** Who's put what on each message, in the practice squad. Everybody's counts and faces come from here. */
+type Put = { u: string; k: Mark; at: number };
+const puts = new Map<number, Put[]>();
+const CROWD = ["juniper", "tuck", "maple_jo", "wren", "bayou"];
+const put = (s: Said, ...l: [u: string, k: Mark][]) => { puts.set(s.id, [...(puts.get(s.id) ?? []), ...l.map(([u, k], i) => ({ u, k, at: Date.parse(s.at) + i }))]); return s; };
+function counted(s: Said): Said {
+  const l = puts.get(s.id) ?? [];
+  const marks: Said["marks"] = {};
+  for (const p of l) { const m = (marks[p.k] ??= [0, false, p.at]); m[0] += 1; if (p.u === "me") m[1] = true; }
+  const kids = state.said.filter((x) => x.re?.id === s.id && !x.gone).length;
+  return { ...s, marks: s.gone ? {} : marks, fans: [...new Set(l.filter((p) => p.u !== "me").map((p) => p.u).reverse())].slice(0, 3), ...(kids && { kids }) };
+}
+const folkOf = (l: Said[]) => Object.fromEntries([...new Set(l.flatMap((s) => s.fans ?? []))].filter((u) => u !== "tyrone").map((u) => [u, someone(u)]));
+/** Somebody who's about to answer what you said, so there's some life in the place. */
+let next: { by: string; to: number; from: number; at: number } | null = null;
+const BACK = ["Ha, love that.", "I was just thinking the same thing.", "You always say it better than me.", "Save me a seat, I'm coming back to this."];
+function stir() {
+  if (!next || Date.now() < next.at) return;
+  const to = state.said.find((s) => s.id === next!.to);
+  if (to && !to.gone) { put(to, [next.by, "heart"], ["tuck", "g:laugh"]); state.said.push(line(next.by, BACK[to.id % BACK.length], 0, { re: { id: to.id, name: to.from?.name ?? "", body: to.body } })); }
+  next = null;
+}
 function room(): Said[] {
   if (!state.said.length) {
-    state.said.push(line("juniper", "Morning everybody. Who's got the coffee on?", 64), line("tuck", "Already on my third cup.", 61, { marks: { laugh: [3, false] } }), line("maple_jo", "Tyrone, is it a two-cup day or a three-cup day?", 58));
-    const q = state.said[2];
-    state.said.push(line(null, "Three, partner. I don't drink it and I can tell. Your spoon's been in the same mug since sunrise, Maple Jo.", 57, { re: { id: q.id, name: "Maple Jo", body: q.body }, marks: { laugh: [4, false], fire: [1, false] } }), line("wren", "Hatched an Aurora Moth last night. I'm never being humble again.", 22, { marks: { wow: [2, false], moon: [2, false] } }), line("bayou", "@wren screenshot or it didn't happen", 20));
+    const you = stage.read();
+    // Something of theirs from last night, so coming back has somebody to come back to.
+    if (you) state.said.push(put(line(null, "First night at the campfire. Save me a seat?", 800, { mine: true, from: { u: you.username, name: you.profile.callName, mini: you.look.mini, ink: you.look.ink, owner: Boolean(you.owner), ...(you.look.bubble && { bubble: you.look.bubble }) } }), ["maple_jo", "heart"], ["bayou", "wave"], ["wren", "g:love"], ["juniper", "heart"]));
+    state.said.push(line("juniper", "Morning everybody. Who's got the coffee on?", 64), put(line("tuck", "Already on my third cup.", 61), ["wren", "laugh"], ["juniper", "laugh"], ["bayou", "coffee"], ["maple_jo", "laugh"]), line("maple_jo", "Tyrone, is it a two-cup day or a three-cup day?", 58));
+    const q = state.said.at(-1)!;
+    put(q, ["tyrone", "coffee"]);
+    const moth = put(line("wren", "Hatched an Aurora Moth last night. I'm never being humble again.", 22), ["tuck", "wow"], ["maple_jo", "c:aurora-moth"], ["juniper", "wow"], ["bayou", "moon"], ["maple_jo", "moon"], ["tyrone", "trophy"]);
+    state.said.push(put(line(null, "Three, partner. I don't drink it and I can tell. Your spoon's been in the same mug since sunrise, Maple Jo.", 57, { re: { id: q.id, name: "Maple Jo", body: q.body } }), ["juniper", "laugh"], ["wren", "laugh"], ["bayou", "laugh"], ["tuck", "g:laugh"], ["maple_jo", "fire"]), moth, line("bayou", "@wren screenshot or it didn't happen", 20, { re: { id: moth.id, name: "Wren", body: moth.body } }), line("tuck", "I've seen it. It glows.", 19, { re: { id: moth.id, name: "Wren", body: moth.body } }));
     state.said.push(line(null, "Wren has a Little Moon. My sensors are still arguing about it.", 18, { event: { kind: "legendary", u: "wren", name: "Wren", what: "Little Moon" } }));
     state.said.push(line("maple_jo", "", 12, { poll: { id: "p1", question: "What are we playing on Friday?", options: [{ text: "Fortnite", votes: 4, mine: false }, { text: "Minecraft", votes: 6, mine: false }, { text: "Cards, like civilised people", votes: 3, mine: false }], voters: 13, many: false, secret: false, endsAt: new Date(Date.now() + 5 * 36e5).toISOString(), over: false } }));
     const k = stage.read();
@@ -143,7 +171,25 @@ export const pretend = {
     const rows = all.map((x, i): BoardRow => ({ key: x.u, name: x.name, value: x.value, rank: all.findIndex((y) => y.value === x.value) + 1, movement: category === "points" ? [2, 0, -1, 1, 0, -2, 0][i % 7] || null : null, me: x.me, u: x.u, mini: x.mini, face: x.face }));
     return { period, category, label: "", people: rows.length, updatedAt: new Date().toISOString(), rows, me: rows.find((r) => r.me) ?? null };
   },
-  fire: (): Fire => ({ ...camp(), pinned: room().find((s) => s.pinned && !s.gone) ?? null, said: room().map((s) => ({ ...s })), rev: Date.now(), here: { n: 4, faces: ["juniper", "wren", "bayou"].map(someone) } }),
+  fire: (open = false): Fire => {
+    room();
+    stir();
+    const said = room().map(counted);
+    const mine = said.find((s) => s.mine && !s.gone && s.fans?.length);
+    const missed = open && !state.back ? { since: said[0].id, n: said.length - 1, calls: [], loved: mine ? [{ id: mine.id, body: mine.body, n: mine.fans!.length + 1, marks: inOrder(mine.marks), fans: mine.fans!.map(someone) }] : [] } : undefined;
+    if (open) state.back = true;
+    return { ...camp(), pinned: said.find((s) => s.pinned && !s.gone) ?? null, said, rev: Date.now(), here: { n: 4, faces: ["juniper", "wren", "bayou"].map(someone) }, folk: folkOf(said), writing: next && Date.now() > next.from ? [someone(next.by)] : [], ...(missed && { missed }) };
+  },
+  fans: (id: number): Nod[] => { const k = stage.read(); return (puts.get(id) ?? []).map((p): Nod => (p.u === "me" ? { u: k?.username ?? "", name: k?.profile.callName ?? "", mini: k?.look.mini, ink: k?.look.ink, mark: p.k, me: true, ...(k?.owner && { owner: true }) } : p.u === "tyrone" ? { u: "tyrone", name: "Tyrone", mark: p.k } : { ...someone(p.u), mark: p.k })).reverse(); },
+  thread: (id: number) => {
+    const all = room();
+    let top = all.find((s) => s.id === id);
+    while (top?.re && all.some((s) => s.id === top!.re!.id)) top = all.find((s) => s.id === top!.re!.id);
+    const ids = new Set(top ? [top.id] : []);
+    for (const s of all) if (s.re && ids.has(s.re.id)) ids.add(s.id);
+    const said = all.filter((s) => ids.has(s.id)).map(counted);
+    return { said, folk: folkOf(said) };
+  },
   async onFire(b: { do: string; id?: number | string; text?: string; to?: number | null; mark?: Mark; on?: boolean; media?: string; sticker?: string; gif?: unknown; name?: string; pick?: number; [k: string]: unknown }): Promise<Reply> {
     const k = stage.read();
     if (!k) return { ok: false, error: "guest" };
@@ -159,7 +205,10 @@ export const pretend = {
       const me = { u: k.username, name: k.profile.callName, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, ink: k.look.ink, owner: Boolean(k.owner), ...(k.look.bubble && { bubble: k.look.bubble }), ...(rolesOf(k.username)[0] && { role: rolesOf(k.username)[0] }) };
       const s = line(null, body, 0, { mine: true, from: me, re: re ? { id: re.id, name: re.from?.name ?? "Tyrone", body: re.body } : null, ...(b.media && { media: { id: b.media, kind: b.media.startsWith("voice") ? "voice" as const : b.media.startsWith("file") ? "file" as const : b.media.startsWith("clip") ? "video" as const : "photo" as const, w: 0, h: 0, seconds: 0, ...state.names.get(b.media) } }), ...(st && { sticker: { id: st.id, media: st.media, name: st.name } }), ...(gif && { gif }) });
       all.push(s);
-      return { ok: true, id: s.id, woke: Boolean(body) && summons(body, { toTyrone: Boolean(re && !re.from), talking: Boolean(last && !last.from) }) };
+      const talking = Boolean(last && !last.from && !last.event && !re);
+      const his = Boolean(re && !re.from && !re.event);
+      if (!summons(body, { toTyrone: his, talking }) && !next) next = { by: CROWD[s.id % CROWD.length], to: s.id, from: Date.now() + 2600, at: Date.now() + 7600 };
+      return { ok: true, id: s.id, woke: Boolean(body) && summons(body, { toTyrone: his, talking }) };
     }
     if (b.do === "back") { stage.write({ ...k, camp: b.back === "calendar" ? undefined : { back: readBackdrop(b.back) } }); return { ok: true }; }
     if (b.do === "poll") {
@@ -187,13 +236,8 @@ export const pretend = {
       await wait(1600);
       Object.assign(s, { thinking: false, body: aboutPicture(at) ? "I can see there's a picture there, partner, but my eyes aren't plugged in on the practice porch. On the real site I'll take a proper look and tell you what I think." : answers(at.body) });
     }
-    if (b.do === "drop") Object.assign(at, { gone: true, body: "", marks: {} });
-    if (b.do === "mark" && MARKS.includes(b.mark!)) {
-      const [n, mine] = at.marks[b.mark!] ?? [0, false];
-      const next = n + (b.on === mine ? 0 : b.on ? 1 : -1);
-      if (next > 0) at.marks[b.mark!] = [next, Boolean(b.on)];
-      else delete at.marks[b.mark!];
-    }
+    if (b.do === "drop") Object.assign(at, { gone: true, body: "" });
+    if (b.do === "mark" && markAt(b.mark)) { const l = (puts.get(at.id) ?? []).filter((p) => !(p.u === "me" && p.k === b.mark)); puts.set(at.id, b.on === false ? l : [...l, { u: "me", k: b.mark!, at: Date.now() }]); }
     return { ok: true };
   },
   /** Goals and notes live with the practice account, so they're there after a reload. */

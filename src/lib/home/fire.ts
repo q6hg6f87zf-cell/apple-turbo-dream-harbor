@@ -1,10 +1,9 @@
 import type { Backdrop, Badge } from "./backdrop";
 import type { Gif } from "./gifs";
+import type { Mark, Tally } from "./marks";
 import type { Ink, Mini } from "./shape";
 
 /** The campfire's shapes and rules, shared by the page and the server. */
-export const MARKS = ["heart", "laugh", "moon", "fire", "wow"] as const;
-export type Mark = (typeof MARKS)[number];
 export type Someone = { u: string; name: string; mini: Mini; face?: string };
 export type Said = {
   id: number;
@@ -16,7 +15,11 @@ export type Said = {
   /** Null is Tyrone. */
   from: (Someone & { ink: Ink; owner: boolean; /** The colour they talk in, and the role that counts most. */ bubble?: string; role?: Badge }) | null;
   re: { id: number; name: string; body: string } | null;
-  marks: Partial<Record<Mark, [count: number, mine: boolean]>>;
+  marks: Tally;
+  /** The last few people who put one on it, newest first, by username. The page knows them from `folk`. */
+  fans?: string[];
+  /** How many answers it's had. */
+  kids?: number;
   edited?: boolean;
   pinned?: boolean;
   media?: { id: string; kind: "photo" | "voice" | "file" | "video"; w: number; h: number; seconds: number; name?: string; bytes?: number };
@@ -31,8 +34,14 @@ export type Said = {
 export type Poll = { id: string; question: string; options: { text: string; votes: number; mine: boolean }[]; voters: number; many: boolean; secret: boolean; endsAt: string; over: boolean };
 export type Cheer = { kind: "club" | "lives" | "streak" | "critters" | "legendary" | "birthday" | "event" | "soon" | "draw" | "poll" | "welcome" | "episode"; u?: string; name?: string; n?: number; what?: string; more?: string; /** The newcomer's Georgie, as he looked walking in. */ mini?: Mini };
 export type Sticker = { id: string; media: string; name: string; by: string; mine: boolean };
-export type Fire = { /** What Brent's put up behind it, or what the calendar has. Null is just the fire. */ back: Backdrop | null; auto: boolean; pinned: Said | null; said: Said[]; rev: number; here: { n: number; faces: Someone[] } };
+export type Fire = { /** What Brent's put up behind it, or what the calendar has. Null is just the fire. */ back: Backdrop | null; auto: boolean; pinned: Said | null; said: Said[]; rev: number; here: { n: number; faces: Someone[] }; /** Everybody whose reaction is showing. */ folk: Record<string, Someone>; /** Who's typing this second. */ writing: Someone[]; missed?: Missed };
+/** What went on since they last had it open. Only sent when they come back to it. */
+export type Missed = { /** The newest one they'd been given before. */ since: number; n: number; /** Messages that say their name, or answer them. */ calls: number[]; /** Things they said that people reacted to. */ loved: { id: number; body: string; n: number; marks: Mark[]; fans: Someone[] }[] };
+/** One person and what they put on it. `u` is "tyrone" when it's him. */
+export type Nod = Omit<Someone, "mini"> & { mark: Mark; mini?: Mini; ink?: Ink; me?: boolean; role?: Badge; owner?: boolean };
 export const MOST_SAID = 800;
+/** Someone's typing for this long after their phone last said so. */
+export const WRITING_S = 7;
 
 // eslint-disable-next-line no-control-regex
 const HIDDEN = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069]/g;
@@ -45,6 +54,8 @@ export function readFire(v: unknown): string {
   for (const m of s.matchAll(LINK)) if (!FINE.test(m[1])) return "";
   return s;
 }
+/** Two or three emoji and nothing else, so they can be shown big. */
+export const lone = (s: string) => s.length < 40 && /^(?:(?:\p{RI}{2}|\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}]?\uFE0F?(?:\u200D\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}]?\uFE0F?)*)\s*){1,3}$/u.test(s);
 const plain = (v: unknown, n: number) => (typeof v === "string" ? [...v.replace(HIDDEN, " ").replace(/\s+/g, " ").trim()].slice(0, n).join("") : "");
 export const POLL_TIMES = [5, 15, 60, 360, 1440, 4320, 10_080];
 export function readPoll(v: Record<string, unknown>) {

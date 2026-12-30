@@ -139,7 +139,7 @@ export function splitNotes(all: string): { said: string; notes: Jot[]; /** Goals
   const acts: { kind: string; text: string }[] = [];
   // Grok sometimes puts the heading's own name on a note instead of the short one.
   const tidied = all.replace(/\[\[\s*(?:(likes (?:and|&) dislikes|dislikes)|(shared lore|squad lore|inside joke)|(basics|memory|just us|just between us|personal|note to self))\s*:/gi, (_, l, o) => (l ? "[[likes:" : o ? "[[lore:" : "[[us:"));
-  const said = tidied.replace(/\[\[\s*(remember|us|private|likes?|dislikes|lore|campfire|change|forget|goal|note|done|library|picture|repaint|film|refilm)\s*:\s*([^\]]{2,3200})\]\]/gi, (_, k: string, n: string) => {
+  const said = tidied.replace(/\[\[\s*(remember|us|private|likes?|dislikes|lore|campfire|change|forget|goal|note|done|library|picture|repaint|film|refilm|react)\s*:\s*([^\]]{2,3200})\]\]/gi, (_, k: string, n: string) => {
     const kind = k.toLowerCase();
     const text = n.trim();
     if (kind === "picture" || kind === "repaint") { fire ??= readFire(kind === "picture" ? "new" : "change", text); return ""; }

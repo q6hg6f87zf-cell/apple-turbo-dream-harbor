@@ -22,6 +22,7 @@ import { diaryBrief } from "./diary.server";
 import { companyBrief } from "./romp.server";
 import { carries, knows } from "./manual";
 import { readPurse } from "./purse.server";
+import { HIS } from "./marks";
 import type { Sql } from "@/lib/db";
 import { readPulse } from "@/lib/squad/store";
 import { aboutLives, coachBrief } from "./coach";
@@ -70,6 +71,8 @@ HOW LONG TO GO ON. This comes before anything your soul or your skills say about
 
 TRANSLATING. When they ask for something in another language, give the translation by itself first, natural, the way a person there would say it. Add one short line only if it matters: how to say it, or that it's formal or cheeky. Translate what's there, whatever language the rest of the chat is in.`;
 const CAMPFIRE = `Plain text only, no headings, no bold, no lists. You're at the campfire, the site's group chat, and everybody can read this. Each line somebody says starts with their name and a colon; never start yours that way. Answer the last person who spoke to you, by name now and then. One to three short sentences unless they truly ask for more. It's a group: let people talk to each other, don't try to have the last word, never take sides in an argument, and calm things down if they get heated. If somebody asks you to translate something, give the translation and nothing else: the message they replied to, or the last one in another language if they didn't say which.`;
+/** He can put a reaction on what somebody said, the same as everybody else there. */
+const REACT_FIRE = `REACTING. Everybody here can put a small picture on somebody's message, and so can you, on the one you're answering. When it earns one, finish with one line on its own, exactly like [[react: fire]]. They never see the line, only the reaction. Pick from: ${HIS.join(", ")}. About one answer in three, when you mean it: good news, a good joke, something kind. When all they've said is thanks, good night, or something that needs no answer, you can send only that line and no words at all.`;
 const NOT = "Leave out health, money, religion, politics, anything about sex, and anything that could embarrass them, unless they asked you to remember it. Never store passwords, or numbers from cards or IDs.";
 /** How he keeps memory.md: when to write, where it goes, and when to change or let go of something. */
 const REMEMBER = `KEEPING THEIR MEMORY. If they told you something that will still matter in a month, or something on the page is no longer true, finish your answer with one line for each, on its own line, exactly like these. They never see these lines.
@@ -100,7 +103,7 @@ export async function brief(sql: Sql, me: Account, said: string, where: "chat" |
   // At the campfire he only gets the lines they've marked as fine to say out loud. The rest isn't in the room with him.
   const kept = alone ? (isBlank(memory) ? "" : memory) : openHalf(memory);
   // What's the same for everybody comes first, so xAI only has to read it once. See `nest`.
-  return [soul, house(look.web || look.x), alone ? CHAT : CAMPFIRE, GIF_NOTE, left && PICTURE_NOTE, reels && FILM_NOTE, alone && DOC_NOTE, !alone && NO_PICTURES, me.settings.remember ? (alone ? REMEMBER : REMEMBER_FIRE) : alone ? NO_NOTES : "", TONGUE[me.settings.lang], alone && me.owner && LIBRARY_NOTE, lookNote(look), left && leftNote(left), reels && filmsLeft(reels), wall && boardBrief(wall.board, wall, wall.stuck), kept && `WHAT YOU REMEMBER ABOUT ${me.profile.callName.toUpperCase()} (${alone ? "their memory.md, written by the two of you" : "only what's fine to say here"})\n${kept}`, birthdayNote(me, today), knows(said), libraryBrief(library, said, where), known, lives, pockets, purse && carries(purse.bag, purse.stats, me.look.pet), gifts, over, quirks].filter(Boolean).join("\n\n");
+  return [soul, house(look.web || look.x), alone ? CHAT : CAMPFIRE, GIF_NOTE, left && PICTURE_NOTE, reels && FILM_NOTE, alone && DOC_NOTE, !alone && NO_PICTURES, !alone && REACT_FIRE, me.settings.remember ? (alone ? REMEMBER : REMEMBER_FIRE) : alone ? NO_NOTES : "", TONGUE[me.settings.lang], alone && me.owner && LIBRARY_NOTE, lookNote(look), left && leftNote(left), reels && filmsLeft(reels), wall && boardBrief(wall.board, wall, wall.stuck), kept && `WHAT YOU REMEMBER ABOUT ${me.profile.callName.toUpperCase()} (${alone ? "their memory.md, written by the two of you" : "only what's fine to say here"})\n${kept}`, birthdayNote(me, today), knows(said), libraryBrief(library, said, where), known, lives, pockets, purse && carries(purse.bag, purse.stats, me.look.pet), gifts, over, quirks].filter(Boolean).join("\n\n");
 }
 /**
  * He's sent his own earlier lines along with every message, and he'll stand by them, even when the page they came from has changed since.

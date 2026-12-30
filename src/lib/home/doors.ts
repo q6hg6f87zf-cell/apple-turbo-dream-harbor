@@ -47,9 +47,9 @@ export function offers(half: string, most = 5): Door[] {
   return DOORS.filter((x) => rank(x) < 99).sort((a, b) => Number(rank(a) > 0) - Number(rank(b) > 0)).slice(0, most);
 }
 const LINES = {
-  en: { one: "mentioned you at the campfire", all: "is calling everybody to the campfire" },
-  es: { one: "te mencionó en la fogata", all: "llama a todo el mundo a la fogata" },
-  fr: { one: "a parlé de toi au feu de camp", all: "appelle tout le monde au feu de camp" },
+  en: { one: "mentioned you at the campfire", all: "is calling everybody to the campfire", re: "answered you at the campfire" },
+  es: { one: "te mencionó en la fogata", all: "llama a todo el mundo a la fogata", re: "te respondió en la fogata" },
+  fr: { one: "a parlé de toi au feu de camp", all: "appelle tout le monde au feu de camp", re: "t'a répondu au feu de camp" },
 };
 /** What a phone says. The words are theirs, cut short. */
-export const callWords = (name: string, body: string, lang: string, all: boolean) => ({ title: `${name} ${(LINES[lang as keyof typeof LINES] ?? LINES.en)[all ? "all" : "one"]}`, body: [...body.replace(/\s+/g, " ").trim()].slice(0, 140).join("") });
+export const callWords = (name: string, body: string, lang: string, how: "one" | "all" | "re") => ({ title: `${name} ${(LINES[lang as keyof typeof LINES] ?? LINES.en)[how]}`, body: [...body.replace(/\s+/g, " ").trim()].slice(0, 140).join("") });

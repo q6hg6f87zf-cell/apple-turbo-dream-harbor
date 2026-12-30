@@ -59,6 +59,8 @@ import { WorldMap } from "./World";
 
 /** Where you are: the home screen, an app, or somebody's page ("@jess"). It's also what's in the address bar. */
 type Place = "home" | App | `@${string}`;
+/** Before their bag's arrived. The very same one each time, so nothing's drawn again for it. */
+const NO_CRITTERS: Record<string, number> = {};
 const readPlace = (h: string): Place | null => (/^@[a-z0-9_]{3,20}$/.test(h) ? (h as Place) : h === "home" || h in APPS ? (h as Place) : MOVED[h] ?? null);
 const here = (): Place => readPlace(location.hash.slice(1)) ?? "home";
 /** How many pages deep we are, kept in the browser's own history so Back always knows. */
@@ -377,7 +379,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     switch (p as App) {
       case "world": return <WorldMap home={home} still={still} live={isLive} say={say} go={go} refresh={refresh} />;
       case "tyrone": return <Chat flat={!moonAt.current.chat} onWallpaper={() => setLooks("chat")} owner={home.owner} mini={home.look.mini} critters={stats.critters} still={still} memory={<Memory home={home} refresh={refresh} say={say} go={go} />} name={name} act={trick} mumble={mumble} go={go} first={asked} onFirst={() => setAsked("")} />;
-      case "fire": return <Fire still={still} back={wallFire} spot={home.spot} lang={home.settings.lang} onCamp={setCamp} onWallpaper={() => setLooks("fire")} fresh={camped} owner={home.owner} me={home.username} go={(p) => (p in APPS ? launch(p as App) : go(p))} art={art} live={isLive} say={say} onSeen={sawFire} />;
+      case "fire": return <Fire bubble={home.look.bubble} six={home.settings.six} lines={home.settings.lines} met={purse?.bag.critters ?? NO_CRITTERS} onPrefs={async (p) => { const r = await change({ settings: p }); if (r.ok) await refresh(); return r.ok; }} still={still} back={wallFire} spot={home.spot} lang={home.settings.lang} onCamp={setCamp} onWallpaper={() => setLooks("fire")} fresh={camped} owner={home.owner} me={home.username} go={(p) => (p in APPS ? launch(p as App) : go(p))} art={art} live={isLive} say={say} onSeen={sawFire} />;
       case "you": return styling && openPurse ? <StylePage look={look} name={name} username={home.username} face={look.show === "photo" ? home.face : undefined} stats={stats} onSaved={refresh} say={say} go={go} /> : <You home={home} refresh={refresh} say={say} go={go} live={isLive} />;
       case "calendar": return <Calendar owner={home.owner} say={say} go={go} />;
       case "stars": return <Stars home={home} refresh={refresh} say={say} ask={tyrone} />;

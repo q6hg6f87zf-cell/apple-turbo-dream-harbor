@@ -1,18 +1,24 @@
 import type { Sql } from "@/lib/db";
 import { faceFor, type Account } from "./accounts.server";
-import { readFire, readPoll, summons, type Cheer, type Fire, type Mark, type Poll, type Said, type Sticker } from "./fire";
+import { readFire, readPoll, summons, WRITING_S, type Cheer, type Fire, type Missed, type Nod, type Poll, type Said, type Someone, type Sticker } from "./fire";
 import { gifTitle, pullGif, readGif } from "./gifs";
 import { welcome } from "./hello";
 import { pullLooked } from "./look";
 import { fireBack, readWorn, WORN } from "./roles.server";
+import { markAt, mayUse, MOST_EACH, MOST_KINDS, type Mark, type Tally } from "./marks";
+import { readPurse } from "./purse.server";
 import { readLook, readProfile, type Turn } from "./shape";
 
 /** The campfire: one room where every member talks, and Tyrone joins in when somebody says his name. */
-type Row = { roles: unknown; gif: unknown; id: string; rev: string; at: string; body: string; gone: boolean; thinking: boolean; mine: boolean; username: string | null; owner: boolean | null; profile: unknown; page: unknown; face: string | null; re: string | null; re_body: string | null; re_name: string | null; re_gone: boolean | null; marks: Record<string, [number, boolean]> | null; edited: boolean; pinned: boolean; event: Cheer | null; media: Said["media"] | null; sticker: Said["sticker"] | null; poll: Poll | null };
+type Row = { roles: unknown; gif: unknown; id: string; rev: string; at: string; body: string; gone: boolean; thinking: boolean; mine: boolean; username: string | null; owner: boolean | null; profile: unknown; page: unknown; face: string | null; re: string | null; re_body: string | null; re_name: string | null; re_gone: boolean | null; marks: Tally | null; fans: string[] | null; kids: number; edited: boolean; pinned: boolean; event: Cheer | null; media: Said["media"] | null; sticker: Said["sticker"] | null; poll: Poll | null };
+/** Everything on a message: what people put there, and Tyrone's own. */
+const ON = "select km.mark, km.account_id, km.at from squad_say_mark km join squad_account ka on ka.id = km.account_id and not ka.banned where km.say_id = s.id union all select s.nod, null::uuid, s.at where s.nod is not null";
 const SELECT = `select s.id::text, s.rev::text, s.at::text, s.body, s.gone, (s.thinking and s.at > now() - interval '110 seconds') as thinking, coalesce(s.account_id = $1, false) as mine,
     a.username, a.is_owner as owner, a.profile, a.page, ${WORN} as roles, (select f.stamp from squad_face f where f.account_id = a.id) as face,
     r.id::text as re, left(r.body, 140) as re_body, r.gone as re_gone, case when r.account_id is null and r.id is not null then 'Tyrone' else ra.profile ->> 'callName' end as re_name,
-    (select jsonb_object_agg(m.mark, jsonb_build_array(m.n, m.me)) from (select mark, count(*) as n, bool_or(account_id = $1) as me from squad_say_mark where say_id = s.id group by mark) m) as marks,
+    (select jsonb_object_agg(m.mark, jsonb_build_array(m.n, m.me, m.o)) from (select k.mark, count(*) as n, coalesce(bool_or(k.account_id = $1), false) as me, (extract(epoch from min(k.at)) * 1000000)::bigint as o from (${ON}) k group by k.mark) m) as marks,
+    (select jsonb_agg(f.u) from (select coalesce(fa.username, 'tyrone') as u from (${ON}) k left join squad_account fa on fa.id = k.account_id where k.account_id is distinct from $1 group by 1 order by max(k.at) desc limit 3) f) as fans,
+    (select count(*)::int from squad_say c left join squad_account ca on ca.id = c.account_id where c.reply_to = s.id and not c.gone and not c.thinking and (ca.id is null or not ca.banned)) as kids,
     s.edited, s.pinned_at is not null as pinned, s.event, s.gif,
     (select jsonb_build_object('id', x.id, 'kind', case when x.name <> '' or x.mime not like 'image/%' and x.mime not in ('audio/webm', 'audio/mp4', 'audio/ogg', 'video/mp4') then 'file' when x.mime like 'video/%' then 'video' when x.mime like 'audio/%' then 'voice' else 'photo' end, 'name', x.name, 'bytes', greatest(x.bytes, octet_length(x.body)), 'w', x.w, 'h', x.h, 'seconds', x.seconds) from squad_media x where x.id = s.media_id) as media,
     (select jsonb_build_object('id', k.id, 'media', k.media_id, 'name', k.name) from squad_sticker k where k.id = s.sticker_id and not k.gone) as sticker,
@@ -32,43 +38,107 @@ const said = (r: Row): Said => {
     ...(mine.from.length && { places: mine.from }),
     ...(r.edited && !r.gone && { edited: true }), ...(r.pinned && !r.gone && { pinned: true }), ...(r.event && { event: r.event }),
     ...(!r.gone && r.media && { media: r.media }), ...(!r.gone && r.sticker && { sticker: r.sticker }), ...(!r.gone && r.poll && { poll: r.poll }), ...(!r.gone && readGif(r.gif) && { gif: readGif(r.gif)! }),
-    marks: (r.gone ? {} : (r.marks ?? {})) as Said["marks"],
+    marks: r.gone ? {} : (r.marks ?? {}), ...(!r.gone && r.fans?.length && { fans: r.fans }), ...(r.kids && { kids: Number(r.kids) }),
   };
 };
-/** `after` is the last `rev` they've seen; none means the latest page. `before` reads further back. */
-export async function listen(sql: Sql, me: Account, { after = null, before = null, around = null }: { after?: number | null; before?: number | null; around?: number | null } = {}): Promise<Fire> {
+type Who = { username: string; profile: unknown; page: unknown; face: string | null };
+const WHO = "a.username, a.profile, a.page, (select f.stamp from squad_face f where f.account_id = a.id) as face";
+const someone = (h: Who): Someone => { const look = readLook(h.page); return { u: h.username, name: readProfile(h.profile).callName, mini: look.mini, face: faceFor(look, h.face) }; };
+/** The faces that go beside the reactions, once each however many messages they're on. */
+async function folkOn(sql: Sql, all: Said[]): Promise<Record<string, Someone>> {
+  const us = [...new Set(all.flatMap((s) => s.fans ?? []))].filter((u) => u !== "tyrone");
+  return us.length ? Object.fromEntries((await sql.query<Who>(`select ${WHO} from squad_account a where a.username = any($1::text[]) and not a.banned`, [us])).map((h) => [h.username, someone(h)])) : {};
+}
+/** How far back it's worth adding up what somebody missed. */
+const FAR = 5000;
+/** What's gone on since they were last here: how much was said, what was said to them, and who liked what they'd said. */
+async function whatTheyMissed(sql: Sql, me: Account): Promise<Missed | undefined> {
+  const was = (await sql.query<{ seen: string | null; at: string | null }>("select fire_seen::text as seen, fire_at::text as at from squad_account where id = $1", [me.id]))[0];
+  if (!was?.seen || !was.at) return undefined;
+  const since = Number(was.seen);
+  const [said, loved] = await Promise.all([
+    sql.query<{ id: string; call: boolean }>(`select s.id::text, coalesce(r.account_id = $1, false) or (position($3 in lower(s.body)) > 0 and s.body ~* $4) as call
+      from squad_say s left join squad_account a on a.id = s.account_id left join squad_say r on r.id = s.reply_to
+      where s.id > $2::bigint and s.id > (select coalesce(max(id), 0) - ${FAR} from squad_say) and s.account_id is distinct from $1 and not s.gone and not s.thinking and (a.id is null or not a.banned) order by s.id`,
+      [me.id, since, `@${me.username}`, `(^|[^a-z0-9@._-])@${me.username}($|[^a-z0-9_])`]),
+    sql.query<{ id: string; body: string; n: unknown; marks: string[]; fans: string[] }>(`select s.id::text, left(s.body, 90) as body, count(distinct k.account_id) as n, array_agg(k.mark order by k.at desc) as marks, array_agg(a.username order by k.at desc) as fans
+      from squad_say_mark k join squad_say s on s.id = k.say_id join squad_account a on a.id = k.account_id
+      where k.at > $2::timestamptz and s.account_id = $1 and k.account_id <> $1 and not s.gone and not a.banned group by s.id order by count(distinct k.account_id) desc, s.id desc limit 3`, [me.id, was.at]),
+  ]);
+  const us = [...new Set(loved.flatMap((l) => l.fans))];
+  const folk = us.length ? new Map((await sql.query<Who>(`select ${WHO} from squad_account a where a.username = any($1::text[])`, [us.slice(0, 40)])).map((h) => [h.username, someone(h)])) : new Map<string, Someone>();
+  return { since, n: said.length, calls: said.filter((s) => s.call).map((s) => Number(s.id)).slice(-20), loved: loved.map((l) => ({ id: Number(l.id), body: l.body, n: Number(l.n), marks: [...new Set(l.marks)].filter(markAt).slice(0, 4), fans: [...new Set(l.fans)].flatMap((u) => folk.get(u) ?? []).slice(0, 3) })) };
+}
+/** `after` is the last `rev` they've seen; none means the latest page. `before` reads further back. `open` is them walking up to it, and `writing` that they're typing. */
+export async function listen(sql: Sql, me: Account, { after = null, before = null, around = null, open = false, writing = false }: { after?: number | null; before?: number | null; around?: number | null; open?: boolean; writing?: boolean } = {}): Promise<Fire> {
+  // Before anything's marked as seen.
+  const missed = open && before === null && around === null ? await whatTheyMissed(sql, me) : undefined;
   const rows = around !== null
     ? await sql.query<Row>(`${SELECT} and s.id between $2::bigint - 25 and $2::bigint + 25 order by s.id`, [me.id, around])
     : after !== null
     // A little overlap, so one that was still being written when they last looked isn't missed. The page sorts it out by id.
     ? await sql.query<Row>(`${SELECT} and s.rev > $2 - 12 order by s.rev desc limit 150`, [me.id, after])
     : await sql.query<Row>(`${SELECT} and ($2::bigint is null or s.id < $2::bigint) order by s.id desc limit 50`, [me.id, before]);
-  if (before === null) await sql.query("update squad_account set fire_at = now() where id = $1 and (fire_at is null or fire_at < now() - interval '15 seconds')", [me.id]);
-  const here = before === null ? await sql.query<{ username: string; profile: unknown; page: unknown; face: string | null; n: unknown }>(
-    `select a.username, a.profile, a.page, (select f.stamp from squad_face f where f.account_id = a.id) as face, count(*) over () as n from squad_account a where a.fire_at > now() - interval '50 seconds' and not a.banned and a.id <> $1 order by a.fire_at desc limit 8`, [me.id]) : [];
+  const newest = around === null && before === null ? Math.max(0, ...rows.map((r) => Number(r.id))) : 0;
+  if (before === null) await sql.query(
+    `update squad_account set fire_at = now(), fire_seen = greatest(coalesce(fire_seen, 0), $2::bigint), writing_at = case when $3 then now() end
+     where id = $1 and (fire_at is null or fire_at < now() - interval '15 seconds' or coalesce(fire_seen, 0) < $2::bigint or $3 or writing_at is not null)`, [me.id, newest, writing]);
+  const here = before === null ? await sql.query<Who & { n: unknown; writing: boolean | null }>(
+    `select ${WHO}, count(*) over () as n, a.writing_at > now() - interval '${WRITING_S} seconds' as writing from squad_account a where a.fire_at > now() - interval '50 seconds' and not a.banned and a.id <> $1 order by (a.writing_at > now() - interval '${WRITING_S} seconds') desc nulls last, a.fire_at desc limit 8`, [me.id]) : [];
   const pin = before === null ? (await sql.query<Row>(`${SELECT} and s.pinned_at is not null and not s.gone order by s.pinned_at desc limit 1`, [me.id]))[0] : undefined;
+  const all = rows.map(said).sort((a, b) => a.id - b.id);
   return {
     ...(await fireBack(sql)),
     pinned: pin ? said(pin) : null,
-    said: rows.map(said).sort((a, b) => a.id - b.id),
+    said: all,
     rev: Math.max(after ?? 0, ...rows.map((r) => Number(r.rev))),
-    here: { n: Number(here[0]?.n ?? 0) + 1, faces: here.map((h) => { const look = readLook(h.page); return { u: h.username, name: readProfile(h.profile).callName, mini: look.mini, face: faceFor(look, h.face) }; }) },
+    here: { n: Number(here[0]?.n ?? 0) + 1, faces: here.map(someone) },
+    folk: await folkOn(sql, all),
+    writing: here.filter((h) => h.writing).slice(0, 4).map(someone),
+    ...(missed && { missed }),
   };
 }
+/** Everybody at the fire this minute. */
+export async function whosHere(sql: Sql, me: Account): Promise<Someone[]> {
+  return (await sql.query<Who>(`select ${WHO} from squad_account a where a.fire_at > now() - interval '50 seconds' and not a.banned and a.id <> $1 order by a.fire_at desc limit 80`, [me.id])).map(someone);
+}
+/** Who put what on a message, newest first. */
+export async function fans(sql: Sql, me: Account, id: number): Promise<Nod[]> {
+  const rows = await sql.query<Partial<Who> & { mark: string; me: boolean; owner: boolean | null; roles: unknown }>(
+    `select k.mark, coalesce(k.account_id = $1, false) as me, a.is_owner as owner, ${WHO}, ${WORN} as roles from squad_say s cross join lateral (${ON}) k left join squad_account a on a.id = k.account_id where s.id = $2 and not s.gone order by k.at desc limit 300`, [me.id, id]);
+  return rows.filter((r) => markAt(r.mark)).map((r): Nod => {
+    if (!r.username) return { u: "tyrone", name: "Tyrone", mark: r.mark };
+    return { ...someone(r as Who), mark: r.mark, ink: readLook(r.page).ink, ...(r.me && { me: true }), ...(r.owner && { owner: true }), ...(readWorn(r.roles)[0] && { role: readWorn(r.roles)[0] }) };
+  });
+}
+/** One conversation: the message that started it, and every answer to it, and every answer to those. */
+export async function thread(sql: Sql, me: Account, id: number): Promise<{ said: Said[]; folk: Record<string, Someone> }> {
+  const top = Number((await sql.query<{ id: string }>(`with recursive up as (select id, reply_to, 0 as n from squad_say where id = $1 union all select p.id, p.reply_to, up.n + 1 from squad_say p join up on p.id = up.reply_to where up.n < 40) select id::text from up order by n desc limit 1`, [id]))[0]?.id ?? 0);
+  if (!top) return { said: [], folk: {} };
+  const rows = await sql.query<Row>(`with recursive down as (select id, 0 as n from squad_say where id = $2::bigint union all select c.id, down.n + 1 from squad_say c join down on c.reply_to = down.id where down.n < 40) ${SELECT} and s.id in (select id from down) order by s.id limit 200`, [me.id, top]);
+  const all = rows.map(said);
+  return { said: all, folk: await folkOn(sql, all) };
+}
 /** Adds a message. `woke` is true when Tyrone should answer it. */
-export async function speak(sql: Sql, me: Account, raw: unknown, to: unknown, more: { media?: string | null; sticker?: string | null; gif?: unknown } = {}): Promise<{ id: number; woke: boolean } | null> {
+export async function speak(sql: Sql, me: Account, raw: unknown, to: unknown, more: { media?: string | null; sticker?: string | null; gif?: unknown; /** Made up by the page when Send was pressed. */ nonce?: string | null } = {}): Promise<{ id: number; woke: boolean; /** Whose message it answers, if it's somebody else's. */ answers?: string; /** It was already said, and the reply got lost on the way. */ again?: boolean } | null> {
   const body = readFire(raw);
+
   const media = more.media ? ((await sql.query<{ id: string }>("select id from squad_media where id = $1 and account_id = $2", [more.media, me.id]))[0]?.id ?? null) : null;
   const sticker = more.sticker ? ((await sql.query<{ id: string }>("update squad_sticker set used = used + 1 where id = $1 and not gone returning id", [more.sticker]))[0]?.id ?? null) : null;
   const gif = media || sticker ? null : readGif(more.gif);
   if (!body && !(typeof raw === "string" && !raw.trim() && (media || sticker || gif))) return null;
-  const re = typeof to === "number" && Number.isInteger(to) ? (await sql.query<{ id: string; tyrone: boolean }>("select id::text, account_id is null as tyrone from squad_say where id = $1 and not gone", [to]))[0] : undefined;
+  // An announcement goes out in his name, but congratulating somebody under one isn't talking to him.
+  const re = typeof to === "number" && Number.isInteger(to) ? (await sql.query<{ id: string; tyrone: boolean; who: string | null }>("select id::text, account_id is null and event is null as tyrone, account_id::text as who from squad_say where id = $1 and not gone", [to]))[0] : undefined;
+  const twin = more.nonce ? (await sql.query<{ id: string }>("select id::text from squad_say where account_id = $1 and nonce = $2", [me.id, more.nonce]))[0] : undefined;
+  if (twin) return { id: Number(twin.id), woke: Boolean(body) && summons(body, { toTyrone: Boolean(re?.tyrone) }), again: true };
   // He keeps listening to whoever he just answered, as long as nobody else has spoken since.
   const last = (await sql.query<{ tyrone: boolean; to: string | null; fresh: boolean }>(
     "select s.account_id is null as tyrone, (select q.account_id::text from squad_say q where q.id = s.answers) as to, s.at > now() - interval '3 minutes' as fresh from squad_say s where not s.gone order by s.id desc limit 1"))[0];
   const talking = Boolean(last?.tyrone && last.fresh && last.to === me.id && !re);
-  const row = (await sql.query<{ id: string }>("insert into squad_say (account_id, body, reply_to, media_id, sticker_id, gif) values ($1, $2, $3, $4, $5, $6::jsonb) returning id::text", [me.id, body, re ? Number(re.id) : null, media, sticker, gif && JSON.stringify(gif)]))[0];
-  return { id: Number(row.id), woke: Boolean(body) && summons(body, { toTyrone: Boolean(re?.tyrone), talking }) };
+  const row = (await sql.query<{ id: string }>("insert into squad_say (account_id, body, reply_to, media_id, sticker_id, gif, nonce) values ($1, $2, $3, $4, $5, $6::jsonb, $7) on conflict (account_id, nonce) where nonce is not null do nothing returning id::text", [me.id, body, re ? Number(re.id) : null, media, sticker, gif && JSON.stringify(gif), more.nonce ?? null]))[0];
+  // The same one, sent twice at once. The other one's got it.
+  if (!row) return speak(sql, me, raw, to, more);
+  return { id: Number(row.id), woke: Boolean(body) && summons(body, { toTyrone: Boolean(re?.tyrone), talking }), ...(re?.who && re.who !== me.id && { answers: re.who }) };
 }
 type Heard = { name: string; tyrone: boolean; body: string };
 export type Seen = { id: string; name: string };
@@ -111,15 +181,28 @@ export function hear(before: Heard[], asker: string, asked: string): Turn[] {
   }
   return out[0]?.who === "tyrone" ? out.slice(1) : out;
 }
-export async function settle(sql: Sql, id: number, body: string) {
+/** What he said goes in the seat he was saved. `nod` is what he's put on the message he's answering, and sometimes that's all he does. */
+export async function settle(sql: Sql, id: number, body: string, nod: Mark | null = null) {
   const { text, gif } = pullGif(body);
+  if (nod) await sql.query("update squad_say set nod = $2, rev = nextval('squad_say_rev') where id = (select answers from squad_say where id = $1) and not gone", [id, nod]);
   await sql.query("update squad_say set body = $2, gif = $3::jsonb, thinking = false, gone = ($2 = '' and $3::jsonb is null), rev = nextval('squad_say_rev') where id = $1", [id, text.slice(0, 4000), gif && JSON.stringify(gif)]);
 }
-export async function mark(sql: Sql, me: Account, id: number, m: Mark, on: boolean) {
-  const did = on
-    ? await sql.query("insert into squad_say_mark (say_id, account_id, mark) select id, $2, $3 from squad_say where id = $1 and not gone on conflict do nothing returning say_id", [id, me.id, m])
-    : await sql.query("delete from squad_say_mark where say_id = $1 and account_id = $2 and mark = $3 returning say_id", [id, me.id, m]);
+/** Puts one on, or takes it off. False if it isn't theirs to use, or there's no more room on it. */
+export async function mark(sql: Sql, me: Account, id: number, m: Mark, on: boolean): Promise<boolean> {
+  if (!markAt(m)) return false;
+  if (!on) {
+    if ((await sql.query("delete from squad_say_mark where say_id = $1 and account_id = $2 and mark = $3 returning say_id", [id, me.id, m])).length) await sql.query("update squad_say set rev = nextval('squad_say_rev') where id = $1", [id]);
+    return true;
+  }
+  const has = (await sql.query<{ mark: string; mine: boolean }>("select mark, bool_or(account_id = $2) as mine from squad_say_mark where say_id = $1 group by mark", [id, me.id]));
+  const there = has.some((h) => h.mark === m);
+  if (has.some((h) => h.mark === m && h.mine)) return true;
+  // Somebody else's critter is fine to agree with. Starting one off takes having met it.
+  if (!there && (has.length >= MOST_KINDS || (m.startsWith("c:") && !mayUse(m, (await readPurse(sql, me)).bag.critters, me.owner)))) return false;
+  if (has.filter((h) => h.mine).length >= MOST_EACH) return false;
+  const did = await sql.query("insert into squad_say_mark (say_id, account_id, mark) select id, $2, $3 from squad_say where id = $1 and not gone on conflict do nothing returning say_id", [id, me.id, m]);
   if (did.length) await sql.query("update squad_say set rev = nextval('squad_say_rev') where id = $1", [id]);
+  return did.length > 0;
 }
 /** The writer or Brent. Tyrone's own lines are Brent's to take down, or whoever asked him. */
 export async function hush(sql: Sql, me: Account, id: number) {

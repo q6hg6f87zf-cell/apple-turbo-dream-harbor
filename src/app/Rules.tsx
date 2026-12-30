@@ -36,6 +36,9 @@ export function Rules() {
           <li>Your bulletin board: the notes, photos, drawings and everything else on it, and the stickers people leave. The whole squad can see it. A photo you take down goes back to being private.</li>
           <li>Your wallpapers and icon style. A photo you use as a wallpaper is only ever shown to you, and it's off the site as soon as you take it down. The stars over your town are worked out from the town, region or country you gave, and nobody else is told which.</li>
           <li>Any roles Brent gives you, and the colour of your campfire messages. Everybody can see those.</li>
+          <li>What you react to at the campfire. Everybody there can see who reacted, and that you're writing while you type.</li>
+          <li>The last campfire message you were shown, so it opens where you left off. Nobody else can see how far you've read.</li>
+          <li>Quick answers you write yourself, and the six reactions you like best. Only you see those.</li>
           <li>Goals and notes you put under his chat. Nobody but you and Tyrone sees them.</li>
           <li>What happens in the public chat of a TikTok LIVE that the site is watching: names, TikTok handles, comments, likes, shares, follows, and each gift with its price and time. A small copy of the picture each of them has on TikTok is kept too, and only members see it.</li>
           <li>Draws you run or are in: your name or handle, how many entries you had, and which numbers. The squad can see those, because that's how anybody can check a draw was fair.</li>

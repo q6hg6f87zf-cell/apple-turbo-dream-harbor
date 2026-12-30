@@ -2,11 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
 import { allow } from "@/lib/home/accounts.server";
 import { callOver } from "@/lib/home/calls.server";
-import { MARKS } from "@/lib/home/fire";
+import { hisMark, markAt } from "@/lib/home/marks";
 import { inBackground } from "@/lib/live/ear.server";
 import { splitNotes } from "@/lib/home/docs";
 import { jotDown } from "@/lib/home/docs.server";
-import { amend, dropSticker, endPoll, hear, hush, listen, mark, newPoll, newSticker, pin, report, search, seat, settle, shared, speak, stickers, vote } from "@/lib/home/fire.server";
+import { amend, dropSticker, endPoll, fans, hear, hush, listen, mark, newPoll, newSticker, pin, report, search, seat, settle, shared, speak, stickers, thread, vote, whosHere } from "@/lib/home/fire.server";
 import { klipy, klipyOn } from "@/lib/home/gifs.server";
 import { spent } from "@/lib/home/images.server";
 import { eyesOn } from "@/lib/home/media.server";
@@ -36,16 +36,21 @@ export const Route = createFileRoute("/api/home/fire")({
         }
         if (q.has("shared")) return json({ said: await shared(sql, me, num(q.get("before"))) });
         if (q.get("find")) return json({ said: await search(sql, me, String(q.get("find"))) });
-        return json(await listen(sql, me, { after: num(q.get("after")), before: num(q.get("before")), around: num(q.get("around")) }));
+        if (q.has("here")) return json({ here: await whosHere(sql, me) });
+        if (q.has("fans")) return json({ fans: await fans(sql, me, num(q.get("fans")) ?? 0) });
+        if (q.has("thread")) return json(await thread(sql, me, num(q.get("thread")) ?? 0));
+        return json(await listen(sql, me, { after: num(q.get("after")), before: num(q.get("before")), around: num(q.get("around")), open: q.has("open"), writing: q.has("writing") }));
       }),
       POST: members("fire", async ({ sql, me, body }) => {
         const at = id(body.id);
         if (body.do === "say") {
           if (!me.owner && (!(await allow(sql, `fire:${me.id}`, 15, 1)) || !(await allow(sql, `fire-day:${me.id}`, 600, 1440)))) return json({ error: "slow down" }, 429);
-          const r = await speak(sql, me, body.text, body.to, { media: uuid(body.media), sticker: uuid(body.sticker), gif: body.gif });
-          // Anybody they called over with an @. It never holds up the message.
-          if (r && typeof body.text === "string" && body.text.includes("@")) void inBackground(callOver(sql, me, body.text));
-          return r ? json({ ok: true, ...r }) : json({ error: "text" }, 422);
+          const r = await speak(sql, me, body.text, body.to, { media: uuid(body.media), sticker: uuid(body.sticker), gif: body.gif, nonce: uuid(body.nonce) });
+          if (!r) return json({ error: "text" }, 422);
+          // Anybody they called over with an @, and whoever they answered. It never holds up the message.
+          const words = typeof body.text === "string" ? body.text : "";
+          if (!r.again && (r.answers || words.includes("@"))) void inBackground(callOver(sql, me, words, fetch, r.answers));
+          return json({ ok: true, id: r.id, woke: r.woke });
         }
         if (body.do === "poll") {
           if (!(await allow(sql, `poll:${me.id}`, 10, 1440))) return json({ error: "slow down" }, 429);
@@ -73,6 +78,7 @@ export const Route = createFileRoute("/api/home/fire")({
           if (!s) return json({ ok: true });
           let words = "";
           let places = "";
+          let nod: string | null = null;
           try {
             if (!process.env.XAI_API_KEY?.trim()) throw new Error("no key");
             if ((!me.owner && !(await allow(sql, `fire-tyrone:${me.id}`, 80, 1440))) || !(await allow(sql, "talk:everyone", EVERYONE_PER_DAY, 1440))) words = "That's plenty out of me for one day, partner. I'll be here tomorrow.";
@@ -89,7 +95,8 @@ export const Route = createFileRoute("/api/home/fire")({
               await spent(sql, me.id, found.used.size ? "look" : "campfire", ticks);
               await looked(sql, me, found.used).catch(() => undefined);
               if (found.used.size) places = lookedLine(found.from);
-              const { said, notes } = splitNotes(words);
+              const { said, notes, acts } = splitNotes(words);
+              nod = hisMark(acts.find((a) => a.kind === "react")?.text);
               words = pullLooked(said).said;
               if (me.settings.remember) await jotDown(sql, me.id, notes, "fire");
             }
@@ -97,7 +104,8 @@ export const Route = createFileRoute("/api/home/fire")({
             console.error("[fire]", error instanceof Error ? error.message : "failed");
           }
           const line = words.trim().replace(/^Tyrone:\s*/i, "");
-          await settle(sql, s.id, line ? line.slice(0, 4000 - places.length) + places : AWAY);
+          // Sometimes a reaction says it all.
+          await settle(sql, s.id, line ? line.slice(0, 4000 - places.length) + places : nod ? "" : AWAY, nod);
           return json({ ok: true });
         }
         if (body.do === "tongue") {
@@ -105,10 +113,10 @@ export const Route = createFileRoute("/api/home/fire")({
           return r.ok ? json(r) : json({ error: r.error }, r.error === "slow down" ? 429 : r.error === "nobody" ? 404 : 503);
         }
         if (body.do === "mark") {
-          const m = MARKS.find((x) => x === body.mark);
+          const m = markAt(body.mark);
           if (!m) return json({ error: "nothing to do" }, 400);
-          await mark(sql, me, at, m, body.on !== false);
-          return json({ ok: true });
+          if (!me.owner && !(await allow(sql, `mark:${me.id}`, 90, 1))) return json({ error: "slow down" }, 429);
+          return (await mark(sql, me, at, m.k, body.on !== false)) ? json({ ok: true }) : json({ error: "full" }, 409);
         }
         if (body.do === "drop") return (await hush(sql, me, at)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
         if (body.do === "flag") {

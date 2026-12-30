@@ -67,7 +67,7 @@ test("somebody who's called over hears about it, unless they're sat there. Only 
   await pg.query("update squad_account set fire_at = now() where username = 'jess'");
   assert.deepEqual(await callOver(sql, await moose(), "we're going to @draws, @everybody", send), ["kat_y"], "Jess can already see it");
   await saveSettings(sql, await kat(), { lang: "es" });
-  assert.deepEqual(callWords("Brent", "come  to\n@draws", "es", true), { title: "Brent llama a todo el mundo a la fogata", body: "come to @draws" });
-  assert.equal([...callWords("Brent", "x".repeat(400), "en", false).body].length, 140);
+  assert.deepEqual(callWords("Brent", "come  to\n@draws", "es", "all"), { title: "Brent llama a todo el mundo a la fogata", body: "come to @draws" });
+  assert.equal([...callWords("Brent", "x".repeat(400), "en", "re").body].length, 140);
   void jess;
 });
