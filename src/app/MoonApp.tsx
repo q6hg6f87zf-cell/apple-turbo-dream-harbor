@@ -35,6 +35,8 @@ import { tr, useLanguage } from "./lang";
 import { Live } from "./Live";
 import { Memory } from "./Memory";
 import { Present, PresentWaiting } from "./Bonus";
+import { FanUp } from "./Fan";
+import { fanOwed } from "../lib/home/fan";
 import { useNow } from "./now";
 import { chirp, PARTIES, Party } from "./Party";
 import { listenForHim } from "./chirps";
@@ -319,6 +321,12 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   };
   useEffect(() => { if (!party) return; const t = setTimeout(() => setParty(""), 7000); return () => clearTimeout(t); }, [party]);
 
+  // Going up a level is a big deal, so it gets the screen to itself, once whatever Brent's left them has been opened.
+  const [fanUp, setFanUp] = useState<number[] | null>(null);
+  const [fanLater, setFanLater] = useState(false);
+  const climbed = useMemo(() => fanOwed(purse?.facts.fan), [purse]);
+  useEffect(() => { if (climbed.length && !fanUp && !fanLater && !gift && !waits && place === "home" && !edit && !picking && !pouring && !looks) setFanUp(climbed); }, [climbed, fanUp, fanLater, gift, waits, place, edit, picking, pouring, looks]);
+
   // Georgie's on the step. Said once a trip, and only on the home screen.
   const back = left?.home ? purse!.bag.trip!.back : 0;
   const hailed = useRef(0);
@@ -400,7 +408,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       case "memory": return <Memory home={home} refresh={refresh} say={say} go={go} />;
       case "draws": return <Draws key={toDraw} start={toDraw} owner={home.owner} proven={home.proven} say={say} go={go} />;
       case "settings": return <Settings go={go} onWallpaper={() => setLooks("home")} home={home} widgets={placed.widgets} setWidgets={setWidgets} resetHome={() => void keepLayout(START_LAYOUT)} still={still} pause={pause} refresh={refresh} say={say} />;
-      case "live": return <Live pulse={pulse} home={home} eggs={left?.live ?? 0} claim={async () => { if (await act({ do: "live" })) say("Attendance noted, partner. In egg form."); }} say={say} go={go} ask={tyrone} />;
+      case "live": return <Live pulse={pulse} home={home} eggs={left?.live ?? 0} claim={async () => { if (await act({ do: "live" })) say("Attendance noted, partner. In egg form."); }} fan={purse?.facts.fan} up={() => setFanUp(climbed.length ? climbed : null)} say={say} go={go} ask={tyrone} />;
       case "board": return <Standings pulse={pulse} standing={home.standing} name={name} go={go} bag={purse?.bag} act={act} />;
       case "help": return <Help from={stuckIn} dots={answers} say={say} go={go} seen={() => setRead((n) => n + 1)} />;
       case "stories": return <Stories owner={home.owner} say={say} />;
@@ -424,7 +432,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p === "arcade") return <Arcade purse={openPurse} mini={look.mini} onBag={bag} go={go} />;
     return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} onSaved={refresh} say={say} still={still} pour={() => setPouring(true)} diary={() => setBook(true)} penned={penned} fits={home.settings.fits} home={() => go("home")} back={depth() > 1 ? () => history.back() : undefined} help={() => setAsk(spotIn("mini"))} />;
   };
-  const badge = (a: App): string => (a === "garden" ? (left?.garden ? "new" : "") : a === "play" ? (town?.door?.length && !met ? String(town.door.length) : left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "board" && left?.goals ? String(left.goals) : a === "mini" && (left?.home || penned) ? "new" : a === "folks" && town && town.friends.asks + town.friends.lit.length ? String(town.friends.asks + town.friends.lit.length) : a === "letters" ? (town?.letters ? (town.letters > 99 ? "99+" : String(town.letters)) : Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : "") : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
+  const badge = (a: App): string => (a === "garden" ? (left?.garden ? "new" : "") : a === "play" ? (town?.door?.length && !met ? String(town.door.length) : left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left && left.live + left.fan ? String(left.live + left.fan) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "board" && left?.goals ? String(left.goals) : a === "mini" && (left?.home || penned) ? "new" : a === "folks" && town && town.friends.asks + town.friends.lit.length ? String(town.friends.asks + town.friends.lit.length) : a === "letters" ? (town?.letters ? (town.letters > 99 ? "99+" : String(town.letters)) : Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : "") : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
   const yard = useYard(Boolean(openPurse && home.settings.roam), home.owner);
   const opened = place !== "home";
   // What Georgie would point at, if he's loose out there.
@@ -467,7 +475,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       </main>
       <div id="shelf" data-icons={icons} style={{ "--tint": tint } as CSSProperties} />
       {openPurse && home.settings.roam && <Roam mini={look.mini} bag={openPurse.bag} hidden={opened || pouring || habit || book} edit={edit} still={still} live={isLive} calls={calls} act={act} pour={() => setPouring(true)} trips={() => go("mini")} home={() => go("mini")} yard={yard} />}
-      {openPurse && <Runs mini={look.mini} u={home.username} owner={home.owner} yard={yard} front={!opened && !edit && !picking && !pouring && !habit && !book && !looks && !shelf && !ask && !gift} roam={home.settings.roam} drops={home.settings.drops} still={still} stuck={openPurse.bag.trip ? "trip" : glowOf(openPurse.bag.fuel, Date.now()) <= 0 ? "dust" : ""} say={say} paid={() => void load()} goHome={() => go("home")} />}
+      {openPurse && <Runs mini={look.mini} u={home.username} owner={home.owner} yard={yard} front={!opened && !edit && !picking && !pouring && !habit && !book && !looks && !shelf && !ask && !gift && !fanUp} roam={home.settings.roam} drops={home.settings.drops} still={still} stuck={openPurse.bag.trip ? "trip" : glowOf(openPurse.bag.fuel, Date.now()) <= 0 ? "dust" : ""} say={say} paid={() => void load()} goHome={() => go("home")} />}
       {book && <DiaryBook mini={look.mini} name={name} still={still} read={() => setPenned(false)} close={() => setBook(false)} />}
       {habit && openPurse && <FreshHabit bag={openPurse.bag} mini={look.mini} act={act} still={still} close={() => setHabit(false)} />}
       {pouring && openPurse && <Pour mini={look.mini} bag={openPurse.bag} act={act} still={still} close={() => setPouring(false)} earn={() => { setClubTab("more"); go("club"); }} />}
@@ -483,6 +491,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       {ask && <HelpHere spot={ask} close={() => setAsk("")} tell={(app) => { setAsk(""); setStuckIn(app); go("help"); }} tyrone={(q) => { setAsk(""); tyrone(q); }} />}
       {gift ? <Present key={gift.id} gift={gift} open={() => { setUnwrapped((u) => [...u, gift.id]); void openGift(gift.id, false).then(load); }} thank={() => { void openGift(gift.id, true); say("Told him, partner. He'll like that.", "nod"); }} close={() => { if (!unwrapped.includes(gift.id)) setLater(true); setGift(null); }} hatch={() => { setClubTab("more"); go("club"); }} />
         : waits && (place !== "home" || later) && !pouring && place !== "arcade" && <PresentWaiting open={() => setGift(waits)} />}
+      {fanUp && purse?.facts.fan && !gift && <FanUp levels={fanUp} per={purse.facts.fan.per} collect={async () => { const g = await act({ do: "fan" }); await load(); return Boolean(g?.fans); }} close={() => { setFanLater(true); setFanUp(null); }} />}
       {toast && <div className="toast" key={toast.id} role="status"><img src="/icons/tyrone.webp" alt="" /><b>{toast.line}</b></div>}
       {looks && <Looks at={looks} close={() => setLooks("")} settings={home.settings} look={look} owner={home.owner} name={name} stats={stats} spot={home.spot} still={still} art={face} refresh={refresh} toStore={(use) => openStore("backdrop", use)} go={go} camp={camp} campChanged={() => setCamped((n) => n + 1)} />}
       {shelf && openPurse && <StoreSheet {...till(openPurse)} at={shelf.slot} use={shelf.use} close={() => setShelf(null)} onHelp={() => { setShelf(null); setAsk("store.try"); }} />}

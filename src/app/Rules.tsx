@@ -40,7 +40,7 @@ export function Rules() {
           <li>The last campfire message you were shown, so it opens where you left off. Nobody else can see how far you've read.</li>
           <li>Quick answers you write yourself, and the six reactions you like best. Only you see those.</li>
           <li>Goals and notes you put under his chat. Nobody but you and Tyrone sees them.</li>
-          <li>What happens in the public chat of a TikTok LIVE that the site is watching: names, TikTok handles, comments, likes, shares, follows, and each gift with its price and time. A small copy of the picture each of them has on TikTok is kept too, and only members see it.</li>
+          <li>What happens in the public chat of a TikTok LIVE that the site is watching: names, TikTok handles, comments, likes, shares, follows, each gift with its price and time, and the level somebody's reached in the host's Fan Club. A small copy of the picture each of them has on TikTok is kept too, and only members see it.</li>
           <li>Draws you run or are in: your name or handle, how many entries you had, and which numbers. The squad can see those, because that's how anybody can check a draw was fair.</li>
           <li>Your points, eggs and scores, where Georgie's been, who he's visited and what the two of them did, and how far you got in an episode.</li>
           <li>What you send in Help, with any picture you add and what device you're on if you leave that switched on. If you write from outside because you can't get in, your email address is kept with it so Brent can answer.</li>
@@ -74,7 +74,7 @@ export function Rules() {
         <p>The locked nightly copies from before you left are gone within 15 days. If the site ever has to go back to one, you're left out of it, and so is anything you'd wiped, like a conversation or your memory page.</p>
         <h2>Asking about any of this</h2>
         <p>Open Help and send Brent a ticket, or message him on <a href={TIKTOK}>TikTok</a>. He'll see it.</p>
-        <p className="soft">Last changed December 30, 2026.</p>
+        <p className="soft">Last changed December 31, 2026.</p>
         <a className="b pri" href="/">Back to the porch</a>
       </div>
     </main>

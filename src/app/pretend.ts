@@ -14,6 +14,8 @@ import type { Episode, Story } from "../lib/home/stories.server";
 import { STORIES } from "./content";
 import { NO_TALLY, type Tally } from "../lib/home/habits";
 import { dayOf, play, readBag, statsOf, type Act, type Facts } from "../lib/home/bag";
+import { FAN_PLAN, fanOwed, fanSum, readPlan, type FanMe, type FanPlan, type FanShown } from "../lib/home/fan";
+import type { FanDesk } from "../lib/home/fan.server";
 import { readHanding, type Bonus, type Handing } from "../lib/home/bonus";
 import { DROP_MINUTES, type Drop } from "../lib/home/drops";
 import { SKILLS_MD } from "../lib/home/coach";
@@ -63,7 +65,13 @@ const state: { sets: RingSet[]; names: Map<string, { name: string; bytes: number
 /** A practice goal carries its own ticks. */
 export type KeptGoal = Pick<Goal, "id" | "title" | "kind" | "target" | "due" | "finished" | "by"> & { ticks: Record<string, number> };
 export type KeptPocket = { goals: KeptGoal[]; jots: Jot[] };
-const facts = (): Facts => ({ points: STANDING.points, lives: STANDING.lives, sessions: ["practice-live"], drop: state.drop && state.drop.until > Date.now() ? state.drop.id : null, owner: Boolean(stage.read()?.owner), seed: stage.read()?.username ?? "", worn: wornOf(stage.read()?.look?.mini ?? {}) });
+/** Just gone from 40 to 41, and it hasn't been collected. */
+const fanMe = (): FanMe => ({ level: 41, best: 41, from: 40, asleep: false, score: 231_400, at: ago(95), paid: stage.read()?.fan?.paid ?? [] });
+const fanKept = (): FanPlan => readPlan(stage.read()?.fan?.plan ?? { ...FAN_PLAN, on: true });
+/** The levels other people have, going by how much they've been round. */
+const FANS: Record<string, FanShown> = { juniper: { level: 32, asleep: false }, tuck: { level: 14, asleep: true }, maple_jo: { level: 24, asleep: false }, wren: { level: 50, asleep: false }, sol: { level: 7, asleep: false } };
+export const fanShown = (u: string): FanShown | undefined => (fanKept().on ? (u === stage.read()?.username ? (stage.read()?.owner ? undefined : { level: 41, asleep: false }) : FANS[u]) : undefined);
+const facts = (): Facts => ({ ...(fanKept().on && { fan: { per: fanKept().per, past: fanKept().past, me: stage.read()?.owner ? null : fanMe() } }), points: STANDING.points, lives: STANDING.lives, sessions: ["practice-live"], drop: state.drop && state.drop.until > Date.now() ? state.drop.id : null, owner: Boolean(stage.read()?.owner), seed: stage.read()?.username ?? "", worn: wornOf(stage.read()?.look?.mini ?? {}) });
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 /** Roles and the campfire's background, the way Brent's desk would keep them. */
 type Kept = { id: number; name: string; color: string; who: { u: string; name: string }[] };
@@ -172,7 +180,7 @@ export const pretend = {
     // Nobody wants to wait eight hours to see how it works.
     if (r.ok && a.do === "trip" && r.bag.trip) r.bag.trip = { ...r.bag.trip, back: Date.now() + 24_000 + a.h * 4000 };
     if (r.ok && a.do === "make" && r.bag.making) r.bag.making = { ...r.bag.making, back: Date.now() + 12_000 };
-    if (r.ok) stage.write({ ...k, bag: r.bag });
+    if (r.ok) stage.write({ ...k, bag: r.bag, ...(r.gave.fans && { fan: { ...k.fan, paid: [...(k.fan?.paid ?? []), ...r.gave.fans] } }) });
     if (r.ok && a.do === "game") state.best[a.game] = Math.max(state.best[a.game] ?? 0, a.score);
     return r;
   },
@@ -639,6 +647,13 @@ export const pretend = {
     stage.write({ ...k, ...(h.who.includes(k.username) && { bag: { ...bag, dust: bag.dust + h.dust, eggs: bag.eggs + h.eggs } }), bonus: [...(k.bonus ?? []), { ...h, id: (k.bonus?.at(-1)?.id ?? 0) + 1, at: new Date().toISOString(), seen: false, thanked: false }] });
     return { ok: true, n: h.who.length, ...pretend.dustDesk() };
   },
+  fanDesk(): FanDesk {
+    const plan = fanKept();
+    const people = Object.entries(FANS).map(([u, f]) => ({ u, name: someone(u).name, at: u, level: f.level, from: Math.max(1, f.level - 1), asleep: f.asleep })).sort((a, b) => b.level - a.level);
+    const waits = (past: FanPlan["past"]) => people.reduce((n, p) => n + fanSum(fanOwed({ per: plan.per, past, me: { ...fanMe(), level: p.level, best: p.level, from: p.from, paid: [] } }), plan.per), 0);
+    return { plan, people, others: 38, last: { at: ago(95), heard: { badge: 412, club: 0, "badge.bare": 3, "badge.gray": 409, "people.heard": 43 } }, rules: { known: 0, off: [] }, due: { here: waits("here"), all: waits("all") } };
+  },
+  saveFans(plan: FanPlan): FanDesk { const k = stage.read(); if (k) stage.write({ ...k, fan: { paid: [], ...k.fan, plan } }); return pretend.fanDesk(); },
   gifts(all: boolean): Bonus[] {
     const k = stage.read();
     return (k?.bonus ?? []).filter((g) => g.who.includes(k!.username) && (all || !g.seen)).map(({ id, dust, eggs, why, at }) => ({ id, dust, eggs: eggs ?? 0, why, at }));

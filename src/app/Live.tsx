@@ -13,6 +13,8 @@ import { tr } from "./lang";
 import { liveLine } from "../lib/home/recap";
 import { Totals } from "./Totals";
 import { Page } from "./Win";
+import type { FanNow } from "../lib/home/fan";
+import { FanCard } from "./Fan";
 
 type Say = Engine["say"];
 type Go = (place: string) => void;
@@ -21,7 +23,7 @@ const long = (r: RoomRow) => { const m = Math.max(1, Math.round((Date.parse(r.en
 const dated = (iso: string) => new Date(iso).toLocaleDateString(lang(), { weekday: "short", month: "short", day: "numeric" });
 
 /** What's on, everything that really happened, and your own LIVE. */
-export function Live({ pulse, home, eggs, claim, say, go, ask }: { /** Something to take to Tyrone. */ ask(q: string): void; pulse: Pulse | null; home: Extract<Home, { state: "in" }>; /** LIVEs you were counted in and haven't claimed for. */ eggs: number; claim(): Promise<void>; say: Say; go: Go }) {
+export function Live({ pulse, home, eggs, claim, fan, up, say, go, ask }: { /** Not there while Brent has it switched off. */ fan?: FanNow; /** Shows them the level they've reached. */ up(): void; /** Something to take to Tyrone. */ ask(q: string): void; pulse: Pulse | null; home: Extract<Home, { state: "in" }>; /** LIVEs you were counted in and haven't claimed for. */ eggs: number; claim(): Promise<void>; say: Say; go: Go }) {
   const live = pulse?.live;
   const week = pulse?.week;
   const drop = pulse?.drop;
@@ -46,6 +48,7 @@ export function Live({ pulse, home, eggs, claim, say, go, ask }: { /** Something
       </div>
       {on.length > 0 && <><h3>On right now</h3><ul className="rooms">{on.map((r) => <Row key={r.id} r={r} open={setOpen} />)}</ul></>}
       {(drop || eggs > 0) && <div className="stack"><button className="b pri" onClick={() => void (eggs && !drop ? claim() : go("club"))}>{drop ? "An egg drop is open" : `Claim ${eggs === 1 ? "an egg" : `${eggs} eggs`} for showing up`}</button></div>}
+      {fan && !home.owner && <FanCard fan={fan} linked={!home.claim} up={up} />}
       <h3>Know when he's LIVE</h3>
       <Alerts say={say} />
       {home.claim ? (

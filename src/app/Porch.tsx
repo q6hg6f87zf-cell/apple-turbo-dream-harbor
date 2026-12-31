@@ -21,6 +21,7 @@ import { WallScreen } from "./Wall";
 import { boardPicture, door, useWall } from "./walls";
 import { RoleTag } from "./Looks";
 import { LanternYard, TieBar } from "./Lanterns";
+import { FanTag } from "./Fan";
 import { GiveDust } from "./Bonus";
 import { GiveRoles } from "./Roles";
 import { Signs } from "./Stars";
@@ -107,7 +108,7 @@ export function PorchPage({ who, mini, refresh, owner = false, say, go, onSky, c
           {page.username === "tyrone" ? <img className="mug" src="/icons/tyrone.webp" alt="" /> : <Face u={page.username} face={page.face} mini={look.mini} />}
           <div><b className={plate(look.ink, look.mini)} translate="no">{page.name}</b><span><span translate="no">@{page.username}</span>{page.owner && <em>Founder</em>}</span></div>
         </div>
-        {page.roles.length > 0 && <p className="worn">{page.roles.map((r) => <RoleTag key={r.n} n={r.n} c={r.c} />)}</p>}
+        {(page.roles.length > 0 || page.fan) && <p className="worn">{page.fan && <FanTag fan={page.fan} />}{page.roles.map((r) => <RoleTag key={r.n} n={r.n} c={r.c} />)}</p>}
         {owner && !page.owner && page.username !== "tyrone" && <div className="fromdesk"><GiveRoles who={page.username} done={load} /><GiveDust who={page.username} /></div>}
         {look.about && <p className="about" translate="no">{look.about}</p>}
         {page.me ? <div className="row2"><button className="b pri" onClick={() => go("style")}>Style my page</button><button className="b sec" onClick={() => go("play")}>Open my playground</button></div>

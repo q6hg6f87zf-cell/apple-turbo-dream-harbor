@@ -19,7 +19,7 @@ TikTok LIVE ──► Euler Stream ──► a listener on Vercel ──► Post
 - **Checking the count.** TikTok sends its own running total for the room. It's kept beside ours (`live_room.theirs`), and only the host sees both.
 - **He isn't LIVE?** Euler closes the socket straight away and we look again in 100 seconds, while somebody is on the site.
 - **Receipts:** comments, gifts, follows, shares and how many were watching are kept for members to look back on (see below). A link code typed in the chat is masked before it's stored.
-- **Points** are the same sum Tyrone used, in `live_points()`. `POINTS` in `content.tsx` says it in words. Guest minutes, Heart Me levels and titles aren't scored here.
+- **Points** are the same sum Tyrone used, in `live_points()`. `POINTS` in `content.tsx` says it in words. Guest minutes and titles aren't scored here. Fan Club levels pay Moon Dust instead (see below).
 - **Optional:** Euler can call `/api/live/hook` the moment he goes LIVE (signed with `EULER_WEBHOOK_SECRET`), so alerts go out even if the site is empty.
 
 **Proving a TikTok is yours.** Each account has a code. Typed in the LIVE chat once ("moon 1A2B3C"), it ties that TikTok to the account and stops working.
@@ -283,6 +283,17 @@ Links are refused except TikTok, YouTube, Spotify and this site. Writers take do
 ## Moon goals
 
 `goals.ts` is the ladder: 18 numbers of all-time Moon Points, each with its Moon Dust and, from 2,000 up, eggs. `bag.goal` is the highest one that's been paid. `{do: "goal"}` pays everything between that and their points, which the server looks up itself, so it can't be asked for twice or early. `Board.tsx` shows it at the foot of the standings and in a sheet, and the dot on the Standings icon is how many are waiting. To change a reward, change the line. Anything already collected stays collected.
+
+## Fan Club levels
+
+TikTok's Fan Club goes from 1 to 50, and a level can stand for a lot of somebody's money, so what it pays follows what it took.
+
+- **What a level pays.** `fan.ts` has it all: `FAN_POINTS` is what each level takes, and `fanDust()` is the same share of that all the way up, never less than 5. Brent picks the share at his desk (`FAN_RATES`). At one speck for every 100 points, going from 40 to 41 pays 290. TikTok doesn't publish the points. The list is a LIVE agency's, so if TikTok ever sends its own (`live_fan_rule`), his desk says where the two differ.
+- **Hearing it.** `hear.ts` reads a level from the Fan Club badge on a message, or from the club details when they name the host. Another creator's club is never taken for his. Two different messages have to agree before a level's believed. `fan_take()` keeps it in `live_fan`, whether or not it's switched on, and what did and didn't turn up is counted in `live_room.fans`, with no names.
+- **Once each.** `{do: "fan"}` pays every level they're owed, which the server looks up itself. `squad_fan_pay` has a line for each person and level, and for each account and level, written in the same statement as the purse, so nobody's paid twice: not from two phones, not after unlinking, not by dropping out and climbing back.
+- **Levels from before.** `from_level` is where they were when the site first saw them. `past: "here"` pays only what's above it, and `past: "all"` pays the lot.
+- **Off till Brent says.** The plan is the `fan-club` setting. While it's off, no page or purse mentions it. His desk shows it all, so he can hold a real LIVE up against TikTok first.
+- **The badge** is six pictures in `public/fan`, with the number set over them in `Fan.tsx`. The `-turn` ones are 21 views of the same thing side by side, 7 to a row, which is how it turns under a finger without any 3D.
 
 ## Calling people over at the campfire
 

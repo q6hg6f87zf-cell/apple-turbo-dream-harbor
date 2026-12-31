@@ -2,7 +2,7 @@
  * Brent's Fan Club on TikTok: what each level takes, what it pays here, and nothing else. No clock, dice or database, so the
  * server, the practice copy and the tests all run the same sums. bag.ts pays it out.
  *
- * TikTok hasn't published what a level takes. FAN_POINTS is a table a LIVE agency in Japan put together, so it's a good guide and
+ * TikTok hasn't published what a level takes. FAN_POINTS is a table a LIVE agency in Japan put together (last updated November 17, 2026), so it's a good guide and
  * not gospel. Whenever TikTok's own numbers come down the line they're kept in `live_fan_rule`, and Brent's desk shows both. To
  * change what a level's worth, change this list or FAN_PLAN. Anything already collected stays collected.
  */
