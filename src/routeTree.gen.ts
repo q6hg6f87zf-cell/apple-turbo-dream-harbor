@@ -24,6 +24,7 @@ import { Route as ApiHomeAlertsRouteImport } from './routes/api/home/alerts'
 import { Route as ApiHomeDeskRouteImport } from './routes/api/home/desk'
 import { Route as ApiHomeDoorRouteImport } from './routes/api/home/door'
 import { Route as ApiHomeMeRouteImport } from './routes/api/home/me'
+import { Route as ApiHomeFriendsRouteImport } from './routes/api/home/friends'
 import { Route as ApiHomePageRouteImport } from './routes/api/home/page'
 import { Route as ApiHomeTalkRouteImport } from './routes/api/home/talk'
 import { Route as ApiHomeBackupRouteImport } from './routes/api/home/backup'
@@ -127,6 +128,11 @@ const ApiHomeDoorRoute = ApiHomeDoorRouteImport.update({
 const ApiHomeMeRoute = ApiHomeMeRouteImport.update({
   id: '/api/home/me',
   path: '/api/home/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeFriendsRoute = ApiHomeFriendsRouteImport.update({
+  id: '/api/home/friends',
+  path: '/api/home/friends',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHomePageRoute = ApiHomePageRouteImport.update({
@@ -291,6 +297,7 @@ export interface FileRoutesByFullPath {
   '/api/home/desk': typeof ApiHomeDeskRoute
   '/api/home/door': typeof ApiHomeDoorRoute
   '/api/home/me': typeof ApiHomeMeRoute
+  '/api/home/friends': typeof ApiHomeFriendsRoute
   '/api/home/page': typeof ApiHomePageRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
   '/api/home/backup': typeof ApiHomeBackupRoute
@@ -337,6 +344,7 @@ export interface FileRoutesByTo {
   '/api/home/desk': typeof ApiHomeDeskRoute
   '/api/home/door': typeof ApiHomeDoorRoute
   '/api/home/me': typeof ApiHomeMeRoute
+  '/api/home/friends': typeof ApiHomeFriendsRoute
   '/api/home/page': typeof ApiHomePageRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
   '/api/home/backup': typeof ApiHomeBackupRoute
@@ -384,6 +392,7 @@ export interface FileRoutesById {
   '/api/home/desk': typeof ApiHomeDeskRoute
   '/api/home/door': typeof ApiHomeDoorRoute
   '/api/home/me': typeof ApiHomeMeRoute
+  '/api/home/friends': typeof ApiHomeFriendsRoute
   '/api/home/page': typeof ApiHomePageRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
   '/api/home/backup': typeof ApiHomeBackupRoute
@@ -432,6 +441,7 @@ export interface FileRouteTypes {
     | '/api/home/desk'
     | '/api/home/door'
     | '/api/home/me'
+    | '/api/home/friends'
     | '/api/home/page'
     | '/api/home/talk'
     | '/api/home/backup'
@@ -478,6 +488,7 @@ export interface FileRouteTypes {
     | '/api/home/desk'
     | '/api/home/door'
     | '/api/home/me'
+    | '/api/home/friends'
     | '/api/home/page'
     | '/api/home/talk'
     | '/api/home/backup'
@@ -524,6 +535,7 @@ export interface FileRouteTypes {
     | '/api/home/desk'
     | '/api/home/door'
     | '/api/home/me'
+    | '/api/home/friends'
     | '/api/home/page'
     | '/api/home/talk'
     | '/api/home/backup'
@@ -571,6 +583,7 @@ export interface RootRouteChildren {
   ApiHomeDeskRoute: typeof ApiHomeDeskRoute
   ApiHomeDoorRoute: typeof ApiHomeDoorRoute
   ApiHomeMeRoute: typeof ApiHomeMeRoute
+  ApiHomeFriendsRoute: typeof ApiHomeFriendsRoute
   ApiHomePageRoute: typeof ApiHomePageRoute
   ApiHomeTalkRoute: typeof ApiHomeTalkRoute
   ApiHomeBackupRoute: typeof ApiHomeBackupRoute
@@ -707,6 +720,13 @@ declare module '@tanstack/react-router' {
       path: '/api/home/me'
       fullPath: '/api/home/me'
       preLoaderRoute: typeof ApiHomeMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/friends': {
+      id: '/api/home/friends'
+      path: '/api/home/friends'
+      fullPath: '/api/home/friends'
+      preLoaderRoute: typeof ApiHomeFriendsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/home/page': {
@@ -931,6 +951,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHomeDeskRoute: ApiHomeDeskRoute,
   ApiHomeDoorRoute: ApiHomeDoorRoute,
   ApiHomeMeRoute: ApiHomeMeRoute,
+  ApiHomeFriendsRoute: ApiHomeFriendsRoute,
   ApiHomePageRoute: ApiHomePageRoute,
   ApiHomeTalkRoute: ApiHomeTalkRoute,
   ApiHomeBackupRoute: ApiHomeBackupRoute,

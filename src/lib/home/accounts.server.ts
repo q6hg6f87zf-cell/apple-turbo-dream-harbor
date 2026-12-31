@@ -11,6 +11,7 @@ import { kinLevels } from "./growth";
 import { habitsShown, readBond, readHabits } from "./habits";
 import { NO_BIRTH, chart } from "./stars";
 import { shownBirth, dress, outside, editProfile, missing, readLook, readProfile, SOCIALS, GAMES, type Folk, type Home, type Look, type Note, type Page, type Profile, type Standing } from "./shape";
+import { shut, shutOut, tieWith } from "./friends.server";
 
 /** Accounts, sessions and pages: every query for them, in one place. Takes `sql` so the tests can run it on a real database. */
 
@@ -229,11 +230,12 @@ export async function standingOf(sql: Sql, personKey: string | null): Promise<St
 }
 export async function readHome(sql: Sql, a: Account): Promise<Home> {
   if (!a.met) return { state: "new", username: a.username, profile: a.profile, ...((await awaitingCode(sql, a)) && { mail: a.email }) };
-  const [standing, memories] = await Promise.all([
+  const [shut, standing, memories] = await Promise.all([
+    shutOut(sql, a),
     standingOf(sql, a.personKey),
     a.discordId ? sql.query<{ id: string; claim: string }>("select id, claim from hollow_tyrone_memory where discord_id = $1 order by created_at desc limit 50", [a.discordId]) : Promise.resolve([]),
   ]);
-  return { state: "in", username: a.username, owner: a.owner, profile: a.profile, look: a.look, hidden: a.hidden, discord: Boolean(a.discordId), face: a.face, claim: a.claim, proven: a.proven, starKey: a.personKey ?? sha(a.id).slice(0, 18), standing, memories, settings: a.settings, spot: overhead(a.profile), roles: await rolesFor(sql, a.id), mail: { to: a.email, ok: a.emailOk, on: Boolean(process.env.RESEND_API_KEY?.trim()) }, password: a.hasPassword, stars: chart(a.profile.birth) };
+  return { state: "in", username: a.username, owner: a.owner, profile: a.profile, look: a.look, hidden: a.hidden, discord: Boolean(a.discordId), face: a.face, claim: a.claim, proven: a.proven, starKey: a.personKey ?? sha(a.id).slice(0, 18), standing, memories, shut, settings: a.settings, spot: overhead(a.profile), roles: await rolesFor(sql, a.id), mail: { to: a.email, ok: a.emailOk, on: Boolean(process.env.RESEND_API_KEY?.trim()) }, password: a.hasPassword, stars: chart(a.profile.birth) };
 }
 
 // ---- pages ----
@@ -248,7 +250,8 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
   const a = account(rows[0]);
   const show = new Set(a.profile.show);
   const today = dayOf(Date.now());
-  const [standing, fives, notes, guests, out, purse, roles] = await Promise.all([
+  const [tie, standing, fives, notes, guests, out, purse, roles] = await Promise.all([
+    tieWith(sql, viewer, a.id, a.settings),
     standingOf(sql, a.hidden && a.id !== viewer.id ? null : a.personKey),
     sql.query<{ n: unknown; mine: boolean | null }>("select count(*) as n, bool_or(from_id = $2 and on_day = current_date) as mine from squad_five where to_id = $1", [a.id, viewer.id]),
     sql.query<{ id: string; username: string; profile: unknown; page: unknown; body: string; at: string; mine: boolean; face: string | null }>(
@@ -265,7 +268,7 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
   for (const k of SOCIALS) if (show.has(k) && a.profile[k]) links[k] = a.profile[k];
   for (const k of GAMES) if (show.has(k) && a.profile.games[k]) links[k] = a.profile.games[k];
   return {
-    username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, face: faceFor(a.look, a.face), roles, look: { ...a.look, herd: outside(a.look, purse.stats) }, kin: kinLevels(purse.bag.kin, outside(a.look, purse.stats)), trip: purse.bag.trip && purse.bag.trip.back > Date.now() ? purse.bag.trip.to : "",
+    username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, tie, face: faceFor(a.look, a.face), roles, look: { ...a.look, herd: outside(a.look, purse.stats) }, kin: kinLevels(purse.bag.kin, outside(a.look, purse.stats)), trip: purse.bag.trip && purse.bag.trip.back > Date.now() ? purse.bag.trip.to : "",
     garden: shown(purse.bag.garden, Date.now(), today),
     from: { country: a.profile.country, region: show.has("region") ? a.profile.region : "", city: show.has("city") ? a.profile.city : "" },
     links, standing, starKey: a.personKey ?? sha(a.id).slice(0, 18), ...shownBirth(a.profile), fives: num(fives[0]?.n), fived: Boolean(fives[0]?.mine),
@@ -294,19 +297,19 @@ export async function byName(sql: Sql, username: string): Promise<Account | null
 }
 export async function giveFive(sql: Sql, from: Account, username: string) {
   const to = await idOf(sql, username);
-  if (!to || to === from.id) return false;
+  if (!to || to === from.id || (await shut(sql, from.id, to))) return false;
   await sql.query("insert into squad_five (from_id, to_id) values ($1, $2) on conflict do nothing", [from.id, to]);
   return true;
 }
 /** Their Georgie drops in for the day. One porch a day, whoever you are. */
 export async function visit(sql: Sql, from: Account, username: string, day: string): Promise<"ok" | "nobody" | "already"> {
   const to = await idOf(sql, username);
-  if (!to || to === from.id) return "nobody";
+  if (!to || to === from.id || (await shut(sql, from.id, to))) return "nobody";
   return (await sql.query("insert into squad_visit (guest_id, host_id, day) values ($1, $2, $3) on conflict do nothing returning day", [from.id, to, day])).length ? "ok" : "already";
 }
 export async function leaveNote(sql: Sql, from: Account, username: string, body: string) {
   const to = await idOf(sql, username);
-  if (!to) return false;
+  if (!to || (await shut(sql, from.id, to))) return false;
   await sql.query("insert into squad_note (to_id, from_id, body) values ($1, $2, $3)", [to, from.id, body]);
   return true;
 }

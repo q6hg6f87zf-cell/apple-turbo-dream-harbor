@@ -1,3 +1,4 @@
+import type { Tie as FriendTie } from "./friends";
 import { ALL_NAMES, DOOR_NAMES } from "./doors";
 /**
  * What a member's account holds, and the only way anything gets into it.
@@ -123,6 +124,8 @@ export type Home =
       standing: Standing | null;
       memories: { id: string; claim: string }[];
       settings: Settings;
+      /** People they've blocked. What they say at the campfire is folded away. */
+      shut?: string[];
       /** Roughly where they are, for the sky overhead. Never shown to anybody else. */
       spot: { lat: number; lon: number; name: string } | null;
       roles: Badge[];
@@ -139,6 +142,8 @@ export type Page = {
   /** How grown each critter out there is. */
   kin?: Record<string, number>;
   username: string;
+  /** How the two of you stand. Left out on your own. */
+  tie?: FriendTie;
   /** Georgies stopping by today, and where yours is: here, at somebody else's, or not out. */
   guests: { u: string; name: string; mini: Mini; habits?: Quirk[] }[];
   out: "" | "here" | "away";

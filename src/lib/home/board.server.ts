@@ -1,3 +1,4 @@
+import { shut } from "./friends.server";
 import type { Sql } from "@/lib/db";
 import { allow, memberCalled, type Account } from "./accounts.server";
 import { statsOf } from "./bag";
@@ -51,7 +52,7 @@ export async function saveWall(sql: Sql, me: Account, v: unknown, rev: number): 
 /** Leaves a sticker, swaps it, or takes it back. Nobody puts one on their own. */
 export async function stickOn(sql: Sql, me: Account, username: string, k: unknown): Promise<"ok" | "nobody" | "slow down" | "nothing"> {
   const a = await whose(sql, me, username);
-  if (!a || a.id === me.id) return "nobody";
+  if (!a || a.id === me.id || (k !== "" && (await shut(sql, me.id, a.id)))) return "nobody";
   if (k === "") { await sql.query("delete from squad_wall_stamp where account_id = $1 and from_id = $2", [a.id, me.id]); return "ok"; }
   if (!isStamp(k)) return "nothing";
   if (!(await allow(sql, `stamp:${me.id}`, 60, 60))) return "slow down";

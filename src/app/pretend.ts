@@ -1,3 +1,5 @@
+import { readSettings } from "../lib/home/settings";
+import type { Friends, Tie as FriendTie } from "../lib/home/friends";
 import type { Beat, Deed, Who } from "../lib/home/dash";
 import { runs } from "./pretend-runs";
 import { nameFor, readName, type Copies, type Copy, type Inside } from "../lib/home/copies";
@@ -127,6 +129,10 @@ function tix(): Tix[] {
 const aboutPicture = (s: Said) => Boolean(s.media?.kind === "photo" || (s.re && room().find((x) => x.id === s.re!.id)?.media) || (/\b(photo|picture|pic|image|foto|imagen|look|see|ves|vois)\b/i.test(s.body) && room().slice(-8).some((x) => x.media?.kind === "photo")));
 const answers = (t: string) => (/joke/i.test(t) ? "One wheel walks into a bar. That's the joke, partner. It was a short trip." : /how are|you up|you good/i.test(t) ? "Running warm, partner. One valve's ticking and I've decided it's a personality." : pick("practice", MOON.practice));
 
+type Pals = { friends: Record<string, number>; asks: string[]; sent: Record<string, number>; blocked: string[]; lit: string[] };
+let mates: Pals | null = null;
+const pals = (): Pals => { if (!mates) { try { mates = JSON.parse(localStorage.getItem("moon-pals") ?? "null") as Pals | null; } catch { /* Start fresh. */ } mates ??= { friends: { luz: 112, juniper: 47, maple_jo: 21, wren: 8, tuck: 2 }, asks: ["heather", "cove"], sent: {}, blocked: [], lit: [] }; } return mates; };
+const keepPals = () => { try { localStorage.setItem("moon-pals", JSON.stringify(mates)); } catch { /* It lasts till the page closes. */ } };
 export const pretend = {
   /** Georgie between phones, with a few people who are always in. */
   running() {
@@ -266,7 +272,31 @@ export const pretend = {
   stickers: () => state.stickers,
   media: (id: string) => state.files.get(id) ?? album().find(([k]) => k === id)?.[1] ?? "",
   keepMedia(b: Blob, name?: string) { const id = `${name ? "file" : b.type.startsWith("audio") ? "voice" : b.type.startsWith("video") ? "clip" : "pic"}${Date.now()}`; if (name) state.names.set(id, { name, bytes: b.size }); state.files.set(id, URL.createObjectURL(b)); if (!name && b.type.startsWith("image/") && b.size < 600_000) remember(id, b); return id; },
-  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [], draw: null, gifts: pretend.gifts(false), door: state.met ? [] : (stage.page(stage.read()?.username ?? "")?.guests ?? []).slice(0, 1), help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
+  // ---- friends, all of them made up ----
+  friends(): Friends {
+    const m = pals(), who = (u: string) => { const d = someone(u); return { u, name: d.name, mini: d.mini, ink: d.ink }; };
+    // Whoever they asked a little while ago says yes.
+    for (const [u, at] of Object.entries(m.sent)) if (Date.now() - at > 9000) { delete m.sent[u]; m.friends[u] = 0; m.lit.push(u); }
+    keepPals();
+    const on = ["maple_jo", "luz", "juniper"];
+    return { friends: Object.entries(m.friends).map(([u, days]) => ({ ...who(u), days, since: ago(1440 * (days + 3)), on: on.includes(u), today: days > 20, over: "" as const })).sort((a, b) => Number(b.on) - Number(a.on) || b.days - a.days), asks: m.asks.map((u) => ({ ...who(u), at: ago(90) })), sent: Object.keys(m.sent).map(who), blocked: m.blocked.map(who), open: readSettings(stage.read()?.settings).asks };
+  },
+  friendNews() { const f = pretend.friends(), m = pals(); return { asks: f.asks.length, lit: f.friends.filter((x) => m.lit.includes(x.u)).map((x) => ({ u: x.u, name: x.name, mini: x.mini })) }; },
+  tie(u: string): FriendTie { const m = pals(); return m.blocked.includes(u) ? "blocked" : u in m.friends ? "friends" : u in m.sent ? "asked" : m.asks.includes(u) ? "asking" : u === "dusty" ? "closed" : "none"; },
+  async onFriends(b: { do: string; who?: string }): Promise<Reply & { tie?: FriendTie }> {
+    const m = pals(), u = b.who ?? "", drop = (l: string[]) => l.filter((x) => x !== u);
+    if (b.do === "told") m.lit = [];
+    if (b.do === "ask") { if (u === "dusty") return { ok: false, error: "closed" }; if (m.asks.includes(u)) { m.asks = drop(m.asks); m.friends[u] = 0; keepPals(); return { ok: true, tie: "friends" }; } if (!(u in m.friends)) m.sent[u] = Date.now(); keepPals(); return { ok: true, tie: u in m.friends ? "friends" : "asked" }; }
+    if (b.do === "yes") { m.asks = drop(m.asks); m.friends[u] = 0; }
+    if (b.do === "no") m.asks = drop(m.asks);
+    if (b.do === "pull") delete m.sent[u];
+    if (b.do === "end") delete m.friends[u];
+    if (b.do === "block") { if (u === "practice_brent") return { ok: false, error: "owner" }; m.blocked = [...drop(m.blocked), u]; m.asks = drop(m.asks); delete m.friends[u]; delete m.sent[u]; }
+    if (b.do === "unblock") m.blocked = drop(m.blocked);
+    keepPals();
+    return { ok: true };
+  },
+  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [], draw: null, friends: pretend.friendNews(), gifts: pretend.gifts(false), door: state.met ? [] : (stage.page(stage.read()?.username ?? "")?.guests ?? []).slice(0, 1), help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
   calendar(): Happening[] {
     const day = (n: number, h = 12) => { const d = new Date(Date.now() + n * 864e5); d.setHours(h, 0, 0, 0); return d.toISOString(); };
     const who = (u: string, n: number): Happening => { const d = someone(u); return { id: `b:${u}`, kind: "birthday", title: d.name, about: "", link: "", at: day(n), going: 0, mine: false, u, mini: d.mini }; };

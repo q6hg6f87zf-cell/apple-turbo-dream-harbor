@@ -15,6 +15,7 @@ import { season, type Backdrop } from "../lib/home/backdrop";
 import { homeDay } from "../lib/home/zone";
 import { Backdrop as Back } from "./Backdrop";
 import { HereSheet, WhileAway, Writing } from "./Catch";
+import { askFriend, BlockSheet, LAMP, useFriends } from "./Lanterns";
 import { Lift, LinesSheet, type Deed } from "./Lift";
 import { dye } from "./Looks";
 import { burst, MarkSheet, used, WhoSheet } from "./Marks";
@@ -33,7 +34,7 @@ const Hung = ({ b, spot, lang, still }: { b: Backdrop; spot: Spot | null; lang: 
 function useSame<T>(v: T, key: string): T { const kept = useRef({ v, key }); if (kept.current.key !== key) kept.current = { v, key }; return kept.current.v; }
 const onPage = (id: number) => document.getElementById(`s${id}`);
 /** Everybody round one fire. Say Tyrone's name and he pulls up a chair. */
-export function Fire({ owner, me, go, art, live = false, say, onSeen, still = false, back, spot, lang, onCamp, onWallpaper, fresh, bubble, six, lines, met, onPrefs }: { /** Their own wallpaper for it, if they've hung one. Only they see it. */ back: Backdrop | null; spot: Spot | null; lang: string; onCamp(c: { back: Backdrop | null; auto: boolean }): void; onWallpaper(): void; /** Goes up when Brent's just changed it. */ fresh: number; still?: boolean; owner: boolean; me: string; go(p: string): void; /** The picture on each app's icon. */ art: Art; live?: boolean; say: Engine["say"]; onSeen(id: number): void; /** The colour they talk in. */ bubble?: string; six: Mark[]; lines: string[]; /** Critters they've got, by id. */ met: Record<string, number>; onPrefs(p: { six?: Mark[]; lines?: string[] }): Promise<boolean> }) {
+export function Fire({ owner, me, go, art, live = false, say, onSeen, still = false, back, spot, lang, onCamp, onWallpaper, fresh, bubble, six, lines, met, onPrefs, shut, onShut }: { /** People they've blocked. */ shut: string[]; onShut(): void; /** Their own wallpaper for it, if they've hung one. Only they see it. */ back: Backdrop | null; spot: Spot | null; lang: string; onCamp(c: { back: Backdrop | null; auto: boolean }): void; onWallpaper(): void; /** Goes up when Brent's just changed it. */ fresh: number; still?: boolean; owner: boolean; me: string; go(p: string): void; /** The picture on each app's icon. */ art: Art; live?: boolean; say: Engine["say"]; onSeen(id: number): void; /** The colour they talk in. */ bubble?: string; six: Mark[]; lines: string[]; /** Critters they've got, by id. */ met: Record<string, number>; onPrefs(p: { six?: Mark[]; lines?: string[] }): Promise<boolean> }) {
   const [said, setSaid] = useState<Said[] | null>(null);
   const [here, setHere] = useState<Room["here"] | null>(null);
   const [folk, setFolk] = useState<Record<string, Someone>>({});
@@ -61,6 +62,11 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
   const [who, setWho] = useState<{ id: number; k?: Mark } | null>(null);
   /** One conversation by itself. */
   const [talk, setTalk] = useState<{ root: number; said: Said[] } | null>(null);
+  /** Their friends, so nobody's offered one they've got. */
+  const mates = useFriends(Boolean(lift));
+  const [bar, setBar] = useState<Said["from"] | null>(null);
+  /** Folded away because of who said it, but they've asked to see it. */
+  const [peek, setPeek] = useState<number[]>([]);
   const papers = useRef<HTMLInputElement>(null);
   /** Looking at an older stretch, with a gap between it and now. */
   const [away, setAway] = useState(false);
@@ -400,6 +406,7 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
     ...(s.media && s.media.kind !== "voice" ? [{ key: "save", name: s.media.kind === "file" ? "Save the file" : s.media.kind === "video" ? "Save the video" : "Save the picture", icon: "M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14", run: () => void keep(s.media!).then((ok) => { if (!ok) setNote("That didn't download. Try again."); }) }] : []),
     ...(s.mine && s.body && !s.event && Date.now() - Date.parse(s.at) < 3_600_000 ? [{ key: "fix", name: "Fix it", icon: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", run: () => { hold(null); setChange(s); setTo(null); setText(s.body); box.current?.focus(); } }] : []),
     ...(owner ? [{ key: "pin", name: s.pinned ? "Unpin" : "Pin it", icon: "M9 4h6l-1 6 3 3H7l3-3zM12 13v7", run: () => void act(s, { do: "pin", on: !s.pinned }, s.pinned ? "Unpinned, boss." : "Pinned it up, boss.") }] : []),
+    ...(!s.mine && s.from && !shut.includes(s.from.u) ? [...(mates?.friends.some((f) => f.u === s.from!.u) ? [] : [{ key: "friend", name: "Add friend", icon: LAMP, run: () => { const f = s.from!; void askFriend(f.u, f.name).then((r) => (r.tie ? say(r.line) : setNote(r.line))); } }]), ...(s.from.owner ? [] : [{ key: "shut", name: "Block", icon: "M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM6 6l12 12", run: () => setBar(s.from!), bad: true }])] : []),
     ...(!s.mine && s.from ? [{ key: "flag", name: "Report", icon: "M6 21V4h12l-2.500 4L18 12H6", run: () => void act(s, { do: "flag" }, "Brent will have a look, partner."), bad: true }] : []),
     ...(s.mine || owner ? [{ key: "drop", name: "Take down", icon: "M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13", run: () => void act(s, { do: "drop" }, "Off the record, partner."), bad: true }] : []),
   ];
@@ -471,7 +478,7 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
               return (
                 <div key={s.id} className="cfrow">
                   {s.id === firstNew && <div className="cfnew" role="separator"><span>{missed!.n === 1 ? "1 new message" : `${missed!.n} new messages`}</span></div>}
-                  <Line s={s} hub={steady} run={s.id !== firstNew && after(b4, s)} last={!after(s, next) && !(ours.length && i === l.length - 1 && d === days.at(-1)!.d)} glow={glow === s.id} me={me} owner={owner} art={art} live={live} still={still} names={called} folk={faces} tongue={tongues[s.id]} bare={Boolean(talk && s.re && (s.re.id === talk.root || s.re.id === shown[shown.indexOf(s) - 1]?.id))} alone={Boolean(talk)} />
+                  {s.from && !s.mine && shut.includes(s.from.u) && !peek.includes(s.id) ? <div id={`s${s.id}`} className="cfshut"><button type="button" onClick={() => setPeek((p) => [...p, s.id])}><span>Somebody you've blocked said something</span><b>Show it</b></button></div> : <Line s={s} hub={steady} run={s.id !== firstNew && after(b4, s)} last={!after(s, next) && !(ours.length && i === l.length - 1 && d === days.at(-1)!.d)} glow={glow === s.id} me={me} owner={owner} art={art} live={live} still={still} names={called} folk={faces} tongue={tongues[s.id]} bare={Boolean(talk && s.re && (s.re.id === talk.root || s.re.id === shown[shown.indexOf(s) - 1]?.id))} alone={Boolean(talk)} />}
                 </div>
               );
             })}
@@ -550,6 +557,7 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
       {lift && <Lift s={lift.s} el={lift.el} down={lift.down} six={mySix} lines={lines} deeds={deeds(lift.s)} onMark={(k) => mark(byId(lift.s.id) ?? lift.s, k)} onMore={() => setMarking(lift.s)} onSay={(q) => put(lines.includes(q) ? q : tr(q), null, lift.s)} onLines={() => setMineOpen(true)} close={() => setLift(null)} />}
       {marking && <MarkSheet six={mySix} met={met} owner={owner} on={inOrder((byId(marking.id) ?? marking).marks).filter((k) => (byId(marking.id) ?? marking).marks[k][1])} pick={(k) => { const s = byId(marking.id) ?? marking; setMarking(null); mark(s, k); }} onSix={(s) => void onPrefs({ six: s })} close={() => setMarking(null)} />}
       {who && <WhoSheet id={who.id} start={who.k} close={() => setWho(null)} go={go} onTake={(k) => { const s = byId(who.id); if (s?.marks[k]?.[1]) mark(s, k); }} />}
+      {bar && <BlockSheet u={bar.u} name={bar.name} done={(l) => { say(l); onShut(); }} close={() => setBar(null)} />}
       {mineOpen && <LinesSheet lines={lines} save={(l) => onPrefs({ lines: l })} close={() => setMineOpen(false)} />}
     </div>
     </>

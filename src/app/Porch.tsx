@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { countryName, flagOf } from "../lib/home/places";
-import { FONTS, GAME_LINKS, GAMES, INKS, LINKS, SOCIALS, type Folk, type Font, type Game, type Look, type Page, type Social } from "../lib/home/shape";
+import { FONTS, GAME_LINKS, GAMES, INKS, LINKS, SOCIALS, type Folk, type Font, type Game, type Look, type Mini, type Page, type Social } from "../lib/home/shape";
 import { placeName } from "../lib/home/trips";
 import type { Move } from "../scene/world.js";
 import { change, flagFace, getFolks, getPage, onPage } from "./api";
@@ -20,6 +20,7 @@ import { Ground, Meaning } from "./Playground";
 import { WallScreen } from "./Wall";
 import { boardPicture, door, useWall } from "./walls";
 import { RoleTag } from "./Looks";
+import { LanternYard, TieBar } from "./Lanterns";
 import { GiveDust } from "./Bonus";
 import { GiveRoles } from "./Roles";
 import { Signs } from "./Stars";
@@ -40,7 +41,7 @@ function Pinned({ who, me, open }: { who: string; me: boolean; open(): void }) {
   useEffect(() => { if (!w) return; let old = false; void boardPicture(w, w.board, 760).then((p) => { const x = c.current?.getContext("2d"); if (old || !x) return; x.canvas.width = p.width; x.canvas.height = p.height; x.drawImage(p, 0, 0); }).catch(() => undefined); return () => { old = true; }; }, [w]);
   return <section className="slab wallpin"><h3>Bulletin board</h3><button aria-label={me ? "Open your board" : "Open their board"} onClick={open}><canvas ref={c} width={560} height={685} aria-hidden="true" /></button></section>;
 }
-export function PorchPage({ who, owner = false, say, go, onSky, children }: { who: string; /** Whether it's Brent looking. */ owner?: boolean; /** Shown under Tyrone's own page. */ children?: ReactNode; say: Say; go(place: string): void; onSky(sky: string): void }) {
+export function PorchPage({ who, mini, refresh, owner = false, say, go, onSky, children }: { who: string; /** Their own Georgie. */ mini: Mini; /** Something about them has changed, like who they've blocked. */ refresh(): void; /** Whether it's Brent looking. */ owner?: boolean; /** Shown under Tyrone's own page. */ children?: ReactNode; say: Say; go(place: string): void; onSky(sky: string): void }) {
   const [page, setPage] = useState<Page | null | undefined>(undefined);
   const [text, setText] = useState("");
   const [trouble, setTrouble] = useState("");
@@ -111,7 +112,8 @@ export function PorchPage({ who, owner = false, say, go, onSky, children }: { wh
         {owner && !page.owner && page.username !== "tyrone" && <div className="fromdesk"><GiveRoles who={page.username} done={load} /><GiveDust who={page.username} /></div>}
         {look.about && <p className="about" translate="no">{look.about}</p>}
         {page.me ? <div className="row2"><button className="b pri" onClick={() => go("style")}>Style my page</button><button className="b sec" onClick={() => go("play")}>Open my playground</button></div>
-          : page.username !== "tyrone" && <div className="row2"><button className="b pri" disabled={page.fived} onClick={() => void act({ do: "five", who }, pick("five", MOON.five), "wave")}>{page.fived ? "High five given" : "High five"}</button>{!page.out && <button className="b sec" onClick={() => void act({ do: "visit", who }, "Georgie's gone over to say hello. He found some dust on the way.", "cheer")}>Send my Georgie over</button>}</div>}
+          : page.username !== "tyrone" && page.tie !== "blocked" && <div className="row2"><button className="b pri" disabled={page.fived} onClick={() => void act({ do: "five", who }, pick("five", MOON.five), "wave")}>{page.fived ? "High five given" : "High five"}</button>{!page.out && <button className="b sec" onClick={() => void act({ do: "visit", who }, "Georgie's gone over to say hello. He found some dust on the way.", "cheer")}>Send my Georgie over</button>}</div>}
+        {page.tie && !page.me && page.username !== "tyrone" && <TieBar u={page.username} name={page.name} tie={page.tie} mine={mini} owner={page.owner} say={say} go={go} changed={() => { void load(); refresh(); }} />}
         {!page.me && page.out && <p className="soft">{page.out === "here" ? "Your Georgie's here until midnight. There's plenty for the two of them to do, up by the playground." : "Your Georgie's out visiting somebody else today."}</p>}
       </section>
       {page.username !== "tyrone" && <Pinned who={page.me ? "" : page.username} me={page.me} open={() => { if (page.me) { door.open = true; go("play"); } else setWall(true); }} />}
@@ -233,7 +235,7 @@ function Handle({ k, name }: { k: Social | Game; name: string }) {
   );
 }
 /** Everybody in the squad. Tap one to visit. */
-export function Folks({ go }: { go(place: string): void }) {
+export function Folks({ go, me, mini, news, say, refresh }: { go(place: string): void; me: string; mini: Mini; /** Who's said yes since they last looked. */ news: { u: string }[]; say: Say; refresh(): void }) {
   const [find, setFind] = useState("");
   const [folks, setFolks] = useState<Folk[] | null | undefined>(undefined);
   useEffect(() => {
@@ -243,6 +245,8 @@ export function Folks({ go }: { go(place: string): void }) {
   }, [find]);
   return (
     <>
+      <LanternYard mine={mini} me={me} news={news} say={say} go={go} blocked={refresh} />
+      <h3 className="lmall">Everybody</h3>
       <Box label="Find somebody" value={find} onChange={setFind} autoComplete="off" />
       {folks === undefined ? <p className="soft" role="status">Rounding everybody up.</p> : !folks ? <p className="soft">Couldn't reach the list. Try again in a moment.</p> : folks.length ? (
         <ul className="folks">

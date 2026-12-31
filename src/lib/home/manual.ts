@@ -1,3 +1,4 @@
+import { ASKS_A_DAY, LAMPS } from "./friends";
 import { DASH_DUST, MOST_HOPS, MOST_STAY, PAID_A_DAY, RACE_MOST, share, STAY } from "./dash";
 import { glowOf, hoursLeft, spiritOf } from "./dust";
 import { LOOKS_A_DAY, X_A_DAY } from "./look";
@@ -292,7 +293,15 @@ export const MANUAL: Entry[] = [
   e("calendar", "Calendar", "Birthdays, LIVEs and squad events.",
     "Tap a day to see what's on. Tap I'm in to save a chair.",
     "Add to my phone puts it in your own calendar."),
-  e("folks", "Folks", "Everybody in the squad.",
+  e("folks", "Folks", "Your friends' lanterns, and everybody in the squad.",
+    "Your friends are at the top, a lantern each on a rope. A bright one means they're on the site now. Only you can see it, and nobody's told how many friends you have or who they are.",
+    `To add somebody, open their page and tap Add friend, or hold one of their messages at the campfire. They have to say yes. You can ask up to ${ASKS_A_DAY} people a day.`,
+    "When somebody asks you, tap Light it to say yes, or Not now. Whoever asked is never told about a no. It just stays waiting on their side.",
+    `Every day you two do something together counts: a visit, a game between your Georgies, a high five, a note, or a run to their phone. The lantern goes ${LAMPS.map((l) => (l.days ? `${l.name} at ${l.days} days` : l.name)).join(", ")}. Days from before you were friends count too, and it never goes out or goes back.`,
+    "Tap a lantern to see their page, send Georgie over, water their garden or give a high five. Stop being friends is in there too, and they aren't told.",
+    "Block is on somebody's page, on their message at the campfire, and behind a friend's lantern. It works both ways: no requests, visits, notes, gifts or alerts, and what they say at the campfire is folded away for whoever blocked them. They're never told. Brent can't be blocked. Undo it under Folks, in People you've blocked.",
+    "Settings has a switch for whether people can ask you, and one for whether friends can see when you're on.",
+    "There are no private messages yet.",
     "Tap somebody to visit their page and their playground.",
     "Search by name at the top."),
   e("cards", "Cards", "Your Squad card. Turn it, dress it up, and share it.",

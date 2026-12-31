@@ -61,7 +61,7 @@ async function whatTheyMissed(sql: Sql, me: Account): Promise<Missed | undefined
   const [said, loved] = await Promise.all([
     sql.query<{ id: string; call: boolean }>(`select s.id::text, coalesce(r.account_id = $1, false) or (position($3 in lower(s.body)) > 0 and s.body ~* $4) as call
       from squad_say s left join squad_account a on a.id = s.account_id left join squad_say r on r.id = s.reply_to
-      where s.id > $2::bigint and s.id > (select coalesce(max(id), 0) - ${FAR} from squad_say) and s.account_id is distinct from $1 and not s.gone and not s.thinking and (a.id is null or not a.banned) order by s.id`,
+      where s.id > $2::bigint and s.id > (select coalesce(max(id), 0) - ${FAR} from squad_say) and s.account_id is distinct from $1 and not s.gone and not s.thinking and (a.id is null or not a.banned) and not exists (select 1 from squad_block b where b.by_id = $1 and b.who_id = s.account_id) order by s.id`,
       [me.id, since, `@${me.username}`, `(^|[^a-z0-9@._-])@${me.username}($|[^a-z0-9_])`]),
     sql.query<{ id: string; body: string; n: unknown; marks: string[]; fans: string[] }>(`select s.id::text, left(s.body, 90) as body, count(distinct k.account_id) as n, array_agg(k.mark order by k.at desc) as marks, array_agg(a.username order by k.at desc) as fans
       from squad_say_mark k join squad_say s on s.id = k.say_id join squad_account a on a.id = k.account_id

@@ -1,3 +1,4 @@
+import { shut } from "./friends.server";
 import type { Sql } from "@/lib/db";
 import { byName, faceFor, setting, standingOf, type Account } from "./accounts.server";
 import { dayOf, GAME_TIME, play, readBag, statsOf, type Act, type Arcade, type Bag, type Facts, type Played } from "./bag";
@@ -49,7 +50,7 @@ export async function doIt(sql: Sql, a: Account, act: Act, now = Date.now(), dic
 /** Only somebody who can be found. Yourself doesn't count. */
 async function friend(sql: Sql, me: Account, username: string) {
   const a = await byName(sql, username);
-  return a && a.id !== me.id ? a : null;
+  return a && a.id !== me.id && !(await shut(sql, me.id, a.id)) ? a : null;
 }
 /** Waters a friend's garden. Theirs first: if there's nothing to water, you haven't used up your turn. */
 export async function splashFor(sql: Sql, me: Account, username: string, now = Date.now()): Promise<Played | { ok: false; error: "busy" | "nobody" }> {

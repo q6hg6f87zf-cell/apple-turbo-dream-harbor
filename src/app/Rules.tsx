@@ -61,6 +61,7 @@ export function Rules() {
           <li>Resend delivers emails: codes, and Brent's answers to people who couldn't get in. Cloudflare stores the story videos, photos, pictures and files, and the locked nightly copies.</li>
           <li>If you use Discord to come in, Discord tells the site who you are and nothing else.</li>
           <li>The squad's own GIFs come from this site. If Brent switches on the bigger library, those pictures come from KLIPY, who can see that somebody asked for one, but not your name.</li>
+          <li>Who your friends are, who you've asked and who you've blocked are kept so friends can work. Only you see them, and nobody's told when you say no, stop being friends or block them. Friends can see when you're on, unless you turn that off in Settings.</li>
           <li>YouTube, TikTok and Spotify only load when you press play or open one, and then they know you did. The picture and title on a link at the campfire are fetched by the site, so they never hear from your phone.</li>
           <li>Brent's PayPal link opens PayPal, away from here. This site never sees or keeps anything about a payment.</li>
         </ul>

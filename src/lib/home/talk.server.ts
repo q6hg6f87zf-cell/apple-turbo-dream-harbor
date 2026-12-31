@@ -19,6 +19,7 @@ import { habitsBrief } from "./habits";
 import { tallyOf } from "./habits.server";
 import { describeHouse } from "./house";
 import { diaryBrief } from "./diary.server";
+import { friendBrief } from "./friends.server";
 import { companyBrief } from "./romp.server";
 import { carries, knows } from "./manual";
 import { readPurse } from "./purse.server";
@@ -98,7 +99,7 @@ const NO_PICTURES = "PICTURES, VIDEOS AND DOCUMENTS. You can't make those out he
 /** Everything he needs before he opens his mouth: who he is, the rules, where he is, what he remembers and what's going on. */
 export async function brief(sql: Sql, me: Account, said: string, where: "chat" | "fire", today = readToday(null), look: Look = NO_LOOK): Promise<string> {
   const alone = where === "chat";
-  const [soul, memory, known, purse, pockets, lives, left, reels, wall, library, gifts, over] = await Promise.all([readSoul(sql), readMemory(sql, me.id), facts(sql, me, said, alone), alone ? readPurse(sql, me) : null, alone ? pocketBrief(sql, me.id, today) : "", wantsRecap(said) ? recapBrief(sql, me, said, where) : alone ? liveBrief(sql, me, said) : "", alone && imagesOn() ? quota(sql, me) : null, alone && imagesOn() ? filmQuota(sql, me) : null, alone && WALL.test(said) ? readWall(sql, me).catch(() => null) : null, readLibrary(sql), alone ? giftBrief(sql, me) : "", alone ? Promise.all([companyBrief(sql, me, dayOf(Date.now())), diaryBrief(sql, me)]).then(([c, d]) => [c, d, `GEORGIE'S HOUSE, as they've done it up: ${describeHouse(me.look.home)}.`].filter(Boolean).join("\n\n")) : ""]);
+  const [soul, memory, known, purse, pockets, lives, left, reels, wall, library, gifts, over] = await Promise.all([readSoul(sql), readMemory(sql, me.id), facts(sql, me, said, alone), alone ? readPurse(sql, me) : null, alone ? pocketBrief(sql, me.id, today) : "", wantsRecap(said) ? recapBrief(sql, me, said, where) : alone ? liveBrief(sql, me, said) : "", alone && imagesOn() ? quota(sql, me) : null, alone && imagesOn() ? filmQuota(sql, me) : null, alone && WALL.test(said) ? readWall(sql, me).catch(() => null) : null, readLibrary(sql), alone ? giftBrief(sql, me) : "", alone ? Promise.all([companyBrief(sql, me, dayOf(Date.now())), diaryBrief(sql, me), friendBrief(sql, me, dayOf(Date.now()))]).then(([c, d, f]) => [c, d, f, `GEORGIE'S HOUSE, as they've done it up: ${describeHouse(me.look.home)}.`].filter(Boolean).join("\n\n")) : ""]);
   const quirks = purse ? habitsBrief(purse.bag.habits, await tallyOf(sql, me, purse.bag, purse.facts), purse.bag.bond, dayOf(Date.now())) : "";
   // At the campfire he only gets the lines they've marked as fine to say out loud. The rest isn't in the room with him.
   const kept = alone ? (isBlank(memory) ? "" : memory) : openHalf(memory);

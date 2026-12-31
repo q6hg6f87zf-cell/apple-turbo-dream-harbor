@@ -3,6 +3,7 @@ import { allow, faceFor, type Account } from "./accounts.server";
 import { dayOf, readBag, START_BAG } from "./bag";
 import { DASH_DUST, GRACE, HERE, homeBy, isDeed, LINGERS, MOST_HOPS, MOST_STAY, pace, PAID_A_DAY, RACE_MOST, reaches, runCall, share, STAY, TOO_LATE, WAITS, type Beat, type Deed, type Guest, type Out, type Race, type Sent2, type Side, type Who } from "./dash";
 import { glowOf } from "./dust";
+import { NOT_SHUT } from "./friends.server";
 import { habitsShown, readBond, readHabits } from "./habits";
 import { everyPhone } from "./push.server";
 import { readLook, readProfile } from "./shape";
@@ -23,7 +24,7 @@ const ABOUT = `h.home and h.at > now() - interval '${HERE} milliseconds' and not
 export async function beat(sql: Sql, me: Account, home: boolean): Promise<Beat> {
   const [t] = await sql.query<{ about: number; t: number }>(
     `with me as (insert into squad_here as h (account_id, at, home) values ($1, now(), $2) on conflict (account_id) do update set at = now(), home = excluded.home returning 1)
-     select ${MS("clock_timestamp()")} as t, (select count(*)::int from squad_here h join squad_account a on a.id = h.account_id where h.account_id <> $1 and ${ABOUT}) as about from me`, [me.id, home]);
+     select ${MS("clock_timestamp()")} as t, (select count(*)::int from squad_here h join squad_account a on a.id = h.account_id where h.account_id <> $1 and ${ABOUT} and ${NOT_SHUT("$1", "a.id")}) as about from me`, [me.id, home]);
   // The database's clock and nobody else's: there can be a few machines answering, and they won't quite agree.
   const now = Math.round(Number(t.t));
   const [guest, out, race] = await Promise.all([visitor(sql, me, home), abroad(sql, me), onTheRun(sql, me, home, now)]);
@@ -37,7 +38,7 @@ export async function whosAbout(sql: Sql, me: Account): Promise<(Who & { busy: b
   const rows = await sql.query<Person & { busy: boolean }>(
     `select a.username as u, a.profile, a.page, ${FACE}, exists (select 1 from squad_dash d where d.host_id = a.id and d.how in ('going', 'there') and d.sent_at > now() - interval '3 minutes') as busy,
        (select count(*) from squad_dash d where d.from_id = $1 and d.host_id = a.id) + 3 * (select count(distinct r.day) from squad_romp r where r.paid and ((r.host_id = $1 and r.guest_id = a.id) or (r.guest_id = $1 and r.host_id = a.id))) as pals
-     from squad_here h join squad_account a on a.id = h.account_id where a.id <> $1 and ${ABOUT} order by pals desc, h.at desc limit 24`, [me.id]);
+     from squad_here h join squad_account a on a.id = h.account_id where a.id <> $1 and ${ABOUT} and ${NOT_SHUT("$1", "a.id")} order by exists (select 1 from squad_friend f where f.since is not null and ((f.from_id = $1 and f.to_id = a.id) or (f.to_id = $1 and f.from_id = a.id))) desc, pals desc, h.at desc limit 24`, [me.id]);
   return rows.map((r) => ({ ...who(r), busy: r.busy }));
 }
 
@@ -83,7 +84,7 @@ export async function send(sql: Sql, me: Account, to: string, side: unknown, hig
   return r === "ok" ? { ok: true, out: await abroad(sql, me) } : { ok: false, error: r };
 }
 async function leg(sql: Sql, from: string, by: string, to: string, hop: number, trip: string | null, [side, high]: [Side, number], day: string): Promise<"ok" | "nobody" | "busy" | "out"> {
-  const [host] = await sql.query<{ id: string }>(`select a.id from squad_here h join squad_account a on a.id = h.account_id where a.username = $1 and a.id not in ($2, $3) and ${ABOUT}`, [to, from, by]);
+  const [host] = await sql.query<{ id: string }>(`select a.id from squad_here h join squad_account a on a.id = h.account_id where a.username = $1 and a.id not in ($2, $3) and ${ABOUT} and ${NOT_SHUT("a.id", "$2")} and ${NOT_SHUT("a.id", "$3")}`, [to, from, by]);
   if (!host) return "nobody";
   await settle(sql, host.id);
   try {
@@ -100,7 +101,7 @@ export async function passOn(sql: Sql, me: Account, id: number, to: string, side
   if (!d) return { ok: false, error: "nobody" };
   if (Number(d.hop) >= MOST_HOPS) return { ok: false, error: "enough" };
   // Is there anybody there to have him? Only then does he leave.
-  const [ok] = await sql.query(`select 1 from squad_here h join squad_account a on a.id = h.account_id where a.username = $1 and a.id not in ($2, $3) and ${ABOUT} and not exists (select 1 from squad_dash x where x.host_id = a.id and x.how in ('going', 'there') and x.sent_at > now() - interval '3 minutes')`, [to, d.from, me.id]);
+  const [ok] = await sql.query(`select 1 from squad_here h join squad_account a on a.id = h.account_id where a.username = $1 and a.id not in ($2, $3) and ${ABOUT} and ${NOT_SHUT("a.id", "$2")} and ${NOT_SHUT("a.id", "$3")} and not exists (select 1 from squad_dash x where x.host_id = a.id and x.how in ('going', 'there') and x.sent_at > now() - interval '3 minutes')`, [to, d.from, me.id]);
   if (!ok) return { ok: false, error: "nobody" };
   const left = await sql.query("update squad_dash set how = 'done', went_at = now() where id = $1 and how = 'there' returning id", [id]);
   if (!left.length) return { ok: false, error: "nobody" };
