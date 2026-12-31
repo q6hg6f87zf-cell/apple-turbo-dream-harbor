@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Nod, Someone } from "../lib/home/fire";
 import { inOrder, markAt, MARKS, mayUse, readSix, SIX, START_SIX, type Mark, type Marked, type Sort, type Tally } from "../lib/home/marks";
-import { getFans } from "./api";
+import { useChat } from "./chats";
 import { Face, Icon, plate } from "./bits";
 import { tr } from "./lang";
 import { RoleTag } from "./Looks";
@@ -73,10 +73,11 @@ export function Drawer({ title, close, className = "", children }: { title: stri
 }
 /** Everybody who put something on it, and what. */
 export function WhoSheet({ id, start, close, go, onTake }: { id: number; start?: Mark; close(): void; go(p: string): void; onTake(k: Mark): void }) {
+  const { fans } = useChat();
   const [all, setAll] = useState<Nod[] | null>(null);
   const [lost, setLost] = useState(false);
   const [tab, setTab] = useState<Mark | "">(start ?? "");
-  useEffect(() => { let old = false; void getFans(id).then((f) => { if (old) return; setLost(!f); setAll(f ?? []); }); return () => { old = true; }; }, [id]);
+  useEffect(() => { let old = false; void fans(id).then((f) => { if (old) return; setLost(!f); setAll(f ?? []); }); return () => { old = true; }; }, [id, fans]);
   const kinds = useMemo(() => { const m = new Map<Mark, number>(); for (const f of [...(all ?? [])].reverse()) m.set(f.mark, (m.get(f.mark) ?? 0) + 1); return [...m]; }, [all]);
   const now = kinds.some(([k]) => k === tab) ? tab : "";
   // With everything showing, somebody who put on three is one person, not three rows.

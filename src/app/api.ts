@@ -20,11 +20,12 @@ import { countryName } from "../lib/home/places";
 import { DRESSED, sample, MADE_UP, madeUpTie, quirksOf } from "./made-up";
 import type { Box, Thread as Post } from "../lib/home/notes";
 import type { Told } from "../lib/home/notes.server";
+import type { RoomCard, RoomFire } from "../lib/home/rooms";
 import type { Friends, Tie as FriendTie } from "../lib/home/friends";
 import { type KeptPocket, pretend, rolesOf, STANDING } from "./pretend";
 import { dayOf, readBag, type Act, type Arcade, type Bag, type Facts, type Gave } from "../lib/home/bag";
 import { habitsShown, NO_TALLY, type Tally } from "../lib/home/habits";
-import type { Fire, Nod, Said, Someone } from "../lib/home/fire";
+import type { Fire, Nod, Peek, Said, Someone } from "../lib/home/fire";
 import type { Mark } from "../lib/home/marks";
 import type { Sticker } from "../lib/home/fire";
 import type { Draw } from "../lib/home/draws";
@@ -172,6 +173,8 @@ export const getFans = async (id: number): Promise<Nod[] | null> => { if (practi
 /** A whole conversation, from anything said in it. */
 export const getTalk = async (id: number): Promise<{ said: Said[]; folk: Record<string, Someone> } | null> => { if (practice) return pretend.thread(id); const r = await call(`fire?thread=${id}`); return r.ok ? (r as unknown as { said: Said[]; folk: Record<string, Someone> }) : null; };
 export const getHere = async (): Promise<Someone[] | null> => { if (practice) return pretend.fire().here.faces; const r = await call("fire?here=1"); return r.ok ? (r.here as Someone[]) : null; };
+/** The campfire from outside, for the list. */
+export const peekFire = async (): Promise<Peek | null> => { if (practice) return pretend.peek(); const r = await call("fire?peek=1"); return r.ok ? (r as unknown as Peek) : null; };
 /** Every picture and file that's still up, newest first. */
 export const getShared = async (before?: number): Promise<Said[] | null> => { if (practice) return pretend.fire().said.filter((s) => s.media && s.media.kind !== "voice" && !s.gone && (!before || s.id < before)).reverse(); const r = await call(`fire?shared=1${before ? `&before=${before}` : ""}`); return r.ok ? (r.said as Said[]) : null; };
 export async function findFire(words: string): Promise<Said[]> {
@@ -190,9 +193,23 @@ export async function moreGifs(q: string, page = 1): Promise<{ on: boolean; gifs
   const r = await call(`fire?gifs=1&page=${page}&q=${encodeURIComponent(q)}`);
   return r.ok ? { on: Boolean(r.on), gifs: r.gifs as Gif[] } : { on: false, gifs: [] };
 }
-export type FireAct = { do: "say"; text: string; to: number | null; media?: string; sticker?: string; gif?: Gif; /** Made up when Send was pressed, so trying again never says it twice. */ nonce?: string } | { do: "wake" | "drop" | "flag"; id: number } | { do: "mark"; id: number; mark: Mark; on: boolean } | { do: "edit"; id: number; text: string } | { do: "pin"; id: number; on: boolean }
+export type FireAct = { do: "say"; text: string; to: number | null; /** One, or up to ten. */ media?: string | string[]; sticker?: string; gif?: Gif; /** Made up when Send was pressed, so trying again never says it twice. */ nonce?: string } | { do: "wake" | "drop" | "flag"; id: number } | { do: "mark"; id: number; mark: Mark; on: boolean } | { do: "edit"; id: number; text: string } | { do: "pin"; id: number; on: boolean }
   | { do: "tongue"; id: number } | { do: "poll"; question: string; options: string[]; minutes: number; many: boolean; secret: boolean } | { do: "vote"; id: string; pick: number } | { do: "endpoll" | "unsticker"; id: string } | { do: "sticker"; id: string; name: string } | { do: "back"; back: Backdrop | null | "calendar" };
 export const fire = (body: FireAct): Promise<Reply> => (practice ? pretend.onFire(body) : call("fire", body));
+
+// ---- group chats ----
+export const getGroups = async (): Promise<RoomCard[] | null> => { if (practice) return pretend.groups.list(); const r = await call("rooms"); return r.ok ? (r.rooms as RoomCard[]) : null; };
+/** `null` is no signal, and "gone" is a group they're not in any more. */
+export async function getGroup(room: string, q: { after?: number; before?: number; around?: number; open?: boolean; writing?: boolean } = {}): Promise<RoomFire | "gone" | null> {
+  if (practice) return pretend.groups.open(room, q) ?? "gone";
+  const r = await call(`rooms?in=${room}${q.writing ? "&writing=1" : ""}${q.open ? "&open=1" : ""}${q.after !== undefined ? `&after=${q.after}` : q.before !== undefined ? `&before=${q.before}` : q.around !== undefined ? `&around=${q.around}` : ""}`);
+  return r.ok ? (r as unknown as RoomFire) : r.error === "nobody" ? "gone" : null;
+}
+export const groupFans = async (room: string, id: number): Promise<Nod[] | null> => { if (practice) return pretend.groups.fans(room, id); const r = await call(`rooms?in=${room}&fans=${id}`); return r.ok ? (r.fans as Nod[]) : null; };
+export const groupTalk = async (room: string, id: number): Promise<{ said: Said[]; folk: Record<string, Someone> } | null> => { if (practice) return pretend.groups.thread(room, id); const r = await call(`rooms?in=${room}&thread=${id}`); return r.ok ? (r as unknown as { said: Said[]; folk: Record<string, Someone> }) : null; };
+export const groupShared = async (room: string, before?: number): Promise<Said[] | null> => { if (practice) return pretend.groups.shared(room, before); const r = await call(`rooms?in=${room}&shared=1${before ? `&before=${before}` : ""}`); return r.ok ? (r.said as Said[]) : null; };
+export const findGroup = async (room: string, words: string): Promise<Said[]> => { if (practice) return pretend.groups.find(room, words); const r = await call(`rooms?in=${room}&find=${encodeURIComponent(words)}`); return r.ok ? (r.said as Said[]) : []; };
+export const onGroup = (b: Record<string, unknown>): Promise<Reply> => (practice ? pretend.groups.on(b) : call("rooms", b));
 
 // ---- the Nightkiln ----
 export type PictureRoom = { on: boolean; quota: Quota; making: Making[]; mine?: Made[] };
@@ -270,7 +287,7 @@ async function stillOf(b: Blob): Promise<string | undefined> {
     return undefined;
   }
 }
-export async function sendMedia(b: Blob, size: { w?: number; h?: number; seconds?: number; name?: string; /** Only for a wallpaper, so it goes when the wallpaper does. */ paper?: boolean } = {}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+export async function sendMedia(b: Blob, size: { w?: number; h?: number; seconds?: number; name?: string; /** Only for a wallpaper, so it goes when the wallpaper does. */ paper?: boolean; /** For a private or a group chat. It can't be used anywhere else. */ hush?: boolean } = {}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   if (practice) return { ok: true, id: pretend.keepMedia(b, size.name) };
   const still = b.type.startsWith("image/") && b.type !== "image/jpeg" && b.type !== "image/png" ? await stillOf(b) : undefined;
   const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => no(r.error); r.readAsDataURL(b); });

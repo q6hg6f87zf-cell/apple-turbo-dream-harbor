@@ -28,7 +28,7 @@ import { SOUL_MD } from "../lib/home/soul";
 import type { Happening, Now } from "../lib/home/town.server";
 import { readBackdrop, seasonOn, type Badge } from "../lib/home/backdrop";
 import { homeDay } from "../lib/home/zone";
-import { readFire, readPoll, summons, type Fire, type Nod, type Said, type Sticker } from "../lib/home/fire";
+import { MOST_PACK, readFire, readPoll, summons, type Fire, type Media, type Nod, type Said, type Sticker } from "../lib/home/fire";
 import { cardIn, type LinkCard } from "../lib/home/links";
 import { inOrder, markAt, type Mark } from "../lib/home/marks";
 import { readRing, type Ring, type RingSet } from "../lib/home/rings";
@@ -41,6 +41,7 @@ import { readAsk, readWords, type State, type Ticket } from "../lib/home/tickets
 import { SHELVES } from "../lib/home/shelves";
 import type { Company, Romp, Romped } from "../lib/home/romp";
 import { MADE_UP } from "./made-up";
+import { groups, peekOf } from "./pretend-rooms";
 import { MOON, pick } from "./voice";
 
 /**
@@ -56,6 +57,8 @@ function remember(id: string, b: Blob) {
   r.onload = () => { let all = [...album().filter(([k]) => k !== id), [id, String(r.result)] as [string, string]].slice(-8); while (all.length) { try { localStorage.setItem(ALBUM, JSON.stringify(all)); return; } catch { all = all.slice(1); } } };
   r.readAsDataURL(b);
 }
+/** So two put away in the same instant never get the same name. */
+let shelved = 0;
 const state: { sets: RingSet[]; names: Map<string, { name: string; bytes: number }>; drop: Drop | null; live: boolean; said: Said[]; back?: boolean; next: number; rings: { ring: Ring; blob: Blob; url: string }[]; bits: { id: string; ring: unknown; parts: Uint8Array[] } | null; edits: Record<string, Partial<Ring>>; files: Map<string, string>; stickers: Sticker[]; draws: { draw: Draw; typed: Typed[]; live: Entry[]; secret: string; auto?: number }[]; events: Happening[]; soul: string; skills: string; watch: boolean; stories: Story[]; films: Map<string, string>; opened: number; best: Record<string, number>; met?: boolean; romp?: { at: number; who: string; one: Romped } } = { sets: [{ name: "The first two", about: "The ones that started it. Drawn the week the site went up.", openedAt: "2026-01-02T00:00:00Z", retiredAt: "", place: 0 }, { name: "Winter 2025", about: "Drawn in one long weekend with the power out. They were only ever going to be around for the season.", openedAt: "2025-12-01T00:00:00Z", retiredAt: "2026-03-20T00:00:00Z", place: 1 }], names: new Map(), drop: null, live: false, said: [], next: 100, rings: [], bits: null, edits: {}, files: new Map(), stickers: [], draws: [], events: [], soul: SOUL_MD, skills: SKILLS_MD, watch: false, stories: [], films: new Map(), opened: 0, best: {} };
 /** A practice goal carries its own ticks. */
 export type KeptGoal = Pick<Goal, "id" | "title" | "kind" | "target" | "due" | "finished" | "by"> & { ticks: Record<string, number> };
@@ -73,6 +76,7 @@ const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 const line = (u: string | null, body: string, m: number, more: Partial<Said> = {}): Said => ({ id: (state.next += 1), at: ago(m), body, gone: false, thinking: false, mine: false, from: u ? someone(u) : null, re: null, marks: {}, ...more });
 /** The practice campfire can't look anything up, so a card there has the site's name on it and still plays. */
 const practiceCard = (body: string): LinkCard | undefined => { const f = cardIn(body); return f ? { kind: f.kind, ref: f.ref, url: f.url, tall: f.tall, title: { youtube: "A YouTube video", tiktok: "A TikTok", spotify: "Something on Spotify" }[f.kind], by: "", plays: f.kind !== "tiktok" } : undefined; };
+const mediaOf = (id: string): Media => ({ id, kind: id.startsWith("voice") ? "voice" : id.startsWith("file") ? "file" : id.startsWith("clip") ? "video" : "photo", w: 0, h: 0, seconds: 0, ...state.names.get(id) });
 /** Who's put what on each message, in the practice squad. Everybody's counts and faces come from here. */
 type Put = { u: string; k: Mark; at: number };
 const puts = new Map<number, Put[]>();
@@ -190,6 +194,8 @@ export const pretend = {
     if (open) state.back = true;
     return { ...camp(), pinned: said.find((s) => s.pinned && !s.gone) ?? null, said, rev: Date.now(), here: { n: 4, faces: ["juniper", "wren", "bayou"].map(someone) }, folk: folkOf(said), writing: next && Date.now() > next.from ? [someone(next.by)] : [], ...(missed && { missed }) };
   },
+  peek: () => peekOf(room().filter((s) => !s.gone && !s.thinking).at(-1), ["juniper", "wren", "bayou"].map(someone)),
+  groups: null as unknown as ReturnType<typeof groups>,
   fans: (id: number): Nod[] => { const k = stage.read(); return (puts.get(id) ?? []).map((p): Nod => (p.u === "me" ? { u: k?.username ?? "", name: k?.profile.callName ?? "", mini: k?.look.mini, ink: k?.look.ink, mark: p.k, me: true, ...(k?.owner && { owner: true }) } : p.u === "tyrone" ? { u: "tyrone", name: "Tyrone", mark: p.k } : { ...someone(p.u), mark: p.k })).reverse(); },
   thread: (id: number) => {
     const all = room();
@@ -200,7 +206,7 @@ export const pretend = {
     const said = all.filter((s) => ids.has(s.id)).map(counted);
     return { said, folk: folkOf(said) };
   },
-  async onFire(b: { do: string; id?: number | string; text?: string; to?: number | null; mark?: Mark; on?: boolean; media?: string; sticker?: string; gif?: unknown; name?: string; pick?: number; [k: string]: unknown }): Promise<Reply> {
+  async onFire(b: { do: string; id?: number | string; text?: string; to?: number | null; mark?: Mark; on?: boolean; media?: string | string[]; sticker?: string; gif?: unknown; name?: string; pick?: number; [k: string]: unknown }): Promise<Reply> {
     const k = stage.read();
     if (!k) return { ok: false, error: "guest" };
     const all = room();
@@ -209,11 +215,12 @@ export const pretend = {
       const body = readFire(b.text);
       const st = state.stickers.find((s) => s.id === b.sticker);
       const gif = readGif(b.gif);
-      if (!body && !b.media && !st && !gif) return { ok: false, error: "text" };
+      const pack = (Array.isArray(b.media) ? b.media : b.media ? [b.media] : []).slice(0, MOST_PACK).map(mediaOf);
+      if (!body && !pack.length && !st && !gif) return { ok: false, error: "text" };
       const re = all.find((s) => s.id === b.to);
       const last = all.at(-1);
       const me = { u: k.username, name: k.profile.callName, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, ink: k.look.ink, owner: Boolean(k.owner), ...(k.look.bubble && { bubble: k.look.bubble }), ...(rolesOf(k.username)[0] && { role: rolesOf(k.username)[0] }) };
-      const s = line(null, body, 0, { mine: true, from: me, re: re ? { id: re.id, name: re.from?.name ?? "Tyrone", body: re.body } : null, ...(b.media && { media: { id: b.media, kind: b.media.startsWith("voice") ? "voice" as const : b.media.startsWith("file") ? "file" as const : b.media.startsWith("clip") ? "video" as const : "photo" as const, w: 0, h: 0, seconds: 0, ...state.names.get(b.media) } }), ...(st && { sticker: { id: st.id, media: st.media, name: st.name } }), ...(gif && { gif }) });
+      const s = line(null, body, 0, { mine: true, from: me, re: re ? { id: re.id, name: re.from?.name ?? "Tyrone", body: re.body } : null, ...(pack[0] && { media: pack[0] }), ...(pack.length > 1 && { pack }), ...(st && { sticker: { id: st.id, media: st.media, name: st.name } }), ...(gif && { gif }) });
       s.link = practiceCard(body);
       all.push(s);
       const talking = Boolean(last && !last.from && !last.event && !re);
@@ -272,7 +279,7 @@ export const pretend = {
   },
   stickers: () => state.stickers,
   media: (id: string) => state.files.get(id) ?? album().find(([k]) => k === id)?.[1] ?? "",
-  keepMedia(b: Blob, name?: string) { const id = `${name ? "file" : b.type.startsWith("audio") ? "voice" : b.type.startsWith("video") ? "clip" : "pic"}${Date.now()}`; if (name) state.names.set(id, { name, bytes: b.size }); state.files.set(id, URL.createObjectURL(b)); if (!name && b.type.startsWith("image/") && b.size < 600_000) remember(id, b); return id; },
+  keepMedia(b: Blob, name?: string) { const id = `${name ? "file" : b.type.startsWith("audio") ? "voice" : b.type.startsWith("video") ? "clip" : "pic"}${Date.now()}${(shelved += 1)}`; if (name) state.names.set(id, { name, bytes: b.size }); state.files.set(id, URL.createObjectURL(b)); if (!name && b.type.startsWith("image/") && b.size < 600_000) remember(id, b); return id; },
   letters: undefined as unknown as ReturnType<typeof letters>,
   // ---- friends, all of them made up ----
   friends(): Friends {
@@ -298,7 +305,7 @@ export const pretend = {
     keepPals();
     return { ok: true };
   },
-  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [], draw: null, friends: pretend.friendNews(), letters: pretend.letters.unread(), gifts: pretend.gifts(false), door: state.met ? [] : (stage.page(stage.read()?.username ?? "")?.guests ?? []).slice(0, 1), help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
+  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [], draw: null, friends: pretend.friendNews(), letters: pretend.letters.unread() + pretend.groups.unread(), gifts: pretend.gifts(false), door: state.met ? [] : (stage.page(stage.read()?.username ?? "")?.guests ?? []).slice(0, 1), help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
   calendar(): Happening[] {
     const day = (n: number, h = 12) => { const d = new Date(Date.now() + n * 864e5); d.setHours(h, 0, 0, 0); return d.toISOString(); };
     const who = (u: string, n: number): Happening => { const d = someone(u); return { id: `b:${u}`, kind: "birthday", title: d.name, about: "", link: "", at: day(n), going: 0, mine: false, u, mini: d.mini }; };
@@ -669,9 +676,15 @@ export const pretend = {
     return { ok: true, told: 0, live: state.live, ear: { on: false, state: "new", triedAt: null, host: "fancybannock_" }, faces: [], flagged: [], said: [], oops: [], alerts: 0, people: [], roles: roles() };
   },
 };
+/** Groups, and everybody in them, made up. */
+pretend.groups = groups({
+  me: () => { const k = stage.read(); return k ? { u: k.username, name: k.profile.callName, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, ink: k.look.ink, owner: Boolean(k.owner), ...(k.look.bubble && { bubble: k.look.bubble }) } : null; },
+  in: () => pretend.letters.box().gate === "in", friends: () => pretend.friends().friends, blocked: () => pals().blocked, someone, media: mediaOf, picture: (id, url) => { state.files.set(id, url); }, card: practiceCard, ago,
+  sticker: (id) => { const s = state.stickers.find((x) => x.id === id); return s && { id: s.id, media: s.media, name: s.name }; },
+});
 /** Private messages, all of them made up too. */
 pretend.letters = letters({
-    settings: () => stage.read()?.settings, friends: () => pretend.friends().friends, blocked: () => pals().blocked, owner: () => Boolean(stage.read()?.owner), best: (g) => pretend.club().bag[g as "hop"] ?? 0,
+    media: mediaOf, settings: () => stage.read()?.settings, friends: () => pretend.friends().friends, blocked: () => pals().blocked, owner: () => Boolean(stage.read()?.owner), best: (g) => pretend.club().bag[g as "hop"] ?? 0,
     give: (what, id) => { const k = stage.read(); if (!k) return "guest"; const b = pretend.club().bag, g = b.garden; const from = what === "seed" ? g.seeds : what === "fruit" ? g.fruit : g.cut; if (!from[id]) return "locked"; const { [id]: had, ...rest } = from; const next = had > 1 ? { ...rest, [id]: had - 1 } : rest; stage.write({ ...k, bag: { ...b, garden: { ...g, ...(what === "seed" ? { seeds: next } : what === "fruit" ? { fruit: next } : { cut: next }) } } }); return ""; },
     water: async (u) => { const r = await stage.onPage({ do: "splash", who: u }); return r.ok ? "" : r.error ?? "x"; }, visit: async (u) => { const r = await stage.onPage({ do: "visit", who: u }); return r.ok ? "" : r.error ?? "x"; },
 });

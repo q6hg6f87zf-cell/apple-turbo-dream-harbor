@@ -1,12 +1,14 @@
 import { readSettings } from "../lib/home/settings";
 import { ageOn, GIFTS_A_DAY, GROWN, readLetter, type Box, type Extra, type Letter, type Thread } from "../lib/home/notes";
 import type { Mate } from "../lib/home/friends";
+import { MOST_PACK, type Media } from "../lib/home/fire";
+import { readGif } from "../lib/home/gifs";
 import type { Told } from "../lib/home/notes.server";
 import type { Reply } from "./api";
 
 /** Private messages for the practice copy, with made-up friends who answer after a few seconds. Nothing leaves the browser. */
 type One = { letters: Letter[]; muted: boolean; seen: number; writing: number; read: number };
-type Hooks = { settings(): unknown; friends(): (Mate & { on: boolean })[]; blocked(): string[]; best(game: string): number; give(what: string, id: string): string; owner(): boolean; water(u: string): Promise<string>; visit(u: string): Promise<string> };
+type Hooks = { media(id: string): Media; settings(): unknown; friends(): (Mate & { on: boolean })[]; blocked(): string[]; best(game: string): number; give(what: string, id: string): string; owner(): boolean; water(u: string): Promise<string>; visit(u: string): Promise<string> };
 const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 let n = 100;
 const l = (mine: boolean, body: string, min: number, more: Partial<Letter> = {}): Letter => ({ id: (n += 1), mine, body, at: at(min), gone: false, ...more });
@@ -38,7 +40,7 @@ export const letters = (h: Hooks) => ({
     const off = !readSettings(h.settings()).pms;
     if (gateNow() !== "in") return { gate: gateNow(), off, chats: [] };
     start();
-    return { gate: "in", off, chats: h.friends().map((f): Box["chats"][number] => { const o = all[f.u], x = o?.letters.at(-1); return { u: f.u, name: f.name, mini: f.mini, ink: f.ink, on: f.on, way: f.u === "tuck" ? "wait" : "ready", fresh: o ? o.letters.filter((y) => !y.mine && y.id > o.seen).length : 0, muted: Boolean(o?.muted), last: x ? { at: x.at, mine: x.mine, body: x.body, extra: x.extra, gone: x.gone } : null }; }).sort((a, b) => (b.last?.at ?? "").localeCompare(a.last?.at ?? "")) };
+    return { gate: "in", off, chats: h.friends().map((f): Box["chats"][number] => { const o = all[f.u], x = o?.letters.at(-1); return { u: f.u, name: f.name, mini: f.mini, ink: f.ink, on: f.on, way: f.u === "tuck" ? "wait" : "ready", fresh: o ? o.letters.filter((y) => !y.mine && y.id > o.seen).length : 0, muted: Boolean(o?.muted), last: x ? { at: x.at, mine: x.mine, body: x.body, extra: x.extra, gone: x.gone, ...(x.gif ? { what: "gif" as const } : x.pack ? { what: x.pack[0].kind === "file" ? "file" as const : x.pack.length > 1 ? "photos" as const : "photo" as const } : {}) } : null }; }).sort((a, b) => (b.last?.at ?? "").localeCompare(a.last?.at ?? "")) };
   },
   thread(u: string, o: { after?: number }): Thread | null {
     start();
@@ -59,9 +61,9 @@ export const letters = (h: Hooks) => ({
       try { localStorage.setItem("moon-grown", gate); } catch { /* Till the page closes. */ }
       return gate === "in" ? { ok: true } : { ok: false, error: "no" };
     }
-    if (b.do === "say") { const body = readLetter(b.text); if (!body) return { ok: false, error: "text" }; const x = l(true, body, 0); add(u, x); answer(u); return { ok: true, id: x.id }; }
+    if (b.do === "say") { const body = readLetter(b.text), pack = (Array.isArray(b.media) ? b.media : []).slice(0, MOST_PACK).map((m) => h.media(String(m))), gif = readGif(b.gif); if (!body && !pack.length && !gif) return { ok: false, error: "text" }; const x = l(true, body, 0, { ...(pack.length && { pack }), ...(gif && { gif }) }); add(u, x); answer(u); return { ok: true, id: x.id }; }
     if (b.do === "back" || b.do === "mark") {
-      for (const o of Object.values(all)) { const x = o.letters.find((y) => y.id === b.id); if (!x) continue; if (b.do === "back") { x.gone = true; x.body = ""; delete x.extra; delete x.mark; delete x.theirs; } else if (b.mark) x.mark = String(b.mark); else delete x.mark; rev += 1; changed.set(x.id, rev); }
+      for (const o of Object.values(all)) { const x = o.letters.find((y) => y.id === b.id); if (!x) continue; if (b.do === "back") { x.gone = true; x.body = ""; delete x.extra; delete x.pack; delete x.gif; delete x.mark; delete x.theirs; } else if (b.mark) x.mark = String(b.mark); else delete x.mark; rev += 1; changed.set(x.id, rev); }
       return { ok: true };
     }
     if (b.do === "mute" && c) c.muted = b.on === true;

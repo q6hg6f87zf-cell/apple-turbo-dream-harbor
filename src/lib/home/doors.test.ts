@@ -21,11 +21,11 @@ before(async () => {
 beforeEach(async () => { await pg.exec("truncate squad_account, squad_try, squad_setting cascade"); });
 after(() => pg.close());
 
-test("every app has a way in, except the two you're already talking to", async () => {
+test("every app has a way in, except the one you're already talking to", async () => {
   const list = /export const APPS = \{([\s\S]*?)\} as const/.exec(await readFile(path(ROOT, "src/app/content.tsx"), "utf8"))![1];
   const ALL = [...list.matchAll(/(\w+): "/g)].map((m) => m[1]);
   assert.ok(ALL.length > 15);
-  assert.deepEqual(ALL.filter((a) => !DOORS.some((d) => d.id === a)).sort(), ["fire", "tyrone"]);
+  assert.deepEqual(ALL.filter((a) => !DOORS.some((d) => d.id === a)).sort(), ["tyrone"]);
   const names = DOORS.flatMap((d) => d.names);
   assert.equal(new Set(names).size, names.length, "one name, one app");
   for (const d of DOORS) { assert.ok(ALL.includes(d.id), d.id); assert.ok(d.names.every((n) => /^[a-z0-9_]{3,20}$/.test(n)), d.id); for (const n of d.names) assert.ok(TAKEN.includes(n), `nobody can sign up as ${n}`); }

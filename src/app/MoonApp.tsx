@@ -22,13 +22,12 @@ import { Standings } from "./Board";
 import { Calendar } from "./Calendar";
 import { Chat } from "./Chat";
 import { MoonClub } from "./Club";
-import { ALL, APPS, MOVED, START_LAYOUT, TIKTOK, type App } from "./content";
+import { ALL, APPS, JOINED, MOVED, START_LAYOUT, TIKTOK, type App } from "./content";
 import { usePulse } from "./data";
 import { StylePage } from "./Flair";
 import { sendAlong } from "./packing";
 import { Draws } from "./Draws";
 import { Engine } from "./engine";
-import { Fire } from "./Fire";
 import { Garden } from "./Garden";
 import { Help, HelpHere } from "./Help";
 import { HomeGrid } from "./HomeGrid";
@@ -40,7 +39,8 @@ import { useNow } from "./now";
 import { chirp, PARTIES, Party } from "./Party";
 import { listenForHim } from "./chirps";
 import { Playground } from "./Playground";
-import { Letters } from "./Letters";
+import { Messages } from "./Messages";
+import { chatHere, MOVED_TO } from "./writeto";
 import { Folks, PorchPage } from "./Porch";
 import { Rings } from "./Rings";
 import { AboutTyrone, You } from "./sections";
@@ -183,7 +183,15 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p.startsWith("ride:")) sendAlong(p.slice(5));
     // Or to one thing in the Store: "store:house:castle".
     const ware = p.startsWith("store:") ? p.slice(6) : "";
-    const to = him ? "mini" : ware ? "store" : readPlace(p === "style" ? "you" : p);
+    // One chat in Messages: "chat:@jess", or the campfire.
+    const chat = p === "fire" || p === "join" ? "fire" : p.startsWith("chat:") ? p.slice(5) : "";
+    const to = chat ? "letters" : him ? "mini" : ware ? "store" : readPlace(p === "style" ? "you" : p);
+    if (to === "letters" && now.current === "letters" && chat && chat !== chatHere()) {
+      deep.current = depth() + 1;
+      history.pushState({ deep: deep.current, chat, inner: true }, "", chat === "fire" ? "#fire" : "#letters");
+      dispatchEvent(new Event(MOVED_TO));
+      return;
+    }
     if (!to || to === now.current) return;
     if (to === "home") {
       const n = depth();
@@ -192,7 +200,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       return show("home", true);
     }
     deep.current = depth() + 1;
-    history.pushState({ deep: deep.current, ...(p === "dress" && { him: "dress" }), ...(ware && { shop: { room: "try", at: ware } }) }, "", `#${to}`);
+    history.pushState({ deep: deep.current, ...(p === "dress" && { him: "dress" }), ...(ware && { shop: { room: "try", at: ware } }), ...(chat && { chat }) }, "", `#${chat === "fire" ? "fire" : to}`);
     show(to, false);
   }, [show]);
   /** Opens a fresh conversation with something already asked. */
@@ -234,7 +242,8 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     // Back from linking Discord, or opened on a link such as /#club or /#@jess.
     const auth = new URLSearchParams(location.search).get("auth");
     const at = auth === "ok" ? "you" : here();
-    history.replaceState({ deep: 0 }, "", location.pathname + (at === "home" ? "" : `#${at}`));
+    const chat = at === "letters" ? chatHere() : "";
+    history.replaceState({ deep: 0, ...(chat && { chat }) }, "", location.pathname + (at === "home" ? "" : `#${chat === "fire" ? "fire" : at}`));
     if (auth && auth !== "ok") setNote("Discord didn't go through. Try again.");
     if (auth === "ok") void change({ discord: true }).then((r) => { setNote(r.ok ? "Discord linked." : "That Discord is already linked to somebody else."); void refresh(); });
     if (at !== "home") show(at, false);
@@ -322,7 +331,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   // ---- where everything sits on the home screen ----
   // The account has the real one. If a change never got there (no signal, tab closed), this device still has it and sends it again.
   const owed = useRef(unsaved.get(home.username));
-  const layout = useMemo(() => fitLayout(owed.current ?? home.settings.layout, ALL, START_LAYOUT), [home.settings.layout]);
+  const layout = useMemo(() => fitLayout(owed.current ?? home.settings.layout, ALL, START_LAYOUT, JOINED), [home.settings.layout]);
   const [placed, setPlaced] = useState(layout);
   useEffect(() => { setPlaced(layout); }, [layout]);
   const keepLayout = useCallback(async (l: Layout) => {
@@ -385,7 +394,6 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     switch (p as App) {
       case "world": return <WorldMap home={home} still={still} live={isLive} say={say} go={go} refresh={refresh} />;
       case "tyrone": return <Chat flat={!moonAt.current.chat} onWallpaper={() => setLooks("chat")} owner={home.owner} mini={home.look.mini} critters={stats.critters} still={still} memory={<Memory home={home} refresh={refresh} say={say} go={go} />} name={name} act={trick} mumble={mumble} go={go} first={asked} onFirst={() => setAsked("")} />;
-      case "fire": return <Fire shut={home.shut ?? NOBODY} onShut={() => void refresh()} bubble={home.look.bubble} six={home.settings.six} lines={home.settings.lines} met={purse?.bag.critters ?? NO_CRITTERS} onPrefs={async (p) => { const r = await change({ settings: p }); if (r.ok) await refresh(); return r.ok; }} still={still} back={wallFire} spot={home.spot} lang={home.settings.lang} onCamp={setCamp} onWallpaper={() => setLooks("fire")} fresh={camped} owner={home.owner} me={home.username} go={(p) => (p in APPS ? launch(p as App) : go(p))} art={art} live={isLive} say={say} onSeen={sawFire} />;
       case "you": return styling && openPurse ? <StylePage look={look} name={name} username={home.username} face={look.show === "photo" ? home.face : undefined} stats={stats} onSaved={refresh} say={say} go={go} /> : <You home={home} refresh={refresh} say={say} go={go} live={isLive} />;
       case "calendar": return <Calendar owner={home.owner} say={say} go={go} />;
       case "stars": return <Stars home={home} refresh={refresh} say={say} ask={tyrone} />;
@@ -397,7 +405,12 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       case "help": return <Help from={stuckIn} dots={answers} say={say} go={go} seen={() => setRead((n) => n + 1)} />;
       case "stories": return <Stories owner={home.owner} say={say} />;
       case "rings": return <Rings owner={home.owner} face={home.face} look={look} say={say} refresh={refresh} />;
-      case "letters": return <Letters mini={look.mini} me={home.username} bubble={look.bubble} bag={purse?.bag} six={home.settings.six} still={still} art={art} off={!home.settings.pms} say={say} go={(p) => (p in APPS ? launch(p as App) : go(p))} refill={() => void load()} turnOn={() => void change({ settings: { pms: true } }).then((r) => { if (r.ok) void refresh(); })} blocked={() => void refresh()} />;
+      case "letters": {
+        const to = (q: string) => (q in APPS ? launch(q as App) : go(q));
+        return <Messages me={home.username} seen={seen} off={!home.settings.pms} turnOn={() => void change({ settings: { pms: true } }).then((r) => { if (r.ok) void refresh(); })} go={to} say={say} onHome={() => go("home")} onBack={depth() > 1 && !chatHere() ? () => history.back() : undefined} onHelp={() => setAsk(spotIn("letters"))}
+          fire={{ shut: home.shut ?? NOBODY, onShut: () => void refresh(), bubble: home.look.bubble, six: home.settings.six, lines: home.settings.lines, met: purse?.bag.critters ?? NO_CRITTERS, onPrefs: async (p) => { const r = await change({ settings: p }); if (r.ok) await refresh(); return r.ok; }, still: still, back: wallFire, spot: home.spot, lang: home.settings.lang, onCamp: setCamp, onWallpaper: () => setLooks("fire"), fresh: camped, owner: home.owner, me: home.username, go: (p) => (p in APPS ? launch(p as App) : go(p)), art: art, live: isLive, say: say, onSeen: sawFire }}
+          talk={{ mini: look.mini, me: home.username, bubble: look.bubble, bag: purse?.bag, six: home.settings.six, still, art, say, go: to, refill: () => void load(), blocked: () => void refresh() }} />;
+      }
       case "folks": return <Page><Folks go={go} me={home.username} mini={look.mini} news={town?.friends.lit ?? NOBODY} say={say} refresh={() => void refresh()} /></Page>;
       default:
     }
@@ -410,7 +423,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p === "arcade") return <Arcade purse={openPurse} mini={look.mini} onBag={bag} go={go} />;
     return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} onSaved={refresh} say={say} still={still} pour={() => setPouring(true)} diary={() => setBook(true)} penned={penned} fits={home.settings.fits} home={() => go("home")} back={depth() > 1 ? () => history.back() : undefined} help={() => setAsk(spotIn("mini"))} />;
   };
-  const badge = (a: App): string => (a === "garden" ? (left?.garden ? "new" : "") : a === "play" ? (town?.door?.length && !met ? String(town.door.length) : left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "board" && left?.goals ? String(left.goals) : a === "fire" && Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : a === "mini" && (left?.home || penned) ? "new" : a === "folks" && town && town.friends.asks + town.friends.lit.length ? String(town.friends.asks + town.friends.lit.length) : a === "letters" && town?.letters ? (town.letters > 99 ? "99+" : String(town.letters)) : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
+  const badge = (a: App): string => (a === "garden" ? (left?.garden ? "new" : "") : a === "play" ? (town?.door?.length && !met ? String(town.door.length) : left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "board" && left?.goals ? String(left.goals) : a === "mini" && (left?.home || penned) ? "new" : a === "folks" && town && town.friends.asks + town.friends.lit.length ? String(town.friends.asks + town.friends.lit.length) : a === "letters" ? (town?.letters ? (town.letters > 99 ? "99+" : String(town.letters)) : Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : "") : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
   const yard = useYard(Boolean(openPurse && home.settings.roam), home.owner);
   const opened = place !== "home";
   // What Georgie would point at, if he's loose out there.
@@ -462,7 +475,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       <div id="say" ref={bubble} hidden={!moonUp} role="status" aria-live="polite"><b /></div>
       {wins.map((w) => (
         <Win key={w.id} app={w.place.startsWith("@") ? "page" : w.place} title={w.place.startsWith("@") ? (w.place === `@${home.username}` ? "My page" : w.place === "@tyrone" ? "Tyrone's page" : w.place) : APPS[w.place as App]} icon={w.place.startsWith("@") ? undefined : w.place === "you" ? mine : art(w.place as App)} spot={() => spotOf(w.place)} come={w.come} leave={w.leave}
-          sky={w.place.startsWith("@") ? sky : undefined} clear={w.place === "tyrone"} own={(w.place === "mini" || w.place === "store") && Boolean(openPurse)} onHome={() => go("home")} onBack={depth() > 1 ? () => history.back() : undefined} onHelp={w.place === "help" ? undefined : () => setAsk(w.place.startsWith("@") ? "page" : spotIn(w.place))} onDone={(gone) => done(w.id, gone)}>
+          sky={w.place.startsWith("@") ? sky : undefined} clear={w.place === "tyrone"} own={w.place === "letters" || ((w.place === "mini" || w.place === "store") && Boolean(openPurse))} onHome={() => go("home")} onBack={depth() > 1 ? () => history.back() : undefined} onHelp={w.place === "help" ? undefined : () => setAsk(w.place.startsWith("@") ? "page" : spotIn(w.place))} onDone={(gone) => done(w.id, gone)}>
           {inside(w.place)}
         </Win>
       ))}

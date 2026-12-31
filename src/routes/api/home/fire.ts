@@ -9,7 +9,7 @@ import { hisMark, markAt } from "@/lib/home/marks";
 import { inBackground } from "@/lib/live/ear.server";
 import { splitNotes } from "@/lib/home/docs";
 import { jotDown } from "@/lib/home/docs.server";
-import { amend, dropSticker, endPoll, fans, hear, hush, listen, mark, newPoll, newSticker, pin, report, search, seat, settle, shared, speak, stickers, thread, vote, whosHere } from "@/lib/home/fire.server";
+import { amend, dropSticker, endPoll, fans, hear, hush, listen, mark, newPoll, newSticker, peek, pin, report, search, seat, settle, shared, speak, stickers, thread, vote, whosHere } from "@/lib/home/fire.server";
 import { klipy, klipyOn } from "@/lib/home/gifs.server";
 import { spent } from "@/lib/home/images.server";
 import { eyesOn } from "@/lib/home/media.server";
@@ -39,6 +39,7 @@ export const Route = createFileRoute("/api/home/fire")({
         }
         if (q.has("shared")) return json({ said: await shared(sql, me, num(q.get("before"))) });
         if (q.get("find")) return json({ said: await search(sql, me, String(q.get("find"))) });
+        if (q.has("peek")) return json(await peek(sql, me));
         if (q.has("here")) return json({ here: await whosHere(sql, me) });
         if (q.has("fans")) return json({ fans: await fans(sql, me, num(q.get("fans")) ?? 0) });
         if (q.has("thread")) return json(await thread(sql, me, num(q.get("thread")) ?? 0));

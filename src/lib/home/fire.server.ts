@@ -1,6 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { faceFor, type Account } from "./accounts.server";
-import { readFire, readPack, readPoll, summons, WRITING_S, type Cheer, type Did, type Fire, type Media, type Missed, type Nod, type Poll, type Said, type Someone, type Sticker } from "./fire";
+import { readFire, readPack, readPoll, summons, WRITING_S, type Cheer, type Did, type Fire, type Media, type Missed, type Nod, type Peek, type Poll, type Said, type Someone, type Sticker } from "./fire";
 import { gifTitle, pullGif, readGif } from "./gifs";
 import { welcome } from "./hello";
 import { cardIn } from "./links";
@@ -101,6 +101,15 @@ export async function listen(sql: Sql, me: Account, { after = null, before = nul
     writing: here.filter((h) => h.writing).slice(0, 4).map(someone),
     ...(missed && { missed }),
   };
+}
+/** A look at it from outside. It doesn't count as being there. */
+export async function peek(sql: Sql, me: Account): Promise<Peek> {
+  const [[top], here] = await Promise.all([
+    sql.query<{ id: string; at: string; name: string | null; body: string; what: string }>(`select s.id::text, s.at::text as at, a.profile ->> 'callName' as name, left(s.body, 90) as body, case when s.poll_id is not null then 'poll' when s.media_id is not null then case when s.more <> '{}' then 'photos' else (select case when m.name <> '' then 'file' when m.mime like 'audio/%' then 'voice' else 'photo' end from squad_media m where m.id = s.media_id) end when s.sticker_id is not null then 'sticker' when s.gif is not null then 'gif' else '' end as what
+      from squad_say s left join squad_account a on a.id = s.account_id where not s.gone and not s.thinking and (a.id is null or not a.banned) and not exists (select 1 from squad_block b where b.by_id = $1 and b.who_id = s.account_id) order by s.id desc limit 1`, [me.id]),
+    sql.query<Who & { n: unknown }>(`select ${WHO}, count(*) over () as n from squad_account a where a.fire_at > now() - interval '50 seconds' and not a.banned and a.id <> $1 order by a.fire_at desc limit 3`, [me.id]),
+  ]);
+  return { said: Number(top?.id ?? 0), last: top ? { name: top.name ?? "Tyrone", body: top.name ? top.body : pullLooked(top.body).said, what: top.what, at: new Date(top.at).toISOString() } : null, here: { n: Number(here[0]?.n ?? 0), faces: here.map(someone) } };
 }
 /** Everybody at the fire this minute. */
 export async function whosHere(sql: Sql, me: Account): Promise<Someone[]> {

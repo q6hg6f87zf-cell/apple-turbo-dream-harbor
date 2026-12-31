@@ -1,4 +1,9 @@
-/** Who to open straight away, when they came to Messages from somebody's lantern or page. */
-let straight = "";
-export const writeTo = (u: string, go: (p: string) => void) => { straight = u; go("letters"); };
-export const takeTo = () => { const u = straight; straight = ""; return u; };
+/**
+ * Which chat Messages has open: "" for the list, "fire" for the campfire, "@jess" for one person, "g:" and an id for a group. It's kept in
+ * the browser's own history, so Back always goes back one.
+ */
+export const MOVED_TO = "moon-chat";
+export const isChat = (v: unknown): v is string => typeof v === "string" && /^(?:|fire|gate|@[a-z0-9_]{3,20}|g:[0-9a-z-]{2,40})$/.test(v);
+export const chatHere = (): string => { const s = (history.state as { chat?: unknown } | null)?.chat; return isChat(s) ? s : /^#(?:fire|join)$/.test(location.hash) ? "fire" : ""; };
+/** Straight to one person, from somebody's lantern or page. */
+export const writeTo = (u: string, go: (p: string) => void) => go(`chat:@${u}`);

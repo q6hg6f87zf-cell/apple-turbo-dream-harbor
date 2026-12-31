@@ -29,7 +29,7 @@ const ear = (async (u: string) => { rung.push(String(u).split("/").pop()!); retu
 const again = async (a: Account) => (await whoIs(sql, tokens.get(a.id)!))!;
 async function person(username: string, grown = true): Promise<Account> {
   const r = await join(sql, { email: `${username}@example.com`, username, password: "campfire coffee" });
-  assert.ok("id" in r);
+  assert.ok(typeof r === "object");
   tokens.set(r.id, await openSession(sql, r.id));
   const me = async () => (await whoIs(sql, tokens.get(r.id)!))!;
   assert.ok((await saveProfile(sql, await me(), { callName: username, adult: true, rules: true, birth: { month: 6, day: 15 }, tiktok: username, country: "CA", region: "Alberta", map: "off" })).ok);

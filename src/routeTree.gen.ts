@@ -9,9 +9,9 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as PrivacyRouteImport } from './routes/privacy'
-import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiBridgeContextRouteImport } from './routes/api/bridge/context'
 import { Route as ApiBridgeEventsRouteImport } from './routes/api/bridge/events'
 import { Route as ApiBridgeMemoryRouteImport } from './routes/api/bridge/memory'
@@ -19,44 +19,52 @@ import { Route as ApiBridgeSoulRouteImport } from './routes/api/bridge/soul'
 import { Route as ApiDiscordCallbackRouteImport } from './routes/api/discord/callback'
 import { Route as ApiDiscordLogoutRouteImport } from './routes/api/discord/logout'
 import { Route as ApiDiscordStartRouteImport } from './routes/api/discord/start'
-import { Route as ApiSquadBoardRouteImport } from './routes/api/squad/board'
 import { Route as ApiHomeAlertsRouteImport } from './routes/api/home/alerts'
-import { Route as ApiHomeDeskRouteImport } from './routes/api/home/desk'
-import { Route as ApiHomeDoorRouteImport } from './routes/api/home/door'
-import { Route as ApiHomeMeRouteImport } from './routes/api/home/me'
-import { Route as ApiHomeFriendsRouteImport } from './routes/api/home/friends'
-import { Route as ApiHomeLettersRouteImport } from './routes/api/home/letters'
-import { Route as ApiHomeRoomsRouteImport } from './routes/api/home/rooms'
-import { Route as ApiHomePageRouteImport } from './routes/api/home/page'
-import { Route as ApiHomeTalkRouteImport } from './routes/api/home/talk'
 import { Route as ApiHomeBackupRouteImport } from './routes/api/home/backup'
-import { Route as ApiHomeDrawRouteImport } from './routes/api/home/draw'
-import { Route as ApiHomeMediaRouteImport } from './routes/api/home/media'
-import { Route as ApiHomeRoomRouteImport } from './routes/api/home/room'
-import { Route as ApiHomeOopsRouteImport } from './routes/api/home/oops'
-import { Route as ApiHomePocketRouteImport } from './routes/api/home/pocket'
-import { Route as ApiHomeKnockRouteImport } from './routes/api/home/knock'
-import { Route as ApiHomeHelpRouteImport } from './routes/api/home/help'
-import { Route as ApiHomeStoriesRouteImport } from './routes/api/home/stories'
-import { Route as ApiHomeDocRouteImport } from './routes/api/home/doc'
-import { Route as ApiHomeNowRouteImport } from './routes/api/home/now'
-import { Route as ApiHomeRingRouteImport } from './routes/api/home/ring'
-import { Route as ApiHomeImageRouteImport } from './routes/api/home/image'
-import { Route as ApiHomeFilmRouteImport } from './routes/api/home/film'
-import { Route as ApiHomePaperRouteImport } from './routes/api/home/paper'
-import { Route as ApiHomeFireRouteImport } from './routes/api/home/fire'
 import { Route as ApiHomeClubRouteImport } from './routes/api/home/club'
+import { Route as ApiHomeDeskRouteImport } from './routes/api/home/desk'
+import { Route as ApiHomeDiaryRouteImport } from './routes/api/home/diary'
+import { Route as ApiHomeDocRouteImport } from './routes/api/home/doc'
+import { Route as ApiHomeDoorRouteImport } from './routes/api/home/door'
+import { Route as ApiHomeDrawRouteImport } from './routes/api/home/draw'
+import { Route as ApiHomeFaceRouteImport } from './routes/api/home/face'
+import { Route as ApiHomeFilmRouteImport } from './routes/api/home/film'
+import { Route as ApiHomeFireRouteImport } from './routes/api/home/fire'
+import { Route as ApiHomeFriendsRouteImport } from './routes/api/home/friends'
+import { Route as ApiHomeHelpRouteImport } from './routes/api/home/help'
+import { Route as ApiHomeImageRouteImport } from './routes/api/home/image'
+import { Route as ApiHomeKnockRouteImport } from './routes/api/home/knock'
+import { Route as ApiHomeLettersRouteImport } from './routes/api/home/letters'
+import { Route as ApiHomeMeRouteImport } from './routes/api/home/me'
+import { Route as ApiHomeMediaRouteImport } from './routes/api/home/media'
+import { Route as ApiHomeNowRouteImport } from './routes/api/home/now'
+import { Route as ApiHomeOopsRouteImport } from './routes/api/home/oops'
+import { Route as ApiHomePageRouteImport } from './routes/api/home/page'
+import { Route as ApiHomePaperRouteImport } from './routes/api/home/paper'
+import { Route as ApiHomePocketRouteImport } from './routes/api/home/pocket'
+import { Route as ApiHomeRingRouteImport } from './routes/api/home/ring'
+import { Route as ApiHomeRoomRouteImport } from './routes/api/home/room'
+import { Route as ApiHomeRoomsRouteImport } from './routes/api/home/rooms'
+import { Route as ApiHomeRunRouteImport } from './routes/api/home/run'
+import { Route as ApiHomeStoriesRouteImport } from './routes/api/home/stories'
+import { Route as ApiHomeTalkRouteImport } from './routes/api/home/talk'
+import { Route as ApiHomeVisitsRouteImport } from './routes/api/home/visits'
+import { Route as ApiHomeWallRouteImport } from './routes/api/home/wall'
+import { Route as ApiHomeWorldRouteImport } from './routes/api/home/world'
 import { Route as ApiLiveHookRouteImport } from './routes/api/live/hook'
 import { Route as ApiLiveListenRouteImport } from './routes/api/live/listen'
 import { Route as ApiLiveRelayRouteImport } from './routes/api/live/relay'
-import { Route as ApiHomeFaceRouteImport } from './routes/api/home/face'
-import { Route as ApiHomeWorldRouteImport } from './routes/api/home/world'
-import { Route as ApiHomeWallRouteImport } from './routes/api/home/wall'
+import { Route as ApiSquadBoardRouteImport } from './routes/api/squad/board'
 import { Route as ApiSquadPulseRouteImport } from './routes/api/squad/pulse'
 import { Route as ApiSquadSyncRouteImport } from './routes/api/squad/sync'
 import { Route as ApiTyroneClaimRouteImport } from './routes/api/tyrone/claim'
 import { Route as ApiTyroneSyncRouteImport } from './routes/api/tyrone/sync'
 
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SplatRoute = SplatRouteImport.update({
   id: '/$',
   path: '/$',
@@ -65,11 +73,6 @@ const SplatRoute = SplatRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiBridgeContextRoute = ApiBridgeContextRouteImport.update({
@@ -107,54 +110,9 @@ const ApiDiscordStartRoute = ApiDiscordStartRouteImport.update({
   path: '/api/discord/start',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSquadBoardRoute = ApiSquadBoardRouteImport.update({
-  id: '/api/squad/board',
-  path: '/api/squad/board',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiHomeAlertsRoute = ApiHomeAlertsRouteImport.update({
   id: '/api/home/alerts',
   path: '/api/home/alerts',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHomeDeskRoute = ApiHomeDeskRouteImport.update({
-  id: '/api/home/desk',
-  path: '/api/home/desk',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHomeDoorRoute = ApiHomeDoorRouteImport.update({
-  id: '/api/home/door',
-  path: '/api/home/door',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHomeMeRoute = ApiHomeMeRouteImport.update({
-  id: '/api/home/me',
-  path: '/api/home/me',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHomeFriendsRoute = ApiHomeFriendsRouteImport.update({
-  id: '/api/home/friends',
-  path: '/api/home/friends',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHomeLettersRoute = ApiHomeLettersRouteImport.update({
-  id: '/api/home/letters',
-  path: '/api/home/letters',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHomeRoomsRoute = ApiHomeRoomsRouteImport.update({
-  id: '/api/home/rooms',
-  path: '/api/home/rooms',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHomePageRoute = ApiHomePageRouteImport.update({
-  id: '/api/home/page',
-  path: '/api/home/page',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHomeTalkRoute = ApiHomeTalkRouteImport.update({
-  id: '/api/home/talk',
-  path: '/api/home/talk',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHomeBackupRoute = ApiHomeBackupRouteImport.update({
@@ -162,44 +120,19 @@ const ApiHomeBackupRoute = ApiHomeBackupRouteImport.update({
   path: '/api/home/backup',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiHomeDrawRoute = ApiHomeDrawRouteImport.update({
-  id: '/api/home/draw',
-  path: '/api/home/draw',
+const ApiHomeClubRoute = ApiHomeClubRouteImport.update({
+  id: '/api/home/club',
+  path: '/api/home/club',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiHomeMediaRoute = ApiHomeMediaRouteImport.update({
-  id: '/api/home/media',
-  path: '/api/home/media',
+const ApiHomeDeskRoute = ApiHomeDeskRouteImport.update({
+  id: '/api/home/desk',
+  path: '/api/home/desk',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiHomeRoomRoute = ApiHomeRoomRouteImport.update({
-  id: '/api/home/room',
-  path: '/api/home/room',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHomeOopsRoute = ApiHomeOopsRouteImport.update({
-  id: '/api/home/oops',
-  path: '/api/home/oops',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHomePocketRoute = ApiHomePocketRouteImport.update({
-  id: '/api/home/pocket',
-  path: '/api/home/pocket',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHomeKnockRoute = ApiHomeKnockRouteImport.update({
-  id: '/api/home/knock',
-  path: '/api/home/knock',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHomeHelpRoute = ApiHomeHelpRouteImport.update({
-  id: '/api/home/help',
-  path: '/api/home/help',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHomeStoriesRoute = ApiHomeStoriesRouteImport.update({
-  id: '/api/home/stories',
-  path: '/api/home/stories',
+const ApiHomeDiaryRoute = ApiHomeDiaryRouteImport.update({
+  id: '/api/home/diary',
+  path: '/api/home/diary',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHomeDocRoute = ApiHomeDocRouteImport.update({
@@ -207,19 +140,19 @@ const ApiHomeDocRoute = ApiHomeDocRouteImport.update({
   path: '/api/home/doc',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiHomeNowRoute = ApiHomeNowRouteImport.update({
-  id: '/api/home/now',
-  path: '/api/home/now',
+const ApiHomeDoorRoute = ApiHomeDoorRouteImport.update({
+  id: '/api/home/door',
+  path: '/api/home/door',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiHomeRingRoute = ApiHomeRingRouteImport.update({
-  id: '/api/home/ring',
-  path: '/api/home/ring',
+const ApiHomeDrawRoute = ApiHomeDrawRouteImport.update({
+  id: '/api/home/draw',
+  path: '/api/home/draw',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiHomeImageRoute = ApiHomeImageRouteImport.update({
-  id: '/api/home/image',
-  path: '/api/home/image',
+const ApiHomeFaceRoute = ApiHomeFaceRouteImport.update({
+  id: '/api/home/face',
+  path: '/api/home/face',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHomeFilmRoute = ApiHomeFilmRouteImport.update({
@@ -227,19 +160,114 @@ const ApiHomeFilmRoute = ApiHomeFilmRouteImport.update({
   path: '/api/home/film',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiHomePaperRoute = ApiHomePaperRouteImport.update({
-  id: '/api/home/paper',
-  path: '/api/home/paper',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiHomeFireRoute = ApiHomeFireRouteImport.update({
   id: '/api/home/fire',
   path: '/api/home/fire',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiHomeClubRoute = ApiHomeClubRouteImport.update({
-  id: '/api/home/club',
-  path: '/api/home/club',
+const ApiHomeFriendsRoute = ApiHomeFriendsRouteImport.update({
+  id: '/api/home/friends',
+  path: '/api/home/friends',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeHelpRoute = ApiHomeHelpRouteImport.update({
+  id: '/api/home/help',
+  path: '/api/home/help',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeImageRoute = ApiHomeImageRouteImport.update({
+  id: '/api/home/image',
+  path: '/api/home/image',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeKnockRoute = ApiHomeKnockRouteImport.update({
+  id: '/api/home/knock',
+  path: '/api/home/knock',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeLettersRoute = ApiHomeLettersRouteImport.update({
+  id: '/api/home/letters',
+  path: '/api/home/letters',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeMeRoute = ApiHomeMeRouteImport.update({
+  id: '/api/home/me',
+  path: '/api/home/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeMediaRoute = ApiHomeMediaRouteImport.update({
+  id: '/api/home/media',
+  path: '/api/home/media',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeNowRoute = ApiHomeNowRouteImport.update({
+  id: '/api/home/now',
+  path: '/api/home/now',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeOopsRoute = ApiHomeOopsRouteImport.update({
+  id: '/api/home/oops',
+  path: '/api/home/oops',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomePageRoute = ApiHomePageRouteImport.update({
+  id: '/api/home/page',
+  path: '/api/home/page',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomePaperRoute = ApiHomePaperRouteImport.update({
+  id: '/api/home/paper',
+  path: '/api/home/paper',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomePocketRoute = ApiHomePocketRouteImport.update({
+  id: '/api/home/pocket',
+  path: '/api/home/pocket',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeRingRoute = ApiHomeRingRouteImport.update({
+  id: '/api/home/ring',
+  path: '/api/home/ring',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeRoomRoute = ApiHomeRoomRouteImport.update({
+  id: '/api/home/room',
+  path: '/api/home/room',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeRoomsRoute = ApiHomeRoomsRouteImport.update({
+  id: '/api/home/rooms',
+  path: '/api/home/rooms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeRunRoute = ApiHomeRunRouteImport.update({
+  id: '/api/home/run',
+  path: '/api/home/run',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeStoriesRoute = ApiHomeStoriesRouteImport.update({
+  id: '/api/home/stories',
+  path: '/api/home/stories',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeTalkRoute = ApiHomeTalkRouteImport.update({
+  id: '/api/home/talk',
+  path: '/api/home/talk',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeVisitsRoute = ApiHomeVisitsRouteImport.update({
+  id: '/api/home/visits',
+  path: '/api/home/visits',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeWallRoute = ApiHomeWallRouteImport.update({
+  id: '/api/home/wall',
+  path: '/api/home/wall',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeWorldRoute = ApiHomeWorldRouteImport.update({
+  id: '/api/home/world',
+  path: '/api/home/world',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiLiveHookRoute = ApiLiveHookRouteImport.update({
@@ -257,19 +285,9 @@ const ApiLiveRelayRoute = ApiLiveRelayRouteImport.update({
   path: '/api/live/relay',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiHomeFaceRoute = ApiHomeFaceRouteImport.update({
-  id: '/api/home/face',
-  path: '/api/home/face',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHomeWorldRoute = ApiHomeWorldRouteImport.update({
-  id: '/api/home/world',
-  path: '/api/home/world',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHomeWallRoute = ApiHomeWallRouteImport.update({
-  id: '/api/home/wall',
-  path: '/api/home/wall',
+const ApiSquadBoardRoute = ApiSquadBoardRouteImport.update({
+  id: '/api/squad/board',
+  path: '/api/squad/board',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSquadPulseRoute = ApiSquadPulseRouteImport.update({
@@ -304,39 +322,42 @@ export interface FileRoutesByFullPath {
   '/api/discord/callback': typeof ApiDiscordCallbackRoute
   '/api/discord/logout': typeof ApiDiscordLogoutRoute
   '/api/discord/start': typeof ApiDiscordStartRoute
-  '/api/squad/board': typeof ApiSquadBoardRoute
   '/api/home/alerts': typeof ApiHomeAlertsRoute
-  '/api/home/desk': typeof ApiHomeDeskRoute
-  '/api/home/door': typeof ApiHomeDoorRoute
-  '/api/home/me': typeof ApiHomeMeRoute
-  '/api/home/friends': typeof ApiHomeFriendsRoute
-  '/api/home/letters': typeof ApiHomeLettersRoute
-  '/api/home/rooms': typeof ApiHomeRoomsRoute
-  '/api/home/page': typeof ApiHomePageRoute
-  '/api/home/talk': typeof ApiHomeTalkRoute
   '/api/home/backup': typeof ApiHomeBackupRoute
-  '/api/home/draw': typeof ApiHomeDrawRoute
-  '/api/home/media': typeof ApiHomeMediaRoute
-  '/api/home/room': typeof ApiHomeRoomRoute
-  '/api/home/oops': typeof ApiHomeOopsRoute
-  '/api/home/pocket': typeof ApiHomePocketRoute
-  '/api/home/knock': typeof ApiHomeKnockRoute
-  '/api/home/help': typeof ApiHomeHelpRoute
-  '/api/home/stories': typeof ApiHomeStoriesRoute
-  '/api/home/doc': typeof ApiHomeDocRoute
-  '/api/home/now': typeof ApiHomeNowRoute
-  '/api/home/ring': typeof ApiHomeRingRoute
-  '/api/home/image': typeof ApiHomeImageRoute
-  '/api/home/film': typeof ApiHomeFilmRoute
-  '/api/home/paper': typeof ApiHomePaperRoute
-  '/api/home/fire': typeof ApiHomeFireRoute
   '/api/home/club': typeof ApiHomeClubRoute
+  '/api/home/desk': typeof ApiHomeDeskRoute
+  '/api/home/diary': typeof ApiHomeDiaryRoute
+  '/api/home/doc': typeof ApiHomeDocRoute
+  '/api/home/door': typeof ApiHomeDoorRoute
+  '/api/home/draw': typeof ApiHomeDrawRoute
+  '/api/home/face': typeof ApiHomeFaceRoute
+  '/api/home/film': typeof ApiHomeFilmRoute
+  '/api/home/fire': typeof ApiHomeFireRoute
+  '/api/home/friends': typeof ApiHomeFriendsRoute
+  '/api/home/help': typeof ApiHomeHelpRoute
+  '/api/home/image': typeof ApiHomeImageRoute
+  '/api/home/knock': typeof ApiHomeKnockRoute
+  '/api/home/letters': typeof ApiHomeLettersRoute
+  '/api/home/me': typeof ApiHomeMeRoute
+  '/api/home/media': typeof ApiHomeMediaRoute
+  '/api/home/now': typeof ApiHomeNowRoute
+  '/api/home/oops': typeof ApiHomeOopsRoute
+  '/api/home/page': typeof ApiHomePageRoute
+  '/api/home/paper': typeof ApiHomePaperRoute
+  '/api/home/pocket': typeof ApiHomePocketRoute
+  '/api/home/ring': typeof ApiHomeRingRoute
+  '/api/home/room': typeof ApiHomeRoomRoute
+  '/api/home/rooms': typeof ApiHomeRoomsRoute
+  '/api/home/run': typeof ApiHomeRunRoute
+  '/api/home/stories': typeof ApiHomeStoriesRoute
+  '/api/home/talk': typeof ApiHomeTalkRoute
+  '/api/home/visits': typeof ApiHomeVisitsRoute
+  '/api/home/wall': typeof ApiHomeWallRoute
+  '/api/home/world': typeof ApiHomeWorldRoute
   '/api/live/hook': typeof ApiLiveHookRoute
   '/api/live/listen': typeof ApiLiveListenRoute
   '/api/live/relay': typeof ApiLiveRelayRoute
-  '/api/home/face': typeof ApiHomeFaceRoute
-  '/api/home/world': typeof ApiHomeWorldRoute
-  '/api/home/wall': typeof ApiHomeWallRoute
+  '/api/squad/board': typeof ApiSquadBoardRoute
   '/api/squad/pulse': typeof ApiSquadPulseRoute
   '/api/squad/sync': typeof ApiSquadSyncRoute
   '/api/tyrone/claim': typeof ApiTyroneClaimRoute
@@ -353,39 +374,42 @@ export interface FileRoutesByTo {
   '/api/discord/callback': typeof ApiDiscordCallbackRoute
   '/api/discord/logout': typeof ApiDiscordLogoutRoute
   '/api/discord/start': typeof ApiDiscordStartRoute
-  '/api/squad/board': typeof ApiSquadBoardRoute
   '/api/home/alerts': typeof ApiHomeAlertsRoute
-  '/api/home/desk': typeof ApiHomeDeskRoute
-  '/api/home/door': typeof ApiHomeDoorRoute
-  '/api/home/me': typeof ApiHomeMeRoute
-  '/api/home/friends': typeof ApiHomeFriendsRoute
-  '/api/home/letters': typeof ApiHomeLettersRoute
-  '/api/home/rooms': typeof ApiHomeRoomsRoute
-  '/api/home/page': typeof ApiHomePageRoute
-  '/api/home/talk': typeof ApiHomeTalkRoute
   '/api/home/backup': typeof ApiHomeBackupRoute
-  '/api/home/draw': typeof ApiHomeDrawRoute
-  '/api/home/media': typeof ApiHomeMediaRoute
-  '/api/home/room': typeof ApiHomeRoomRoute
-  '/api/home/oops': typeof ApiHomeOopsRoute
-  '/api/home/pocket': typeof ApiHomePocketRoute
-  '/api/home/knock': typeof ApiHomeKnockRoute
-  '/api/home/help': typeof ApiHomeHelpRoute
-  '/api/home/stories': typeof ApiHomeStoriesRoute
-  '/api/home/doc': typeof ApiHomeDocRoute
-  '/api/home/now': typeof ApiHomeNowRoute
-  '/api/home/ring': typeof ApiHomeRingRoute
-  '/api/home/image': typeof ApiHomeImageRoute
-  '/api/home/film': typeof ApiHomeFilmRoute
-  '/api/home/paper': typeof ApiHomePaperRoute
-  '/api/home/fire': typeof ApiHomeFireRoute
   '/api/home/club': typeof ApiHomeClubRoute
+  '/api/home/desk': typeof ApiHomeDeskRoute
+  '/api/home/diary': typeof ApiHomeDiaryRoute
+  '/api/home/doc': typeof ApiHomeDocRoute
+  '/api/home/door': typeof ApiHomeDoorRoute
+  '/api/home/draw': typeof ApiHomeDrawRoute
+  '/api/home/face': typeof ApiHomeFaceRoute
+  '/api/home/film': typeof ApiHomeFilmRoute
+  '/api/home/fire': typeof ApiHomeFireRoute
+  '/api/home/friends': typeof ApiHomeFriendsRoute
+  '/api/home/help': typeof ApiHomeHelpRoute
+  '/api/home/image': typeof ApiHomeImageRoute
+  '/api/home/knock': typeof ApiHomeKnockRoute
+  '/api/home/letters': typeof ApiHomeLettersRoute
+  '/api/home/me': typeof ApiHomeMeRoute
+  '/api/home/media': typeof ApiHomeMediaRoute
+  '/api/home/now': typeof ApiHomeNowRoute
+  '/api/home/oops': typeof ApiHomeOopsRoute
+  '/api/home/page': typeof ApiHomePageRoute
+  '/api/home/paper': typeof ApiHomePaperRoute
+  '/api/home/pocket': typeof ApiHomePocketRoute
+  '/api/home/ring': typeof ApiHomeRingRoute
+  '/api/home/room': typeof ApiHomeRoomRoute
+  '/api/home/rooms': typeof ApiHomeRoomsRoute
+  '/api/home/run': typeof ApiHomeRunRoute
+  '/api/home/stories': typeof ApiHomeStoriesRoute
+  '/api/home/talk': typeof ApiHomeTalkRoute
+  '/api/home/visits': typeof ApiHomeVisitsRoute
+  '/api/home/wall': typeof ApiHomeWallRoute
+  '/api/home/world': typeof ApiHomeWorldRoute
   '/api/live/hook': typeof ApiLiveHookRoute
   '/api/live/listen': typeof ApiLiveListenRoute
   '/api/live/relay': typeof ApiLiveRelayRoute
-  '/api/home/face': typeof ApiHomeFaceRoute
-  '/api/home/world': typeof ApiHomeWorldRoute
-  '/api/home/wall': typeof ApiHomeWallRoute
+  '/api/squad/board': typeof ApiSquadBoardRoute
   '/api/squad/pulse': typeof ApiSquadPulseRoute
   '/api/squad/sync': typeof ApiSquadSyncRoute
   '/api/tyrone/claim': typeof ApiTyroneClaimRoute
@@ -403,39 +427,42 @@ export interface FileRoutesById {
   '/api/discord/callback': typeof ApiDiscordCallbackRoute
   '/api/discord/logout': typeof ApiDiscordLogoutRoute
   '/api/discord/start': typeof ApiDiscordStartRoute
-  '/api/squad/board': typeof ApiSquadBoardRoute
   '/api/home/alerts': typeof ApiHomeAlertsRoute
-  '/api/home/desk': typeof ApiHomeDeskRoute
-  '/api/home/door': typeof ApiHomeDoorRoute
-  '/api/home/me': typeof ApiHomeMeRoute
-  '/api/home/friends': typeof ApiHomeFriendsRoute
-  '/api/home/letters': typeof ApiHomeLettersRoute
-  '/api/home/rooms': typeof ApiHomeRoomsRoute
-  '/api/home/page': typeof ApiHomePageRoute
-  '/api/home/talk': typeof ApiHomeTalkRoute
   '/api/home/backup': typeof ApiHomeBackupRoute
-  '/api/home/draw': typeof ApiHomeDrawRoute
-  '/api/home/media': typeof ApiHomeMediaRoute
-  '/api/home/room': typeof ApiHomeRoomRoute
-  '/api/home/oops': typeof ApiHomeOopsRoute
-  '/api/home/pocket': typeof ApiHomePocketRoute
-  '/api/home/knock': typeof ApiHomeKnockRoute
-  '/api/home/help': typeof ApiHomeHelpRoute
-  '/api/home/stories': typeof ApiHomeStoriesRoute
-  '/api/home/doc': typeof ApiHomeDocRoute
-  '/api/home/now': typeof ApiHomeNowRoute
-  '/api/home/ring': typeof ApiHomeRingRoute
-  '/api/home/image': typeof ApiHomeImageRoute
-  '/api/home/film': typeof ApiHomeFilmRoute
-  '/api/home/paper': typeof ApiHomePaperRoute
-  '/api/home/fire': typeof ApiHomeFireRoute
   '/api/home/club': typeof ApiHomeClubRoute
+  '/api/home/desk': typeof ApiHomeDeskRoute
+  '/api/home/diary': typeof ApiHomeDiaryRoute
+  '/api/home/doc': typeof ApiHomeDocRoute
+  '/api/home/door': typeof ApiHomeDoorRoute
+  '/api/home/draw': typeof ApiHomeDrawRoute
+  '/api/home/face': typeof ApiHomeFaceRoute
+  '/api/home/film': typeof ApiHomeFilmRoute
+  '/api/home/fire': typeof ApiHomeFireRoute
+  '/api/home/friends': typeof ApiHomeFriendsRoute
+  '/api/home/help': typeof ApiHomeHelpRoute
+  '/api/home/image': typeof ApiHomeImageRoute
+  '/api/home/knock': typeof ApiHomeKnockRoute
+  '/api/home/letters': typeof ApiHomeLettersRoute
+  '/api/home/me': typeof ApiHomeMeRoute
+  '/api/home/media': typeof ApiHomeMediaRoute
+  '/api/home/now': typeof ApiHomeNowRoute
+  '/api/home/oops': typeof ApiHomeOopsRoute
+  '/api/home/page': typeof ApiHomePageRoute
+  '/api/home/paper': typeof ApiHomePaperRoute
+  '/api/home/pocket': typeof ApiHomePocketRoute
+  '/api/home/ring': typeof ApiHomeRingRoute
+  '/api/home/room': typeof ApiHomeRoomRoute
+  '/api/home/rooms': typeof ApiHomeRoomsRoute
+  '/api/home/run': typeof ApiHomeRunRoute
+  '/api/home/stories': typeof ApiHomeStoriesRoute
+  '/api/home/talk': typeof ApiHomeTalkRoute
+  '/api/home/visits': typeof ApiHomeVisitsRoute
+  '/api/home/wall': typeof ApiHomeWallRoute
+  '/api/home/world': typeof ApiHomeWorldRoute
   '/api/live/hook': typeof ApiLiveHookRoute
   '/api/live/listen': typeof ApiLiveListenRoute
   '/api/live/relay': typeof ApiLiveRelayRoute
-  '/api/home/face': typeof ApiHomeFaceRoute
-  '/api/home/world': typeof ApiHomeWorldRoute
-  '/api/home/wall': typeof ApiHomeWallRoute
+  '/api/squad/board': typeof ApiSquadBoardRoute
   '/api/squad/pulse': typeof ApiSquadPulseRoute
   '/api/squad/sync': typeof ApiSquadSyncRoute
   '/api/tyrone/claim': typeof ApiTyroneClaimRoute
@@ -454,39 +481,42 @@ export interface FileRouteTypes {
     | '/api/discord/callback'
     | '/api/discord/logout'
     | '/api/discord/start'
-    | '/api/squad/board'
     | '/api/home/alerts'
-    | '/api/home/desk'
-    | '/api/home/door'
-    | '/api/home/me'
-    | '/api/home/friends'
-    | '/api/home/letters'
-    | '/api/home/rooms'
-    | '/api/home/page'
-    | '/api/home/talk'
     | '/api/home/backup'
-    | '/api/home/draw'
-    | '/api/home/media'
-    | '/api/home/room'
-    | '/api/home/oops'
-    | '/api/home/pocket'
-    | '/api/home/knock'
-    | '/api/home/help'
-    | '/api/home/stories'
-    | '/api/home/doc'
-    | '/api/home/now'
-    | '/api/home/ring'
-    | '/api/home/image'
-    | '/api/home/film'
-    | '/api/home/paper'
-    | '/api/home/fire'
     | '/api/home/club'
+    | '/api/home/desk'
+    | '/api/home/diary'
+    | '/api/home/doc'
+    | '/api/home/door'
+    | '/api/home/draw'
+    | '/api/home/face'
+    | '/api/home/film'
+    | '/api/home/fire'
+    | '/api/home/friends'
+    | '/api/home/help'
+    | '/api/home/image'
+    | '/api/home/knock'
+    | '/api/home/letters'
+    | '/api/home/me'
+    | '/api/home/media'
+    | '/api/home/now'
+    | '/api/home/oops'
+    | '/api/home/page'
+    | '/api/home/paper'
+    | '/api/home/pocket'
+    | '/api/home/ring'
+    | '/api/home/room'
+    | '/api/home/rooms'
+    | '/api/home/run'
+    | '/api/home/stories'
+    | '/api/home/talk'
+    | '/api/home/visits'
+    | '/api/home/wall'
+    | '/api/home/world'
     | '/api/live/hook'
     | '/api/live/listen'
     | '/api/live/relay'
-    | '/api/home/face'
-    | '/api/home/world'
-    | '/api/home/wall'
+    | '/api/squad/board'
     | '/api/squad/pulse'
     | '/api/squad/sync'
     | '/api/tyrone/claim'
@@ -503,39 +533,42 @@ export interface FileRouteTypes {
     | '/api/discord/callback'
     | '/api/discord/logout'
     | '/api/discord/start'
-    | '/api/squad/board'
     | '/api/home/alerts'
-    | '/api/home/desk'
-    | '/api/home/door'
-    | '/api/home/me'
-    | '/api/home/friends'
-    | '/api/home/letters'
-    | '/api/home/rooms'
-    | '/api/home/page'
-    | '/api/home/talk'
     | '/api/home/backup'
-    | '/api/home/draw'
-    | '/api/home/media'
-    | '/api/home/room'
-    | '/api/home/oops'
-    | '/api/home/pocket'
-    | '/api/home/knock'
-    | '/api/home/help'
-    | '/api/home/stories'
-    | '/api/home/doc'
-    | '/api/home/now'
-    | '/api/home/ring'
-    | '/api/home/image'
-    | '/api/home/film'
-    | '/api/home/paper'
-    | '/api/home/fire'
     | '/api/home/club'
+    | '/api/home/desk'
+    | '/api/home/diary'
+    | '/api/home/doc'
+    | '/api/home/door'
+    | '/api/home/draw'
+    | '/api/home/face'
+    | '/api/home/film'
+    | '/api/home/fire'
+    | '/api/home/friends'
+    | '/api/home/help'
+    | '/api/home/image'
+    | '/api/home/knock'
+    | '/api/home/letters'
+    | '/api/home/me'
+    | '/api/home/media'
+    | '/api/home/now'
+    | '/api/home/oops'
+    | '/api/home/page'
+    | '/api/home/paper'
+    | '/api/home/pocket'
+    | '/api/home/ring'
+    | '/api/home/room'
+    | '/api/home/rooms'
+    | '/api/home/run'
+    | '/api/home/stories'
+    | '/api/home/talk'
+    | '/api/home/visits'
+    | '/api/home/wall'
+    | '/api/home/world'
     | '/api/live/hook'
     | '/api/live/listen'
     | '/api/live/relay'
-    | '/api/home/face'
-    | '/api/home/world'
-    | '/api/home/wall'
+    | '/api/squad/board'
     | '/api/squad/pulse'
     | '/api/squad/sync'
     | '/api/tyrone/claim'
@@ -552,39 +585,42 @@ export interface FileRouteTypes {
     | '/api/discord/callback'
     | '/api/discord/logout'
     | '/api/discord/start'
-    | '/api/squad/board'
     | '/api/home/alerts'
-    | '/api/home/desk'
-    | '/api/home/door'
-    | '/api/home/me'
-    | '/api/home/friends'
-    | '/api/home/letters'
-    | '/api/home/rooms'
-    | '/api/home/page'
-    | '/api/home/talk'
     | '/api/home/backup'
-    | '/api/home/draw'
-    | '/api/home/media'
-    | '/api/home/room'
-    | '/api/home/oops'
-    | '/api/home/pocket'
-    | '/api/home/knock'
-    | '/api/home/help'
-    | '/api/home/stories'
-    | '/api/home/doc'
-    | '/api/home/now'
-    | '/api/home/ring'
-    | '/api/home/image'
-    | '/api/home/film'
-    | '/api/home/paper'
-    | '/api/home/fire'
     | '/api/home/club'
+    | '/api/home/desk'
+    | '/api/home/diary'
+    | '/api/home/doc'
+    | '/api/home/door'
+    | '/api/home/draw'
+    | '/api/home/face'
+    | '/api/home/film'
+    | '/api/home/fire'
+    | '/api/home/friends'
+    | '/api/home/help'
+    | '/api/home/image'
+    | '/api/home/knock'
+    | '/api/home/letters'
+    | '/api/home/me'
+    | '/api/home/media'
+    | '/api/home/now'
+    | '/api/home/oops'
+    | '/api/home/page'
+    | '/api/home/paper'
+    | '/api/home/pocket'
+    | '/api/home/ring'
+    | '/api/home/room'
+    | '/api/home/rooms'
+    | '/api/home/run'
+    | '/api/home/stories'
+    | '/api/home/talk'
+    | '/api/home/visits'
+    | '/api/home/wall'
+    | '/api/home/world'
     | '/api/live/hook'
     | '/api/live/listen'
     | '/api/live/relay'
-    | '/api/home/face'
-    | '/api/home/world'
-    | '/api/home/wall'
+    | '/api/squad/board'
     | '/api/squad/pulse'
     | '/api/squad/sync'
     | '/api/tyrone/claim'
@@ -602,39 +638,42 @@ export interface RootRouteChildren {
   ApiDiscordCallbackRoute: typeof ApiDiscordCallbackRoute
   ApiDiscordLogoutRoute: typeof ApiDiscordLogoutRoute
   ApiDiscordStartRoute: typeof ApiDiscordStartRoute
-  ApiSquadBoardRoute: typeof ApiSquadBoardRoute
   ApiHomeAlertsRoute: typeof ApiHomeAlertsRoute
-  ApiHomeDeskRoute: typeof ApiHomeDeskRoute
-  ApiHomeDoorRoute: typeof ApiHomeDoorRoute
-  ApiHomeMeRoute: typeof ApiHomeMeRoute
-  ApiHomeFriendsRoute: typeof ApiHomeFriendsRoute
-  ApiHomeLettersRoute: typeof ApiHomeLettersRoute
-  ApiHomeRoomsRoute: typeof ApiHomeRoomsRoute
-  ApiHomePageRoute: typeof ApiHomePageRoute
-  ApiHomeTalkRoute: typeof ApiHomeTalkRoute
   ApiHomeBackupRoute: typeof ApiHomeBackupRoute
-  ApiHomeDrawRoute: typeof ApiHomeDrawRoute
-  ApiHomeMediaRoute: typeof ApiHomeMediaRoute
-  ApiHomeRoomRoute: typeof ApiHomeRoomRoute
-  ApiHomeOopsRoute: typeof ApiHomeOopsRoute
-  ApiHomePocketRoute: typeof ApiHomePocketRoute
-  ApiHomeKnockRoute: typeof ApiHomeKnockRoute
-  ApiHomeHelpRoute: typeof ApiHomeHelpRoute
-  ApiHomeStoriesRoute: typeof ApiHomeStoriesRoute
-  ApiHomeDocRoute: typeof ApiHomeDocRoute
-  ApiHomeNowRoute: typeof ApiHomeNowRoute
-  ApiHomeRingRoute: typeof ApiHomeRingRoute
-  ApiHomeImageRoute: typeof ApiHomeImageRoute
-  ApiHomeFilmRoute: typeof ApiHomeFilmRoute
-  ApiHomePaperRoute: typeof ApiHomePaperRoute
-  ApiHomeFireRoute: typeof ApiHomeFireRoute
   ApiHomeClubRoute: typeof ApiHomeClubRoute
+  ApiHomeDeskRoute: typeof ApiHomeDeskRoute
+  ApiHomeDiaryRoute: typeof ApiHomeDiaryRoute
+  ApiHomeDocRoute: typeof ApiHomeDocRoute
+  ApiHomeDoorRoute: typeof ApiHomeDoorRoute
+  ApiHomeDrawRoute: typeof ApiHomeDrawRoute
+  ApiHomeFaceRoute: typeof ApiHomeFaceRoute
+  ApiHomeFilmRoute: typeof ApiHomeFilmRoute
+  ApiHomeFireRoute: typeof ApiHomeFireRoute
+  ApiHomeFriendsRoute: typeof ApiHomeFriendsRoute
+  ApiHomeHelpRoute: typeof ApiHomeHelpRoute
+  ApiHomeImageRoute: typeof ApiHomeImageRoute
+  ApiHomeKnockRoute: typeof ApiHomeKnockRoute
+  ApiHomeLettersRoute: typeof ApiHomeLettersRoute
+  ApiHomeMeRoute: typeof ApiHomeMeRoute
+  ApiHomeMediaRoute: typeof ApiHomeMediaRoute
+  ApiHomeNowRoute: typeof ApiHomeNowRoute
+  ApiHomeOopsRoute: typeof ApiHomeOopsRoute
+  ApiHomePageRoute: typeof ApiHomePageRoute
+  ApiHomePaperRoute: typeof ApiHomePaperRoute
+  ApiHomePocketRoute: typeof ApiHomePocketRoute
+  ApiHomeRingRoute: typeof ApiHomeRingRoute
+  ApiHomeRoomRoute: typeof ApiHomeRoomRoute
+  ApiHomeRoomsRoute: typeof ApiHomeRoomsRoute
+  ApiHomeRunRoute: typeof ApiHomeRunRoute
+  ApiHomeStoriesRoute: typeof ApiHomeStoriesRoute
+  ApiHomeTalkRoute: typeof ApiHomeTalkRoute
+  ApiHomeVisitsRoute: typeof ApiHomeVisitsRoute
+  ApiHomeWallRoute: typeof ApiHomeWallRoute
+  ApiHomeWorldRoute: typeof ApiHomeWorldRoute
   ApiLiveHookRoute: typeof ApiLiveHookRoute
   ApiLiveListenRoute: typeof ApiLiveListenRoute
   ApiLiveRelayRoute: typeof ApiLiveRelayRoute
-  ApiHomeFaceRoute: typeof ApiHomeFaceRoute
-  ApiHomeWorldRoute: typeof ApiHomeWorldRoute
-  ApiHomeWallRoute: typeof ApiHomeWallRoute
+  ApiSquadBoardRoute: typeof ApiSquadBoardRoute
   ApiSquadPulseRoute: typeof ApiSquadPulseRoute
   ApiSquadSyncRoute: typeof ApiSquadSyncRoute
   ApiTyroneClaimRoute: typeof ApiTyroneClaimRoute
@@ -643,6 +682,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/$': {
       id: '/$'
       path: '/$'
@@ -655,13 +701,6 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/bridge/context': {
@@ -713,74 +752,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDiscordStartRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/squad/board': {
-      id: '/api/squad/board'
-      path: '/api/squad/board'
-      fullPath: '/api/squad/board'
-      preLoaderRoute: typeof ApiSquadBoardRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/home/alerts': {
       id: '/api/home/alerts'
       path: '/api/home/alerts'
       fullPath: '/api/home/alerts'
       preLoaderRoute: typeof ApiHomeAlertsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/home/desk': {
-      id: '/api/home/desk'
-      path: '/api/home/desk'
-      fullPath: '/api/home/desk'
-      preLoaderRoute: typeof ApiHomeDeskRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/home/door': {
-      id: '/api/home/door'
-      path: '/api/home/door'
-      fullPath: '/api/home/door'
-      preLoaderRoute: typeof ApiHomeDoorRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/home/me': {
-      id: '/api/home/me'
-      path: '/api/home/me'
-      fullPath: '/api/home/me'
-      preLoaderRoute: typeof ApiHomeMeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/home/friends': {
-      id: '/api/home/friends'
-      path: '/api/home/friends'
-      fullPath: '/api/home/friends'
-      preLoaderRoute: typeof ApiHomeFriendsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/home/letters': {
-      id: '/api/home/letters'
-      path: '/api/home/letters'
-      fullPath: '/api/home/letters'
-      preLoaderRoute: typeof ApiHomeLettersRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/home/rooms': {
-      id: '/api/home/rooms'
-      path: '/api/home/rooms'
-      fullPath: '/api/home/rooms'
-      preLoaderRoute: typeof ApiHomeRoomsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/home/page': {
-      id: '/api/home/page'
-      path: '/api/home/page'
-      fullPath: '/api/home/page'
-      preLoaderRoute: typeof ApiHomePageRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/home/talk': {
-      id: '/api/home/talk'
-      path: '/api/home/talk'
-      fullPath: '/api/home/talk'
-      preLoaderRoute: typeof ApiHomeTalkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/home/backup': {
@@ -790,60 +766,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHomeBackupRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/home/draw': {
-      id: '/api/home/draw'
-      path: '/api/home/draw'
-      fullPath: '/api/home/draw'
-      preLoaderRoute: typeof ApiHomeDrawRouteImport
+    '/api/home/club': {
+      id: '/api/home/club'
+      path: '/api/home/club'
+      fullPath: '/api/home/club'
+      preLoaderRoute: typeof ApiHomeClubRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/home/media': {
-      id: '/api/home/media'
-      path: '/api/home/media'
-      fullPath: '/api/home/media'
-      preLoaderRoute: typeof ApiHomeMediaRouteImport
+    '/api/home/desk': {
+      id: '/api/home/desk'
+      path: '/api/home/desk'
+      fullPath: '/api/home/desk'
+      preLoaderRoute: typeof ApiHomeDeskRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/home/room': {
-      id: '/api/home/room'
-      path: '/api/home/room'
-      fullPath: '/api/home/room'
-      preLoaderRoute: typeof ApiHomeRoomRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/home/oops': {
-      id: '/api/home/oops'
-      path: '/api/home/oops'
-      fullPath: '/api/home/oops'
-      preLoaderRoute: typeof ApiHomeOopsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/home/pocket': {
-      id: '/api/home/pocket'
-      path: '/api/home/pocket'
-      fullPath: '/api/home/pocket'
-      preLoaderRoute: typeof ApiHomePocketRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/home/knock': {
-      id: '/api/home/knock'
-      path: '/api/home/knock'
-      fullPath: '/api/home/knock'
-      preLoaderRoute: typeof ApiHomeKnockRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/home/help': {
-      id: '/api/home/help'
-      path: '/api/home/help'
-      fullPath: '/api/home/help'
-      preLoaderRoute: typeof ApiHomeHelpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/home/stories': {
-      id: '/api/home/stories'
-      path: '/api/home/stories'
-      fullPath: '/api/home/stories'
-      preLoaderRoute: typeof ApiHomeStoriesRouteImport
+    '/api/home/diary': {
+      id: '/api/home/diary'
+      path: '/api/home/diary'
+      fullPath: '/api/home/diary'
+      preLoaderRoute: typeof ApiHomeDiaryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/home/doc': {
@@ -853,25 +794,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHomeDocRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/home/now': {
-      id: '/api/home/now'
-      path: '/api/home/now'
-      fullPath: '/api/home/now'
-      preLoaderRoute: typeof ApiHomeNowRouteImport
+    '/api/home/door': {
+      id: '/api/home/door'
+      path: '/api/home/door'
+      fullPath: '/api/home/door'
+      preLoaderRoute: typeof ApiHomeDoorRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/home/ring': {
-      id: '/api/home/ring'
-      path: '/api/home/ring'
-      fullPath: '/api/home/ring'
-      preLoaderRoute: typeof ApiHomeRingRouteImport
+    '/api/home/draw': {
+      id: '/api/home/draw'
+      path: '/api/home/draw'
+      fullPath: '/api/home/draw'
+      preLoaderRoute: typeof ApiHomeDrawRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/home/image': {
-      id: '/api/home/image'
-      path: '/api/home/image'
-      fullPath: '/api/home/image'
-      preLoaderRoute: typeof ApiHomeImageRouteImport
+    '/api/home/face': {
+      id: '/api/home/face'
+      path: '/api/home/face'
+      fullPath: '/api/home/face'
+      preLoaderRoute: typeof ApiHomeFaceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/home/film': {
@@ -881,13 +822,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHomeFilmRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/home/paper': {
-      id: '/api/home/paper'
-      path: '/api/home/paper'
-      fullPath: '/api/home/paper'
-      preLoaderRoute: typeof ApiHomePaperRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/home/fire': {
       id: '/api/home/fire'
       path: '/api/home/fire'
@@ -895,11 +829,151 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHomeFireRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/home/club': {
-      id: '/api/home/club'
-      path: '/api/home/club'
-      fullPath: '/api/home/club'
-      preLoaderRoute: typeof ApiHomeClubRouteImport
+    '/api/home/friends': {
+      id: '/api/home/friends'
+      path: '/api/home/friends'
+      fullPath: '/api/home/friends'
+      preLoaderRoute: typeof ApiHomeFriendsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/help': {
+      id: '/api/home/help'
+      path: '/api/home/help'
+      fullPath: '/api/home/help'
+      preLoaderRoute: typeof ApiHomeHelpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/image': {
+      id: '/api/home/image'
+      path: '/api/home/image'
+      fullPath: '/api/home/image'
+      preLoaderRoute: typeof ApiHomeImageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/knock': {
+      id: '/api/home/knock'
+      path: '/api/home/knock'
+      fullPath: '/api/home/knock'
+      preLoaderRoute: typeof ApiHomeKnockRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/letters': {
+      id: '/api/home/letters'
+      path: '/api/home/letters'
+      fullPath: '/api/home/letters'
+      preLoaderRoute: typeof ApiHomeLettersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/me': {
+      id: '/api/home/me'
+      path: '/api/home/me'
+      fullPath: '/api/home/me'
+      preLoaderRoute: typeof ApiHomeMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/media': {
+      id: '/api/home/media'
+      path: '/api/home/media'
+      fullPath: '/api/home/media'
+      preLoaderRoute: typeof ApiHomeMediaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/now': {
+      id: '/api/home/now'
+      path: '/api/home/now'
+      fullPath: '/api/home/now'
+      preLoaderRoute: typeof ApiHomeNowRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/oops': {
+      id: '/api/home/oops'
+      path: '/api/home/oops'
+      fullPath: '/api/home/oops'
+      preLoaderRoute: typeof ApiHomeOopsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/page': {
+      id: '/api/home/page'
+      path: '/api/home/page'
+      fullPath: '/api/home/page'
+      preLoaderRoute: typeof ApiHomePageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/paper': {
+      id: '/api/home/paper'
+      path: '/api/home/paper'
+      fullPath: '/api/home/paper'
+      preLoaderRoute: typeof ApiHomePaperRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/pocket': {
+      id: '/api/home/pocket'
+      path: '/api/home/pocket'
+      fullPath: '/api/home/pocket'
+      preLoaderRoute: typeof ApiHomePocketRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/ring': {
+      id: '/api/home/ring'
+      path: '/api/home/ring'
+      fullPath: '/api/home/ring'
+      preLoaderRoute: typeof ApiHomeRingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/room': {
+      id: '/api/home/room'
+      path: '/api/home/room'
+      fullPath: '/api/home/room'
+      preLoaderRoute: typeof ApiHomeRoomRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/rooms': {
+      id: '/api/home/rooms'
+      path: '/api/home/rooms'
+      fullPath: '/api/home/rooms'
+      preLoaderRoute: typeof ApiHomeRoomsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/run': {
+      id: '/api/home/run'
+      path: '/api/home/run'
+      fullPath: '/api/home/run'
+      preLoaderRoute: typeof ApiHomeRunRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/stories': {
+      id: '/api/home/stories'
+      path: '/api/home/stories'
+      fullPath: '/api/home/stories'
+      preLoaderRoute: typeof ApiHomeStoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/talk': {
+      id: '/api/home/talk'
+      path: '/api/home/talk'
+      fullPath: '/api/home/talk'
+      preLoaderRoute: typeof ApiHomeTalkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/visits': {
+      id: '/api/home/visits'
+      path: '/api/home/visits'
+      fullPath: '/api/home/visits'
+      preLoaderRoute: typeof ApiHomeVisitsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/wall': {
+      id: '/api/home/wall'
+      path: '/api/home/wall'
+      fullPath: '/api/home/wall'
+      preLoaderRoute: typeof ApiHomeWallRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/world': {
+      id: '/api/home/world'
+      path: '/api/home/world'
+      fullPath: '/api/home/world'
+      preLoaderRoute: typeof ApiHomeWorldRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/live/hook': {
@@ -923,25 +997,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiLiveRelayRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/home/face': {
-      id: '/api/home/face'
-      path: '/api/home/face'
-      fullPath: '/api/home/face'
-      preLoaderRoute: typeof ApiHomeFaceRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/home/world': {
-      id: '/api/home/world'
-      path: '/api/home/world'
-      fullPath: '/api/home/world'
-      preLoaderRoute: typeof ApiHomeWorldRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/home/wall': {
-      id: '/api/home/wall'
-      path: '/api/home/wall'
-      fullPath: '/api/home/wall'
-      preLoaderRoute: typeof ApiHomeWallRouteImport
+    '/api/squad/board': {
+      id: '/api/squad/board'
+      path: '/api/squad/board'
+      fullPath: '/api/squad/board'
+      preLoaderRoute: typeof ApiSquadBoardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/squad/pulse': {
@@ -986,39 +1046,42 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDiscordCallbackRoute: ApiDiscordCallbackRoute,
   ApiDiscordLogoutRoute: ApiDiscordLogoutRoute,
   ApiDiscordStartRoute: ApiDiscordStartRoute,
-  ApiSquadBoardRoute: ApiSquadBoardRoute,
   ApiHomeAlertsRoute: ApiHomeAlertsRoute,
-  ApiHomeDeskRoute: ApiHomeDeskRoute,
-  ApiHomeDoorRoute: ApiHomeDoorRoute,
-  ApiHomeMeRoute: ApiHomeMeRoute,
-  ApiHomeFriendsRoute: ApiHomeFriendsRoute,
-  ApiHomeLettersRoute: ApiHomeLettersRoute,
-  ApiHomeRoomsRoute: ApiHomeRoomsRoute,
-  ApiHomePageRoute: ApiHomePageRoute,
-  ApiHomeTalkRoute: ApiHomeTalkRoute,
   ApiHomeBackupRoute: ApiHomeBackupRoute,
-  ApiHomeDrawRoute: ApiHomeDrawRoute,
-  ApiHomeMediaRoute: ApiHomeMediaRoute,
-  ApiHomeRoomRoute: ApiHomeRoomRoute,
-  ApiHomeOopsRoute: ApiHomeOopsRoute,
-  ApiHomePocketRoute: ApiHomePocketRoute,
-  ApiHomeKnockRoute: ApiHomeKnockRoute,
-  ApiHomeHelpRoute: ApiHomeHelpRoute,
-  ApiHomeStoriesRoute: ApiHomeStoriesRoute,
-  ApiHomeDocRoute: ApiHomeDocRoute,
-  ApiHomeNowRoute: ApiHomeNowRoute,
-  ApiHomeRingRoute: ApiHomeRingRoute,
-  ApiHomeImageRoute: ApiHomeImageRoute,
-  ApiHomeFilmRoute: ApiHomeFilmRoute,
-  ApiHomePaperRoute: ApiHomePaperRoute,
-  ApiHomeFireRoute: ApiHomeFireRoute,
   ApiHomeClubRoute: ApiHomeClubRoute,
+  ApiHomeDeskRoute: ApiHomeDeskRoute,
+  ApiHomeDiaryRoute: ApiHomeDiaryRoute,
+  ApiHomeDocRoute: ApiHomeDocRoute,
+  ApiHomeDoorRoute: ApiHomeDoorRoute,
+  ApiHomeDrawRoute: ApiHomeDrawRoute,
+  ApiHomeFaceRoute: ApiHomeFaceRoute,
+  ApiHomeFilmRoute: ApiHomeFilmRoute,
+  ApiHomeFireRoute: ApiHomeFireRoute,
+  ApiHomeFriendsRoute: ApiHomeFriendsRoute,
+  ApiHomeHelpRoute: ApiHomeHelpRoute,
+  ApiHomeImageRoute: ApiHomeImageRoute,
+  ApiHomeKnockRoute: ApiHomeKnockRoute,
+  ApiHomeLettersRoute: ApiHomeLettersRoute,
+  ApiHomeMeRoute: ApiHomeMeRoute,
+  ApiHomeMediaRoute: ApiHomeMediaRoute,
+  ApiHomeNowRoute: ApiHomeNowRoute,
+  ApiHomeOopsRoute: ApiHomeOopsRoute,
+  ApiHomePageRoute: ApiHomePageRoute,
+  ApiHomePaperRoute: ApiHomePaperRoute,
+  ApiHomePocketRoute: ApiHomePocketRoute,
+  ApiHomeRingRoute: ApiHomeRingRoute,
+  ApiHomeRoomRoute: ApiHomeRoomRoute,
+  ApiHomeRoomsRoute: ApiHomeRoomsRoute,
+  ApiHomeRunRoute: ApiHomeRunRoute,
+  ApiHomeStoriesRoute: ApiHomeStoriesRoute,
+  ApiHomeTalkRoute: ApiHomeTalkRoute,
+  ApiHomeVisitsRoute: ApiHomeVisitsRoute,
+  ApiHomeWallRoute: ApiHomeWallRoute,
+  ApiHomeWorldRoute: ApiHomeWorldRoute,
   ApiLiveHookRoute: ApiLiveHookRoute,
   ApiLiveListenRoute: ApiLiveListenRoute,
   ApiLiveRelayRoute: ApiLiveRelayRoute,
-  ApiHomeFaceRoute: ApiHomeFaceRoute,
-  ApiHomeWorldRoute: ApiHomeWorldRoute,
-  ApiHomeWallRoute: ApiHomeWallRoute,
+  ApiSquadBoardRoute: ApiSquadBoardRoute,
   ApiSquadPulseRoute: ApiSquadPulseRoute,
   ApiSquadSyncRoute: ApiSquadSyncRoute,
   ApiTyroneClaimRoute: ApiTyroneClaimRoute,

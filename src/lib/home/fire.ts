@@ -51,6 +51,8 @@ export type Sticker = { id: string; media: string; name: string; by: string; min
 export type Fire = { /** What Brent's put up behind it, or what the calendar has. Null is just the fire. */ back: Backdrop | null; auto: boolean; pinned: Said | null; said: Said[]; rev: number; here: { n: number; faces: Someone[] }; /** Everybody whose reaction is showing. */ folk: Record<string, Someone>; /** Who's typing this second. */ writing: Someone[]; missed?: Missed };
 /** What went on since they last had it open. Only sent when they come back to it. */
 export type Missed = { /** The newest one they'd been given before. */ since: number; n: number; /** Messages that say their name, or answer them. */ calls: number[]; /** Things they said that people reacted to. */ loved: { id: number; body: string; n: number; marks: Mark[]; fans: Someone[] }[] };
+/** The campfire from outside, for the list of chats: the newest thing said, and who's there. */
+export type Peek = { said: number; last: { name: string; body: string; what: string; at: string } | null; here: { n: number; faces: Someone[] } };
 /** One person and what they put on it. `u` is "tyrone" when it's him. */
 export type Nod = Omit<Someone, "mini"> & { mark: Mark; mini?: Mini; ink?: Ink; me?: boolean; role?: Badge; owner?: boolean };
 export const MOST_SAID = 800;

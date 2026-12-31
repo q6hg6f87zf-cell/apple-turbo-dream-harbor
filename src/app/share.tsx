@@ -4,8 +4,9 @@ import { createPortal } from "react-dom";
 import { moreGifs } from "./api";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Mini } from "../lib/home/shape";
-import { POLL_TIMES, type Cheer, type Poll, type Said, type Sticker } from "../lib/home/fire";
-import { fire, getShared, getStickers, mediaUrl, sendMedia } from "./api";
+import { POLL_TIMES, type Cheer, type Media, type Poll, type Said, type Sticker } from "../lib/home/fire";
+import { fire, getStickers, mediaUrl, sendMedia } from "./api";
+import { useChat } from "./chats";
 import { BLANK, Icon, MiniPic, num, Pick } from "./bits";
 import { tr } from "./lang";
 import { ASK, hello, NEXT } from "../lib/home/hello";
@@ -191,6 +192,7 @@ export function GifSheet({ close, send, ours = false }: { close(): void; send(g:
 
 const span = (m: number) => { const f = (n: number, unit: string) => new Intl.NumberFormat(lang(), { style: "unit", unit, unitDisplay: "long" }).format(n); return m < 60 ? f(m, "minute") : m < 1440 ? f(m / 60, "hour") : f(m / 1440, "day"); };
 export function PollSheet({ close, done }: { close(): void; done(): void }) {
+  const { act, room } = useChat();
   const [q, setQ] = useState("");
   const [o, setO] = useState(["", ""]);
   const [minutes, setMinutes] = useState(60);
@@ -203,11 +205,11 @@ export function PollSheet({ close, done }: { close(): void; done(): void }) {
         e.preventDefault();
         const options = [...new Set(o.map((x) => x.trim()).filter(Boolean))];
         if (!q.trim() || options.length < 2) return setBad("It needs a question and at least two different answers.");
-        const r = await fire({ do: "poll", question: q, options, minutes, many, secret });
+        const r = await act({ do: "poll", question: q, options, minutes, many, secret });
         if (!r.ok) return setBad(WHY[r.error] ?? WHY.unavailable);
         done();
       }}>
-        <Box label="Ask the squad" value={q} onChange={(v) => { setQ(v); setBad(""); }} maxLength={200} autoComplete="off" />
+        <Box label={room ? "Ask the group" : "Ask the squad"} value={q} onChange={(v) => { setQ(v); setBad(""); }} maxLength={200} autoComplete="off" />
         <div className="opts">{o.map((v, i) => <Box key={i} label={`Answer ${i + 1}`} value={v} onChange={(x) => { setO(o.map((y, k) => (k === i ? x : y))); setBad(""); }} maxLength={80} autoComplete="off" />)}</div>
         {o.length < 6 && <button type="button" className="b sec" onClick={() => setO([...o, ""])}>Add an answer</button>}
         <Drop label="Runs for" blank={null} value={String(minutes)} options={POLL_TIMES.map((m) => [String(m), span(m)])} onPick={(v) => setMinutes(Number(v))} />
@@ -315,8 +317,9 @@ export function Pic({ m, name }: { m: NonNullable<Said["media"]>; name: string }
     </>
   );
 }
-export function BigPic({ m, name, close, find }: { m: NonNullable<Said["media"]>; name: string; close(): void; /** Back to where it was said. */ find?: () => void }) {
-  return <Viewer photo={m.id} close={close}><b translate="no">{name}</b>{find && <button className="b sec" onClick={find}>Go to it</button>}</Viewer>;
+export function BigPic({ m, name, close, find, turn }: { m: NonNullable<Said["media"]>; name: string; close(): void; /** Back to where it was said. */ find?: () => void; /** One of several on the same message. */ turn?: { at: number; of: number; go(i: number): void } }) {
+  const step = (d: number) => turn && turn.go((turn.at + d + turn.of) % turn.of);
+  return <Viewer key={m.id} photo={m.id} close={close} turn={turn && step}><b translate="no">{name}{turn && <small> {turn.at + 1}/{turn.of}</small>}</b>{turn && <><button type="button" className="round" aria-label="The one before" onClick={() => step(-1)}><Icon d="M15 5l-7 7 7 7" /></button><button type="button" className="round" aria-label="The next one" onClick={() => step(1)}><Icon d="M9 5l7 7-7 7" /></button></>}{find && <button className="b sec" onClick={find}>Go to it</button>}</Viewer>;
 }
 const kb = (n = 0) => (n > 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
 const TINT: Record<string, string> = { pdf: "#e0382e", docx: "#2f5cff", xlsx: "#1f9a58", pptx: "#e8641c", mp3: "#a04bff", csv: "#1f9a58" };
@@ -330,25 +333,27 @@ export function FileCard({ m }: { m: NonNullable<Said["media"]> }) {
 }
 /** Every picture and file that's still up, so nobody has to scroll back through a month of talk to find one. */
 export function Shared({ close, jump }: { close(): void; jump(id: number): void }) {
+  const { shared } = useChat();
   const [all, setAll] = useState<Said[] | null | undefined>(undefined);
   const [tab, setTab] = useState<"photo" | "file">("photo");
   const [more, setMore] = useState(false);
-  const [big, setBig] = useState<Said | null>(null);
-  const load = useCallback(async (before?: number) => { const r = await getShared(before); setAll((was) => (r ? [...(before ? was ?? [] : []), ...r] : was ?? null)); setMore((r?.length ?? 0) >= 60); }, []);
+  const [big, setBig] = useState<{ s: Said; m: Media } | null>(null);
+  const load = useCallback(async (before?: number) => { const r = await shared(before); setAll((was) => (r ? [...(before ? was ?? [] : []), ...r] : was ?? null)); setMore((r?.length ?? 0) >= 60); }, [shared]);
   useEffect(() => void load(), [load]);
-  const list = (all ?? []).filter((s) => (tab === "file" ? s.media?.kind === "file" : s.media?.kind === "photo" || s.media?.kind === "video"));
+  const list = (all ?? []).flatMap((s) => (s.pack ?? (s.media ? [s.media] : [])).filter((m) => (tab === "file" ? m.kind === "file" : m.kind === "photo" || m.kind === "video")).map((m) => ({ s, m })));
   return (
     <Sheet title="Pictures and files" close={close}>
       <Pick label="Show" value={tab} options={[["photo", "Pictures"], ["file", "Files"]]} onPick={setTab} />
       {all === undefined ? <p role="status">Looking through the box.</p> : !all ? <p>Couldn't open the box. Try again in a moment.</p> : !list.length ? <p>{tab === "photo" ? "No pictures yet. Yours could be the first." : "No files yet."}</p>
-        : tab === "photo" ? <ul className="wall">{list.map((s) => <li key={s.id}><button aria-label={`Open ${s.from?.name ?? "Tyrone"}'s photo`} onClick={() => { if (s.media!.kind === "video") { close(); jump(s.id); } else setBig(s); }}>{s.media!.kind === "video" ? <video src={`${mediaUrl(s.media!.id)}#t=${Math.max(0.1, (s.media!.seconds || 8) * 0.55)}`} preload="metadata" muted playsInline /> : <img src={mediaUrl(s.media!.id)} alt="" loading="lazy" />}</button></li>)}</ul>
-        : <ul className="filelist">{list.map((s) => <li key={s.id}><FileCard m={s.media!} /><small><span translate="no">{s.from?.name}</span> <button className="link" onClick={() => { close(); jump(s.id); }}>Go to it</button></small></li>)}</ul>}
+        : tab === "photo" ? <ul className="wall">{list.map(({ s, m }) => <li key={m.id + s.id}><button aria-label={`Open ${s.from?.name ?? "Tyrone"}'s photo`} onClick={() => { if (m.kind === "video") { close(); jump(s.id); } else setBig({ s, m }); }}>{m.kind === "video" ? <video src={`${mediaUrl(m.id)}#t=${Math.max(0.1, (m.seconds || 8) * 0.55)}`} preload="metadata" muted playsInline /> : <img src={mediaUrl(m.id, true)} alt="" loading="lazy" />}</button></li>)}</ul>
+        : <ul className="filelist">{list.map(({ s, m }) => <li key={m.id + s.id}><FileCard m={m} /><small><span translate="no">{s.from?.name}</span> <button className="link" onClick={() => { close(); jump(s.id); }}>Go to it</button></small></li>)}</ul>}
       {more && <button className="b sec wide-b" onClick={() => void load(all?.at(-1)?.id)}>Earlier</button>}
-      {big && <BigPic m={big.media!} name={big.from?.name ?? "Tyrone"} close={() => setBig(null)} find={() => { close(); jump(big.id); }} />}
+      {big && <BigPic m={big.m} name={big.s.from?.name ?? "Tyrone"} close={() => setBig(null)} find={() => { close(); jump(big.s.id); }} />}
     </Sheet>
   );
 }
 export function PollCard({ p, mine, again }: { p: Poll; mine: boolean; again(): void }) {
+  const { act } = useChat();
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
   const total = p.options.reduce((n, o) => n + o.votes, 0);
@@ -361,12 +366,12 @@ export function PollCard({ p, mine, again }: { p: Poll; mine: boolean; again(): 
     <div className="poll">
       <b translate="no">{p.question}</b>
       <div role="group" aria-label={p.question}>{p.options.map((o, i) => (
-        <button key={i} disabled={p.over || busy} aria-pressed={o.mine} className={p.over && o.votes === best && best > 0 ? "best" : undefined} onClick={async () => { setBusy(true); await fire({ do: "vote", id: p.id, pick: i }); setBusy(false); again(); }}>
+        <button key={i} disabled={p.over || busy} aria-pressed={o.mine} className={p.over && o.votes === best && best > 0 ? "best" : undefined} onClick={async () => { setBusy(true); await act({ do: "vote", id: p.id, pick: i }); setBusy(false); again(); }}>
           {show && <u style={{ width: `${total ? (o.votes / total) * 100 : 0}%` }} />}<span translate="no">{o.text}</span>{o.mine && <Icon d="M5 12.5l4.5 4.5L19 7.5" />}{show && <small translate="no">{total ? Math.round((o.votes / total) * 100) : 0}%</small>}
         </button>
       ))}</div>
       <p><span translate="no">{num(p.voters)}</span> <span>{p.voters === 1 ? "vote" : "votes"}</span>{p.over ? <>, <span>final</span></> : <>, <span>ends in</span> <span translate="no">{span(left < 60 ? left : left < 1440 ? Math.round(left / 60) * 60 : Math.round(left / 1440) * 1440)}</span></>}{p.many && !p.over && <>. <span>Pick as many as you like</span></>}{hush && <>. <span>Votes show at the end</span></>}</p>
-      {mine && !p.over && <button className="link" onClick={async () => { if (!sure) return setSure(true); await fire({ do: "endpoll", id: p.id }); again(); }}>{sure ? "End it now?" : "End it early"}</button>}
+      {mine && !p.over && <button className="link" onClick={async () => { if (!sure) return setSure(true); await act({ do: "endpoll", id: p.id }); again(); }}>{sure ? "End it now?" : "End it early"}</button>}
     </div>
   );
 }

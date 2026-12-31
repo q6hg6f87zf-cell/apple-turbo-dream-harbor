@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fits, gifName, type Gif } from "../lib/home/gifs";
-import { MOST_SAID, readFire, type Fire as Room, type Missed, type Said, type Someone } from "../lib/home/fire";
+import { MOST_SAID, readFire, type Fire as Camp, type Missed, type Said, type Someone } from "../lib/home/fire";
 import { inOrder, readSix, START_SIX, type Mark } from "../lib/home/marks";
 import { fitting } from "../lib/home/replies";
-import { findFire, fire, getFire, getTalk, mediaUrl, sendMedia } from "./api";
+import { mediaUrl, onGroup, sendMedia } from "./api";
+import { CAMP, ChatAt, lastSeen, type Chat } from "./chats";
 import { Face, Icon } from "./bits";
 import type { Engine } from "./engine";
 import { tr } from "./lang";
 import { draft } from "./now";
-import { FILES, GifPic, GifSheet, keep, MOST_FILE, PollSheet, Recorder, Shared, shrink, StickerSheet, WHY } from "./share";
+import { DropHere, Going, letPicked, PackTray, pasted, sendPack, useDrop, usePack, type Picked } from "./Pack";
+import { FILES, GifPic, GifSheet, keep, PollSheet, Recorder, Shared, StickerSheet, WHY } from "./share";
 import { atsIn } from "../lib/home/doors";
 import { Offers, useOffers, type Art, type Offer } from "./Doors";
 import { season, type Backdrop } from "../lib/home/backdrop";
@@ -19,25 +21,41 @@ import { askFriend, BlockSheet, LAMP, useFriends } from "./Lanterns";
 import { Lift, LinesSheet, type Deed } from "./Lift";
 import { dye } from "./Looks";
 import { burst, MarkSheet, used, WhoSheet } from "./Marks";
+import { GroupSheet, RoomFace, roomTitle } from "./Rooms";
+import { ReportSheet } from "./Report";
+import { MOST_IN, type RoomInfo } from "../lib/home/rooms";
 import type { Spot } from "./skymap";
 import { buzz } from "./sound";
 import { brief, clock, Line, touches, type Hub } from "./Talk";
 
 const day = (iso: string) => { const d = new Date(iso); const n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5); if (n === 0 || n === 1) { const w = new Intl.RelativeTimeFormat(document.documentElement.lang || "en", { numeric: "auto" }).format(-n, "day"); return w.charAt(0).toUpperCase() + w.slice(1); } return d.toLocaleDateString(document.documentElement.lang || [], { weekday: "long", month: "long", day: "numeric" }); };
 
-type Held = { kind: "file"; url: string; blob: Blob; name: string } | { kind: "photo"; url: string; blob: Blob; w: number; h: number } | { kind: "sticker"; id: string; url: string; name: string } | { kind: "gif"; url: string; gif: Gif };
+type Held = { kind: "sticker"; id: string; url: string; name: string } | { kind: "gif"; url: string; gif: Gif };
 /** Something of theirs that's on its way. It's on the page from the moment they press Send. */
-type Ours = { nonce: string; body: string; at: string; re: Said | null; held: Held | null; /** Where the picture went, so trying again doesn't send it twice. */ media?: string; id?: number; stuck: string };
+type Ours = { nonce: string; body: string; at: string; re: Said | null; held: Held | null; pack: Picked[]; /** Where each picture went, so trying again doesn't send one twice. */ done: Map<string, string>; /** How many have gone up. */ sent: number; id?: number; stuck: string };
+/** The way back to the rest of their messages. */
+export type Top = { back(): void; /** New ones waiting in the other chats. */ n: number; /** The list's beside it, so there's nowhere to go back to. */ wide: boolean; help?(): void };
+export const BackKey = ({ top }: { top: Top }) => (top.wide ? null : <button type="button" className="ltback" aria-label={top.n ? `Back to messages, ${top.n} new` : "Back to messages"} onClick={top.back}><Icon d="M14 6l-6 6 6 6" />{top.n > 0 && <b translate="no">{top.n > 99 ? "99+" : top.n}</b>}</button>);
+type Kept = { said: Said[]; here: Camp["here"] | null; folk: Record<string, Someone>; camp: Backdrop | null; pinned: Said | null; info: RoomInfo | null };
 /** A wallpaper nobody's arrived to late: it fades in over the plain fire once it's there. */
 const Hung = ({ b, spot, lang, still }: { b: Backdrop; spot: Spot | null; lang: string; still: boolean }) => <div className="hung"><Back b={b} spot={spot} lang={lang} still={still} /></div>;
 /** The same thing as last time, if nothing in it has changed, so what's drawn from it isn't drawn again. */
 function useSame<T>(v: T, key: string): T { const kept = useRef({ v, key }); if (kept.current.key !== key) kept.current = { v, key }; return kept.current.v; }
 const onPage = (id: number) => document.getElementById(`s${id}`);
-/** Everybody round one fire. Say Tyrone's name and he pulls up a chair. */
-export function Fire({ owner, me, go, art, live = false, say, onSeen, still = false, back, spot, lang, onCamp, onWallpaper, fresh, bubble, six, lines, met, onPrefs, shut, onShut }: { /** People they've blocked. */ shut: string[]; onShut(): void; /** Their own wallpaper for it, if they've hung one. Only they see it. */ back: Backdrop | null; spot: Spot | null; lang: string; onCamp(c: { back: Backdrop | null; auto: boolean }): void; onWallpaper(): void; /** Goes up when Brent's just changed it. */ fresh: number; still?: boolean; owner: boolean; me: string; go(p: string): void; /** The picture on each app's icon. */ art: Art; live?: boolean; say: Engine["say"]; onSeen(id: number): void; /** The colour they talk in. */ bubble?: string; six: Mark[]; lines: string[]; /** Critters they've got, by id. */ met: Record<string, number>; onPrefs(p: { six?: Mark[]; lines?: string[] }): Promise<boolean> }) {
-  const [said, setSaid] = useState<Said[] | null>(null);
-  const [here, setHere] = useState<Room["here"] | null>(null);
-  const [folk, setFolk] = useState<Record<string, Someone>>({});
+/** Everybody round one fire, or a few of them in a group. At the campfire, say Tyrone's name and he pulls up a chair. He never comes into a group. */
+export function Fire({ chat = CAMP, top, gone, moved, owner: boss, me, go, art, live = false, say, onSeen, still = false, back, spot, lang, onCamp, onWallpaper, fresh, bubble, six, lines, met, onPrefs, shut, onShut }: { chat?: Chat; top: Top; /** They aren't in this group any more. */ gone(): void; /** Something about the group has changed. */ moved(): void; /** People they've blocked. */ shut: string[]; onShut(): void; /** Their own wallpaper for it, if they've hung one. Only they see it. */ back: Backdrop | null; spot: Spot | null; lang: string; onCamp(c: { back: Backdrop | null; auto: boolean }): void; onWallpaper(): void; /** Goes up when Brent's just changed it. */ fresh: number; still?: boolean; owner: boolean; me: string; go(p: string): void; /** The picture on each app's icon. */ art: Art; live?: boolean; say: Engine["say"]; onSeen(id: number): void; /** The colour they talk in. */ bubble?: string; six: Mark[]; lines: string[]; /** Critters they've got, by id. */ met: Record<string, number>; onPrefs(p: { six?: Mark[]; lines?: string[] }): Promise<boolean> }) {
+  const { room, act: fire } = chat;
+  /** Brent looks after the campfire. In a group he's the same as anybody. */
+  const owner = boss && !room;
+  const [was] = useState(() => lastSeen.get<Kept>(me, chat.key));
+  const [said, setSaid] = useState<Said[] | null>(was?.said ?? null);
+  /** What's on the page is what's there now, and not what was there last time. */
+  const [fetched, setFetched] = useState(false);
+  const [info, setInfo] = useState<RoomInfo | null>(was?.info ?? null);
+  const [about2, setAbout2] = useState(false);
+  const [tell, setTell] = useState<Said | null>(null);
+  const [here, setHere] = useState<Camp["here"] | null>(was?.here ?? null);
+  const [folk, setFolk] = useState<Record<string, Someone>>(was?.folk ?? {});
   const [writing, setWriting] = useState<Someone[]>([]);
   const [missed, setMissed] = useState<Missed | null>(null);
   /** The card's been read, or put away. */
@@ -45,12 +63,12 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
   /** Messages for them they haven't got to yet. */
   const [calls, setCalls] = useState<number[]>([]);
   const [ours, setOurs] = useState<Ours[]>([]);
-  const [text, setText] = useState(() => draft.get("fire"));
+  const [text, setText] = useState(() => draft.get(chat.key));
   const [tray, setTray] = useState<"" | "more" | "stickers" | "gifs" | "poll" | "voice">("");
   const [find, setFind] = useState<string | null>(null);
   const [hits, setHits] = useState<Said[] | null>(null);
-  const [camp, setCamp] = useState<Backdrop | null>(null);
-  const [pinned, setPinned] = useState<Said | null>(null);
+  const [camp, setCamp] = useState<Backdrop | null>(was?.camp ?? null);
+  const [pinned, setPinned] = useState<Said | null>(was?.pinned ?? null);
   const [change, setChange] = useState<Said | null>(null);
   const [glow, setGlow] = useState(0);
   const [box2, setBox2] = useState(false);
@@ -72,13 +90,15 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
   const [away, setAway] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const [to, setTo] = useState<Said | null>(null);
+  const [note, setNote] = useState("");
   /** Picked, but still on their device. It goes when they press Send, with whatever they write. */
   const [held, setHeld] = useState<Held | null>(null);
-  const hold = useCallback((h: Held | null) => setHeld((old) => { if (old?.kind === "photo") URL.revokeObjectURL(old.url); return h; }), []);
-  useEffect(() => () => hold(null), [hold]);
-  const [note, setNote] = useState("");
-  useEffect(() => { if (!change) draft.set("fire", text); }, [text, change]);
-  useEffect(() => { if (!find?.trim()) return setHits(null); let old = false; const t = setTimeout(() => void findFire(find.trim()).then((h) => !old && setHits(h)), 300); return () => { old = true; clearTimeout(t); }; }, [find]);
+  const pk = usePack(setNote);
+  const { add } = pk;
+  const bring = useCallback((files: Iterable<File>) => { setTray(""); setHeld(null); setChange(null); void add(files).then(() => box.current?.focus({ preventScroll: true })); }, [add]);
+  const drop = useDrop(bring);
+  useEffect(() => { if (!change) draft.set(chat.key, text); }, [text, change, chat.key]);
+  useEffect(() => { if (!find?.trim()) return setHits(null); let old = false; const t = setTimeout(() => void chat.find(find.trim()).then((h) => !old && setHits(h)), 300); return () => { old = true; clearTimeout(t); }; }, [find, chat]);
   const [lost, setLost] = useState(false);
   const [more, setMore] = useState(true);
   const [below, setBelow] = useState(0);
@@ -124,8 +144,9 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
       const open = !opened.current;
       const busy = Date.now() - typed.current < 4000;
       asked.current = Date.now();
-      const r = await getFire({ ...(first ? {} : { after: rev.current! }), open, writing: busy });
+      const r = await chat.get({ ...(first ? {} : { after: rev.current! }), open, writing: busy });
       if (stop) return;
+      if (r === "gone") return gone();
       if (r) {
         const fresh = first || r.rev > rev.current!;
         lull = fresh || busy || r.writing.length ? 0 : lull + 1;
@@ -133,10 +154,11 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
         opened.current = true;
         setHere(r.here);
         setPinned(r.pinned);
+        if (r.room) setInfo((i) => (JSON.stringify(i) === JSON.stringify(r.room) ? i : r.room!));
         setWriting(r.writing);
         setFolk((f) => (Object.entries(r.folk).every(([u, x]) => JSON.stringify(f[u]) === JSON.stringify(x)) ? f : { ...f, ...r.folk }));
         setCamp((c) => (JSON.stringify(c) === JSON.stringify(r.back) ? c : r.back));
-        onCamp({ back: r.back, auto: r.auto });
+        if (!room) onCamp({ back: r.back, auto: r.auto });
         if (first && r.said.length < 50) setMore(false);
         if (r.missed) { setMissed(r.missed); setCalls(r.missed.calls); }
         if (!first) {
@@ -146,7 +168,8 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
           const forMe = r.said.filter((s) => s.id > last && !s.mine && !s.gone && !s.thinking && (atsIn(s.body).includes(me) || (s.re && mine.has(s.re.id)))).map((s) => s.id);
           if (forMe.length && !stuck.current) setCalls((c) => [...new Set([...c, ...forMe])]);
         }
-        merge(r.said);
+        // The first time, it's what's there now and nothing else: something on the page from last time may have been taken down.
+        if (first) { setSaid(r.said); setFetched(true); } else merge(r.said);
       }
       setLost(!r);
       timer = setTimeout(load, !r ? 8000 : lull < 12 ? 2500 : lull < 40 ? 6000 : 15_000);
@@ -158,9 +181,12 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
     return () => { stop = true; clearTimeout(timer); document.removeEventListener("visibilitychange", wake); };
   }, [merge, cheerOn, me]); // eslint-disable-line react-hooks/exhaustive-deps
   const last = said?.at(-1)?.id ?? 0;
-  useEffect(() => { if (last) onSeen(last); }, [last, onSeen]);
+  useEffect(() => { if (last && fetched) onSeen(last); }, [last, onSeen, fetched]);
+  const keepsake = useRef<Kept | null>(null);
+  keepsake.current = said && fetched && !away ? { said: said.slice(-50), here, folk, camp, pinned, info } : null;
+  useEffect(() => () => { if (keepsake.current) lastSeen.set(me, chat.key, keepsake.current); }, [me, chat.key]);
   // Once it's really there, the one that was on its way goes.
-  useEffect(() => { const ids = new Set((said ?? []).map((s) => s.id)); setOurs((l) => { const n = l.filter((o) => !o.id || !ids.has(o.id)); for (const o of l) if (!n.includes(o) && o.held?.kind === "photo") URL.revokeObjectURL(o.held.url); return n.length === l.length ? l : n; }); }, [said, ours]);
+  useEffect(() => { const ids = new Set((said ?? []).map((s) => s.id)); setOurs((l) => { const n = l.filter((o) => !o.id || !ids.has(o.id)); for (const o of l) if (!n.includes(o)) letPicked(o.pack); return n.length === l.length ? l : n; }); }, [said, ours]);
 
   // ---- what's on the page ----
   /** Everything in the one conversation: what was fetched, brought up to date, and anything that's come in since. */
@@ -182,6 +208,8 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
   useLayoutEffect(() => {
     const el = list.current;
     if (!el || !count) return;
+    // Last time's, till this time's is here.
+    if (!fetched) { el.scrollTop = el.scrollHeight; return; }
     // The first time, they start where they left off, if there's more than a screen of it.
     if (!landed.current && !talk) {
       landed.current = true;
@@ -195,7 +223,7 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
     seenLast.current = Math.max(seenLast.current, lastShown);
     if (stuck.current) { el.scrollTop = el.scrollHeight; setBelow(0); }
     else if (added) setBelow((n) => n + added);
-  }, [count, lastShown]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [count, lastShown, fetched]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => { const el = list.current; if (el && stuck.current) el.scrollTop = el.scrollHeight; }, [said, writing.length, told, to]);
   useEffect(() => { const b = box.current; if (!b) return; b.style.height = "auto"; if (text) b.style.height = `${Math.min(b.scrollHeight, 132)}px`; }, [text]);
   // The box sits on top of the keyboard.
@@ -213,9 +241,9 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
     const first = said?.[0]?.id;
     if (!first || !el || digging.current) return;
     digging.current = true;
-    const r = await getFire({ before: first });
+    const r = await chat.get({ before: first });
     digging.current = false;
-    if (!r) return;
+    if (!r || r === "gone") return;
     stuck.current = false;
     if (r.said.length < 50) setMore(false);
     const tall = el.scrollHeight - el.scrollTop;
@@ -255,8 +283,8 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
     setHigh(true);
     if (talk && !shown.some((s) => s.id === id)) leave();
     if (!latest.current.some((s) => s.id === id) && !chain?.some((s) => s.id === id)) {
-      const r = await getFire({ around: id });
-      if (!r?.said.length) return setNote("That one's been taken down.");
+      const r = await chat.get({ around: id });
+      if (!r || r === "gone" || !r.said.length) return setNote("That one's been taken down.");
       setFolk((f) => ({ ...r.folk, ...f }));
       setSaid(r.said);
       setMore(true);
@@ -269,7 +297,7 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
   const kept = useRef(0);
   const enter = async (id: number) => {
     setNote("");
-    const r = await getTalk(id);
+    const r = await chat.talk(id);
     if (!r?.said.length) return setNote("Couldn't open that one. Try again in a minute.");
     kept.current = list.current?.scrollTop ?? 0;
     setFolk((f) => ({ ...r.folk, ...f }));
@@ -284,23 +312,18 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
   const touch = (o: Ours, p: Partial<Ours>) => setOurs((l) => l.map((x) => (x.nonce === o.nonce ? { ...x, ...p } : x)));
   /** Sends one. If it doesn't go, it stays on the page saying so, and nothing they picked or wrote is lost. */
   const post = async (o: Ours): Promise<void> => {
-    let media = o.media;
-    if (!media && (o.held?.kind === "photo" || o.held?.kind === "file")) {
-      const up = await sendMedia(o.held.blob, o.held.kind === "photo" ? { w: o.held.w, h: o.held.h } : { name: o.held.name });
-      if (!up.ok) return touch(o, { stuck: up.error === "file" && o.held.kind === "file" ? "That file isn't what its name says it is, so it can't go up." : WHY[up.error] ?? WHY.unavailable });
-      media = up.id;
-      touch(o, { media });
-    }
-    const r = await fire({ do: "say", text: o.body, to: o.re?.id ?? null, nonce: o.nonce, ...(media && { media }), ...(o.held?.kind === "sticker" && { sticker: o.held.id }), ...(o.held?.kind === "gif" && { gif: o.held.gif }) });
-    if (!r.ok) return touch(o, { stuck: r.error === "slow down" ? "Easy, partner. Give it a few seconds." : "That didn't send." });
+    const media = await sendPack(o.pack, o.done, Boolean(room), (sent) => touch(o, { sent }));
+    if ("bad" in media) return touch(o, { stuck: media.bad });
+    const r = await fire({ do: "say", text: o.body, to: o.re?.id ?? null, nonce: o.nonce, ...(media.length && { media }), ...(o.held?.kind === "sticker" && { sticker: o.held.id }), ...(o.held?.kind === "gif" && { gif: o.held.gif }) });
+    if (!r.ok) return touch(o, { stuck: r.error === "slow down" ? "Easy, partner. Give it a few seconds." : r.error === "off" ? "You've switched messages off." : "That didn't send." });
     touch(o, { id: Number(r.id), stuck: "" });
     if (r.woke) { void fire({ do: "wake", id: Number(r.id) }).then(() => quick.current()); setTimeout(() => quick.current(), 350); }
     quick.current();
   };
   /** On the page straight away, and off to the server in the order they were said. */
-  const put = (body: string, held: Held | null = null, re: Said | null = to) => {
+  const put = (body: string, held: Held | null = null, re: Said | null = to, pack: Picked[] = []) => {
     if (body && !readFire(body)) { setNote("Keep it to words, partner. Only TikTok, YouTube and Spotify links work here."); return false; }
-    const o: Ours = { nonce: crypto.randomUUID(), body: readFire(body), at: new Date().toISOString(), re: re ?? (talk ? chain?.filter((s) => !s.gone).at(-1) ?? null : null), held, stuck: "" };
+    const o: Ours = { nonce: crypto.randomUUID(), body: readFire(body), at: new Date().toISOString(), re: re ?? (talk ? chain?.filter((s) => !s.gone).at(-1) ?? null : null), held, pack, done: new Map(), sent: 0, stuck: "" };
     if (away) void newest();
     stuck.current = true;
     typed.current = 0;
@@ -321,29 +344,11 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
     quick.current();
     return true;
   };
-  const photo = async (f?: File) => {
-    if (!f) return;
-    setTray("");
-    setNote("Opening your photo.");
-    const p = await shrink(f);
-    if (typeof p === "string") return setNote(WHY[p]);
-    setNote("");
-    hold({ kind: "photo", url: URL.createObjectURL(p.blob), blob: p.blob, w: p.w, h: p.h });
-    box.current?.focus();
-  };
-  const paper = (f?: File) => {
-    if (!f) return;
-    setTray("");
-    if (f.type.startsWith("image/")) return void photo(f);
-    if (!FILES.some((x) => f.name.toLowerCase().endsWith(x))) return setNote("That kind of file can't go up here. PDFs, Word, Excel, PowerPoint, text files and MP3s can.");
-    if (f.size > MOST_FILE) return setNote("That one's over 2.9 MB, which is as much as fits. Try a smaller copy.");
-    setNote("");
-    hold({ kind: "file", url: "", blob: f, name: f.name });
-    box.current?.focus();
-  };
+  /** A sticker or a GIF waits for words, unless there are pictures waiting already. Then it goes by itself, and they stay put. */
+  const hold = (h: Held | null) => { if (h && pk.pack.length) { put("", h); return; } setHeld(h); };
   const send = async () => {
     const body = text.trim();
-    if (!body && !held) return;
+    if (pk.busy || (!body && !held && !pk.pack.length)) return;
     if (change) {
       const r = await fire({ do: "edit", id: change.id, text: body });
       if (!r.ok) return setNote("You can only fix a message in its first hour.");
@@ -351,7 +356,8 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
       setText("");
       return quick.current();
     }
-    if (!put(body, held)) return;
+    if (body && !readFire(body)) return void put(body);
+    put(body, held, to, pk.take());
     setText("");
     setHeld(null);
   };
@@ -402,12 +408,12 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
     ...(inOrder(s.marks).length ? [{ key: "who", name: "Who reacted", icon: "M9 11a3.200 3.200 0 1 0 0-6.400A3.200 3.200 0 0 0 9 11zM3 19c.4-3.400 2.800-5.200 6-5.200s5.600 1.800 6 5.200M16 4.900a3 3 0 0 1 0 5.800M18 14.200c1.700.7 2.700 2.300 3 4.800", run: () => setWho({ id: s.id }) }] : []),
     ...(!talk && (s.kids || s.re) ? [{ key: "talk", name: "Conversation", icon: "M4 5h12v8H9l-3 3v-3H4zM9 16v1.500h6l3 2.500v-2.500h2V9h-1.500", run: () => void enter(s.id) }] : []),
     ...(s.body && !s.event ? [{ key: "copy", name: "Copy", icon: "M9 9h11v11H9zM5 15H4V4h11v1", run: () => void navigator.clipboard?.writeText(s.body) }] : []),
-    ...(s.body && !s.mine && !s.event ? [{ key: "tongue", name: "Translate", icon: "M3 6h9M7.500 4v2c0 4-2 7-4.500 8.500M5 9.500c1 2.500 3 4.300 6 5M12.500 20l4-10 4 10M14 16.500h5", run: () => void translate(s) }] : []),
-    ...(s.media && s.media.kind !== "voice" ? [{ key: "save", name: s.media.kind === "file" ? "Save the file" : s.media.kind === "video" ? "Save the video" : "Save the picture", icon: "M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14", run: () => void keep(s.media!).then((ok) => { if (!ok) setNote("That didn't download. Try again."); }) }] : []),
-    ...(s.mine && s.body && !s.event && Date.now() - Date.parse(s.at) < 3_600_000 ? [{ key: "fix", name: "Fix it", icon: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", run: () => { hold(null); setChange(s); setTo(null); setText(s.body); box.current?.focus(); } }] : []),
+    ...(s.body && !s.mine && !s.event && !room ? [{ key: "tongue", name: "Translate", icon: "M3 6h9M7.500 4v2c0 4-2 7-4.500 8.500M5 9.500c1 2.500 3 4.300 6 5M12.500 20l4-10 4 10M14 16.500h5", run: () => void translate(s) }] : []),
+    ...(s.media && !s.pack && s.media.kind !== "voice" ? [{ key: "save", name: s.media.kind === "file" ? "Save the file" : s.media.kind === "video" ? "Save the video" : "Save the picture", icon: "M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14", run: () => void keep(s.media!).then((ok) => { if (!ok) setNote("That didn't download. Try again."); }) }] : []),
+    ...(s.mine && s.body && !s.event && Date.now() - Date.parse(s.at) < 3_600_000 ? [{ key: "fix", name: "Fix it", icon: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", run: () => { setHeld(null); setChange(s); setTo(null); setText(s.body); box.current?.focus(); } }] : []),
     ...(owner ? [{ key: "pin", name: s.pinned ? "Unpin" : "Pin it", icon: "M9 4h6l-1 6 3 3H7l3-3zM12 13v7", run: () => void act(s, { do: "pin", on: !s.pinned }, s.pinned ? "Unpinned, boss." : "Pinned it up, boss.") }] : []),
     ...(!s.mine && s.from && !shut.includes(s.from.u) ? [...(mates?.friends.some((f) => f.u === s.from!.u) ? [] : [{ key: "friend", name: "Add friend", icon: LAMP, run: () => { const f = s.from!; void askFriend(f.u, f.name).then((r) => (r.tie ? say(r.line) : setNote(r.line))); } }]), ...(s.from.owner ? [] : [{ key: "shut", name: "Block", icon: "M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM6 6l12 12", run: () => setBar(s.from!), bad: true }])] : []),
-    ...(!s.mine && s.from ? [{ key: "flag", name: "Report", icon: "M6 21V4h12l-2.500 4L18 12H6", run: () => void act(s, { do: "flag" }, "Brent will have a look, partner."), bad: true }] : []),
+    ...(!s.mine && s.from ? [{ key: "flag", name: "Report", icon: "M6 21V4h12l-2.500 4L18 12H6", run: () => (room ? setTell(s) : void act(s, { do: "flag" }, "Brent will have a look, partner.")), bad: true }] : []),
     ...(s.mine || owner ? [{ key: "drop", name: "Take down", icon: "M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13", run: () => void act(s, { do: "drop" }, "Off the record, partner."), bad: true }] : []),
   ];
   // An @ to finish for them: somebody who's about, an app, or anybody in the squad.
@@ -437,25 +443,32 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
   // The first time each day that there's something new up, everybody gets a look at it before the talking starts.
   const worth = wall && (season(wall.k) || wall.k.startsWith("place:")) ? wall.k : "";
   useEffect(() => { if (!worth) return; try { const tag = `${worth} ${homeDay()}`; if (localStorage.getItem("camp-seen") === tag) return; localStorage.setItem("camp-seen", tag); setFirst(true); } catch { /* They'll see it behind the words. */ } }, [worth]);
-  const answers = to && !text && !held && !change && !to.mine ? [...fitting(to), ...lines] : [];
+  const title = room ? roomTitle(info?.name ?? "", (info?.people ?? []).filter((p) => !p.you).map((p) => p.name)) : "Campfire";
+  const answers = to && !text && !held && !pk.pack.length && !change && !to.mine ? [...fitting(to), ...lines] : [];
   return (
-    <>
+    <ChatAt.Provider value={chat}>
     {wall && <Hung key={wall.k} b={wall} spot={spot} lang={lang} still={still} />}
-    <div className={`fire${wall ? " walled" : ""}${view ? " gazing" : first ? " firstlook" : ""}`}>
-      {view && <button className="lookaway" aria-label="Back to the campfire" onClick={() => setView(false)} />}
+    <div className={`fire${wall ? " walled" : ""}${view ? " gazing" : first ? " firstlook" : ""}`} {...drop.on}>
+      {drop.over && <DropHere />}
+      {view && <button className="lookaway" aria-label={room ? "Back to the group" : "Back to the campfire"} onClick={() => setView(false)} />}
       <div className="firebar">
         {talk ? (
           <button type="button" className="cfback" onClick={leave}><Icon d="M14 6l-6 6 6 6" /><span><b>One conversation</b><small>Back to everybody</small></span></button>
         ) : find === null ? (
           <>
-            <button type="button" className="cfhere" aria-label="Who's round the fire" onClick={() => setRound(true)}><span className="cfstack">{here?.faces.slice(0, 3).map((f) => <Face key={f.u} u={f.u} face={f.face} mini={f.mini} />)}</span><b>{here ? (here.n === 1 ? "Just you" : `${here.n} here`) : "\u2026"}</b></button>
+            <BackKey top={top} />
+            <button type="button" className="ltwho" onClick={() => (room ? setAbout2(true) : setRound(true))}>
+              {room ? <RoomFace faces={(info?.people ?? []).filter((p) => !p.you)} /> : <span className="ltface ltfire"><img src="/icons/fire.webp" alt="" /></span>}
+              <span><b translate={room ? "no" : undefined}>{title}</b><small>{room ? (info ? (info.people.length === 1 ? "Just you" : `${info.people.length} people`) : "\u2026") : here ? (here.n === 1 ? "Just you" : `${here.n} here`) : "\u2026"}</small></span>
+            </button>
             {wall && <button className="round" aria-label="Just the view" aria-pressed={view} onClick={() => { setFirst(false); setView(true); }}><Icon d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9.200a2.800 2.800 0 1 0 0 5.600 2.800 2.800 0 0 0 0-5.600z" /></button>}
             <button className="round" aria-label="Pictures and files" onClick={() => setBox2(true)}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5h.01" /></button>
-            <button className="round" aria-label="Search the campfire" onClick={() => setFind("")}><Icon d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.2 16.2L21 21" /></button>
+            <button className="round" aria-label={room ? "Search the group" : "Search the campfire"} onClick={() => setFind("")}><Icon d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.2 16.2L21 21" /></button>
+            {top.wide && top.help && <button className="round" aria-label="How this page works" onClick={top.help}><Icon d="M8.500 9a3.500 3.500 0 1 1 5 3.200c-1 .5-1.500 1.100-1.500 2.300M12 18.500v.1" /></button>}
           </>
         ) : (
           <>
-            <input type="search" autoFocus value={find} aria-label="Search the campfire" placeholder="Find a word" onChange={(e: { target: { value: string } }) => setFind(e.target.value)} />
+            <input type="search" autoFocus value={find} aria-label={room ? "Search the group" : "Search the campfire"} placeholder="Find a word" onChange={(e: { target: { value: string } }) => setFind(e.target.value)} />
             <button className="round" aria-label="Close the search" onClick={() => setFind(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button>
           </>
         )}
@@ -464,9 +477,10 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
       {missed && !told && !talk && find === null && (missed.calls.length > 0 || missed.loved.length > 0 || far) && <WhileAway m={missed} far={far} close={() => setTold(true)} onCalls={() => { setTold(true); void jump(missed.calls[0]); setCalls((c) => c.slice(1)); }} onStart={() => { setTold(true); void jump(missed.since); }} onOne={(id) => { setTold(true); void jump(id); }} />}
       {hits && <ul className="hits">{hits.map((h) => <li key={h.id}><button onClick={() => void jump(h.id)}><Face u={h.from?.u ?? "tyrone"} face={h.from?.face} mini={h.from?.mini} /><span><b translate="no">{h.from?.name ?? "Tyrone"}</b> <small translate="no">{day(h.at)}, {clock(h.at)}</small><span translate="no">{h.body}</span></span></button></li>)}{!hits.length && <li className="soft">Nobody's said that yet.</li>}</ul>}
       <div className="cfroom">
-      <div className="said2" key={talk?.root ?? 0} ref={list} role="log" aria-live="polite" aria-label="Campfire messages" tabIndex={0} onScroll={(e: { currentTarget: HTMLElement }) => scrolled(e.currentTarget)}>
+      <div className="said2" key={talk?.root ?? 0} ref={list} role="log" aria-live="polite" aria-label={room ? "Messages in this group" : "Campfire messages"} tabIndex={0} onScroll={(e: { currentTarget: HTMLElement }) => scrolled(e.currentTarget)}>
         {!talk && <div className="hearth">
-          {!more && <p>Say Tyrone's name and he'll answer. Hold a message to react or reply.</p>}
+          {!more && !room && <p>Say Tyrone's name and he'll answer. Hold a message to react or reply.</p>}
+          {!more && room && info && <div className="ltbegin"><RoomFace big faces={info.people.filter((p) => !p.you)} /><b translate="no">{title}</b><p>Only the people in this group can read it. Tyrone can't, and nothing said before somebody joins is shown to them.</p>{info.people.length < MOST_IN && <button type="button" className="b sec" onClick={() => setAbout2(true)}>Add people</button>}</div>}
           {more && count > 0 && <button className="b sec" onClick={() => void older()}>Earlier</button>}
         </div>}
         {days.map(({ d, list: l }) => (
@@ -486,13 +500,14 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
         ))}
         {ours.map((o) => (
           <div key={o.nonce} className="wrap cfours">
-            <article className={`msg own${bubble ? " dyed" : ""}${o.held && !o.body && o.held.kind !== "file" ? " stick" : ""}`} style={dye(bubble)}>
+            <article className={`msg own${bubble ? " dyed" : ""}${o.held && !o.body ? " stick" : ""}`} style={dye(bubble)}>
               <div className={`bub${o.stuck ? " cfstuck" : ""}`}>
                 {o.re && !talk && <span className="re"><b translate="no">{o.re.from?.name ?? "Tyrone"}</b> <span translate="no">{brief(o.re.body)}</span></span>}
-                {o.held?.kind === "gif" ? <GifPic g={o.held.gif} still={still} /> : o.held?.kind === "file" ? <p translate="no">{o.held.name}</p> : o.held?.kind === "sticker" ? <img className="stk" src={o.held.url} alt="" /> : o.held ? <img className="cfpic" src={o.held.url} alt="" /> : null}
+                {o.held?.kind === "gif" ? <GifPic g={o.held.gif} still={still} /> : o.held ? <img className="stk" src={o.held.url} alt="" /> : null}
+                {o.pack.length > 0 && <Going pack={o.pack} n={o.sent} />}
                 {o.body && <p translate="no">{o.body}</p>}
               </div>
-              {o.stuck ? <div className="cfstuckbar" role="alert"><span>{o.stuck}</span><button type="button" onClick={() => again(o)}>Try again</button><button type="button" onClick={() => { setOurs((l) => l.filter((x) => x.nonce !== o.nonce)); if (o.body && !text) setText(o.body); }}>Take it off</button></div> : <small className="cfwhen">Sending</small>}
+              {o.stuck ? <div className="cfstuckbar" role="alert"><span>{o.stuck}</span><button type="button" onClick={() => again(o)}>Try again</button><button type="button" onClick={() => { setOurs((l) => l.filter((x) => x.nonce !== o.nonce)); if (o.body && !text) setText(o.body); pk.back(o.pack); }}>Take it off</button></div> : <small className="cfwhen">{o.pack.length > 1 && o.sent < o.pack.length ? `Sending ${o.sent + 1} of ${o.pack.length}` : "Sending"}</small>}
             </article>
           </div>
         ))}
@@ -503,41 +518,42 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
       {(high || away) && <button type="button" className="cfjump" aria-label={below ? `${below} new messages` : "Down to the newest"} onClick={() => void newest()}><Icon d="M12 5v14M6 13l6 6 6-6" />{below > 0 && <b translate="no">{below > 99 ? "99+" : below}</b>}</button>}
       </div>
       <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        {(note || lost) && <p className="fine" role="status">{note || "Lost the campfire for a moment. Trying again."}</p>}
+        {(note || lost) && <p className="fine" role="status">{note || (room ? "Lost the line for a moment. Trying again." : "Lost the campfire for a moment. Trying again.")}</p>}
         {to && (
           <div className="cfto">
-            <button type="button" className="cftoo" onClick={() => void jump(to.id)}><Face u={to.from?.u ?? "tyrone"} face={to.from?.face} mini={to.from?.mini} /><span><b>{to.mine ? "Adding to your own" : <>Replying to <span translate="no">{to.from?.name ?? "Tyrone"}</span></>}</b><small translate={to.body ? "no" : undefined}>{to.body || (to.poll ? to.poll.question : to.event ? "The announcement" : to.media?.kind === "voice" ? "A voice message" : "A picture")}</small></span></button>
+            <button type="button" className="cftoo" onClick={() => void jump(to.id)}><Face u={to.from?.u ?? "tyrone"} face={to.from?.face} mini={to.from?.mini} /><span><b>{to.mine ? "Adding to your own" : <>Replying to <span translate="no">{to.from?.name ?? "Tyrone"}</span></>}</b><small translate={to.body ? "no" : undefined}>{to.body || (to.poll ? to.poll.question : to.event ? "The announcement" : whatIs(to) || "A picture")}</small></span></button>
             <button type="button" className="cfx" aria-label="Don't reply" onClick={() => setTo(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button>
             {answers.length > 0 && <div className="cfquick" role="group" aria-label="Quick answers">{answers.map((q, i) => <button type="button" key={q} translate={i < answers.length - lines.length ? undefined : "no"} onPointerDown={(e: { preventDefault(): void }) => e.preventDefault()} onClick={() => put(i < answers.length - lines.length ? tr(q) : q)}>{q}</button>)}</div>}
           </div>
         )}
         {held && (
           <div className="holding">
-            {held.kind === "file" ? <i className="filedot"><Icon d="M6 3h8l4 4v14H6zM14 3v4h4" /></i> : <img src={held.url} alt={held.kind === "photo" ? "Photo ready to send" : held.kind === "gif" ? "" : held.name} className={held.kind} />}
-            <span>{held.kind === "file" ? <b translate="no">{held.name}</b> : <b>{held.kind === "sticker" ? "Sticker ready" : "Ready when you are"}</b>}<small>Add some words, or just press Send.</small></span>
-            <button type="button" aria-label="Take it off" onClick={() => { hold(null); setNote(""); }}><Icon d="M5 5l14 14M19 5L5 19" /></button>
+            <img src={held.url} alt={held.kind === "gif" ? "" : held.name} className={held.kind} />
+            <span><b>{held.kind === "sticker" ? "Sticker ready" : "Ready when you are"}</b><small>Add some words, or just press Send.</small></span>
+            <button type="button" aria-label="Take it off" onClick={() => { setHeld(null); setNote(""); }}><Icon d="M5 5l14 14M19 5L5 19" /></button>
           </div>
         )}
+        <PackTray p={pk} more={() => (pk.pack.at(-1)?.kind === "file" ? papers : file).current?.click()} />
         {change && <div className="to"><span>Fixing your message</span><button type="button" aria-label="Leave it as it was" onClick={() => { setChange(null); setText(""); }}><Icon d="M5 5l14 14M19 5L5 19" /></button></div>}
         {offered.length > 0 && <Offers list={offered} at={on} pick={finish} art={art} />}
-        {!held && !change && quickly.length > 0 && <div className="quickgifs">{quickly.map((id) => <button type="button" key={id} aria-label={tr(gifName(id))} onClick={() => { setText(""); hold({ kind: "gif", gif: { own: id }, url: `/gifs/${id}.webp` }); }}><img src={`/gifs/${id}${still ? "-0" : ""}.webp`} alt="" /></button>)}</div>}
+        {!held && !pk.pack.length && !change && quickly.length > 0 && <div className="quickgifs">{quickly.map((id) => <button type="button" key={id} aria-label={tr(gifName(id))} onClick={() => { setText(""); hold({ kind: "gif", gif: { own: id }, url: `/gifs/${id}.webp` }); }}><img src={`/gifs/${id}${still ? "-0" : ""}.webp`} alt="" /></button>)}</div>}
         {tray === "more" && (
           <div className="bring">
-            <button type="button" onClick={() => file.current?.click()}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5h.01" />Photo</button>
-            <button type="button" onClick={() => papers.current?.click()}><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 16.5h6" />File</button>
+            <button type="button" onClick={() => file.current?.click()}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5h.01" />Photos</button>
+            <button type="button" onClick={() => papers.current?.click()}><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 16.5h6" />Files</button>
             <button type="button" onClick={() => setTray("stickers")}><Icon d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6zM20 13h-4a3 3 0 0 0-3 3v4M9 9.5h.01M14.5 9.5h.01" />Sticker</button>
             <button type="button" onClick={() => setTray("voice")}><Icon d="M12 4a2.6 2.6 0 0 1 2.6 2.6v5a2.6 2.6 0 0 1-5.2 0v-5A2.6 2.6 0 0 1 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V21" />Voice</button>
             <button type="button" onClick={() => setTray("poll")}><Icon d="M5 20V11M12 20V4M19 20v-6" />Poll</button>
-            <button type="button" onClick={() => { setTray(""); onWallpaper(); }}><Icon d="M12 3.500a8.500 8.500 0 1 0 0 17c1.500 0 2-1 1.500-2-.7-1.500.3-2.800 2-2.800h2.300c1.600 0 2.700-1.300 2.700-3.200 0-5-3.800-9-8.500-9zM8 10.500h.01M11.500 7.500h.01M15.500 9h.01" />Colours</button>
+            <button type="button" onClick={() => { setTray(""); if (room) setAbout2(true); else onWallpaper(); }}><Icon d="M12 3.500a8.500 8.500 0 1 0 0 17c1.500 0 2-1 1.500-2-.7-1.500.3-2.800 2-2.800h2.300c1.600 0 2.700-1.300 2.700-3.200 0-5-3.800-9-8.500-9zM8 10.500h.01M11.500 7.500h.01M15.500 9h.01" />Colours</button>
           </div>
         )}
-        <input ref={papers} type="file" accept={FILES.join(",")} hidden onChange={(e: { target: HTMLInputElement }) => { paper(e.target.files?.[0]); e.target.value = ""; }} />
-        <input ref={file} type="file" accept="image/*" hidden onChange={(e: { target: HTMLInputElement }) => { void photo(e.target.files?.[0]); e.target.value = ""; }} />
-        {tray === "voice" ? <Recorder close={() => setTray("")} send={async (b, seconds) => { const up = await sendMedia(b, { seconds }); if (!up.ok) return setNote(WHY[up.error] ?? WHY.unavailable); if (await direct(up.id)) setTray(""); }} /> :
+        <input ref={papers} type="file" accept={FILES.join(",")} multiple hidden onChange={(e: { target: HTMLInputElement }) => { bring([...(e.target.files ?? [])]); e.target.value = ""; }} />
+        <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e: { target: HTMLInputElement }) => { bring([...(e.target.files ?? [])]); e.target.value = ""; }} />
+        {tray === "voice" ? <Recorder close={() => setTray("")} send={async (b, seconds) => { const up = await sendMedia(b, { seconds, ...(room && { hush: true }) }); if (!up.ok) return setNote(WHY[up.error] ?? WHY.unavailable); if (await direct(up.id)) setTray(""); }} /> :
         <div className="line">
           <button type="button" className="plus2" aria-label="Add something" aria-expanded={tray === "more"} onClick={() => setTray(tray ? "" : "more")}><Icon d="M12 5v14M5 12h14" /></button>
-          <button type="button" className="call" aria-label="Call Tyrone over" onClick={() => { setText((t) => (/tyrone/i.test(t) ? t : `Tyrone, ${t}`)); box.current?.focus(); }}><img src="/icons/tyrone.webp" alt="" /></button>
-          <textarea ref={box} rows={1} value={text} maxLength={MOST_SAID} aria-label="Say something to everybody" placeholder={held ? "Add some words" : talk ? "Join in" : "Say something"} enterKeyHint="send" onPaste={(e: { clipboardData: DataTransfer; preventDefault(): void }) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith("image/")); if (f) { e.preventDefault(); void photo(f); } }} onChange={(e: { target: { value: string } }) => { setText(e.target.value); setNote(""); if (e.target.value && !change) { typed.current = Date.now(); if (Date.now() - asked.current > 2600) quick.current(); } }}
+          {!room && <button type="button" className="call" aria-label="Call Tyrone over" onClick={() => { setText((t) => (/tyrone/i.test(t) ? t : `Tyrone, ${t}`)); box.current?.focus(); }}><img src="/icons/tyrone.webp" alt="" /></button>}
+          <textarea ref={box} rows={1} value={text} maxLength={MOST_SAID} aria-label={room ? "Say something to the group" : "Say something to everybody"} placeholder={held || pk.pack.length ? "Add some words" : talk ? "Join in" : "Say something"} enterKeyHint="send" onPaste={(e: { clipboardData: DataTransfer; preventDefault(): void }) => pasted(e, bring)} onChange={(e: { target: { value: string } }) => { setText(e.target.value); setNote(""); if (e.target.value && !change) { typed.current = Date.now(); if (Date.now() - asked.current > 2600) quick.current(); } }}
             onKeyDown={(e: { key: string; shiftKey: boolean; nativeEvent: { isComposing?: boolean }; preventDefault(): void }) => {
               if (offered.length && !e.nativeEvent.isComposing) {
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); return setOn((n) => (n + (e.key === "ArrowDown" ? 1 : -1) + offered.length) % offered.length); }
@@ -546,13 +562,15 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
               }
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
           <button type="button" className="gifkey" aria-label="GIFs" onClick={() => setTray("gifs")} translate="no">GIF</button>
-          <button className="go2" aria-label="Send" disabled={!text.trim() && !held}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
+          <button className="go2" aria-label="Send" disabled={pk.busy || (!text.trim() && !held && !pk.pack.length)}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
         </div>}
       </form>
       {box2 && <Shared close={() => setBox2(false)} jump={(n) => void jump(n)} />}
       {tray === "stickers" && <StickerSheet owner={owner} close={() => setTray("")} send={(s) => { hold({ kind: "sticker", id: s.id, url: mediaUrl(s.media), name: s.name }); setTray(""); setNote(""); }} />}
       {tray === "gifs" && <GifSheet close={() => setTray("")} send={(g) => { hold({ kind: "gif", gif: g, url: "own" in g ? `/gifs/${g.own}.webp` : g.src }); setTray(""); setNote(""); }} />}
       {tray === "poll" && <PollSheet close={() => setTray("")} done={() => { setTray(""); stuck.current = true; quick.current(); }} />}
+      {about2 && info && <GroupSheet info={info} me={me} say={say} go={go} changed={() => { quick.current(); moved(); }} left={gone} close={() => setAbout2(false)} />}
+      {tell?.from && <ReportSheet name={tell.from.name} owner={tell.from.owner} blocked={shut.includes(tell.from.u)} u={tell.from.u} send={(b) => onGroup({ ...b, room, do: "report", who: tell.from!.u })} all={(said ?? []).filter((s) => !s.did && s.from).slice(-30).map((s) => ({ id: s.id, name: s.mine ? tr("You") : s.from!.name, gone: s.gone, words: s.body || s.poll?.question || "", sort: whatIs(s) }))} start={[tell.id]} close={() => setTell(null)} done={(b) => { setTell(null); setNote(b ? "Brent will have a look. They're blocked, and won't be told." : "Brent will have a look. They won't be told."); if (b) onShut(); }} />}
       {round && <HereSheet close={() => setRound(false)} go={go} />}
       {lift && <Lift s={lift.s} el={lift.el} down={lift.down} six={mySix} lines={lines} deeds={deeds(lift.s)} onMark={(k) => mark(byId(lift.s.id) ?? lift.s, k)} onMore={() => setMarking(lift.s)} onSay={(q) => put(lines.includes(q) ? q : tr(q), null, lift.s)} onLines={() => setMineOpen(true)} close={() => setLift(null)} />}
       {marking && <MarkSheet six={mySix} met={met} owner={owner} on={inOrder((byId(marking.id) ?? marking).marks).filter((k) => (byId(marking.id) ?? marking).marks[k][1])} pick={(k) => { const s = byId(marking.id) ?? marking; setMarking(null); mark(s, k); }} onSix={(s) => void onPrefs({ six: s })} close={() => setMarking(null)} />}
@@ -560,6 +578,8 @@ export function Fire({ owner, me, go, art, live = false, say, onSeen, still = fa
       {bar && <BlockSheet u={bar.u} name={bar.name} done={(l) => { say(l); onShut(); }} close={() => setBar(null)} />}
       {mineOpen && <LinesSheet lines={lines} save={(l) => onPrefs({ lines: l })} close={() => setMineOpen(false)} />}
     </div>
-    </>
+    </ChatAt.Provider>
   );
 }
+/** What a message is, when it's got no words on it. */
+export const whatIs = (s: Pick<Said, "media" | "pack" | "sticker" | "gif" | "poll">) => (s.poll ? "A poll" : s.gif ? "A GIF" : s.sticker ? "A sticker" : s.pack ? (s.media?.kind === "file" ? "Some files" : "Some pictures") : s.media?.kind === "voice" ? "A voice message" : s.media?.kind === "file" ? "A file" : s.media ? "A picture" : "");

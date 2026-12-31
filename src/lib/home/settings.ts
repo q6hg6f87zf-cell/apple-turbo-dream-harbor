@@ -24,8 +24,8 @@ export const MOST_PAGES = 8;
  * Reads a saved home screen without ever rearranging it. Everything stays in the spot it was left in, gaps and all.
  * Apps that are gone leave a gap, new ones go after everything else, and nothing shows up twice or goes missing.
  */
-export function fitLayout(l: Layout | null, all: readonly string[], start: Layout): Layout {
-  const from = l ?? start;
+export function fitLayout(l: Layout | null, all: readonly string[], start: Layout, into: Record<string, string> = {}): Layout {
+  const from = l ? joined(l, into) : start;
   const left = new Set(all);
   const take = (a: unknown): a is string => typeof a === "string" && left.delete(a);
   const dock = (Array.isArray(from.dock) ? from.dock : []).filter(take).slice(0, IN_DOCK);
@@ -39,6 +39,20 @@ export function fitLayout(l: Layout | null, all: readonly string[], start: Layou
   for (const a of all) if (left.has(a)) addLast(pages, a);
   const widgets = [...new Set((Array.isArray(from.widgets) ? from.widgets : start.widgets).filter((w) => (WIDGETS as readonly string[]).includes(w)))];
   return { dock, pages: pages.map(trim), widgets };
+}
+/**
+ * An app that's become part of another. The one it went into takes its place, exactly where it was, and leaves a gap where it had been
+ * itself. If that one's in the dock already it stays put, and the gap's where the old one was.
+ */
+function joined(l: Layout, into: Record<string, string>): Layout {
+  for (const [old, now] of Object.entries(into)) {
+    const has = (a: string) => JSON.stringify([l.dock, l.pages]).includes(JSON.stringify(a));
+    if (!has(old)) continue;
+    const docked = Array.isArray(l.dock) && l.dock.includes(now);
+    const swap = (a: string) => (a === old ? (docked ? "" : now) : a === now && !docked ? "" : a);
+    l = { ...l, dock: (Array.isArray(l.dock) ? l.dock : []).map(swap).filter(Boolean), pages: (Array.isArray(l.pages) ? l.pages : []).map((p) => (Array.isArray(p) ? p : []).map((s): Slot => (typeof s === "string" ? swap(s) : s && Array.isArray(s.apps) ? { ...s, apps: s.apps.map(swap).filter(Boolean) } : s))) };
+  }
+  return l;
 }
 /** Gaps at the end of a page don't need writing down. */
 export const trim = (p: Slot[]): Slot[] => { let n = p.length; while (n && p[n - 1] === "") n -= 1; return p.slice(0, n); };

@@ -10,7 +10,8 @@ import { LinkBox } from "./LinkCards";
 import { dye, RoleTag } from "./Looks";
 import { calm, Chips } from "./Marks";
 import { Places } from "./Places";
-import { CheerCard, Clip, FileCard, GifPic, Pic, PollCard, Voice } from "./share";
+import { Things } from "./Pack";
+import { CheerCard, GifPic, PollCard } from "./share";
 import { buzz } from "./sound";
 
 /** One message at the campfire, and what fingers do to it. */
@@ -45,6 +46,18 @@ export function Text({ body, go, art, names, me }: { body: string; go(p: string)
 export const brief = (s: string) => (s ? (s.length > 96 ? `${[...s].slice(0, 90).join("").trimEnd()}…` : s) : "…");
 export const clock = (iso: string) => new Date(iso).toLocaleTimeString(document.documentElement.lang || [], { hour: "numeric", minute: "2-digit" });
 
+/** Somebody coming, going, or changing something in a group. */
+export function DidLine({ s }: { s: Pick<Said, "did" | "mine" | "from"> }) {
+  const d = s.did!;
+  const by = s.mine ? <span>You</span> : <span translate="no">{s.from?.name}</span>;
+  const who = <span translate="no">{(d.who ?? []).join(", ")}</span>;
+  if (d.k === "made") return <>{by} <span>started the group</span></>;
+  if (d.k === "in") return <>{by} <span>added</span> {who}</>;
+  if (d.k === "left") return <>{by} <span>left</span></>;
+  if (d.k === "out") return <>{by} <span>took out</span> {who}</>;
+  if (d.k === "back") return <>{by} <span>changed the background</span></>;
+  return d.what ? <>{by} <span>named the group</span> <span translate="no">{d.what}</span></> : <>{by} <span>took the name off the group</span></>;
+}
 /** Everything a message can ask the page to do. It never changes, so a message is only drawn again when it does. */
 export type Hub = { go(p: string): void; jump(id: number): void; mark(s: Said, k: Mark): void; who(id: number, k?: Mark): void; lift(id: number, /** The finger that did it is still down. */ down?: boolean): void; reply(s: Said): void; talk(id: number): void; again(): void; wave(s: Said): void; hide(id: number): void };
 type Props = { s: Said; hub: Hub; /** Straight after something else of theirs. */ run: boolean; /** Nothing of theirs comes straight after. */ last: boolean; glow: boolean; me: string; owner: boolean; art: Art; live: boolean; still: boolean; names: Map<string, string>; folk: Record<string, Someone>; tongue?: { text: string; note: string }; /** In a conversation by itself there's no need to say what it answers, when that's the one above. */ bare?: boolean; /** It's in a conversation by itself already. */ alone?: boolean };
@@ -61,6 +74,7 @@ export const Line = memo(function Line({ s, hub, run, last, glow, me, owner, art
       </article>
     </div>
   );
+  if (s.did) return <p id={`s${s.id}`} className="ltdid"><DidLine s={s} /></p>;
   const bare2 = !s.gone && (s.sticker || (s.gif && !s.body) || (!s.media && !s.poll && !s.thinking && !s.re && lone(s.body)));
   return (
     <div id={`s${s.id}`} className={`wrap${glow ? " glow" : ""}`}>
@@ -70,10 +84,7 @@ export const Line = memo(function Line({ s, hub, run, last, glow, me, owner, art
           {!run && !s.mine && <header><b translate="no" className={s.from ? plate(s.from.ink, s.from.mini) : "k-mint"}>{s.from?.name ?? "Tyrone"}</b>{s.from?.owner ? <em className="role founder">Founder</em> : s.from?.role && <RoleTag n={s.from.role.n} c={s.from.role.c} />}{!s.from && <em>Steward</em>}<time translate="no">{clock(s.at)}</time></header>}
           {s.re && !bare && <button className="re" onClick={() => hub.jump(s.re!.id)}><b translate="no">{s.re.name}</b> <span translate="no">{brief(s.re.body)}</span></button>}
           {s.gone ? <p className="soft">Taken down.</p> : s.thinking ? <div className="wait" aria-label="Tyrone is thinking"><i /><i /><i /></div> : <button className="tap" aria-label="Reply, react or report" onClick={(e: { detail: number }) => { if (!e.detail) hub.lift(s.id); }} />}
-          {!s.gone && s.media?.kind === "photo" && <Pic m={s.media} name={s.from?.name ?? "Tyrone"} />}
-          {!s.gone && s.media?.kind === "video" && <Clip m={s.media} name={s.from?.name ?? "Tyrone"} />}
-          {!s.gone && s.media?.kind === "file" && <FileCard m={s.media} />}
-          {!s.gone && s.media?.kind === "voice" && <Voice url={mediaUrl(s.media.id)} seconds={s.media.seconds} seed={s.id} />}
+          {!s.gone && s.media && <Things list={s.pack ?? [s.media]} name={s.from?.name ?? "Tyrone"} seed={s.id} />}
           {!s.gone && s.sticker && <img className="stk" src={mediaUrl(s.sticker.media)} alt={s.sticker.name} loading="lazy" />}
           {!s.gone && s.gif && <GifPic g={s.gif} still={still} />}
           {!s.gone && s.poll && <PollCard p={s.poll} mine={s.mine || owner} again={hub.again} />}

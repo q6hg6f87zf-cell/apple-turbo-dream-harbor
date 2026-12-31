@@ -235,7 +235,7 @@ export function Asked({ text }: { text: string }): ReactNode {
 }
 
 /** A picture, up close: pinch, scroll or double tap to go in, drag to look round. */
-export function Viewer({ photo, prompt = "", close, children }: { photo: string; prompt?: string; close(): void; children?: ReactNode }) {
+export function Viewer({ photo, prompt = "", close, children, turn }: { photo: string; prompt?: string; close(): void; children?: ReactNode; /** To the one before or after, when there's more than one. */ turn?: (by: number) => void }) {
   const box = useRef<HTMLDialogElement>(null);
   const img = useRef<HTMLImageElement>(null);
   const at = useRef({ s: 1, x: 0, y: 0 });
@@ -245,6 +245,7 @@ export function Viewer({ photo, prompt = "", close, children }: { photo: string;
   const hands = useRef(new Map<number, [number, number]>());
   const grip = useRef<{ s: number; x: number; y: number; from: [number, number][] } | null>(null);
   const tap = useRef({ t: 0, x: 0, y: 0, moved: false });
+  const from = useRef<[number, number]>([0, 0]);
   useEffect(() => { const back = document.activeElement as HTMLElement | null; box.current?.showModal(); return () => back?.focus?.(); }, []);
   const put = useCallback((s: number, x: number, y: number, smooth = false) => {
     const el = img.current;
@@ -261,7 +262,7 @@ export function Viewer({ photo, prompt = "", close, children }: { photo: string;
   const toward = (s: number, cx: number, cy: number, smooth = false) => { const a = at.current; const k = Math.min(6, Math.max(1, s)) / a.s; const [ox, oy] = [cx - innerWidth / 2, cy - innerHeight / 2]; put(s, ox - (ox - a.x) * k, oy - (oy - a.y) * k, smooth); };
   const mid = (p: [number, number][]): [number, number] => [(p[0][0] + p[p.length - 1][0]) / 2, (p[0][1] + p[p.length - 1][1]) / 2];
   const hold = () => { grip.current = { ...at.current, from: [...hands.current.values()] }; };
-  const down = (e: PointerEvent<HTMLDivElement>) => { e.currentTarget.setPointerCapture(e.pointerId); hands.current.set(e.pointerId, [e.clientX, e.clientY]); if (hands.current.size === 1) tap.current = { ...tap.current, moved: false }; else tap.current.moved = true; hold(); };
+  const down = (e: PointerEvent<HTMLDivElement>) => { e.currentTarget.setPointerCapture(e.pointerId); hands.current.set(e.pointerId, [e.clientX, e.clientY]); if (hands.current.size === 1) from.current = [e.clientX, e.clientY]; if (hands.current.size === 1) tap.current = { ...tap.current, moved: false }; else tap.current.moved = true; hold(); };
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const g = grip.current;
     if (!g || !hands.current.has(e.pointerId)) return;
@@ -278,13 +279,15 @@ export function Viewer({ photo, prompt = "", close, children }: { photo: string;
   const lift = (e: PointerEvent<HTMLDivElement> & { type?: string }) => {
     hands.current.delete(e.pointerId);
     hold();
+    // A flick across, when it isn't zoomed in, goes to the next one.
+    if (turn && !hands.current.size && at.current.s === 1 && e.type !== "pointercancel" && Math.abs(e.clientX - from.current[0]) > 56 && Math.abs(e.clientX - from.current[0]) > Math.abs(e.clientY - from.current[1]) * 1.4) return turn(e.clientX < from.current[0] ? 1 : -1);
     if (hands.current.size || tap.current.moved || e.type === "pointercancel") return;
     const now = Date.now();
     if (now - tap.current.t < 320 && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 40) { toward(at.current.s > 1 ? 1 : 2.5, e.clientX, e.clientY, true); buzz(6); tap.current.t = 0; } else tap.current = { t: now, x: e.clientX, y: e.clientY, moved: false };
   };
   const step = (k: number) => toward(at.current.s * k, innerWidth / 2, innerHeight / 2, true);
   return (
-    <dialog ref={box} className="viewer" aria-label="Picture" onClose={(e: { stopPropagation(): void }) => { e.stopPropagation(); close(); }} onKeyDown={(e: { key: string }) => { if (e.key === "+" || e.key === "=") step(1.5); if (e.key === "-") step(1 / 1.5); if (e.key === "0") put(1, 0, 0, true); }}>
+    <dialog ref={box} className={`viewer${turn ? " pkmany" : ""}`} aria-label="Picture" onClose={(e: { stopPropagation(): void }) => { e.stopPropagation(); close(); }} onKeyDown={(e: { key: string }) => { if (e.key === "+" || e.key === "=") step(1.5); if (e.key === "-") step(1 / 1.5); if (e.key === "0") put(1, 0, 0, true); if (turn && (e.key === "ArrowRight" || e.key === "ArrowLeft")) turn(e.key === "ArrowRight" ? 1 : -1); }}>
       <div className="stage3" onPointerDown={down} onPointerMove={move} onPointerUp={lift} onPointerCancel={lift} onWheel={(e: { deltaY: number; clientX: number; clientY: number }) => toward(at.current.s * Math.exp(-e.deltaY * 0.0022), e.clientX, e.clientY)}>
         {bad < 0 ? <p role="alert">That picture's safe, but it didn't load.</p> : <img ref={img} src={`${mediaUrl(photo)}${bad ? `&again=${bad}` : ""}`} alt={prompt.slice(0, 300)} translate="no" draggable={false} onError={() => setBad(bad || isPractice() ? -1 : 1)} />}
       </div>

@@ -3,21 +3,26 @@ import type { Bag } from "../lib/home/bag";
 import { MOST_SAID, readFire } from "../lib/home/fire";
 import { flower, GROWS, mayGive } from "../lib/home/garden";
 import { markAt, readSix, START_SIX, type Mark } from "../lib/home/marks";
-import { GIFTS_A_DAY, WHYS, type Box as Letterbox, type Chat, type Extra, type Gift, type Letter, type Thread, type Why } from "../lib/home/notes";
+import { GIFTS_A_DAY, type Extra, type Gift, type Letter, type Thread } from "../lib/home/notes";
+import type { Gif } from "../lib/home/gifs";
 import type { Mini } from "../lib/home/shape";
-import { getBox, getLetters, onFriends, onLetters } from "./api";
-import { ago, Face, Icon, MiniPic, plate } from "./bits";
+import { getLetters, onLetters } from "./api";
+import { lastSeen } from "./chats";
+import { Face, Icon, MiniPic } from "./bits";
 import { Writing } from "./Catch";
 import type { Art } from "./Doors";
 import { Drop, monthName } from "./fields";
 import { Bloom } from "./Garden";
 import { BlockSheet, freshFriends } from "./Lanterns";
+import { BackKey, type Top } from "./Fire";
 import { tr } from "./lang";
 import { dye } from "./Looks";
 import { burst, calm, Drawer, MarkPic } from "./Marks";
+import { DropHere, Going, letPicked, PackTray, pasted, sendPack, Things, useDrop, usePack, type Picked } from "./Pack";
+import { ReportSheet } from "./Report";
+import { FILES, GifPic, GifSheet } from "./share";
 import { buzz, note } from "./sound";
 import { clock, Text } from "./Talk";
-import { takeTo } from "./writeto";
 
 /** Private messages between friends. */
 type Say = (line: string) => void;
@@ -25,40 +30,17 @@ const GAMES = { hop: "Moon Hop", run: "Moon Run", trail: "Star Trail" } as const
 const NOPE: Record<string, string> = { "slow down": "Easy, partner. Give it a few seconds.", text: "Keep it to words, partner. Only TikTok, YouTube and Spotify links work here.", wait: "They haven't turned messages on yet.", shut: "You two aren't friends right now, so nothing can be sent.", barred: "You've blocked them.", off: "You've switched messages off." };
 const nope = (e?: string) => NOPE[e ?? ""] ?? "That didn't go through. Try again in a moment.";
 /** What a game card says in one line, for the list. */
-function inBrief(x: Extra, mine: boolean): string {
+export function inBrief(x: Extra, mine: boolean): string {
   if (x.k === "water") return mine ? "You watered their garden" : "Watered your garden";
   if (x.k === "visit") return mine ? "Your Georgie went over" : "Their Georgie came over";
   if (x.k === "gift") return mine ? "You sent a gift" : "Sent you a gift";
   return x.won ? "The score's been beaten" : mine ? "You sent a dare" : "Dared you to beat a score";
 }
 
-export function Letters({ mini, me, bubble, bag, six, still, art, off, say, go, refill, turnOn, blocked }: { mini: Mini; me: string; bubble: string; bag: Bag | undefined; six: Mark[]; still: boolean; art: Art; /** They've switched it off in Settings. */ off: boolean; say: Say; go(p: string): void; /** Something's left their pockets. */ refill(): void; turnOn(): void; blocked(): void }) {
-  const [box, setBox] = useState<Letterbox | null | undefined>(undefined);
-  const [who, setWho] = useState(() => { return takeTo(); });
-  const load = useCallback(async () => { const b = await getBox(); setBox((was) => b ?? was ?? null); }, []);
-  useEffect(() => {
-    if (who) return;
-    let t: ReturnType<typeof setTimeout> | undefined, stop = false;
-    const go2 = async () => { clearTimeout(t); if (!document.hidden) await load(); if (!stop) t = setTimeout(go2, 9000); };
-    void go2();
-    const wake = () => { if (!document.hidden) void go2(); };
-    document.addEventListener("visibilitychange", wake);
-    return () => { stop = true; clearTimeout(t); document.removeEventListener("visibilitychange", wake); };
-  }, [load, who, off]);
-  // Knowing whether they're let in comes before anything else, even straight to one conversation.
-  useEffect(() => { if (box === undefined) void load(); }, [box, load]);
-  if (box === undefined) return <div className="lt"><p className="soft ltwait" role="status">Fetching the mail.</p></div>;
-  if (!box) return <div className="lt"><div className="ltwait"><p>Couldn't fetch your messages. Try again in a moment.</p><button className="b sec" onClick={() => void load()}>Try again</button></div></div>;
-  if (box.gate === "new") return <AgeGate done={load} />;
-  if (box.gate === "no") return <Shut title="Messages are for 18 and up" text="So they're not open to you. Everything else on the site is still yours." foot="Think that's a mistake? Tell Brent in Help and he can sort it out." act="Open Help" run={() => go("help")} />;
-  if (off) return <Shut title="Messages are off" text="You switched them off. Nobody can write to you, and you can't write to them, till they're back on." act="Turn messages on" run={turnOn} />;
-  if (who) return <Talk key={who} u={who} mini={mini} me={me} bubble={bubble} bag={bag} six={six} still={still} art={art} say={say} go={go} refill={refill} blocked={blocked} back={() => { setWho(""); void load(); }} />;
-  return <Chats all={box.chats} open={setWho} go={go} />;
-}
-const Shut = ({ title, text, foot, act, run }: { title: string; text: string; foot?: string; act: string; run(): void }) => <div className="lt"><div className="ltgate"><img src="/icons/letters.webp" alt="" className="ltbig dim" /><h2>{title}</h2><p>{text}</p>{foot && <p className="soft">{foot}</p>}<button className="b pri" onClick={run}>{act}</button></div></div>;
+export const Shut = ({ title, text, foot, act, run }: { title: string; text: string; foot?: string; act: string; run(): void }) => <div className="lt"><div className="ltgate"><img src="/icons/letters.webp" alt="" className="ltbig dim" /><h2>{title}</h2><p>{text}</p>{foot && <p className="soft">{foot}</p>}<button className="b pri" onClick={run}>{act}</button></div></div>;
 
 /** Asked once. It doesn't say what the right answer is till they've given one. */
-function AgeGate({ done }: { done(): Promise<void> }) {
+export function AgeGate({ done }: { done(): Promise<void> }) {
   const [m, setM] = useState(0);
   const [d, setD] = useState(0);
   const [y, setY] = useState("");
@@ -94,39 +76,27 @@ function AgeGate({ done }: { done(): Promise<void> }) {
   );
 }
 
-const when = (iso: string) => { const d = new Date(iso); return d.toDateString() === new Date().toDateString() ? clock(iso) : ago(iso); };
-function Chats({ all, open, go }: { all: Chat[]; open(u: string): void; go(p: string): void }) {
-  const said = all.filter((c) => c.last);
-  const quiet = all.filter((c) => !c.last && c.way === "ready");
-  const waits = all.filter((c) => !c.last && c.way === "wait");
-  if (!all.length) return <Shut title="No friends to write to yet" text="Messages are between friends. Add somebody from Folks, and once they've said yes you can write to each other here." act="Open Folks" run={() => go("folks")} />;
-  return (
-    <div className="lt"><div className="ltlist">
-      {quiet.length > 0 && <section><h3>{said.length ? "Say hello" : "Who's first?"}</h3><ul className="ltrail">{quiet.map((c) => <li key={c.u}><button onClick={() => open(c.u)}><span className={`ltface${c.on ? " on" : ""}`}><Face u={c.u} face={c.face} mini={c.mini} /></span><small translate="no">{c.name}</small></button></li>)}</ul></section>}
-      {said.length > 0 && <ul className="ltchats">{said.map((c) => (
-        <li key={c.u}><button className={c.fresh ? "new" : ""} onClick={() => open(c.u)}>
-          <span className={`ltface${c.on ? " on" : ""}`}><Face u={c.u} face={c.face} mini={c.mini} /></span>
-          <span className="ltmid"><b className={plate(c.ink, c.mini)} translate="no">{c.name}</b><small>{c.way === "barred" ? "You've blocked them" : c.last!.gone ? "Taken back" : c.last!.extra ? inBrief(c.last!.extra, c.last!.mine) : <>{c.last!.mine && <em>You: </em>}<span translate="no">{c.last!.body}</span></>}</small></span>
-          <span className="ltend"><time>{when(c.last!.at)}</time>{c.fresh > 0 ? <i>{c.fresh > 99 ? "99+" : c.fresh}</i> : c.muted ? <Icon d="M5 9.500v5h3l4.500 4v-13l-4.500 4zM16 9.500l5 5M21 9.500l-5 5" /> : null}</span>
-        </button></li>))}</ul>}
-      {waits.length > 0 && <section><h3>Haven't turned messages on yet</h3><ul className="ltchats faint">{waits.map((c) => <li key={c.u}><button onClick={() => open(c.u)}><span className="ltface"><Face u={c.u} face={c.face} mini={c.mini} /></span><span className="ltmid"><b translate="no">{c.name}</b><small>Tap to let them know you'd like to talk</small></span></button></li>)}</ul></section>}
-    </div></div>
-  );
-}
-
 // ---- one conversation ----
-type Ours = { nonce: string; body: string; at: string; stuck: string; id?: number };
+type Ours = { nonce: string; body: string; at: string; stuck: string; id?: number; gif?: Gif; pack: Picked[]; done: Map<string, string>; sent: number };
+type Kept = { t: Thread; all: Letter[]; more: boolean };
+/** What a message is, when it's got no words on it. */
+const sortOf = (l: Letter) => (l.gif ? "A GIF" : !l.pack?.length ? "" : l.pack.every((m) => m.kind === "file") ? (l.pack.length > 1 ? "Some files" : "A file") : l.pack.length > 1 ? "Some pictures" : "A picture");
 const dayOf = (iso: string) => { const n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5); if (n < 2) { const w = new Intl.RelativeTimeFormat(document.documentElement.lang || "en", { numeric: "auto" }).format(-n, "day"); return w.charAt(0).toUpperCase() + w.slice(1); } return new Date(iso).toLocaleDateString(document.documentElement.lang || [], { weekday: "long", month: "long", day: "numeric" }); };
 const drafts = new Map<string, string>();
-function Talk({ u, mini, me, bubble, bag, six, still, art, say, go, refill, blocked, back }: { u: string; mini: Mini; me: string; bubble: string; bag: Bag | undefined; six: Mark[]; still: boolean; art: Art; say: Say; go(p: string): void; refill(): void; blocked(): void; back(): void }) {
-  const [t, setT] = useState<Thread | null | undefined>(undefined);
-  const [all, setAll] = useState<Letter[]>([]);
-  const [more, setMore] = useState(false);
+export function Talk({ u, top, mini, me, bubble, bag, six, still, art, say, go, refill, blocked, back }: { u: string; top: Top; mini: Mini; me: string; bubble: string; bag: Bag | undefined; six: Mark[]; still: boolean; art: Art; say: Say; go(p: string): void; refill(): void; blocked(): void; back(): void }) {
+  const [was] = useState(() => lastSeen.get<Kept>(me, `@${u}`));
+  const [t, setT] = useState<Thread | null | undefined>(was?.t);
+  const [all, setAll] = useState<Letter[]>(was?.all ?? []);
+  const [more, setMore] = useState(was?.more ?? false);
   const [ours, setOurs] = useState<Ours[]>([]);
   const [text, setText] = useState(() => drafts.get(u) ?? "");
   const [line, setLine] = useState("");
   const [lost, setLost] = useState(false);
-  const [tray, setTray] = useState<"" | "play" | "gift" | "dare">("");
+  const [tray, setTray] = useState<"" | "play" | "gift" | "dare" | "gifs">("");
+  const pk = usePack((l) => setLine(l));
+  const { add } = pk;
+  const pics = useRef<HTMLInputElement>(null);
+  const papers = useRef<HTMLInputElement>(null);
   const [held, setHeld] = useState<Letter | null>(null);
   const [menu, setMenu] = useState(false);
   const [block, setBlock] = useState(false);
@@ -160,9 +130,12 @@ function Talk({ u, mini, me, bubble, bag, six, still, art, say, go, refill, bloc
       setLost(!r && !first);
       if (r) {
         lull = first || r.letters.length || r.writing || writing ? 0 : lull + 1;
+        // What's there now takes over from what was on the page last time, which may have been taken back since.
+        if (first) seen.current.clear();
         const fresh = !first && r.letters.some((l) => !l.mine && !seen.current.has(l.id));
         rev.current = Math.max(rev.current, r.rev);
         setT(r); if (first) setMore(r.more);
+        if (first && !r.letters.length) setAll([]);
         merge(r.letters);
         if (fresh) { buzz(10); if (!stuck.current) setBelow(true); }
       } else if (first) setT((was) => was ?? null);
@@ -174,8 +147,11 @@ function Talk({ u, mini, me, bubble, bag, six, still, art, say, go, refill, bloc
     document.addEventListener("visibilitychange", wake);
     return () => { stop = true; clearTimeout(timer); document.removeEventListener("visibilitychange", wake); };
   }, [u, merge]);
-  useEffect(() => { const ids = new Set(all.map((l) => l.id)); setOurs((o) => { const n = o.filter((x) => !x.id || !ids.has(x.id)); return n.length === o.length ? o : n; }); }, [all, ours]);
-  useLayoutEffect(() => { const el = list.current; if (el && stuck.current) el.scrollTop = el.scrollHeight; }, [all, ours, t?.writing, tray, line]);
+  useEffect(() => { const ids = new Set(all.map((l) => l.id)); setOurs((o) => { const n = o.filter((x) => !x.id || !ids.has(x.id)); for (const x of o) if (!n.includes(x)) letPicked(x.pack); return n.length === o.length ? o : n; }); }, [all, ours]);
+  const keepsake = useRef<Kept | null>(null);
+  keepsake.current = t && rev.current >= 0 ? { t, all: all.slice(-40), more: more || all.length > 40 } : null;
+  useEffect(() => () => { if (keepsake.current) lastSeen.set(me, `@${u}`, keepsake.current); }, [me, u]);
+  useLayoutEffect(() => { const el = list.current; if (el && stuck.current) el.scrollTop = el.scrollHeight; }, [all, ours, t?.writing, tray, line, pk.pack.length]);
   useEffect(() => { const b = area.current; if (!b) return; b.style.height = "auto"; if (text) b.style.height = `${Math.min(b.scrollHeight, 132)}px`; }, [text, t]);
   // The box sits on top of the keyboard.
   useEffect(() => {
@@ -197,16 +173,18 @@ function Talk({ u, mini, me, bubble, bag, six, still, art, say, go, refill, bloc
   };
   const queue = useRef<Promise<void>>(Promise.resolve());
   const touch = (n: string, p: Partial<Ours>) => setOurs((o) => o.map((x) => (x.nonce === n ? { ...x, ...p } : x)));
-  const post = async (o: Ours) => { const r = await onLetters({ do: "say", who: u, text: o.body, nonce: o.nonce }); if (!r.ok) return touch(o.nonce, { stuck: nope(r.error) }); touch(o.nonce, { id: Number(r.id), stuck: "" }); quick.current(); return undefined; };
+  const post = async (o: Ours) => { const media = await sendPack(o.pack, o.done, true, (sent) => touch(o.nonce, { sent })); if ("bad" in media) return touch(o.nonce, { stuck: media.bad }); const r = await onLetters({ do: "say", who: u, text: o.body, nonce: o.nonce, ...(media.length && { media }), ...(o.gif && { gif: o.gif }) }); if (!r.ok) return touch(o.nonce, { stuck: nope(r.error) }); touch(o.nonce, { id: Number(r.id), stuck: "" }); quick.current(); return undefined; };
   const line2 = (o: Ours) => { queue.current = queue.current.then(() => post(o), () => post(o)); };
+  const put = (body: string, pack: Picked[] = [], gif?: Gif) => { const o: Ours = { nonce: crypto.randomUUID(), body, at: new Date().toISOString(), stuck: "", pack, done: new Map(), sent: 0, gif }; stuck.current = true; typed.current = 0; setLine(""); setTray(""); setOurs((l) => [...l, o]); line2(o); };
   const send = () => {
     const body = text.trim();
-    if (!body) return;
-    if (!readFire(body)) return setLine(NOPE.text);
-    const o: Ours = { nonce: crypto.randomUUID(), body: readFire(body), at: new Date().toISOString(), stuck: "" };
-    stuck.current = true; typed.current = 0; setText(""); setLine(""); setOurs((l) => [...l, o]); line2(o);
+    if (pk.busy || (!body && !pk.pack.length)) return;
+    if (body && !readFire(body)) return setLine(NOPE.text);
+    setText(""); put(readFire(body), pk.take());
     return undefined;
   };
+  const bring = useCallback((files: Iterable<File>) => { setTray(""); void add(files).then(() => area.current?.focus({ preventScroll: true })); }, [add]);
+  const drop = useDrop(t?.way === "ready" ? bring : null);
   const name = t?.who.name ?? "";
   const play = async (b: Record<string, unknown>) => {
     if (busy) return false;
@@ -232,13 +210,15 @@ function Talk({ u, mini, me, bubble, bag, six, still, art, say, go, refill, bloc
   const at = (e: { target: EventTarget }) => { const x = (e.target as Element).closest<HTMLElement>("[data-l]"); return x ? seen.current.get(Number(x.dataset.l)) : undefined; };
   const days = useMemo(() => { const out: { d: string; list: Letter[] }[] = []; for (const l of all) { const d = dayOf(l.at); if (out.at(-1)?.d === d) out.at(-1)!.list.push(l); else out.push({ d, list: [l] }); } return out; }, [all]);
   const lastRead = t?.read ? all.filter((l) => l.mine && l.id <= t.read && !l.gone).at(-1)?.id : 0;
-  if (t === undefined) return <div className="lt"><p className="soft ltwait" role="status">Opening the envelope.</p></div>;
-  if (!t) return <div className="lt"><div className="ltwait"><p>That conversation couldn't be opened.</p><button className="b sec" onClick={back}>Back to messages</button></div></div>;
+  const bare = <header className="ltbar"><BackKey top={top} /></header>;
+  if (t === undefined) return <div className="lt">{bare}<p className="soft ltwait" role="status">Opening the envelope.</p></div>;
+  if (!t) return <div className="lt">{bare}<div className="ltwait"><p>That conversation couldn't be opened.</p><button className="b sec" onClick={back}>Back to messages</button></div></div>;
   const ready = t.way === "ready";
   return (
-    <div className="lt lttalk" style={dye(bubble)}>
+    <div className="lt lttalk" style={dye(bubble)} {...drop.on}>
+      {drop.over && <DropHere />}
       <header className="ltbar">
-        <button className="ltback" aria-label="Back to messages" onClick={back}><Icon d="M14 6l-6 6 6 6" /></button>
+        <BackKey top={top} />
         <button className="ltwho" onClick={() => setMenu(true)}><span className={`ltface${t.who.on ? " on" : ""}`}><Face u={u} face={t.who.face} mini={t.who.mini} /></span><span><b translate="no">{name}</b><small>{t.who.on ? "Here now" : t.muted ? "Muted" : "Just the two of you"}</small></span></button>
         <button className="round" aria-label="More" onClick={() => setMenu(true)}><Icon d="M5 12h.01M12 12h.01M19 12h.01" /></button>
       </header>
@@ -263,9 +243,9 @@ function Talk({ u, mini, me, bubble, bag, six, still, art, say, go, refill, bloc
           const run = i > 0 && l[i - 1].mine === x.mine && !l[i - 1].extra && !x.extra && Date.parse(x.at) - Date.parse(l[i - 1].at) < 300_000;
           const end = !(l[i + 1] && l[i + 1].mine === x.mine && !l[i + 1].extra && Date.parse(l[i + 1].at) - Date.parse(x.at) < 300_000);
           return (
-            <div key={x.id} id={`l${x.id}`} data-l={x.gone ? undefined : x.id} className={`ltrow${x.mine ? " own2" : ""}${run ? " run" : ""}${x.extra && !x.gone ? " card" : ""}`}>
+            <div key={x.id} id={`l${x.id}`} data-l={x.gone ? undefined : x.id} className={`ltrow${x.mine ? " own2" : ""}${run ? " run" : ""}${x.extra && !x.gone ? " card" : ""}${(x.pack || x.gif) && !x.gone ? (x.body ? " pics" : " pics bare") : ""}`}>
               <div className="ltbub">
-                {x.gone ? <p className="soft">Taken back</p> : x.extra ? <PlayCard x={x.extra} mine={x.mine} name={name} mini={x.mine ? mini : t.who.mini} still={still} go={go} /> : <Text body={x.body} go={go} art={art} names={new Map([[u, name]])} me={me} />}
+                {x.gone ? <p className="soft">Taken back</p> : x.extra ? <PlayCard x={x.extra} mine={x.mine} name={name} mini={x.mine ? mini : t.who.mini} still={still} go={go} /> : <>{x.pack && <Things list={x.pack} name={x.mine ? tr("You") : name} seed={x.id} />}{x.gif && <GifPic g={x.gif} still={still} />}{x.body && <Text body={x.body} go={go} art={art} names={new Map([[u, name]])} me={me} />}</>}
                 {!x.gone && <button type="button" className="lttap" aria-label="React, copy or report" onClick={(e: { detail: number }) => { if (!e.detail) setHeld(x); }} />}
                 {(x.mark || x.theirs) && <span className="ltmark">{x.theirs && <MarkPic k={x.theirs} />}{x.mark && x.mark !== x.theirs && <MarkPic k={x.mark} />}{x.mark && x.mark === x.theirs && <em>2</em>}</span>}
               </div>
@@ -273,7 +253,7 @@ function Talk({ u, mini, me, bubble, bag, six, still, art, say, go, refill, bloc
             </div>
           );
         })}</section>)}
-        {ours.map((o) => <div key={o.nonce} className={`ltrow own2 sending${o.stuck ? " ltfail" : ""}`}><div className="ltbub"><p translate="no">{o.body}</p></div>{o.stuck ? <small className="lttime bad"><span>{o.stuck}</span><button onClick={() => { touch(o.nonce, { stuck: "" }); line2(o); }}>Try again</button><button onClick={() => setOurs((l) => l.filter((x) => x.nonce !== o.nonce))}>Drop it</button></small> : <small className="lttime">Sending</small>}</div>)}
+        {ours.map((o) => <div key={o.nonce} className={`ltrow own2 sending${o.stuck ? " ltfail" : ""}${o.pack.length || o.gif ? (o.body ? " pics" : " pics bare") : ""}`}><div className="ltbub">{o.pack.length > 0 && <Going pack={o.pack} n={o.sent} />}{o.gif && <GifPic g={o.gif} still={still} />}{o.body && <p translate="no">{o.body}</p>}</div>{o.stuck ? <small className="lttime bad"><span>{o.stuck}</span><button onClick={() => { touch(o.nonce, { stuck: "" }); line2(o); }}>Try again</button><button onClick={() => setOurs((l) => l.filter((x) => x.nonce !== o.nonce))}>Drop it</button></small> : <small className="lttime">{o.pack.length > 1 && o.sent < o.pack.length ? `Sending ${o.sent + 1} of ${o.pack.length}` : "Sending"}</small>}</div>)}
         {t.writing && <Writing who={[t.who]} />}
       </div>
       {below && <button className="ltnew" onClick={() => { stuck.current = true; setBelow(false); list.current?.scrollTo({ top: list.current.scrollHeight, behavior: calm() ? "auto" : "smooth" }); }}><Icon d="M12 5v14M6 13l6 6 6-6" /><span>New message</span></button>}
@@ -282,6 +262,10 @@ function Talk({ u, mini, me, bubble, bag, six, still, art, say, go, refill, bloc
         {!ready ? <div className="ltclosed"><p>{t.way === "wait" ? `${name} hasn't turned messages on yet.` : t.way === "barred" ? `You've blocked ${name}.` : "You two aren't friends right now, so nothing can be sent."}</p>
           {t.way === "wait" && <button type="button" className="b sec" disabled={busy} onClick={async () => { setBusy(true); const r = await onLetters({ do: "nudge", who: u }); setBusy(false); setLine(r.ok ? `${name} will know you'd like to talk.` : r.error === "already" ? "You've let them know today." : nope(r.error)); }}>Let them know</button>}
           {t.way === "shut" && <button type="button" className="b sec" onClick={() => go(`@${u}`)}>Their page</button>}</div> : <>
+          <PackTray p={pk} more={() => (pk.pack.at(-1)?.kind === "file" ? papers : pics).current?.click()} />
+          <input ref={pics} type="file" accept="image/*" multiple hidden onChange={(e: { target: HTMLInputElement }) => { bring([...(e.target.files ?? [])]); e.target.value = ""; }} />
+          <input ref={papers} type="file" accept={FILES.join(",")} multiple hidden onChange={(e: { target: HTMLInputElement }) => { bring([...(e.target.files ?? [])]); e.target.value = ""; }} />
+          {tray === "play" && <div className="ltadd"><button type="button" onClick={() => pics.current?.click()}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01" /><span>Photos</span></button><button type="button" onClick={() => papers.current?.click()}><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 16.500h6" /><span>Files</span></button></div>}
           {tray === "play" && <div className="ltplay">
             <button type="button" disabled={busy || t.did.includes("water")} onClick={() => void play({ k: "water" })}><img src="/icons/garden.webp" alt="" /><span>{t.did.includes("water") ? "Watered today" : "Water garden"}</span></button>
             <button type="button" disabled={busy || t.did.includes("visit")} onClick={() => void play({ k: "visit" })}><MiniPic mini={mini} kind="full" px={176} /><span>{t.did.includes("visit") ? "Out for today" : "Send Georgie"}</span></button>
@@ -289,16 +273,18 @@ function Talk({ u, mini, me, bubble, bag, six, still, art, say, go, refill, bloc
             <button type="button" disabled={busy} onClick={() => setTray("dare")}><img src="/icons/arcade.webp" alt="" /><span>Dare them</span></button>
           </div>}
           <div className="line">
-            <button type="button" className="plus2" aria-label="Game buttons" aria-expanded={Boolean(tray)} onClick={() => setTray(tray ? "" : "play")}><Icon d="M12 5v14M5 12h14" /></button>
-            <textarea ref={area} rows={1} value={text} maxLength={MOST_SAID} aria-label={`Write to ${name}`} placeholder={`Write to ${name}`} enterKeyHint="send" onChange={(e: { target: { value: string } }) => { setText(e.target.value); typed.current = e.target.value.trim() ? Date.now() : 0; setLine(""); }}
+            <button type="button" className="plus2" aria-label="Add something" aria-expanded={Boolean(tray)} onClick={() => setTray(tray ? "" : "play")}><Icon d="M12 5v14M5 12h14" /></button>
+            <textarea ref={area} rows={1} value={text} maxLength={MOST_SAID} aria-label={`Write to ${name}`} placeholder={pk.pack.length ? "Add some words" : `Write to ${name}`} enterKeyHint="send" onPaste={(e: { clipboardData: DataTransfer; preventDefault(): void }) => pasted(e, bring)} onChange={(e: { target: { value: string } }) => { setText(e.target.value); typed.current = e.target.value.trim() ? Date.now() : 0; setLine(""); }}
               onKeyDown={(e: { key: string; shiftKey: boolean; nativeEvent: { isComposing?: boolean }; preventDefault(): void }) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
-            <button className="go2" aria-label="Send" disabled={!text.trim()} onPointerDown={(e: { preventDefault(): void }) => e.preventDefault()}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
+            <button type="button" className="gifkey" aria-label="GIFs" onClick={() => setTray("gifs")} translate="no">GIF</button>
+            <button className="go2" aria-label="Send" disabled={pk.busy || (!text.trim() && !pk.pack.length)} onPointerDown={(e: { preventDefault(): void }) => e.preventDefault()}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
           </div></>}
       </form>
+      {tray === "gifs" && <GifSheet close={() => setTray("")} send={(g) => put("", [], g)} />}
       {tray === "gift" && <GiftSheet bag={bag} left={t.gifts} name={name} busy={busy} line={line} give={(what, id) => void play({ k: "gift", what, id })} close={() => setTray("")} />}
       {tray === "dare" && <DareSheet bag={bag} name={name} busy={busy} line={line} dare={(game) => void play({ k: "dare", game })} close={() => setTray("")} play={() => go("arcade")} />}
       {held && <Drawer title={held.extra ? "This one" : "This message"} close={() => setHeld(null)} className="lmdrawer ltheld">
-        {held.body && <p className="ltquote" translate="no">{held.body}</p>}
+        {held.body ? <p className="ltquote" translate="no">{held.body}</p> : sortOf(held) && <p className="ltquote">{sortOf(held)}</p>}
         {ready && <div className="ltsix" role="group" aria-label="React">{six6.map((k) => <button key={k} aria-label={markAt(k)!.name} aria-pressed={held.mark === k} onClick={() => { const l = held; setHeld(null); void react(l, l.mark === k ? null : k); }}><MarkPic k={k} /></button>)}</div>}
         <div className="ltdeeds">
           {held.body && <button onClick={() => { void navigator.clipboard?.writeText(held.body); setHeld(null); setLine("Copied."); }}>Copy</button>}
@@ -313,7 +299,7 @@ function Talk({ u, mini, me, bubble, bag, six, still, art, say, go, refill, bloc
         <button className="bad" onClick={() => { setMenu(false); setTell([]); }}>Report</button>
         {!t.who.owner && t.way !== "barred" && <button className="bad" onClick={() => { setMenu(false); setBlock(true); }}>Block</button>}
       </div></Drawer>}
-      {tell && <ReportSheet u={u} name={name} owner={t.who.owner} blocked={t.way === "barred"} all={all} start={tell} close={() => setTell(null)} done={(b) => { setTell(null); say("Got it. Brent will look into it."); if (b) { blocked(); back(); } }} />}
+      {tell && <ReportSheet u={u} name={name} owner={t.who.owner} blocked={t.way === "barred"} send={(b) => onLetters({ ...b, do: "report", who: u })} all={all.slice(-30).map((l) => ({ id: l.id, name: l.mine ? tr("You") : name, gone: l.gone, words: l.body, sort: l.extra ? inBrief(l.extra, l.mine) : sortOf(l) }))} start={tell} close={() => setTell(null)} done={(b) => { setTell(null); say("Got it. Brent will look into it."); if (b) { blocked(); back(); } }} />}
       {block && <BlockSheet u={u} name={name} done={(l) => { say(l); blocked(); back(); }} close={() => setBlock(false)} />}
     </div>
   );
@@ -351,28 +337,6 @@ function DareSheet({ bag, name, busy, line, dare, close, play }: { bag: Bag | un
       <p className="soft">They get a week to beat your best score.</p>
       <ul>{(Object.keys(GAMES) as (keyof typeof GAMES)[]).map((k) => { const best = bag?.[k] ?? 0; return <li key={k}><img src={`/arcade/${k}.webp`} alt="" /><span><b>{GAMES[k]}</b><small>{best ? `Your best is ${best}` : "You haven't played this one"}</small></span>{best ? <button className="b pri" disabled={busy} onClick={() => dare(k)}>Dare them</button> : <button className="b sec" onClick={play}>Play</button>}</li>; })}</ul>
       {line && <p className="lmline" role="status">{line}</p>}
-    </Drawer>
-  );
-}
-/** Telling Brent. They pick what he sees. */
-function ReportSheet({ u, name, owner, blocked, all, start, close, done }: { u: string; name: string; owner: boolean; blocked: boolean; all: Letter[]; start: number[]; close(): void; done(blocked: boolean): void }) {
-  const [why, setWhy] = useState<Why | "">("");
-  const [ids, setIds] = useState<number[]>(start);
-  const [words, setWords] = useState("");
-  const [bar, setBar] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [bad, setBad] = useState("");
-  const shown = all.slice(-30);
-  return (
-    <Drawer title={`Report ${name}`} close={close} className="lmdrawer lttell">
-      <div className="ltwhys" role="radiogroup" aria-label="What's wrong?">{(Object.keys(WHYS) as Why[]).map((k) => <button key={k} role="radio" aria-checked={why === k} onClick={() => setWhy(k)}>{WHYS[k]}</button>)}</div>
-      <h3>Which messages should Brent see?</h3>
-      <p className="fine">He only sees the ones you tick, and nobody tells them you reported it. If somebody's in danger, call your local emergency number first.</p>
-      <ul className="lttick">{shown.map((l) => <li key={l.id}><label><input type="checkbox" checked={ids.includes(l.id)} onChange={(e: { target: { checked: boolean } }) => setIds((x) => (e.target.checked ? [...x, l.id] : x.filter((i) => i !== l.id)))} /><span><b translate="no">{l.mine ? tr("You") : name}</b> {l.gone ? "Taken back" : l.extra ? inBrief(l.extra, l.mine) : <span translate="no">{l.body}</span>}</span></label></li>)}</ul>
-      <label className="ltwords"><span>Anything else he should know</span><textarea rows={2} maxLength={500} value={words} onChange={(e: { target: { value: string } }) => setWords(e.target.value)} /></label>
-      {!owner && !blocked && <label className="ltalso"><input type="checkbox" checked={bar} onChange={(e: { target: { checked: boolean } }) => setBar(e.target.checked)} /><span>Block them too</span></label>}
-      {bad && <p className="trouble" role="alert">{bad}</p>}
-      <button className="b pri wide-b" disabled={!why || busy} onClick={async () => { setBusy(true); const r = await onLetters({ do: "report", who: u, why, note: words, ids }); if (!r.ok) { setBusy(false); return setBad(r.error === "slow down" ? "That's a lot of reports for one day. Tell Brent in Help instead." : nope(r.error)); } const b = !owner && !blocked && bar; if (b) { await onFriends({ do: "block", who: u }); void freshFriends(); } setBusy(false); done(b); return undefined; }}>Send it to Brent</button>
     </Drawer>
   );
 }
