@@ -79,7 +79,7 @@ test("who's out to play", () => {
 
 test("the manual covers every app, and its numbers are the real ones", () => {
   const apps = [.../APPS = \{([\s\S]*?)\} as const/.exec(readFileSync(path(ROOT, "src/app/content.tsx"), "utf8"))![1].matchAll(/(\w+): "/g)].map((m) => m[1]);
-  assert.equal(apps.length, 22);
+  assert.equal(apps.length, 23);
   for (const a of apps) if (a !== "help") assert.ok(entry(a), a);
   for (const spot of ["home", "page", "garden", "play.build", "club.more", "live.past", "mini.trips"]) assert.equal(entry(spot)?.id, spot);
   assert.equal(entry("club")?.id, "club.mine");
