@@ -44,6 +44,7 @@ export function usePack(note: (line: string) => void) {
         const one: Picked = { key: crypto.randomUUID(), kind: "photo", url: URL.createObjectURL(p.blob), blob: p.blob, name: "", w: p.w, h: p.h };
         setPack((l) => [...l, one]);
       } else if (!FILES.some((x) => f.name.toLowerCase().endsWith(x))) { why = "That kind of file can't go up here. PDFs, Word, Excel, PowerPoint, text files and MP3s can."; continue; }
+      else if (f.size < 40) { why = "There's next to nothing in that file, so it can't go up."; continue; }
       else if (f.size > MOST_FILE) { why = "That one's over 2.9 MB, which is as much as fits. Try a smaller copy."; continue; }
       else setPack((l) => [...l, { key: crypto.randomUUID(), kind: "file", url: "", blob: f, name: f.name, w: 0, h: 0 }]);
       left -= 1;

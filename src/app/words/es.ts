@@ -7023,5 +7023,6 @@ const words: Record<string, string> = {
   "A photo or file won't upload": "Una foto o un archivo no sube",
   "I tried to share a photo or a file and ": "Intenté compartir una foto o un archivo y ",
   "The campfire, your groups and private messages": "La fogata, tus grupos y tus mensajes privados",
+  "There's next to nothing in that file, so it can't go up.": "Ese archivo está casi vacío, así que no puede subir.",
 };
 export default words;

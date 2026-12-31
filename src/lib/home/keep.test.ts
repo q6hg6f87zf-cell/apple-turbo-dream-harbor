@@ -533,6 +533,13 @@ test("a home screen stays exactly how it was left", async () => {
   const back = (await whoIs(sql, await openSession(sql, r.id)))!.settings.layout;
   assert.deepEqual(back, l);
   assert.deepEqual(fitLayout(back, all, start), l, "reading it changes nothing");
+  // The campfire went into Messages, so Messages sits where it did, and leaves a gap where it was.
+  const apps = ["world", "letters", "tyrone", "you", "folks", "live"], fresh: Layout = { dock: ["world", "letters", "tyrone", "you"], pages: [["live", "folks"]], widgets: [] };
+  const into = (old: Layout) => fitLayout(old, apps, fresh, { fire: "letters" });
+  assert.deepEqual(into({ dock: ["world", "fire", "tyrone", "you"], pages: [["folks", "letters", "live"]], widgets: [] }), { dock: ["world", "letters", "tyrone", "you"], pages: [["folks", "", "live"]], widgets: [] });
+  assert.deepEqual(into({ dock: ["letters", "tyrone"], pages: [["world", { id: "1", name: "Chat", apps: ["fire", "folks", "you"] }, "live"]], widgets: [] }), { dock: ["letters", "tyrone"], pages: [["world", { id: "1", name: "Chat", apps: ["folks", "you"] }, "live"]], widgets: [] });
+  const settled = into({ dock: ["world", "fire", "tyrone", "you"], pages: [["letters", "folks", "live"]], widgets: [] });
+  assert.deepEqual(into(settled), settled, "and it only happens once");
   const later = fitLayout(back, [...all.filter((x) => x !== "c"), "new"], start);
   assert.deepEqual(later.pages[0], [l.pages[0][0]], "the one that's gone leaves a gap");
   assert.deepEqual(later.pages[1], [...l.pages[1], "new"], "and the new one goes last");

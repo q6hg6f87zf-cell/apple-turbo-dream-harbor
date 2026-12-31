@@ -224,7 +224,7 @@ export function Fire({ chat = CAMP, top, gone, moved, owner: boss, me, go, art, 
     if (stuck.current) { el.scrollTop = el.scrollHeight; setBelow(0); }
     else if (added) setBelow((n) => n + added);
   }, [count, lastShown, fetched]); // eslint-disable-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => { const el = list.current; if (el && stuck.current) el.scrollTop = el.scrollHeight; }, [said, writing.length, told, to]);
+  useLayoutEffect(() => { const el = list.current; if (el && stuck.current) el.scrollTop = el.scrollHeight; }, [said, ours, writing.length, told, to, pk.pack.length]);
   useEffect(() => { const b = box.current; if (!b) return; b.style.height = "auto"; if (text) b.style.height = `${Math.min(b.scrollHeight, 132)}px`; }, [text]);
   // The box sits on top of the keyboard.
   useEffect(() => {
@@ -461,7 +461,7 @@ export function Fire({ chat = CAMP, top, gone, moved, owner: boss, me, go, art, 
               {room ? <RoomFace faces={(info?.people ?? []).filter((p) => !p.you)} /> : <span className="ltface ltfire"><img src="/icons/fire.webp" alt="" /></span>}
               <span><b translate={room ? "no" : undefined}>{title}</b><small>{room ? (info ? (info.people.length === 1 ? "Just you" : `${info.people.length} people`) : "\u2026") : here ? (here.n === 1 ? "Just you" : `${here.n} here`) : "\u2026"}</small></span>
             </button>
-            {wall && <button className="round" aria-label="Just the view" aria-pressed={view} onClick={() => { setFirst(false); setView(true); }}><Icon d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9.200a2.800 2.800 0 1 0 0 5.600 2.800 2.800 0 0 0 0-5.600z" /></button>}
+            {wall && <button className="round cfview" aria-label="Just the view" aria-pressed={view} onClick={() => { setFirst(false); setView(true); }}><Icon d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9.200a2.800 2.800 0 1 0 0 5.600 2.800 2.800 0 0 0 0-5.600z" /></button>}
             <button className="round" aria-label="Pictures and files" onClick={() => setBox2(true)}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5h.01" /></button>
             <button className="round" aria-label={room ? "Search the group" : "Search the campfire"} onClick={() => setFind("")}><Icon d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.2 16.2L21 21" /></button>
             {top.wide && top.help && <button className="round" aria-label="How this page works" onClick={top.help}><Icon d="M8.500 9a3.500 3.500 0 1 1 5 3.200c-1 .5-1.500 1.100-1.500 2.300M12 18.500v.1" /></button>}
