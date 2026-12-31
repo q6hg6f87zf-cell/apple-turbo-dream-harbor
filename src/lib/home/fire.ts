@@ -23,7 +23,9 @@ export type Said = {
   kids?: number;
   edited?: boolean;
   pinned?: boolean;
-  media?: { id: string; kind: "photo" | "voice" | "file" | "video"; w: number; h: number; seconds: number; name?: string; bytes?: number };
+  media?: Media;
+  /** Everything on it, first one included, when there's more than one. */
+  pack?: Media[];
   sticker?: { id: string; media: string; name: string };
   gif?: Gif;
   poll?: Poll;
@@ -33,7 +35,16 @@ export type Said = {
   places?: string[];
   /** Something being celebrated: the page words it in the reader's own language. */
   event?: Cheer;
+  /** Somebody coming or going in a group, or changing it. */
+  did?: Did;
 };
+export type Media = { id: string; kind: "photo" | "voice" | "file" | "video"; w: number; h: number; seconds: number; name?: string; bytes?: number };
+/** As many pictures or files as one message holds, wherever it's sent. */
+export const MOST_PACK = 10;
+/** What happened in a group. `who` is whoever it happened to, and `what` is its new name. */
+export type Did = { k: "made" | "in" | "left" | "out" | "name" | "back"; who?: string[]; what?: string };
+/** Ids of things they've sent up, as the page gives them. */
+export const readPack = (v: unknown): string[] => [...new Set((Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x)))].slice(0, MOST_PACK);
 export type Poll = { id: string; question: string; options: { text: string; votes: number; mine: boolean }[]; voters: number; many: boolean; secret: boolean; endsAt: string; over: boolean };
 export type Cheer = { kind: "club" | "lives" | "streak" | "critters" | "legendary" | "birthday" | "event" | "soon" | "draw" | "poll" | "welcome" | "episode"; u?: string; name?: string; n?: number; what?: string; more?: string; /** The newcomer's Georgie, as he looked walking in. */ mini?: Mini };
 export type Sticker = { id: string; media: string; name: string; by: string; mine: boolean };

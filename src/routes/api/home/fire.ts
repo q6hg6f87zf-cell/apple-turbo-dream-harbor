@@ -4,6 +4,7 @@ import { allow } from "@/lib/home/accounts.server";
 import { callOver } from "@/lib/home/calls.server";
 import { cardIn } from "@/lib/home/links";
 import { lookUp } from "@/lib/home/links.server";
+import { readPack } from "@/lib/home/fire";
 import { hisMark, markAt } from "@/lib/home/marks";
 import { inBackground } from "@/lib/live/ear.server";
 import { splitNotes } from "@/lib/home/docs";
@@ -47,7 +48,7 @@ export const Route = createFileRoute("/api/home/fire")({
         const at = id(body.id);
         if (body.do === "say") {
           if (!me.owner && (!(await allow(sql, `fire:${me.id}`, 15, 1)) || !(await allow(sql, `fire-day:${me.id}`, 600, 1440)))) return json({ error: "slow down" }, 429);
-          const r = await speak(sql, me, body.text, body.to, { media: uuid(body.media), sticker: uuid(body.sticker), gif: body.gif, nonce: uuid(body.nonce) });
+          const r = await speak(sql, me, body.text, body.to, { media: readPack(body.media), sticker: uuid(body.sticker), gif: body.gif, nonce: uuid(body.nonce) });
           if (!r) return json({ error: "text" }, 422);
           // Anybody they called over with an @, and whoever they answered. It never holds up the message.
           const words = typeof body.text === "string" ? body.text : "";

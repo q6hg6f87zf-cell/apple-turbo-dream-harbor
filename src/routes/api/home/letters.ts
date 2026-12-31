@@ -28,7 +28,7 @@ export const Route = createFileRoute("/api/home/letters")({
         if (me.owner && body.do === "settled") return json({ ok: await settled(sql, int(body.id)) });
         if (!who) return say2("nobody");
         if (body.do === "say" || body.do === "play") {
-          const r = body.do === "say" ? await say(sql, me, who, body.text, typeof body.nonce === "string" && /^[\w-]{8,60}$/.test(body.nonce) ? body.nonce : null) : await playWith(sql, me, who, body);
+          const r = body.do === "say" ? await say(sql, me, who, body.text, typeof body.nonce === "string" && /^[\w-]{8,60}$/.test(body.nonce) ? body.nonce : null, fetch, { media: body.media, gif: body.gif }) : await playWith(sql, me, who, body);
           return r.ok ? json(r) : say2(r.error);
         }
         if (body.do === "mute") return json({ ok: await mute(sql, me, who, body.on === true) });

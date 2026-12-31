@@ -7,6 +7,18 @@ import { bucket, fetchFrom, putIn, scrap } from "./video.server";
 export type Media = { mime: string; body: Buffer; name: string };
 export const MOST_MEDIA = 2_900_000;
 export const MEDIA_A_DAY = 60 * 1024 * 1024;
+/** How many things somebody can send up in a day, now that ten go on one message. */
+export const MEDIA_EACH_DAY = 240;
+/** SQL for how a picture, a file or a voice message is told to the page. `x` is its row. */
+export const MEDIA_JSON = "jsonb_build_object('id', x.id, 'kind', case when x.name <> '' or x.mime not like 'image/%' and x.mime not in ('audio/webm', 'audio/mp4', 'audio/ogg', 'video/mp4') then 'file' when x.mime like 'video/%' then 'video' when x.mime like 'audio/%' then 'voice' else 'photo' end, 'name', x.name, 'bytes', greatest(x.bytes, octet_length(x.body)), 'w', x.w, 'h', x.h, 'seconds', x.seconds)";
+/** SQL for a whole list of them, in the order they were sent. */
+export const PACK_JSON = (ids: string) => `(select jsonb_agg(${MEDIA_JSON} order by t.i) from unnest(${ids}) with ordinality as t (id, i) join squad_media x on x.id = t.id)`;
+/** The ones on a list that are really theirs, in order. `hush` is for a private or a group chat, and those can't be put anywhere else. */
+export async function theirsOf(sql: Sql, me: Account, ids: string[], hush = false): Promise<string[]> {
+  if (!ids.length) return [];
+  const have = new Set((await sql.query<{ id: string }>("select id::text from squad_media where id = any($1::uuid[]) and account_id = $2 and hush = $3", [ids, me.id, hush])).map((r) => r.id));
+  return ids.filter((id) => have.has(id));
+}
 export function kindOf(b: Buffer): string | null {
   const s = b.subarray(0, 16).toString("latin1");
   if (s.startsWith("\x89PNG\r\n\x1a\n")) return "image/png";
@@ -40,10 +52,10 @@ export async function saveMedia(sql: Sql, me: Account, b: Record<string, unknown
   const pic = typeof b.still === "string" && /^[A-Za-z0-9+/]+=*$/.test(b.still) ? Buffer.from(b.still, "base64") : null;
   const still = pic && pic.length < 700_000 && kindOf(pic) === "image/jpeg" ? pic.toString("base64") : null;
   if (!mime || body.length > MOST_MEDIA || body.length < 40) return null;
-  if (!me.owner && !(await allow(sql, `media:${me.id}`, 80, 1440))) return "slow down";
+  if (!me.owner && !(await allow(sql, `media:${me.id}`, MEDIA_EACH_DAY, 1440))) return "slow down";
   const today = Number((await sql.query<{ n: unknown }>("select coalesce(sum(greatest(bytes, octet_length(body))), 0) as n from squad_media where account_id = $1 and at > now() - interval '1 day'", [me.id]))[0].n);
   if (!me.owner && today + body.length > MEDIA_A_DAY) return "slow down";
-  const id = (await sql.query<{ id: string }>("insert into squad_media (account_id, mime, body, w, h, seconds, still, name, paper) values ($1, $2, decode($3, 'base64'), $4, $5, $6, decode($7, 'base64'), $8, $9) returning id", [me.id, mime, body.toString("base64"), whole(b.w, 8000), whole(b.h, 8000), whole(b.seconds, 120), still, name, b.paper === true && mime.startsWith("image/")]))[0].id;
+  const id = (await sql.query<{ id: string }>("insert into squad_media (account_id, mime, body, w, h, seconds, still, name, paper, hush) values ($1, $2, decode($3, 'base64'), $4, $5, $6, decode($7, 'base64'), $8, $9, $10) returning id", [me.id, mime, body.toString("base64"), whole(b.w, 8000), whole(b.h, 8000), whole(b.seconds, 120), still, name, b.paper === true && mime.startsWith("image/"), b.hush === true]))[0].id;
   if (typeof b.small === "string") await saveSmall(sql, me.id, id, b.small);
   if (body.length > ROOMY) await stow(sql, id).catch(() => false);
   return id;
@@ -89,12 +101,21 @@ export async function storeSize(sql: Sql) {
   const r = (await sql.query<{ here: unknown; there: unknown; waiting: unknown }>("select coalesce(sum(octet_length(body)), 0)::text as here, coalesce(sum(bytes) filter (where kept <> ''), 0)::text as there, count(*) filter (where kept = '' and octet_length(body) > $1) as waiting from squad_media", [ROOMY]))[0];
   return { on: Boolean(bucket()), here: Number(r.here), there: Number(r.there), waiting: Number(r.waiting) };
 }
-/** `mine` limits it to somebody's own uploads. Otherwise it has to have been shared at the campfire, or be a sticker. */
+/** SQL for whether $2 is in a group and was there when something was said. `s` is the message. */
+const IN_ROOM = "exists (select 1 from squad_room_seat t join squad_account y on y.id = t.account_id where t.room_id = s.room_id and t.account_id = $2 and t.out_at is null and t.since < s.id and y.grown_at is not null and y.grown_no is null)";
+/**
+ * `mine` limits it to somebody's own uploads. Otherwise it has to have been shared at the campfire, or be a sticker. What's in a private
+ * message or a group is only for the people in it, and for Brent once somebody's put it in a report.
+ */
 export async function loadMedia(sql: Sql, id: string, mine: string, small = false, send: typeof fetch = fetch): Promise<Media | null> {
   const r = (await sql.query<{ mime: string; name: string; b: string; kept: string; s: string | null }>(
     `select m.mime, m.name, m.kept, ${small ? "encode(m.small, 'base64')" : "null"} as s, encode(${small ? "case when m.small is null then m.body else ''::bytea end" : "m.body"}, 'base64') as b from squad_media m join squad_account a on a.id = m.account_id where m.id = $1 and (m.account_id = $2
        or exists (select 1 from squad_ticket t join squad_account o on o.id = $2 and o.is_owner where t.media_id = m.id)
-       or (not a.banned and (exists (select 1 from squad_say s where s.media_id = m.id and not s.gone) or exists (select 1 from squad_sticker k where k.media_id = m.id and not k.gone) or exists (select 1 from squad_episode e where e.poster_id = m.id and e.live and not e.gone) or exists (select 1 from squad_story t where t.poster_id = m.id and not t.gone) or exists (select 1 from squad_wall w where w.account_id = m.account_id and w.pics @> array[m.id]) or exists (select 1 from squad_setting f where f.name = 'fire-back' and a.is_owner and f.value ->> 'auto' = 'false' and f.value -> 'back' ->> 'photo' = m.id::text))))`, [id, mine]))[0];
+       or (m.hush and exists (select 1 from squad_account o join squad_letter_report r on r.picked @> jsonb_build_array(jsonb_build_object('pics', jsonb_build_array(jsonb_build_object('id', m.id::text)))) where o.id = $2 and o.is_owner))
+       or (m.hush and not a.banned and (exists (select 1 from squad_letter l where l.media <> '{}' and l.media @> array[m.id] and l.gone_at is null and $2 in (l.from_id, l.to_id))
+         or exists (select 1 from squad_room_say s where s.media <> '{}' and s.media @> array[m.id] and not s.gone and ${IN_ROOM})
+         or exists (select 1 from squad_room g join squad_room_seat t on t.room_id = g.id and t.account_id = $2 and t.out_at is null where g.back ->> 'photo' = m.id::text)))
+       or (not a.banned and (exists (select 1 from squad_say s where s.media_id = m.id and not s.gone) or exists (select 1 from squad_say s where s.more <> '{}' and s.more @> array[m.id] and not s.gone) or exists (select 1 from squad_link l where l.media_id = m.id and l.ok) or exists (select 1 from squad_sticker k where k.media_id = m.id and not k.gone) or exists (select 1 from squad_episode e where e.poster_id = m.id and e.live and not e.gone) or exists (select 1 from squad_story t where t.poster_id = m.id and not t.gone) or exists (select 1 from squad_wall w where w.account_id = m.account_id and w.pics @> array[m.id]) or exists (select 1 from squad_setting f where f.name = 'fire-back' and a.is_owner and f.value ->> 'auto' = 'false' and f.value -> 'back' ->> 'photo' = m.id::text))))`, [id, mine]))[0];
   if (!r) return null;
   if (r.s) { const body = Buffer.from(r.s, "base64"); return { mime: kindOf(body) ?? "image/jpeg", name: "", body }; }
   if (r.kept) {
@@ -106,6 +127,9 @@ export async function loadMedia(sql: Sql, id: string, mine: string, small = fals
   }
   return r ? { mime: r.name ? DOCS[extOf(r.name)]?.as ?? "application/octet-stream" : r.mime, name: r.name, body: Buffer.from(r.b, "base64") } : null;
 }
+/** Whatever was only ever sent in a private or a group chat goes once nothing's left that shows it. */
+export const letGo = (sql: Sql) => sql.query(`delete from squad_media m where m.hush and m.at < now() - interval '3 days' and not exists (select 1 from squad_letter l where l.media <> '{}' and l.media @> array[m.id]) and not exists (select 1 from squad_room_say s where s.media <> '{}' and s.media @> array[m.id])
+  and not exists (select 1 from squad_room g where g.back ->> 'photo' = m.id::text) and not exists (select 1 from squad_letter_report r where r.picked @> jsonb_build_array(jsonb_build_object('pics', jsonb_build_array(jsonb_build_object('id', m.id::text)))))`);
 /** A picture the way Grok takes them, or null if there's nothing he could look at. */
 export async function eyesOn(sql: Sql, id: string, mine: string): Promise<string | null> {
   const m = await loadMedia(sql, id, mine).catch(() => null);

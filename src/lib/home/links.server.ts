@@ -34,8 +34,8 @@ async function picture(sql: Sql, me: Account, url: unknown, send: typeof fetch):
   } catch { return null; }
 }
 /** Fills in the card for a message that's just gone up, and lets everybody's page know. True if there's a card. */
-export async function lookUp(sql: Sql, me: Account, say: number, send: typeof fetch = fetch): Promise<boolean> {
-  const m = (await sql.query<{ body: string; link: string | null }>("select body, link from squad_say where id = $1 and not gone", [say]))[0];
+export async function lookUp(sql: Sql, me: Account, say: number, send: typeof fetch = fetch, from: "squad_say" | "squad_room_say" = "squad_say"): Promise<boolean> {
+  const m = (await sql.query<{ body: string; link: string | null }>(`select body, link from ${from} where id = $1 and not gone`, [say]))[0];
   const f = m && cardIn(m.body);
   if (!f || m.link !== f.key) return false;
   const had = (await sql.query<{ ok: boolean; stale: boolean }>("select ok, at < now() - case when ok and media_id is null then interval '1 day' when ok then interval '100 years' else interval '1 hour' end as stale from squad_link where key = $1", [f.key]))[0];
@@ -55,7 +55,7 @@ export async function lookUp(sql: Sql, me: Account, say: number, send: typeof fe
     `insert into squad_link (key, kind, ref, url, title, by, media_id, tall, plays, ok) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      on conflict (key) do update set ref = excluded.ref, url = excluded.url, title = excluded.title, by = excluded.by, media_id = excluded.media_id, plays = excluded.plays, ok = excluded.ok, at = now()`,
     [f.key, f.kind, row.ref, row.url, row.title, row.by, row.media, f.tall, row.plays, row.ok]);
-  if (row.ok) await sql.query("update squad_say set rev = nextval('squad_say_rev') where link = $1 and not gone and at > now() - interval '7 days'", [f.key]);
+  if (row.ok) for (const [t, rev] of [["squad_say", "squad_say_rev"], ["squad_room_say", "squad_room_rev"]]) await sql.query(`update ${t} set rev = nextval('${rev}') where link = $1 and not gone and at > now() - interval '7 days'`, [f.key]);
   return row.ok;
 }
 export const LINK_JSON = "(select jsonb_build_object('kind', l.kind, 'ref', l.ref, 'url', l.url, 'title', l.title, 'by', l.by, 'cover', l.media_id, 'tall', l.tall, 'plays', l.plays) from squad_link l where l.key = s.link and l.ok)";
