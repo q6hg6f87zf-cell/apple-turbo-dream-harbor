@@ -1530,3 +1530,4 @@ html{touch-action:manipulation}
 .tags2 .pet{color:#2a1206;background:rgba(255,240,206,.92);box-shadow:0 2px 6px rgba(3,4,20,.35)}
 .nest .nameit{margin:10px 0 0}.nest .nameform>div{flex-direction:column}.nest .nameform input{flex:none;width:100%}.nest .nameform p,.nest .nameform+*{text-align:left}
 .rmnews .rmkeys button{background:linear-gradient(#5b3278,#37194f)}.rmnews .rmkeys button:last-child:nth-child(odd){grid-column:1/-1}
+.ltnews .soft.mid{text-align:center}
