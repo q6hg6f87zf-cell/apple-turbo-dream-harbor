@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { claimFor, EGG_PRICE, liveDust, PITY, tracksFor, dayOf, waiting, type Act, type Gave } from "../lib/home/bag";
 import { critter, CRITTERS, ODDS, RARITIES, WAYS, type Rarity, type Way } from "../lib/home/goods";
-import { kinOf, LOOKS, TOP_KIN } from "../lib/home/growth";
+import { kinOf, LOOKS, MOST_GIVEN, readGiven, TOP_KIN } from "../lib/home/growth";
 import type { Look } from "../lib/home/shape";
 import { perkLine, TALES } from "../lib/home/tales";
 import type { Club as Purse } from "./api";
 import { FromBrent } from "./Bonus";
 import type { PetStage } from "../scene/mini.js";
-import { Count, Fold, num, PetPic, Pick } from "./bits";
+import { Called, calledIn, Count, Fold, Icon, num, PetPic, Pick } from "./bits";
 import { FoilCard } from "./cards";
 import type { Engine } from "./engine";
 import { buzz } from "./sound";
@@ -40,9 +40,9 @@ export function MoonClub({ purse, act, look, onPet, say, go, start }: { purse: P
   const found = Object.keys(mine).length;
   const level = (id: string) => kinOf(purse.bag.kin[id] ?? 0).level;
   const pen = (c: (typeof CRITTERS)[number]) => (
-    <li key={c.id}><button className={`pen t-${c.rarity}${mine[c.id] ? "" : " dark"}`} onClick={() => setOpen(c.id)} aria-label={mine[c.id] ? `${c.name}, ${c.rarity}` : `Not found yet: ${c.name}, ${c.rarity}`}>
+    <li key={c.id}><button className={`pen t-${c.rarity}${mine[c.id] ? "" : " dark"}`} onClick={() => setOpen(c.id)} aria-label={mine[c.id] ? `${calledIn(c.id, purse.bag.named)}, ${c.rarity}` : `Not found yet: ${c.name}, ${c.rarity}`}>
       {mine[c.id] ? <PetPic id={c.id} level={level(c.id)} /> : <img src={`/critters/face/${c.id}.webp`} alt="" loading="lazy" />}
-      <b>{c.name}</b><small>{mine[c.id] ? <span>{level(c.id) === TOP_KIN ? "Grown" : `Level ${level(c.id)}`}</span> : cap(c.rarity)}</small>
+      <b><Called id={c.id} named={mine[c.id] ? purse.bag.named : undefined} /></b><small>{mine[c.id] ? <span>{level(c.id) === TOP_KIN ? "Grown" : `Level ${level(c.id)}`}</span> : cap(c.rarity)}</small>
     </button></li>
   );
   return (
@@ -58,13 +58,13 @@ export function MoonClub({ purse, act, look, onPet, say, go, start }: { purse: P
         </div>
         <div className="more-side"><Acquire purse={purse} act={act} say={say} go={go} show={(id) => { setTab("mine"); setOpen(id); }} /></div>
       </div>
-      {open && <Lore id={open} level={level(open)} count={mine[open] ?? 0} follows={look.pet === open} onPet={onPet} onClose={() => setOpen(null)} hunt={() => { setOpen(null); setTab("more"); }} go={go} />}
+      {open && <Lore id={open} level={level(open)} count={mine[open] ?? 0} name={purse.bag.named[open] ?? ""} act={act} follows={look.pet === open} onPet={onPet} onClose={() => setOpen(null)} hunt={() => { setOpen(null); setTab("more"); }} go={go} />}
     </Page>
   );
 }
 
 /** One critter up close: the card, what Tyrone wrote about it, and how to get one. */
-function Lore({ id, level, count, follows, onPet, onClose, hunt, go }: { id: string; level: number; count: number; follows: boolean; onPet(id: string): Promise<void>; onClose(): void; hunt(): void; go(p: string): void }) {
+function Lore({ id, level, count, name, act, follows, onPet, onClose, hunt, go }: { id: string; level: number; count: number; /** What they've called it, if they have. */ name: string; act: Do; follows: boolean; onPet(id: string): Promise<void>; onClose(): void; hunt(): void; go(p: string): void }) {
   const box = useRef<HTMLDialogElement>(null);
   const c = critter(id)!;
   const same = CRITTERS.filter((x) => x.rarity === c.rarity).length;
@@ -73,11 +73,13 @@ function Lore({ id, level, count, follows, onPet, onClose, hunt, go }: { id: str
   return (
     <dialog className="lore" ref={box} aria-labelledby="lt" onClose={onClose} onClick={(e) => e.target === e.currentTarget && box.current?.close()}>
       <div className={`mine${count ? "" : " dark"}`}>
-        <FoilCard label={c.name} tone={c.rarity} foil={count ? FOIL[c.rarity] : 0} spin art={null} pop={<img src={`/critters/${id}.webp`} alt="" />}
-          front={<><strong style={{ "--n": Math.max(8, longest(c.name)) } as CSSProperties}>{c.name}</strong><span>{cap(c.rarity)}</span></>}
+        <FoilCard label={name || c.name} tone={c.rarity} foil={count ? FOIL[c.rarity] : 0} spin art={null} pop={<img src={`/critters/${id}.webp`} alt="" />}
+          front={<><strong translate={name ? "no" : undefined} style={{ "--n": Math.max(8, longest(name || c.name)) } as CSSProperties}>{name || c.name}</strong><span>{name ? c.name : cap(c.rarity)}</span></>}
           back={<><p className="quote">{count ? c.line : c.hint}</p><span>Tyrone, on the {c.name.toLowerCase()}</span></>} />
       </div>
-      <h2 id="lt">{c.name}</h2>
+      <h2 id="lt">{name ? <span translate="no">{name}</span> : c.name}</h2>
+      {name && <p className="kindof">{c.name}</p>}
+      {count > 0 && <NameIt key={name} id={id} name={name} act={act} />}
       <p className="helper"><b>{TALES[id].job}.</b> <span>{perkLine(id)}</span></p>
       {count ? <blockquote className="yarn"><p>{TALES[id].tale}</p><cite><img src="/icons/tyrone.webp" alt="" />As Tyrone tells it</cite></blockquote> : <p>Find one and Tyrone will tell you its story.</p>}
       {count > 0 && <GrowsUp id={id} level={level} />}
@@ -96,6 +98,30 @@ function Lore({ id, level, count, follows, onPet, onClose, hunt, go }: { id: str
   );
 }
 
+/** Giving it a name of its own. Anybody who comes by sees it, so it's one short line with no links. */
+function NameIt({ id, name, act }: { id: string; name: string; act: Do }) {
+  const [on, setOn] = useState(false);
+  const [text, setText] = useState(name);
+  const [line, setLine] = useState("");
+  const [busy, setBusy] = useState(false);
+  const save = async (to: string) => {
+    if (to && !readGiven(to)) return setLine("Letters or numbers, partner, and no links.");
+    setBusy(true); setLine("");
+    const r = await act({ do: "name", critter: id, name: to });
+    setBusy(false);
+    if (!r) return setLine("That didn't stick. Try again.");
+    buzz([10, 40, 16]);
+    setOn(false);
+  };
+  if (!on) return <button type="button" className="nameit" onClick={() => { setText(name); setOn(true); }}><Icon d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" /><span>{name ? "Change its name" : "Give it a name"}</span></button>;
+  return (
+    <form className="nameform" onSubmit={(e) => { e.preventDefault(); void save(text.trim()); }}>
+      <div><input autoFocus value={text} maxLength={MOST_GIVEN} aria-label="Its name" placeholder="Biscuit" autoComplete="off" autoCapitalize="words" enterKeyHint="done" onChange={(e: { target: { value: string } }) => { setText(e.target.value); setLine(""); }} /><button className="b pri" disabled={busy || !text.trim() || text.trim() === name}>Save</button></div>
+      {line ? <p className="trouble" role="alert">{line}</p> : <p className="fine">It'll answer to it in your playground, and anybody who visits can see it.</p>}
+      {name && <button type="button" className="link" disabled={busy} onClick={() => void save("")}>Go back to what it is</button>}
+    </form>
+  );
+}
 /** Yours, in the round, and what it'll look like by the time it's grown. */
 function GrowsUp({ id, level }: { id: string; level: number }) {
   const c = useRef<HTMLCanvasElement>(null);
@@ -154,10 +180,11 @@ function Acquire({ purse, act, say, go, show }: { purse: Purse; act: Do; say: En
           {stage !== "open" ? <img className="whole" src="/icons/egg.webp" alt="" /> : <><img className="half b" src="/icons/egg-b.webp" alt="" /><img className="born" src={`/critters/${c!.id}.webp`} alt="" /><img className="half a" src="/icons/egg-a.webp" alt="" /></>}
         </button>
         <div aria-live="polite">
-          {c ? <><h3>{c.name}</h3><p><b>{cap(c.rarity)}.</b> {got!.fresh ? got!.line : `You've already got one, so this one went back out there and left you ${got!.dust} Moon Dust.`}</p></>
+          {c ? <><h3><Called id={c.id} named={bag.named} /></h3><p><b>{cap(c.rarity)}.</b> {got!.fresh ? got!.line : `You've already got one, so this one went back out there and left you ${got!.dust} Moon Dust.`}</p></>
             : stage === "shake" ? <><h3>Something's moving</h3><p>Stand back a little.</p></>
             : bag.eggs ? <><h3>{bag.eggs === 1 ? "One egg, still warm" : `${num(bag.eggs)} eggs, still warm`}</h3><p>Tap it. Nobody knows what's inside, Tyrone included.</p></>
             : <><h3>The nest is empty</h3><p>Trade {EGG_PRICE} Moon Dust for an egg, or earn one below.</p></>}
+          {c && got!.fresh && !bag.named[c.id] && <NameIt key={c.id} id={c.id} name="" act={act} />}
           <div className="row2">
             {c ? <><button className="b pri" onClick={() => void hatch()}>{bag.eggs ? "Next egg" : "Done"}</button><button className="b sec" onClick={() => show(c.id)}>See its card</button></>
               : <>{bag.eggs > 0 && <button className="b pri" disabled={busy} onClick={() => void hatch()}>Hatch it</button>}<button className="b sec" disabled={busy || bag.dust < EGG_PRICE} onClick={() => void claim({ do: "egg" }, "One egg, handle with care, partner.")}>Egg for {EGG_PRICE} dust</button></>}

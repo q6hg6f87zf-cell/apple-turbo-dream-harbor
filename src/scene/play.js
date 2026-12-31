@@ -59,7 +59,7 @@ export async function makePlayground(canvas, opts) {
   /** Anything that gets about by itself. */
   const mover = (x, z, yaw = 0) => ({ x, z, yaw, vx: 0, goal: null, speed: 1.5, go: 0, lift: 0, r: .3, stuck: 0 });
   const g = Object.assign(mover(0, 1.2), { mini: null, look: '', mood: '', until: 0, script: null, wait: 0, idle: 3, follow: false, quiet: 0, tiltX: 0, spinY: 0, ride: null });
-  const cast = new Map(), guests = [], props = [];
+  const signs = new Map(), cast = new Map(), guests = [], props = [];
   let herd = '', list = [], glowing = [], wearing = null, deepNow = 0, piece = null;
   const nest = makeHome(scene, { look: () => wearing });
 
@@ -531,6 +531,7 @@ export async function makePlayground(canvas, opts) {
   }
   const pt = V(0, 0, 0); let blind = false;
   const name2 = (q) => { pt.set(q.x, ground(q.x, q.z) + q.lift + 1.2, q.z).project(cam); q.tag.style.transform = `translate(${((pt.x + 1) / 2 * W).toFixed(1)}px,${((1 - pt.y) / 2 * H).toFixed(1)}px)`; q.tag.style.opacity = editing || pt.z > 1 || Boolean(q.in) !== view.in ? 0 : 1; };
+  const name3 = (id, q) => { const c = cast.get(id), p = c?.o.root; if (!p) return; pt.set(p.position.x, p.position.y + .34 + (c.o.r ?? .3) * 1.7, p.position.z).project(cam); q.style.transform = `translate(${((pt.x + 1) / 2 * W).toFixed(1)}px,${((1 - pt.y) / 2 * H).toFixed(1)}px)`; q.style.opacity = editing || pt.z > 1 || view.in || !p.visible ? 0 : 1; };
   function frame(now) {
     raf = requestAnimationFrame(frame); if (document.hidden || resting || !g.mini || gl.getContext().isContextLost()) { last = 0; return; }
     const real = last ? (now - last) / 1000 : 0, dt = Math.min(.05, real); last = now;
@@ -552,6 +553,7 @@ export async function makePlayground(canvas, opts) {
     const p = props[sel]; frame2(); ringM.visible = editing === true && !view.in && Boolean(p); if (p) { ringM.position.set(p.o.position.x, p.o.position.y + .03, p.o.position.z); ringM.scale.setScalar(THING[p.k].r * p.s + .16 + Math.sin(t * 4) * .02); } const a = t - (tapRing.userData.at ?? -9); tapRing.material.opacity = Math.max(0, .8 - a * 1.6); tapRing.scale.setScalar(.12 + a * .5);
     if (!blind) gl.render(scene, cam);
     for (const q of guests) if (q.tag) name2(q);
+    for (const [id, q] of signs) name3(id, q);
     if (bubble) { bubble.style.visibility = Boolean(g.in) === view.in ? '' : 'hidden'; pt.set(g.x, ground(g.x, g.z) + g.lift + 1.08, g.z).project(cam); bubble.style.transform = `translate(${((pt.x + 1) / 2 * W).toFixed(1)}px,${((1 - pt.y) / 2 * H).toFixed(1)}px)`; }
   }
 
@@ -563,7 +565,7 @@ export async function makePlayground(canvas, opts) {
   let coming = 0;
   const api = {
     /** The whole look: place, border, sky, weather, things, who's out, how he's dressed. Only what changed is rebuilt. */
-    async set({ look: l, herd: h = [], visitors = [], pals = [], away = false, kin = {}, glow, habits = [] }) {
+    async set({ look: l, herd: h = [], visitors = [], pals = [], away = false, kin = {}, named = {}, glow, habits = [] }) {
       g.quirks = habits;
       if (glow !== undefined && glow !== g.glow) dusty(glow);
       if (away !== g.away) { g.away = away; stopScript(); g.goal = null; g.follow = false; }
@@ -572,6 +574,9 @@ export async function makePlayground(canvas, opts) {
       if (same(l.mini) !== g.look) { g.look = same(l.mini); g.top = l.mini.top; g.wears = l.mini; jobs.push(makeMini(l.mini).then(m => { if (dead || turn !== coming) return m.dispose(); if (g.show) stopScript(); m.root.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; }); if (g.mini) { scene.remove(g.mini.root); g.mini.dispose(); } g.mini = m; if (g.glow !== undefined) { m.dust(g.glow, true); if (g.out) m.face('off'); } m.root.visible = !away; scene.add(m.root); })); }
       const k = h.slice(0, 7).map(id => `${id}${kin[id] ?? 1}`).join(); if (k !== herd) { herd = k; const was = new Map(); for (const [id, c] of cast) if (!h.includes(id) || c.o.level !== (kin[id] ?? 1)) { scene.remove(c.o.root); scrap2(c.o.root); cast.delete(id); if (h.includes(id)) was.set(id, c); } h.slice(0, 7).forEach((id, i) => { if (cast.has(id)) return; const o = critter3d(id, kin[id] ?? 1, easy ? 0 : 5); if (!o) return; if (bald) shorn(o.root, true); const a = i * 2.4 + .8; const c = Object.assign(mover(Math.cos(a) * 2.4, Math.sin(a) * 2.1, rnd(0, 6)), { k: id, o, off: i * 3.7, think: rnd(.5, 4), r: o.r }); const old = was.get(id); if (old) { c.x = old.x; c.z = old.z; c.yaw = old.yaw; c.party = 3; } cast.set(id, c); scene.add(o.root); if (first) arrive(o.root); }); }
       for (const [id, c] of cast) c.pal = pals.includes(id);
+      // Anybody who's been given a name has it over their head.
+      for (const [id, q] of signs) if (!cast.has(id) || !named[id]) { q.remove(); signs.delete(id); }
+      if (opts.tags) for (const id of cast.keys()) if (named[id]) { let q = signs.get(id); if (!q) { q = document.createElement('b'); q.className = 'pet'; q.translate = false; opts.tags.append(q); signs.set(id, q); } q.textContent = named[id]; }
 const want = same(l.things), laid = l.lines ?? [], redrawn = same(laid) !== same(lines.all); let moved = !plot.ground?.userData.flat || redrawn;
       if (want !== same(plain()) && want !== same(list)) { list = l.things; placed = false; for (const p of props.splice(0)) { scene.remove(p.o); scrap(p.o); } sel = -1; for (const q of l.things) { const p = put(q); if (p && first) arrive(p.o); } light3(); moved = true; } else if (moved) for (const p of props) seat(p, (p.home ?? p.o.position).x, (p.home ?? p.o.position).z);
       if (moved) { settle(redrawn ? laid : lines.all); drive.again(); }
@@ -650,7 +655,7 @@ const want = same(l.things), laid = l.lines ?? [], redrawn = same(laid) !== same
     /** For tests: runs the clock without waiting for it. */
     run(secs) { blind = true; for (let i = 0; i < secs * 30 - 1; i++) draw(1 / 30); blind = false; if (secs > .2) draw(1 / 30); }, peek: () => ({ inside: view.in, door: g.in ?? false, pieces: nest.pieces().length, x: g.x, z: g.z, lift: g.lift, doing: g.doing, hidden: Boolean(g.hidden), cast: [...cast.keys()], things: props.length, lines: lines.all.length, stones: lines.stones.length, balls: props.filter(p => p.b).map(p => [p.o.position.x, p.o.position.y, p.o.position.z].map(n => +n.toFixed(2))), drive: drive.on ? { v: drive.state.speed, y: drive.state.y, up: drive.state.up, yaw: drive.who?.yaw, x: drive.who?.x, z: drive.who?.z } : null, eye: { yaw: eye.yaw, pitch: eye.pitch, dist: eye.dist }, waiting: door.length, every, programs: gl.info.programs.length, calls: gl.info.render.calls, tris: gl.info.render.triangles, ratio, textures: gl.info.memory.textures, geometries: gl.info.memory.geometries }),
     /** Whether he's begun. */ showing: () => Boolean(g.show?.on),
-    fire, dispose() { if (dead) return; dead = true; cancelAnimationFrame(raf); off.abort(); drive.dispose(); for (const m of [g, ...guests]) { curtain(m); clearTimeout(m.faceT); } lines.dispose(); bits.dispose(); feet.material.map.dispose(); feet.material.dispose(); feet.geometry.dispose(); nest.dispose(); gaze.dispose(); plot.dispose(); g.mini?.dispose(); for (const q of guests) { q.mini.dispose(); q.tag?.remove(); } for (const c of cast.values()) scrap2(c.o.root); for (const p of props) scrap(p.o); page?.dispose(); scene.environment?.dispose(); gl.dispose(); gl.forceContextLoss(); },
+    fire, dispose() { if (dead) return; dead = true; cancelAnimationFrame(raf); off.abort(); drive.dispose(); for (const m of [g, ...guests]) { curtain(m); clearTimeout(m.faceT); } for (const q of signs.values()) q.remove(); lines.dispose(); bits.dispose(); feet.material.map.dispose(); feet.material.dispose(); feet.geometry.dispose(); nest.dispose(); gaze.dispose(); plot.dispose(); g.mini?.dispose(); for (const q of guests) { q.mini.dispose(); q.tag?.remove(); } for (const c of cast.values()) scrap2(c.o.root); for (const p of props) scrap(p.o); page?.dispose(); scene.environment?.dispose(); gl.dispose(); gl.forceContextLoss(); },
   };
   /** Animals share their fur, so only their shapes go. */
   const scrap2 = (o) => o.traverse(x => x.geometry?.dispose());

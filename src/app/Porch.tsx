@@ -5,7 +5,7 @@ import { placeName } from "../lib/home/trips";
 import type { Move } from "../scene/world.js";
 import { change, flagFace, getFolks, getPage, onPage } from "./api";
 import { HABITS } from "../lib/home/habits";
-import { ago, EYE, Face, Gazing, HabitPic, Icon, MiniPic, num, plate } from "./bits";
+import { ago, Called, EYE, Face, Gazing, HabitPic, Icon, MiniPic, num, plate } from "./bits";
 import { BRANDS } from "./brands";
 import { Driving, trackName, useDriving, WHEEL } from "./Drive";
 import { Air } from "./Flair";
@@ -27,7 +27,6 @@ import { Signs } from "./Stars";
 import { MOON, pick } from "./voice";
 
 type Say = (line: string, move?: Move | "go" | null) => void;
-const petName = (k: string) => critter(k)?.name ?? "";
 export const FONT_NAME: Record<Font, string> = { moon: "Moon", pacifico: "Surf", dancing: "Ribbon", kaushan: "Brush", caveat: "Handwritten", lobster: "Diner", playfair: "Classic", righteous: "Neon", grandstander: "Bubble", bungee: "Marquee", elite: "Typewriter" };
 
 /** Their name in lights, over whatever they've built. */
@@ -84,7 +83,7 @@ export function PorchPage({ who, mini, refresh, owner = false, say, go, onSky, c
   return (
     <section className={`page p-${look.flair.panel}`}>
       <div className={`yard${roam ? " stepin" : ""}${wheel.on ? " wheeling" : ""}`}>
-        <Ground who={page.me ? "" : page.username} onWorld={setWorld} onTold={(e) => { wheel.hear(e); if (e.busy !== undefined) { setDoing(e.busy); if (e.busy) setWon(""); } if (e.won) setWon(e.won); if (e.inside !== undefined) setIndoors(e.inside); if (!e.board) return; if (page.me) { door.open = true; go("play"); } else setWall(true); }} look={look} herd={look.herd[0] === "none" ? [] : look.herd} kin={page.kin} visitors={page.guests} pals={look.pet ? [look.pet] : []} habits={page.habits} away={Boolean(page.trip)} mine={page.me} scrolls up={0.2} onSpoken={setSpoken}>
+        <Ground who={page.me ? "" : page.username} onWorld={setWorld} onTold={(e) => { wheel.hear(e); if (e.busy !== undefined) { setDoing(e.busy); if (e.busy) setWon(""); } if (e.won) setWon(e.won); if (e.inside !== undefined) setIndoors(e.inside); if (!e.board) return; if (page.me) { door.open = true; go("play"); } else setWall(true); }} look={look} herd={look.herd[0] === "none" ? [] : look.herd} kin={page.kin} named={page.named} visitors={page.guests} pals={look.pet ? [look.pet] : []} habits={page.habits} away={Boolean(page.trip)} mine={page.me} scrolls up={0.2} onSpoken={setSpoken}>
           {world && !wheel.on && !looking && <div className="yardkeys">
             {roam ? <>
               {(mine || !page.trip) && <button className="stepup" onClick={() => world.drive(true, mine && !page.me ? mine.u : undefined)}><Icon d={WHEEL} /><span>Drive</span></button>}
@@ -211,7 +210,7 @@ function Details({ page, where }: { page: Page; where: string }) {
   const rows: [string, ReactNode, ReactNode, string?][] = [];
   if (where) rows.push(["Lives in", page.from.country ? <span className="flag">{flagOf(page.from.country)}</span> : null, <b key="b" translate="no">{where}</b>]);
   if (b) rows.push(["Birthday", "🎂", <b key="b" translate="no">{new Date(2000, b.month - 1, b.day).toLocaleDateString(words(), { month: "long", day: "numeric" })}</b>, soon < 31 ? local(soon) : ""]);
-  if (look.pet) rows.push(["Best friend", <img key="i" src={`/critters/${look.pet}.webp`} alt="" />, <b key="b">{petName(look.pet)}</b>]);
+  if (look.pet) rows.push(["Best friend", <img key="i" src={`/critters/${look.pet}.webp`} alt="" />, <b key="b"><Called id={look.pet} named={page.named} /></b>]);
   if (look.song) rows.push(["On the radio", <Icon key="i" d="M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3zM20 16a3 3 0 1 1-3-3 3 3 0 0 1 3 3z" />, <b key="b" translate="no">{look.song}</b>]);
   if (s) rows.push(["Moon Points", <img key="i" src="/icons/board.webp" alt="" />, <b key="b" translate="no">{num(s.points)}</b>, ""], ["LIVEs", <img key="i" src="/icons/live.webp" alt="" />, <b key="b" translate="no">{num(s.lives)}</b>]);
   if (page.username !== "tyrone") rows.push(["High fives", <Icon key="i" d="M7 13V7.5a1.5 1.5 0 0 1 3 0V11M10 11V5.5a1.5 1.5 0 0 1 3 0V11M13 11V7a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-6 6c-2.4 0-3.6-1-4.8-3L3.6 14a1.4 1.4 0 0 1 2.3-1.5L7 14" />, <b key="b" translate="no">{num(page.fives)}</b>], ["In the squad since", <img key="i" src="/icons/squad.webp" alt="" />, <b key="b" translate="no">{new Date(page.since).toLocaleDateString(words(), { month: "long", year: "numeric" })}</b>]);

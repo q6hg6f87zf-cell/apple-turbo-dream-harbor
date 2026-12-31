@@ -31,12 +31,13 @@ const HABIT_ASK: Record<HabitId, RegExp> = {
   mallow: /\b(marsh ?mallows?|s'?mores?|toast|roast|malvaviscos?|bombones?|guimauves?|chamallows?)\b/i, seat: /\b(seat|chairs?|popcorn|show|asiento|sillas?|palomitas|si[eè]ge|chaises?|pop-?corn)\b/i, stars: /\b(stars?|constellations?|sky|estrellas?|constelaci[oó]n|cielo|[eé]toiles?|ciel)/i, present: /\b(presents?|gifts?|surprise|box|regalos?|sorpresa|caja|cadeaux?|bo[iî]te)\b/i,
 };
 /** What somebody typed, turned into something he can do. `names` are the critters and things around him, however this person calls them. */
-export function understand(text: string, names: { id: string; kind: "meet" | "use"; name: string }[], habits: HabitId[] = []): { do: "tell" | "meet" | "use" | "habit"; id: string } {
+export function understand(text: string, names: { id: string; kind: "meet" | "use"; name: string; /** What they call it themselves, which only counts as a whole word: a Bo isn't in "about". */ own?: boolean }[], habits: HabitId[] = []): { do: "tell" | "meet" | "use" | "habit"; id: string } {
   const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const said = plain(text);
-  const whole = names.find((n) => said.includes(plain(n.name)));
+  const called = (n: string) => { const w = plain(n).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); return new RegExp(`(?:^|[^\\p{L}\\p{N}])${w}(?=$|[^\\p{L}\\p{N}])`, "u").test(said); };
+  const whole = names.find((n) => n.own && called(n.name)) ?? names.find((n) => !n.own && said.includes(plain(n.name)));
   // "the fox" is enough when there's only one fox.
-  const part = whole ?? names.find((n) => plain(n.name).split(/[\s'-]+/).some((w) => w.length > 2 && !["the", "une", "des", "los", "las", "del", "porch", "moon", "lune", "luna", "creek", "georgie"].includes(w) && new RegExp(`\\b${w.replace(/[^a-z0-9]/g, "")}s?\\b`).test(said)));
+  const part = whole ?? names.find((n) => !n.own && plain(n.name).split(/[\s'-]+/).some((w) => w.length > 2 && !["the", "une", "des", "los", "las", "del", "porch", "moon", "lune", "luna", "creek", "georgie"].includes(w) && new RegExp(`\\b${w.replace(/[^a-z0-9]/g, "")}s?\\b`).test(said)));
   if (part) return { do: part.kind, id: part.id };
   const quirk = habits.find((id) => HABIT_ASK[id].test(text)) ?? (habits.length && /\b(habits?|your thing|h[aá]bitos?|costumbre|manies?|habitudes?)\b/i.test(text) ? "" : undefined);
   if (quirk !== undefined) return { do: "habit", id: quirk };

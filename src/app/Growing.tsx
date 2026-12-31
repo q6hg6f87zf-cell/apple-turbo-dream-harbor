@@ -5,7 +5,7 @@ import { grown, kinOf, levelOf, SKILL, SKILLS, spare, TOP_KIN, TOP_SKILL } from 
 import { news } from "../lib/home/habits";
 import type { Mini } from "../lib/home/shape";
 import { perkLine, TALES } from "../lib/home/tales";
-import { Icon, MiniPic, num, PetPic, Pick, Sheet } from "./bits";
+import { Called, calledIn, Icon, MiniPic, num, PetPic, Pick, Sheet } from "./bits";
 import { sound, speak } from "./chirps";
 import { Treat } from "./Gear";
 import { Habits } from "./Habits";
@@ -58,8 +58,8 @@ function Critters({ bag, act, take }: Part<"bag" | "act" | "take">) {
   return (
     <section>
       <p className="fine">They grow by riding along on trips and playing in the playground. The more they grow, the better they are at their job, and every level changes how they look.</p>
-      <ul className="kin">{mine.map(({ c, k }) => <li key={c.id}><button onClick={() => { setOpen(c.id); sound("pop"); }}><PetPic id={c.id} level={k.level} /><div><b>{c.name}</b><span>{perkLine(c.id, grown(k.level))}</span>{k.level < TOP_KIN && <i className="meter"><u style={{ width: `${Math.max(2, (k.into / k.need) * 100)}%` }} /></i>}</div><strong>{k.level === TOP_KIN ? "Grown" : `Level ${k.level}`}</strong></button></li>)}</ul>
-      {one && <Sheet title={one.name} close={() => setOpen("")}>
+      <ul className="kin">{mine.map(({ c, k }) => <li key={c.id}><button onClick={() => { setOpen(c.id); sound("pop"); }}><PetPic id={c.id} level={k.level} /><div><b><Called id={c.id} named={bag.named} /></b><span>{perkLine(c.id, grown(k.level))}</span>{k.level < TOP_KIN && <i className="meter"><u style={{ width: `${Math.max(2, (k.into / k.need) * 100)}%` }} /></i>}</div><strong>{k.level === TOP_KIN ? "Grown" : `Level ${k.level}`}</strong></button></li>)}</ul>
+      {one && <Sheet title={calledIn(one.id, bag.named)} close={() => setOpen("")}>
         <div className="hqpet"><PetPic id={one.id} level={level} px={320} /><p><b>{TALES[one.id].job}</b><span>{perkLine(one.id, grown(level))}</span></p></div>
         <Treat id={one.id} bag={bag} act={act} />
         <button className="b pri" onClick={() => take(one.id)}>Take it on a trip with Georgie</button>

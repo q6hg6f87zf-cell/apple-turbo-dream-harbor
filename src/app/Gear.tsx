@@ -8,7 +8,7 @@ import type { Kit, Mini } from "../lib/home/shape";
 import { dressFor } from "../lib/home/outfits";
 import { perkBrief, perkLine, TALES } from "../lib/home/tales";
 import { charmBrief, charmLine, packBrief, packLine, SUIT } from "../lib/home/trips";
-import { BagPic, Icon, MiniPic, num, PetPic, Sheet } from "./bits";
+import { BagPic, calledIn, Icon, MiniPic, num, PetPic, Sheet } from "./bits";
 import { sound, speak } from "./chirps";
 import { Ware } from "./Road";
 import { buzz } from "./sound";
@@ -70,7 +70,7 @@ export function Treat({ id, bag, act }: { id: string; bag: Bag; act: Do }) {
     <div className="treat">
       <h3>Give it something shiny</h3>
       <i className="meter"><u style={{ width: `${Math.max(2, (k.into / k.need) * 100)}%` }} /></i>
-      <p className="fine" role="status">{said || `Three of anything he's found, and ${critter(id)!.name} grows a bit. ${k.need - k.into} to level ${k.level + 1}.`}</p>
+      <p className="fine" role="status">{said || `Three of anything he's found, and ${calledIn(id, bag.named)} grows a bit. ${k.need - k.into} to level ${k.level + 1}.`}</p>
       {have.length > 0 && <div className="treats">{have.map((f) => <button key={f} disabled={busy || (bag.finds[f] ?? 0) < TREAT_TAKES} onClick={async () => { setBusy(true); const g = await act({ do: "treat", critter: id, find: f }); setBusy(false); if (!g) return; speak(g.grew ? "wow" : "happy"); sound(g.grew ? "bells" : "crunch"); buzz(g.grew ? [12, 40, 20] : 10); setSaid(g.grew ? `Level ${g.grew}! Have a look at it now.` : `It's hidden it somewhere. ${g.kin} closer.`); }}><img src={`/finds/${f}.webp`} alt="" /><b translate="no">{`+${TREAT[f]}`}</b><small translate="no">{`${bag.finds[f]} / ${TREAT_TAKES}`}</small></button>)}</div>}
     </div>
   );
@@ -100,13 +100,13 @@ export function Loadout({ bag, stats, mini, kit, act, to, load, set, fresh, pain
   return (
     <>
       <div className="hqslots">
-        {slot("pal", "Riding along", pal ? <PetPic id={pal} level={crew.kin} /> : <MiniPic mini={mini} px={160} />, pal ? critter(pal)!.name : "Just him", pal ? perkBrief(pal, grown(crew.kin)) : mine.length ? "Pick a friend" : "No critters yet", { lv: pal ? crew.kin : 0, hot: Boolean(pal) && pal === fresh })}
+        {slot("pal", "Riding along", pal ? <PetPic id={pal} level={crew.kin} /> : <MiniPic mini={mini} px={160} />, pal ? calledIn(pal, bag.named) : "Just him", pal ? perkBrief(pal, grown(crew.kin)) : mine.length ? "Pick a friend" : "No critters yet", { lv: pal ? crew.kin : 0, hot: Boolean(pal) && pal === fresh })}
         {slot("pack", "On his back", <BagPic kit={{ ...kit, pack, lv: crew.packAt }} />, item(`pack:${pack}`)!.name, packBrief(pack, crew.packAt), { lv: crew.packAt > 1 ? crew.packAt : 0, dot: ready(`pack:${pack}`) && "Ready to build up" })}
         {slot("charm", "In his pocket", charm ? <img src={`/keeps/${charm}.webp`} alt="" /> : <i className="pocket"><Icon d="M5 6h14v8a7 7 0 0 1-14 0zM5 10h14" /></i>, charm ? letterFor(charm)!.keep.name : "Empty pocket", charm ? charmBrief(charm, crew.charmAt) : keeps.length ? "Pick a gift" : "No gifts yet", { lv: charm && crew.charmAt > 1 ? crew.charmAt : 0, dot: Boolean(charm) && ready(`keep:${charm}`) && "Ready to build up" })}
         {slot("suit", "Dressed for it", <Ware id={has[0] ?? better.added[0] ?? fits[0]} mini={mini} kit={kit} />, "Dressed for it", `${has.length} of ${MOST_SUITS}`, { dot: better.added.length > 0 && "He's got something else that suits" })}
       </div>
       {open === "pal" && <Sheet title="Who's riding along?" close={() => setOpen("")}>
-        <Rows up={() => undefined} rows={[{ id: "", pic: <MiniPic mini={mini} px={160} />, name: "Just him", does: "He's fine. He'll talk to himself.", on: !pal, take: () => { set({ pal: "" }); setOpen(""); speak("yes"); } }, ...mine.map((c) => { const l = kinOf(bag.kin[c.id] ?? 0).level; return { id: c.id, pic: <PetPic id={c.id} level={l} />, name: c.name, does: <><span>{TALES[c.id].job}</span><br /><span>{perkLine(c.id, grown(l))}</span></>, on: pal === c.id, take: () => { set({ pal: c.id }); setOpen(""); speak("happy"); }, badge: l }; })]} />
+        <Rows up={() => undefined} rows={[{ id: "", pic: <MiniPic mini={mini} px={160} />, name: "Just him", does: "He's fine. He'll talk to himself.", on: !pal, take: () => { set({ pal: "" }); setOpen(""); speak("yes"); } }, ...mine.map((c) => { const l = kinOf(bag.kin[c.id] ?? 0).level; return { id: c.id, pic: <PetPic id={c.id} level={l} />, name: calledIn(c.id, bag.named), does: <><span>{TALES[c.id].job}</span><br /><span>{perkLine(c.id, grown(l))}</span></>, on: pal === c.id, take: () => { set({ pal: c.id }); setOpen(""); speak("happy"); }, badge: l }; })]} />
         {!mine.length && <p className="fine">Hatch a critter in Moon Club and it can ride in his pack.</p>}
         {pal && <Treat id={pal} bag={bag} act={act} key={pal} />}
       </Sheet>}

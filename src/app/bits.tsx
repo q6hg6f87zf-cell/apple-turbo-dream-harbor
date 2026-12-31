@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import type { Quirk } from "../lib/home/habits";
 import type { Kit, Mini } from "../lib/home/shape";
 import { faceOf, picOf } from "./api";
+import { critter } from "../lib/home/goods";
+import { tr } from "./lang";
 import { LETTERS, MOON, TITLE_H, TITLE_W } from "../scene/title-letters";
 
 const whole = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 1 });
@@ -81,6 +83,9 @@ export function useShot(key: string, take: (m: typeof import("../scene/mini.js")
   return [el, src] as const;
 }
 /** One of the critters, as grown as theirs is. The drawing stands in until the real one's been taken. */
+/** What one of somebody's critters is called: the name they gave it, or what it is. */
+export const Called = ({ id, named }: { id: string; named?: Record<string, string> }) => (named?.[id] ? <span translate="no">{named[id]}</span> : <>{critter(id)?.name ?? ""}</>);
+export const calledIn = (id: string, named?: Record<string, string>) => named?.[id] || tr(critter(id)?.name ?? "");
 export function PetPic({ id, level, px = 160, className = "" }: { id: string; level: number; px?: number; className?: string }) {
   const [el, src] = useShot(`pet${px}${id}${level}`, (m, w) => m.shootPet(id, level, px, w));
   return <img ref={el} className={`pet ${className}`} src={src || `/critters/face/${id}.webp`} alt="" loading="lazy" draggable={false} />;

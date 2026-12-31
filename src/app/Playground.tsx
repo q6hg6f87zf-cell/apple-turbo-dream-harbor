@@ -10,7 +10,7 @@ import { FREE_THINGS, MAX_HERD, MAX_THINGS, outside, SHOP_PROPS, SKIES, type Loo
 import { placeName } from "../lib/home/trips";
 import type { Playground as World, Told } from "../scene/play.js";
 import { change, isPractice, oops } from "./api";
-import { EYE, Gazing, Icon, MiniPic, PetPic } from "./bits";
+import { Called, calledIn, EYE, Gazing, Icon, MiniPic, PetPic } from "./bits";
 import { arm, rolling, sound, speak, still as shush, wake, type Mood } from "./chirps";
 import type { Engine } from "./engine";
 import { CAMERA, Photo } from "./Photo";
@@ -38,8 +38,8 @@ type Spoken = { line: string; mood: Mood; at: number };
 const PUFF: Partial<Record<Mood, string>> = { what: "?", wow: "!", oops: "!", love: "♥", hum: "♪", proud: "★", sleepy: "z", look: "?" };
 
 /** The island and everybody on it. Used full screen in the app, and smaller at the top of somebody's page. */
-export function Ground({ who, look, herd, kin, glow, visitors, pals, habits, away = false, mine = true, scrolls = false, still = false, covered = false, dist, up, onWorld, onTold, onSpoken, children }: {
-  /** Whose bulletin board stands in it. */ who: string; look: Look; herd: string[]; kin?: Record<string, number>; /** How much Moon Dust he's got, if he's yours. */ glow?: number; visitors?: { u: string; mini: Mini; name?: string; habits?: Quirk[] }[]; pals?: string[]; /** What he's picked up. */ habits?: Quirk[]; away?: boolean; mine?: boolean; /** On a page that scrolls, up and down belongs to the page. */ scrolls?: boolean; still?: boolean; /** Something else has the whole screen. */ covered?: boolean; dist?: number; up?: number;
+export function Ground({ who, look, herd, kin, named, glow, visitors, pals, habits, away = false, mine = true, scrolls = false, still = false, covered = false, dist, up, onWorld, onTold, onSpoken, children }: {
+  /** Whose bulletin board stands in it. */ who: string; look: Look; herd: string[]; kin?: Record<string, number>; /** What they've been called. */ named?: Record<string, string>; /** How much Moon Dust he's got, if he's yours. */ glow?: number; visitors?: { u: string; mini: Mini; name?: string; habits?: Quirk[] }[]; pals?: string[]; /** What he's picked up. */ habits?: Quirk[]; away?: boolean; mine?: boolean; /** On a page that scrolls, up and down belongs to the page. */ scrolls?: boolean; still?: boolean; /** Something else has the whole screen. */ covered?: boolean; dist?: number; up?: number;
   onWorld?(w: World | null): void; onTold?(e: Told): void; onSpoken?(s: Spoken): void; children?: ReactNode;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -53,8 +53,8 @@ export function Ground({ who, look, herd, kin, glow, visitors, pals, habits, awa
   const [round, setRound] = useState(0);
   const tell = useRef({ onWorld, onTold, onSpoken });
   tell.current = { onWorld, onTold, onSpoken };
-  const now = useRef({ look, herd, visitors, pals, habits, away, kin, glow });
-  now.current = { look, herd, visitors, pals, habits, away, kin, glow };
+  const now = useRef({ look, herd, visitors, pals, habits, away, kin, named, glow });
+  now.current = { look, herd, visitors, pals, habits, away, kin, named, glow };
   useEffect(() => {
     let dead = false;
     const told = (e: Told) => {
@@ -92,7 +92,7 @@ export function Ground({ who, look, herd, kin, glow, visitors, pals, habits, awa
     return () => { dead = true; shush(); rough.done(); world.current?.dispose(); world.current = null; tell.current.onWorld?.(null); };
     // Once, unless the phone drops it. Everything after that is a change to the same place.
   }, [round]); // eslint-disable-line react-hooks/exhaustive-deps
-  const all = JSON.stringify([look.sky, look.porch, look.clock, look.things, look.lines, look.home, look.mini, herd, kin, visitors, pals, habits, away, glow]);
+  const all = JSON.stringify([look.sky, look.porch, look.clock, look.things, look.lines, look.home, look.mini, herd, kin, named, visitors, pals, habits, away, glow]);
   useEffect(() => { if (state === "ready") void world.current?.set(now.current); }, [all, state]);
   useEffect(() => { world.current?.setStill(still); }, [still, state]);
   useEffect(() => { world.current?.rest(covered); }, [covered, state]);
@@ -245,7 +245,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
   const listen = () => {
     const said = text.trim();
     if (!said) return;
-    const names = [...herd.map((id) => ({ id, kind: "meet" as const, name: tr(critter(id)?.name ?? "") })), ...[...new Set(look.things.map((t) => t.k))].map((id) => ({ id, kind: "use" as const, name: tr(nameOf(id)) }))];
+    const names = [...herd.flatMap((id) => (bag.named[id] ? [{ id, kind: "meet" as const, name: bag.named[id], own: true }] : [])), ...herd.map((id) => ({ id, kind: "meet" as const, name: tr(critter(id)?.name ?? "") })), ...[...new Set(look.things.map((t) => t.k))].map((id) => ({ id, kind: "use" as const, name: tr(nameOf(id)) }))];
     const r = understand(said, names, habits.map((q) => q.id));
     ask((w) => { if (r.do === "tell") w.tell(r.id); else if (r.do === "habit") w.habit(r.id || undefined); else w[r.do](r.id); });
     setText("");
@@ -285,7 +285,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
   const c = close && critter(close.id);
   return (
     <div className={`play${build ? " building" : ""}${wheel.on ? " wheeling" : ""}`}>
-      <Ground who="" look={shown} herd={herd} kin={kin} glow={Math.ceil(glowOf(bag.fuel, Date.now()) * 40) / 40} pals={pals} habits={habits} visitors={visitors} away={Boolean(trip)} still={still} covered={wall || up || pouring} onWorld={ready} onTold={told} onSpoken={setSpoken}>
+      <Ground who="" look={shown} herd={herd} kin={kin} named={bag.named} glow={Math.ceil(glowOf(bag.fuel, Date.now()) * 40) / 40} pals={pals} habits={habits} visitors={visitors} away={Boolean(trip)} still={still} covered={wall || up || pouring} onWorld={ready} onTold={told} onSpoken={setSpoken}>
         {wheel.on && world && <Driving world={world} state={wheel} done={() => drive(false)} />}
         {!wheel.on && <div className="pkeys">
           {!build && !indoors && <button aria-label="Look around" aria-pressed={gazing} onClick={() => gaze(!gazing)}><Icon d={EYE} /></button>}
@@ -299,7 +299,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
         </div>}
         {gazing && !build && <Gazing done={() => gaze(false)} />}
         {!build && !trip && !wheel.on && glowOf(bag.fuel, Date.now()) <= 0 && <button className="wakeme inplay" onClick={pour}><DustJar glow={1} size={22} />{bag.fuel.at ? "He's out of dust" : "Wake him up"}</button>}
-        {c && close && <div className="closer" role="status"><PetPic id={close.id} level={kin[close.id] ?? 1} px={128} /><div><b>{close.up ? CLOSE[closeness(close.days)] : c.name}</b><span>{close.up && closeness(close.days) > 1 ? `Georgie and the ${tr(c.name)}` : close.days === 1 ? "First day together" : `${close.days} days together`}</span></div>{close.dust > 0 && <em>{`+${close.dust} dust`}</em>}</div>}
+        {c && close && <div className="closer" role="status"><PetPic id={close.id} level={kin[close.id] ?? 1} px={128} /><div><b>{close.up ? CLOSE[closeness(close.days)] : <Called id={close.id} named={bag.named} />}</b><span>{close.up && closeness(close.days) > 1 ? (bag.named[close.id] ? `Georgie and ${bag.named[close.id]}` : `Georgie and the ${tr(c.name)}`) : close.days === 1 ? "First day together" : `${close.days} days together`}</span></div>{close.dust > 0 && <em>{`+${close.dust} dust`}</em>}</div>}
         {mode === "in" && held >= 0 && look.home.items[held] && (
           <div className="tools" role="group" aria-label="Furniture">
             <button aria-label={look.home.items[held].w ? "The wall to the left" : "Turn left"} onClick={() => world?.nudge(look.home.items[held].w ? -1 : 45)}><Icon d="M8 5L4 9l4 4M4 9h9a6 6 0 0 1 0 12H9" /></button>
@@ -334,7 +334,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
             </>}
             {tool === "critters" && (found.length ? <>
               <p className="fine">Up to six out at a time. The one with the heart is Georgie's best friend and stays close.</p>
-              <div className="racks spots herd">{found.map((k) => { const n = bag.bond[k.id] ?? 0; return <div key={k.id}><button aria-pressed={herd.includes(k.id)} onClick={() => out(k.id)}><PetPic id={k.id} level={kinOf(bag.kin[k.id] ?? 0).level} /><b>{k.name}</b><small>{CLOSE[closeness(n)]}</small></button><button className="heart" aria-label={`Best friend: ${tr(k.name)}`} aria-pressed={look.pet === k.id} onClick={() => set(look.pet === k.id ? { pet: "" } : { pet: k.id, herd: herd.includes(k.id) ? herd : [...herd.slice(0, MAX_HERD - 1), k.id] })}><Icon d="M12 20S4 15 4 9.500A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.500C20 15 12 20 12 20z" /></button></div>; })}</div>
+              <div className="racks spots herd">{found.map((k) => { const n = bag.bond[k.id] ?? 0; return <div key={k.id}><button aria-pressed={herd.includes(k.id)} onClick={() => out(k.id)}><PetPic id={k.id} level={kinOf(bag.kin[k.id] ?? 0).level} /><b><Called id={k.id} named={bag.named} /></b><small>{CLOSE[closeness(n)]}</small></button><button className="heart" aria-label={`Best friend: ${calledIn(k.id, bag.named)}`} aria-pressed={look.pet === k.id} onClick={() => set(look.pet === k.id ? { pet: "" } : { pet: k.id, herd: herd.includes(k.id) ? herd : [...herd.slice(0, MAX_HERD - 1), k.id] })}><Icon d="M12 20S4 15 4 9.500A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.500C20 15 12 20 12 20z" /></button></div>; })}</div>
             </> : <div className="none"><img src="/critters/face/alley-fox.webp" alt="" /><p>Nobody's moved in yet. Hatch an egg or follow the tracks in Moon Club, and whoever you find can live here.</p><button className="b sec" onClick={() => go("club")}>Open Moon Club</button></div>)}
             {tool === "place" && rack("place", (k) => `/far/s/${k}.webp`)}
             {tool === "border" && rack("border", (k) => `/things/b-${k}.webp`)}
@@ -346,7 +346,7 @@ export function Playground({ look: first, bag, stats, act, say, onSaved, still, 
       ) : (
         <div className="pad">
           <Meaning s={spoken} />
-          {herd.length + visitors.length > 0 && <div className="visits" role="group" aria-label="Go and see">{callers.slice(0, 3).map((x) => <button key={x.u} className={x.here ? "caller on" : "caller"} aria-label={`${x.name}'s Georgie`} aria-pressed={withU === x.u} onClick={() => { setWon(""); setWithU(withU === x.u ? "" : x.u); }}><MiniPic mini={x.mini} px={176} /></button>)}{herd.map((id) => <button key={id} aria-label={`Go and see: ${tr(critter(id)?.name ?? "")}`} aria-pressed={doing === id} onClick={() => ask((w) => w.meet(id))}><PetPic id={id} level={kin[id] ?? 1} px={128} />{closeness(bag.bond[id] ?? 0) > 1 && <i className={`h${closeness(bag.bond[id] ?? 0)}`}><Icon d="M12 20S4 15 4 9.500A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.500C20 15 12 20 12 20z" /></i>}</button>)}</div>}
+          {herd.length + visitors.length > 0 && <div className="visits" role="group" aria-label="Go and see">{callers.slice(0, 3).map((x) => <button key={x.u} className={x.here ? "caller on" : "caller"} aria-label={`${x.name}'s Georgie`} aria-pressed={withU === x.u} onClick={() => { setWon(""); setWithU(withU === x.u ? "" : x.u); }}><MiniPic mini={x.mini} px={176} /></button>)}{herd.map((id) => <button key={id} aria-label={`Go and see: ${calledIn(id, bag.named)}`} title={bag.named[id]} aria-pressed={doing === id} onClick={() => ask((w) => w.meet(id))}><PetPic id={id} level={kin[id] ?? 1} px={128} />{closeness(bag.bond[id] ?? 0) > 1 && <i className={`h${closeness(bag.bond[id] ?? 0)}`}><Icon d="M12 20S4 15 4 9.500A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.500C20 15 12 20 12 20z" /></i>}</button>)}</div>}
           {mate && !typing ? (
             <Duo c={mate} name={mate.name} title={`${mate.name}'s Georgie`} watching={mate.here} doing={doing} won={won === "host" ? "Your Georgie won." : won ? `${callers.find((x) => x.u === won)?.name ?? ""}'s Georgie won.` : ""} start={(k) => playWith(mate.u, k)} close={() => setWithU("")} page={() => go(`@${mate.u}`)} />
           ) : typing ? (

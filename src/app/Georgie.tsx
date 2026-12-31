@@ -6,7 +6,7 @@ import { news } from "../lib/home/habits";
 import type { Fit } from "../lib/home/outfits";
 import type { Look, Mini } from "../lib/home/shape";
 import { change } from "./api";
-import { MiniPic, PetPic } from "./bits";
+import { calledIn, MiniPic, PetPic } from "./bits";
 import { sound, speak } from "./chirps";
 import { DiaryCover } from "./Diary";
 import type { Engine } from "./engine";
@@ -61,7 +61,7 @@ export function Georgie({ bag, act: doIt, look, stats, onSaved, say, still, pour
   const bring = (pal: string) => {
     if (!bag.critters[pal]) return;
     pack({ pal });
-    if (trip) { if (trip.pal !== pal) say(`He's out just now, partner. ${critter(pal)!.name} is first in line for the next one.`); return; }
+    if (trip) { if (trip.pal !== pal) say(`He's out just now, partner. ${calledIn(pal, bag.named)} is first in line for the next one.`); return; }
     setFresh(pal);
     speak("happy");
     buzz([8, 30, 12]);
