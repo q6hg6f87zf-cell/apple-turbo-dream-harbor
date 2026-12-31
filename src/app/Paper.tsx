@@ -89,7 +89,7 @@ export function PaperSheet({ shared, own, everybody, plain, stats, onTry, hang, 
       </div>}
       {line && <p className="fine" role="status">{line}</p>}
       <input ref={file} type="file" accept="image/*" hidden onChange={(e: { target: HTMLInputElement }) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
-      <button type="button" className="b pri wide-b" disabled={busy || same} onClick={() => void save()}>{same ? "That's the one that's up" : now ? "Use this one" : "Take it down"}</button>
+      <div className="chfoot"><button type="button" className="b pri wide-b" disabled={busy || same} onClick={() => void save()}>{same ? "That's the one that's up" : now ? "Use this one" : "Take it down"}</button></div>
     </Drawer>
   );
 }

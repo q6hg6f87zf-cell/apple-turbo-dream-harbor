@@ -67,8 +67,8 @@ export function NewsSheet({ info, boss, pin, paper, changed, close }: { info: Ro
   const [busy, setBusy] = useState(false);
   const act = async (b: Record<string, unknown>, said: string) => { setBusy(true); setLine(""); const r = await onGroup({ ...b, room: NEWS }); setBusy(false); setLine(r.ok ? said : whyNot(r.error)); if (r.ok) changed(); };
   return (
-    <Sheet title="Updates" close={close} className="rmsheet">
-      <div className="rmhead"><span className="ltface ltmega rmbig"><img src="/icons/news.webp" alt="" /></span><p>{info.open ? "What's new on the site, from Brent. Everybody can write here at the moment." : "What's new on the site, from Brent. The whole squad can read it and react."}</p></div>
+    <Sheet title="Updates" close={close} className="rmsheet rmnews">
+      <div className="rmhead"><span className="ltface ltmega ltmegabig"><img src="/icons/news.webp" alt="" /></span><p>{info.open ? "What's new on the site, from Brent. Everybody can write here at the moment." : "What's new on the site, from Brent. The whole squad can read it and react."}</p></div>
       {line && <p className="fine" role="status">{line}</p>}
       <div className="rmkeys">
         <button type="button" onClick={paper}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01" /><span>Background</span></button>

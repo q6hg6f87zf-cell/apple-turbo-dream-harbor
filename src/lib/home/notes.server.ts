@@ -1,6 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { allow, faceFor, memberCalled, visit, type Account } from "./accounts.server";
-import { forBoth, mayHang, readBackdrop, type Backdrop } from "./backdrop";
+import { forBoth, mayHang, readBackdrop } from "./backdrop";
 import { dayOf, type Arcade } from "./bag";
 import { HERE } from "./dash";
 import type { Mate } from "./friends";

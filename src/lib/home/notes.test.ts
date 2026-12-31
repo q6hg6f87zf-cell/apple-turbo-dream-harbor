@@ -7,7 +7,8 @@ import type { Sql } from "../db";
 import { join, leaveForGood, makeOwner, meet, openSession, saveProfile, saveSettings, whoIs, type Account } from "./accounts.server";
 import { ask, block, end, readFriends, unblock, yes } from "./friends.server";
 import { ageOn, GIFTS_A_DAY, KEPT_DAYS, ringWords } from "./notes";
-import { box, checkAge, clear, gateOf, letterDesk, markOn, mute, nudge, playWith, report, say, setGate, settled, settleDares, takeBack, thread, tidyLetters, unread } from "./notes.server";
+import { loadMedia, saveMedia } from "./media.server";
+import { amendLetter, box, checkAge, clear, gateOf, hangBack, letterDesk, markOn, mute, nudge, playWith, report, say, setGate, settled, settleDares, takeBack, thread, tidyLetters, unread } from "./notes.server";
 import { doIt, keepScore, readPurse } from "./purse.server";
 import { homeDay } from "./zone";
 
@@ -222,4 +223,73 @@ test("leaving takes every message with it", async () => {
   const [a, b] = await two(); await say(sql, a, "bert", "x", null, ear); await report(sql, a, "bert", "other", "", [], ear); await doIt(sql, b, { do: "visit" });
   await leaveForGood(sql, b.id);
   assert.equal((await sql.query("select 1 from squad_letter union all select 1 from squad_letter_seat union all select 1 from squad_letter_report")).length, 0);
+});
+
+test("answering one, and putting one right within the hour", async () => {
+  const [a, b] = await two();
+  const first = await say(sql, a, "bert", "See you at the fier", null, null, {});
+  assert.ok(first.ok);
+  const back = await say(sql, b, "anna", "On my way", null, null, { to: first.id });
+  assert.ok(back.ok);
+  const mine = (await thread(sql, a, "bert"))!.letters, theirs = (await thread(sql, b, "anna"))!.letters;
+  assert.deepEqual([mine[1].re?.id, mine[1].re?.mine, mine[1].re?.body, theirs[1].re?.mine], [first.id, true, "See you at the fier", false]);
+  assert.equal(await amendLetter(sql, b, first.id, "Mine now"), false, "nobody fixes somebody else's");
+  assert.equal(await amendLetter(sql, a, first.id, "https://bad.example.com"), false);
+  assert.equal(await amendLetter(sql, a, first.id, "See you at the fire"), true);
+  const now = (await thread(sql, b, "anna"))!.letters;
+  assert.deepEqual([now[0].body, now[0].edited, now[1].re?.body], ["See you at the fire", true, "See you at the fire"]);
+  await sql.query("update squad_letter set at = now() - interval '61 minutes' where id = $1", [first.id]);
+  assert.equal(await amendLetter(sql, a, first.id, "Too late"), false);
+  // What it first said goes to Brent if it's reported, and isn't kept for ever.
+  assert.equal(await report(sql, b, "anna", "mean", "", [first.id], ear), "ok");
+  await makeOwner(sql, a.id);
+  assert.equal((await letterDesk(sql)).told[0].picked[0].was, "See you at the fier");
+  await sql.query("update squad_letter set at = now() - interval '40 days' where id = $1", [first.id]);
+  await tidyLetters(sql);
+  assert.equal((await sql.query<{ was: string | null }>("select was from squad_letter where id = $1", [first.id]))[0].was, null);
+  // One from another conversation can't be quoted into this one.
+  const c = await person("cleo"); await pals(a, c); await grown(c);
+  const other = await say(sql, a, "cleo", "Just for Cleo", null, null, {});
+  assert.ok(other.ok);
+  await say(sql, a, "bert", "Hello again", null, null, { to: other.id });
+  assert.equal((await thread(sql, b, "anna"))!.letters.at(-1)!.re, undefined);
+});
+test("a big one: once for whoever it's sent to, and gone again with the reaction", async () => {
+  const [a, b] = await two();
+  const l = await say(sql, a, "bert", "I hatched it", null, null, {});
+  assert.ok(l.ok);
+  assert.equal(await markOn(sql, b, l.id, "tada", true), true);
+  const seen = (await thread(sql, a, "bert"))!.letters[0];
+  assert.equal(seen.theirs, "tada"); assert.ok(seen.boom && Math.abs(seen.boom - Date.now()) < 60_000);
+  assert.equal((await thread(sql, b, "anna"))!.letters[0].big, true);
+  assert.equal((await thread(sql, b, "anna"))!.letters[0].boom, undefined);
+  await markOn(sql, b, l.id, "tada");
+  assert.equal((await thread(sql, a, "bert"))!.letters[0].boom, undefined);
+  assert.equal(await markOn(sql, b, l.id, "c:ember-fox"), false, "only critters they've met");
+});
+test("what's behind a private chat: theirs, or both of theirs, and never anybody else's picture", async () => {
+  const [a, b] = await two();
+  const pine = { k: "pinewood", c: "#112233", c2: "#445566" }, dots = { k: "dots", c: "#000000", c2: "#ffffff" };
+  assert.equal(await hangBack(sql, a, "bert", pine, true), "ok");
+  assert.equal(await hangBack(sql, a, "bert", dots, true), "ok");
+  const t = (await thread(sql, b, "anna"))!;
+  assert.deepEqual([t.back, t.own], [dots, null]);
+  assert.deepEqual(t.letters.map((l) => l.extra?.k), ["back"], "trying a few is one change");
+  assert.equal(await unread(sql, b), 0, "and it isn't a message to be read");
+  assert.equal(await takeBack(sql, a, t.letters[0].id), false);
+  assert.equal(await hangBack(sql, b, "anna", pine, false), "ok");
+  assert.deepEqual([(await thread(sql, b, "anna"))!.own, (await thread(sql, a, "bert"))!.own, (await thread(sql, a, "bert"))!.back], [pine, null, dots]);
+  assert.equal(await hangBack(sql, b, "anna", { k: "aurora" }, false), "check", "not without buying it");
+  assert.equal(await hangBack(sql, b, "anna", { k: "aurora" }, true), "check");
+  const png = Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), Buffer.alloc(60, 7)]).toString("base64");
+  const c = await person("cleo");
+  const [pic, cleos] = [await saveMedia(sql, a, { data: png, w: 10, h: 10, hush: true }), await saveMedia(sql, c, { data: png, w: 10, h: 10, hush: true })] as string[];
+  assert.equal(await hangBack(sql, a, "bert", { k: "photo", photo: cleos }, true), "check");
+  assert.equal(await hangBack(sql, a, "bert", { k: "photo", photo: pic }, false), "ok");
+  assert.equal(await loadMedia(sql, pic, b.id), null, "one that's only theirs is only theirs");
+  assert.equal(await hangBack(sql, a, "bert", { k: "photo", photo: pic }, true), "ok");
+  assert.ok(await loadMedia(sql, pic, b.id)); assert.equal(await loadMedia(sql, pic, c.id), null);
+  await end(sql, a, "bert");
+  assert.equal(await hangBack(sql, a, "bert", null, true), "shut");
+  assert.equal(await hangBack(sql, b, "anna", null, false), "ok", "their own side is still theirs");
 });

@@ -10,8 +10,8 @@ import { hear, listen, newSticker, search as fireSearch, seat, shared as fireSha
 import { ask, block, yes } from "./friends.server";
 import { eyesOn, letGo, loadMedia, saveMedia } from "./media.server";
 import { box, checkAge, letterDesk, report, say, setGate, takeBack, thread } from "./notes.server";
-import { roomBack } from "./rooms";
-import { addTo, amendIn, backRoom, dropIn, endPollIn, leaveRoom, makeRoom, markIn, muteRoom, nameRoom, openRoom, pollIn, reportIn, ringRoom, roomFans, rooms, roomSearch, roomShared, roomsUnread, roomThread, sayIn, takeOut, tidyChats, voteIn } from "./rooms.server";
+import { NEWS, roomBack } from "./rooms";
+import { addTo, amendIn, backRoom, dropIn, endPollIn, leaveRoom, makeRoom, markIn, muteRoom, nameRoom, newsCard, openNews, openRoom, pollIn, reportIn, ringNews, ringRoom, roomFans, rooms, roomSearch, roomShared, roomsUnread, roomThread, sayIn, takeOut, tidyChats, voteIn } from "./rooms.server";
 import { cry, readNow } from "./town.server";
 
 const pg = new PGlite();
@@ -157,7 +157,7 @@ test("a name and a background anybody in it can change", async () => {
   assert.ok(await loadMedia(sql, mine, a.id), "everybody in it can see it");
   assert.equal(await loadMedia(sql, mine, (await person("dora")).id), null);
   assert.equal(await backRoom(sql, a, id, null), true); assert.equal((await rooms(sql, a))[0].back, null);
-  assert.deepEqual((await openRoom(sql, a, id))!.said.map((s) => s.did?.k), ["made", "name", "back", "back", "back"]);
+  assert.deepEqual((await openRoom(sql, a, id))!.said.map((s) => s.did?.k), ["made", "name", "back", "back"], "changing it again straight after is one change");
 });
 test("what's new, what's missed, and the number on the icon", async () => {
   const { a, b, c, id } = await three();
@@ -275,4 +275,53 @@ test("what's gone goes: words after thirty days, pictures nobody can see, empty 
   await leaveRoom(sql, b, id); await leaveRoom(sql, c, id);
   await sql.query("update squad_room_seat set out_at = now() - interval '31 days'"); await sql.query("update squad_room set at = now() - interval '60 days'"); await tidyChats(sql);
   assert.equal((await sql.query("select 1 from squad_room")).length, 0);
+});
+
+test("one behind the group that only they see", async () => {
+  const { a, b, id } = await three();
+  const [pine, dots] = [{ k: "pinewood", c: "#112233", c2: "#445566" }, { k: "dots", c: "#000000", c2: "#ffffff" }];
+  assert.equal(await backRoom(sql, a, id, pine), true);
+  assert.equal(await backRoom(sql, b, id, dots, true), true);
+  const [as, bs] = [(await openRoom(sql, a, id))!, (await openRoom(sql, b, id))!];
+  assert.deepEqual([as.back, bs.back, bs.room.back, bs.room.mine, as.room.mine], [pine, dots, pine, dots, null]);
+  const pic = await up(b, 5, true);
+  assert.equal(await backRoom(sql, b, id, { k: "photo", photo: pic }, true), true);
+  assert.equal(await loadMedia(sql, pic, a.id), null);
+  assert.equal(await backRoom(sql, b, id, { k: "aurora" }, true), false);
+});
+test("the updates: Brent posts, everybody reads and reacts, and nobody else can write till he says so", async () => {
+  const boss0 = await person("brent"); await makeOwner(sql, boss0.id);
+  const boss = await again(boss0), a = await person("anna"), young = await person("bert", false);
+  assert.deepEqual(await newsCard(sql, a), { fresh: 0, muted: false, last: null });
+  const said = await sayIn(sql, boss, NEWS, "Name your critters\nOpen Moon Club and tap one.", null, null, {});
+  assert.ok(said.ok);
+  for (const p of [a, young]) assert.deepEqual([(await newsCard(sql, p)).fresh, (await newsCard(sql, p)).last?.body.slice(0, 4)], [1, "Name"], "whether or not they've been through the age check");
+  assert.equal((await rooms(sql, a)).length, 0, "it isn't in with their groups");
+  assert.equal(await roomsUnread(sql, a), 0);
+  assert.equal((await readNow(sql, a)).letters, 1);
+  const seen = (await openRoom(sql, young, NEWS, { open: true }))!;
+  assert.deepEqual([seen.room.kind, seen.room.may, seen.room.people.length, seen.here.n, seen.said.length], ["news", false, 0, seen.here.n, 1]);
+  assert.equal((await newsCard(sql, young)).fresh, 0);
+  assert.deepEqual(await sayIn(sql, a, NEWS, "Me too", null, null, {}), { ok: false, error: "quiet" });
+  assert.equal(await markIn(sql, a, NEWS, said.id, "tada", true, true), true);
+  assert.ok((await openRoom(sql, young, NEWS))!.said[0].marks.tada[4]);
+  assert.equal(await backRoom(sql, a, NEWS, null), false, "what everybody sees is Brent's");
+  assert.equal(await backRoom(sql, a, NEWS, { k: "dots", c: "#000000", c2: "#ffffff" }, true), true);
+  assert.equal(await openNews(sql, a, true), false);
+  assert.equal(await nameRoom(sql, a, NEWS, "Mine"), false);
+  assert.equal((await addTo(sql, a, NEWS, ["bert"], ear)).ok, false);
+  assert.equal(await openNews(sql, boss, true), true);
+  const mine = await sayIn(sql, a, NEWS, "Me too", null, null, {});
+  assert.ok(mine.ok);
+  assert.equal(await dropIn(sql, young, mine.id), false);
+  assert.equal(await dropIn(sql, boss, mine.id), true);
+  assert.equal(await openNews(sql, boss, false), true);
+  // It only rings when he asks it to, and never for somebody who's muted it.
+  rung.length = 0;
+  await muteRoom(sql, a, NEWS, true);
+  await ringNews(sql, boss, ear);
+  assert.deepEqual(rung.sort(), ["bert"]);
+  assert.equal(await ringNews(sql, a, ear), 0);
+  await tidyChats(sql);
+  assert.equal((await openRoom(sql, a, NEWS))!.said.length > 0, true, "and it's never tidied away");
 });

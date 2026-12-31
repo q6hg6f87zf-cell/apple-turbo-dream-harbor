@@ -81,7 +81,7 @@ test("the manual covers every app, and its numbers are the real ones", () => {
   const apps = [.../APPS = \{([\s\S]*?)\} as const/.exec(readFileSync(path(ROOT, "src/app/content.tsx"), "utf8"))![1].matchAll(/(\w+): "/g)].map((m) => m[1]);
   assert.equal(apps.length, 22);
   for (const a of apps) if (a !== "help") assert.ok(entry(a), a);
-  for (const spot of ["home", "page", "garden", "play.build", "club.more", "live.past", "mini.trips", "letters", "letters.fire", "letters.group"]) assert.equal(entry(spot)?.id, spot);
+  for (const spot of ["home", "page", "garden", "play.build", "club.more", "live.past", "mini.trips", "letters", "letters.fire", "letters.group", "letters.news"]) assert.equal(entry(spot)?.id, spot);
   assert.equal(entry("club")?.id, "club.mine");
   const all = MANUAL.map((m) => m.how.join(" ")).join(" ");
   assert.match(all, new RegExp(`${EGG_PRICE} Moon Dust`));
