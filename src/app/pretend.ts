@@ -26,6 +26,7 @@ import type { Happening, Now } from "../lib/home/town.server";
 import { readBackdrop, seasonOn, type Badge } from "../lib/home/backdrop";
 import { homeDay } from "../lib/home/zone";
 import { readFire, readPoll, summons, type Fire, type Nod, type Said, type Sticker } from "../lib/home/fire";
+import { cardIn, type LinkCard } from "../lib/home/links";
 import { inOrder, markAt, type Mark } from "../lib/home/marks";
 import { readRing, type Ring, type RingSet } from "../lib/home/rings";
 import { readGoal, readJot, tally, type Goal, type Jot, type Pocket } from "../lib/home/pocket";
@@ -67,6 +68,8 @@ const someone = (u: string) => { const d = MADE_UP.find((m) => m.dot.u === u)!.d
 const kept: Copy[] = [];
 const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 const line = (u: string | null, body: string, m: number, more: Partial<Said> = {}): Said => ({ id: (state.next += 1), at: ago(m), body, gone: false, thinking: false, mine: false, from: u ? someone(u) : null, re: null, marks: {}, ...more });
+/** The practice campfire can't look anything up, so a card there has the site's name on it and still plays. */
+const practiceCard = (body: string): LinkCard | undefined => { const f = cardIn(body); return f ? { kind: f.kind, ref: f.ref, url: f.url, tall: f.tall, title: { youtube: "A YouTube video", tiktok: "A TikTok", spotify: "Something on Spotify" }[f.kind], by: "", plays: f.kind !== "tiktok" } : undefined; };
 /** Who's put what on each message, in the practice squad. Everybody's counts and faces come from here. */
 type Put = { u: string; k: Mark; at: number };
 const puts = new Map<number, Put[]>();
@@ -98,7 +101,7 @@ function room(): Said[] {
     const q = state.said.at(-1)!;
     put(q, ["tyrone", "coffee"]);
     const moth = put(line("wren", "Hatched an Aurora Moth last night. I'm never being humble again.", 22), ["tuck", "wow"], ["maple_jo", "c:aurora-moth"], ["juniper", "wow"], ["bayou", "moon"], ["maple_jo", "moon"], ["tyrone", "trophy"]);
-    state.said.push(put(line(null, "Three, partner. I don't drink it and I can tell. Your spoon's been in the same mug since sunrise, Maple Jo.", 57, { re: { id: q.id, name: "Maple Jo", body: q.body } }), ["juniper", "laugh"], ["wren", "laugh"], ["bayou", "laugh"], ["tuck", "g:laugh"], ["maple_jo", "fire"]), moth, line("bayou", "@wren screenshot or it didn't happen", 20, { re: { id: moth.id, name: "Wren", body: moth.body } }), line("tuck", "I've seen it. It glows.", 19, { re: { id: moth.id, name: "Wren", body: moth.body } }));
+    state.said.push(put(line(null, "Three, partner. I don't drink it and I can tell. Your spoon's been in the same mug since sunrise, Maple Jo.", 57, { re: { id: q.id, name: "Maple Jo", body: q.body } }), ["juniper", "laugh"], ["wren", "laugh"], ["bayou", "laugh"], ["tuck", "g:laugh"], ["maple_jo", "fire"]), moth, line("bayou", "@wren screenshot or it didn't happen", 20, { re: { id: moth.id, name: "Wren", body: moth.body } }), line("tuck", "I've seen it. It glows.", 19, { re: { id: moth.id, name: "Wren", body: moth.body } }), line("juniper", "Very first video on YouTube. Nineteen seconds of a man and some elephants. https://youtu.be/jNQXAC9IVRw", 12, { link: { ...practiceCard("https://youtu.be/jNQXAC9IVRw")!, title: "Me at the zoo", by: "jawed" } }));
     state.said.push(line(null, "Wren has a Little Moon. My sensors are still arguing about it.", 18, { event: { kind: "legendary", u: "wren", name: "Wren", what: "Little Moon" } }));
     state.said.push(line("maple_jo", "", 12, { poll: { id: "p1", question: "What are we playing on Friday?", options: [{ text: "Fortnite", votes: 4, mine: false }, { text: "Minecraft", votes: 6, mine: false }, { text: "Cards, like civilised people", votes: 3, mine: false }], voters: 13, many: false, secret: false, endsAt: new Date(Date.now() + 5 * 36e5).toISOString(), over: false } }));
     const k = stage.read();
@@ -204,6 +207,7 @@ export const pretend = {
       const last = all.at(-1);
       const me = { u: k.username, name: k.profile.callName, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, ink: k.look.ink, owner: Boolean(k.owner), ...(k.look.bubble && { bubble: k.look.bubble }), ...(rolesOf(k.username)[0] && { role: rolesOf(k.username)[0] }) };
       const s = line(null, body, 0, { mine: true, from: me, re: re ? { id: re.id, name: re.from?.name ?? "Tyrone", body: re.body } : null, ...(b.media && { media: { id: b.media, kind: b.media.startsWith("voice") ? "voice" as const : b.media.startsWith("file") ? "file" as const : b.media.startsWith("clip") ? "video" as const : "photo" as const, w: 0, h: 0, seconds: 0, ...state.names.get(b.media) } }), ...(st && { sticker: { id: st.id, media: st.media, name: st.name } }), ...(gif && { gif }) });
+      s.link = practiceCard(body);
       all.push(s);
       const talking = Boolean(last && !last.from && !last.event && !re);
       const his = Boolean(re && !re.from && !re.event);
@@ -228,7 +232,7 @@ export const pretend = {
     if (b.do === "sticker") { state.stickers.unshift({ id: `s${Date.now()}`, media: String(b.id), name: String(b.name), by: k.profile.callName, mine: true }); return { ok: true }; }
     if (b.do === "unsticker") { state.stickers = state.stickers.filter((s) => s.id !== b.id); return { ok: true }; }
     if (!at) return { ok: false, error: "nobody" };
-    if (b.do === "edit") Object.assign(at, { body: readFire(b.text), edited: true });
+    if (b.do === "edit") Object.assign(at, { body: readFire(b.text), edited: true, link: practiceCard(readFire(b.text)) });
     if (b.do === "pin") all.forEach((s) => { s.pinned = s === at && b.on !== false; });
     if (b.do === "wake") {
       const s = line(null, "", 0, { thinking: true, re: { id: at.id, name: at.from?.name ?? "", body: at.body } });

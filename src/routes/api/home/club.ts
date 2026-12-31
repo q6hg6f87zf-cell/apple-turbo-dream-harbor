@@ -20,7 +20,7 @@ function readTend(v: unknown): Tend | null {
   const i = typeof b.i === "number" && Number.isInteger(b.i) && ((b.i >= 0 && b.i < MOST_SPOTS) || isGrove(b.i)) ? b.i : -1;
   const k = typeof b.k === "string" && flower(b.k) ? b.k : "";
   switch (b.do) {
-    case "plot": case "spot": return { do: b.do };
+    case "plot": case "spot": case "harvest": return { do: b.do };
     case "packet": return k && typeof b.n === "number" && Number.isInteger(b.n) && b.n > 0 && b.n < 10 ? { do: "packet", k, n: b.n } : null;
     case "plant": return k && i >= 0 ? { do: "plant", i, k } : null;
     case "water": return b.at === "all" ? { do: "water", at: "all" } : Array.isArray(b.at) && b.at.length <= PLACES.length ? { do: "water", at: b.at.filter((x): x is number => Number.isInteger(x)) } : null;

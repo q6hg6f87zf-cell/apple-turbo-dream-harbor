@@ -1,5 +1,6 @@
 import type { Backdrop, Badge } from "./backdrop";
 import type { Gif } from "./gifs";
+import type { LinkCard } from "./links";
 import type { Mark, Tally } from "./marks";
 import type { Ink, Mini } from "./shape";
 
@@ -26,6 +27,8 @@ export type Said = {
   sticker?: { id: string; media: string; name: string };
   gif?: Gif;
   poll?: Poll;
+  /** What a link in it goes to. */
+  link?: LinkCard;
   /** Where Tyrone looked, when he went and checked. */
   places?: string[];
   /** Something being celebrated: the page words it in the reader's own language. */

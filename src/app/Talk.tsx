@@ -5,6 +5,8 @@ import type { Mark } from "../lib/home/marks";
 import { mediaUrl } from "./api";
 import { Face, Icon, plate } from "./bits";
 import { DoorCards, DoorWord, type Art } from "./Doors";
+import { besideCard, insideOf } from "../lib/home/links";
+import { LinkBox } from "./LinkCards";
 import { dye, RoleTag } from "./Looks";
 import { calm, Chips } from "./Marks";
 import { Places } from "./Places";
@@ -26,6 +28,12 @@ function Text({ body, go, art, names, me }: { body: string; go(p: string): void;
       const u = m[2].slice(1).toLowerCase();
       const d = doorAt(u);
       out.push(d ? <DoorWord key={i} d={d} art={art} go={go} /> : <button key={i} className={u === me ? "atname you" : "atname"} onClick={() => go(`@${u}`)}>@{names.get(u) ?? m[2].slice(1)}</button>);
+    }
+    else if (insideOf(m[3])) {
+      // Somewhere on this site opens right here, without leaving the campfire behind in another tab.
+      const p = insideOf(m[3])!;
+      const d = p.startsWith("@") ? null : doorAt(p);
+      out.push(d ? <DoorWord key={i} d={d} art={art} go={go} /> : p.startsWith("@") ? <button key={i} className="atname" onClick={() => go(p)}>@{names.get(p.slice(1)) ?? p.slice(1)}</button> : <button key={i} className="atname" translate="yes" onClick={() => go("home")}>Moon Squad</button>);
     }
     else out.push(<a key={i} href={/^https?:/i.test(m[3]) ? m[3] : `https://${m[3]}`} target="_blank" rel="noopener noreferrer nofollow">{m[3].replace(/^https?:\/\/(www\.)?/i, "")}</a>);
     at = i + m[0].length;
@@ -69,8 +77,9 @@ export const Line = memo(function Line({ s, hub, run, last, glow, me, owner, art
           {!s.gone && s.sticker && <img className="stk" src={mediaUrl(s.sticker.media)} alt={s.sticker.name} loading="lazy" />}
           {!s.gone && s.gif && <GifPic g={s.gif} still={still} />}
           {!s.gone && s.poll && <PollCard p={s.poll} mine={s.mine || owner} again={hub.again} />}
-          {!s.gone && !s.thinking && s.body && <Text body={s.body} go={hub.go} art={art} names={names} me={me} />}
+          {!s.gone && !s.thinking && s.body && (!s.link || besideCard(s.body)) && <Text body={s.link ? besideCard(s.body) : s.body} go={hub.go} art={art} names={names} me={me} />}
           {!s.gone && !s.thinking && s.body && <DoorCards body={s.body} art={art} go={hub.go} live={live} />}
+          {!s.gone && s.link && <LinkBox key={s.link.url} l={s.link} />}
           {!s.gone && s.places && <Places from={s.places} />}
           {tongue && !s.gone && <div className="intongue" role="status">{tongue.text ? <p translate="no">{tongue.text}</p> : <p>{tongue.note}</p>}<small>{tongue.text ? "Translated by Tyrone" : ""}</small><button onClick={() => hub.hide(s.id)}>Hide</button></div>}
           {s.edited && !s.gone && <small className="fixed">Edited</small>}

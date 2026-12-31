@@ -218,6 +218,8 @@ The group chat: `src/app/Fire.tsx`, `fire.ts`, `fire.server.ts`. Pages ask "what
 
 **Coming back.** The first request says `open=1`. `whatTheyMissed()` counts from `fire_seen` (the newest message they'd been given, on any device) and `fire_at`, before either is moved on. Typing travels on the same requests as `writing=1`, so it costs nothing extra.
 
+**Links** (`links.ts`, `links.server.ts`, `LinkCards.tsx`). `cardIn()` finds the first YouTube, TikTok or Spotify link and gives it a key that's the same however it was copied, saved in `squad_say.link`. After the message is up, `lookUp()` asks that site's oembed once, copies the picture into `squad_media`, keeps the lot in `squad_link` and moves the message's `rev` on so the card turns up. It only asks addresses written in the file, and only follows a short TikTok link to TikTok. Players load when somebody presses play. A link to this site opens inside it (`insideOf`).
+
 **Sending.** A message is on the page the moment Send's pressed, and goes off in order. Each has a `nonce`, unique per person, so trying again after a lost answer never says it twice. `?thread=` is one conversation, from anything said in it.
 
 Tyrone answers when his name is anywhere in the message, when somebody replies to him, or while he's still talking with the same person (3 minutes, nobody else in between). He can see pictures: the one they sent, the one they replied to, or the last three that went by if it sounds like that's what they mean (`aboutPicture()`). Grok only reads JPEG and PNG, so a GIF or WebP brings one still frame with it (`squad_media.still`). He's told the last 18 messages and what members' pages show, nothing private. 80 answers a day each, out of the same 1,500 a day for everyone as his own chat.

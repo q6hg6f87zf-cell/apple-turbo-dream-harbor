@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
 import { allow } from "@/lib/home/accounts.server";
 import { callOver } from "@/lib/home/calls.server";
+import { cardIn } from "@/lib/home/links";
+import { lookUp } from "@/lib/home/links.server";
 import { hisMark, markAt } from "@/lib/home/marks";
 import { inBackground } from "@/lib/live/ear.server";
 import { splitNotes } from "@/lib/home/docs";
@@ -50,6 +52,7 @@ export const Route = createFileRoute("/api/home/fire")({
           // Anybody they called over with an @, and whoever they answered. It never holds up the message.
           const words = typeof body.text === "string" ? body.text : "";
           if (!r.again && (r.answers || words.includes("@"))) void inBackground(callOver(sql, me, words, fetch, r.answers));
+          if (!r.again && cardIn(words)) void inBackground(lookUp(sql, me, r.id));
           return json({ ok: true, id: r.id, woke: r.woke });
         }
         if (body.do === "poll") {
@@ -67,7 +70,11 @@ export const Route = createFileRoute("/api/home/fire")({
         }
         if (it && body.do === "unsticker") return (await dropSticker(sql, me, it)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
         if (!at) return json({ error: "nothing to do" }, 400);
-        if (body.do === "edit") return (await amend(sql, me, at, body.text)) ? json({ ok: true }) : json({ error: "text" }, 422);
+        if (body.do === "edit") {
+          if (!(await amend(sql, me, at, body.text))) return json({ error: "text" }, 422);
+          if (typeof body.text === "string" && cardIn(body.text)) void inBackground(lookUp(sql, me, at));
+          return json({ ok: true });
+        }
         if (body.do === "pin" && me.owner) {
           await pin(sql, at, body.on !== false);
           return json({ ok: true });

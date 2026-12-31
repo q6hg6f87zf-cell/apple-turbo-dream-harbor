@@ -3,6 +3,8 @@ import { faceFor, type Account } from "./accounts.server";
 import { readFire, readPoll, summons, WRITING_S, type Cheer, type Fire, type Missed, type Nod, type Poll, type Said, type Someone, type Sticker } from "./fire";
 import { gifTitle, pullGif, readGif } from "./gifs";
 import { welcome } from "./hello";
+import { cardIn } from "./links";
+import { LINK_JSON, readCard } from "./links.server";
 import { pullLooked } from "./look";
 import { fireBack, readWorn, WORN } from "./roles.server";
 import { markAt, mayUse, MOST_EACH, MOST_KINDS, type Mark, type Tally } from "./marks";
@@ -10,7 +12,7 @@ import { readPurse } from "./purse.server";
 import { readLook, readProfile, type Turn } from "./shape";
 
 /** The campfire: one room where every member talks, and Tyrone joins in when somebody says his name. */
-type Row = { roles: unknown; gif: unknown; id: string; rev: string; at: string; body: string; gone: boolean; thinking: boolean; mine: boolean; username: string | null; owner: boolean | null; profile: unknown; page: unknown; face: string | null; re: string | null; re_body: string | null; re_name: string | null; re_gone: boolean | null; marks: Tally | null; fans: string[] | null; kids: number; edited: boolean; pinned: boolean; event: Cheer | null; media: Said["media"] | null; sticker: Said["sticker"] | null; poll: Poll | null };
+type Row = { card: unknown; roles: unknown; gif: unknown; id: string; rev: string; at: string; body: string; gone: boolean; thinking: boolean; mine: boolean; username: string | null; owner: boolean | null; profile: unknown; page: unknown; face: string | null; re: string | null; re_body: string | null; re_name: string | null; re_gone: boolean | null; marks: Tally | null; fans: string[] | null; kids: number; edited: boolean; pinned: boolean; event: Cheer | null; media: Said["media"] | null; sticker: Said["sticker"] | null; poll: Poll | null };
 /** Everything on a message: what people put there, and Tyrone's own. */
 const ON = "select km.mark, km.account_id, km.at from squad_say_mark km join squad_account ka on ka.id = km.account_id and not ka.banned where km.say_id = s.id union all select s.nod, null::uuid, s.at where s.nod is not null";
 const SELECT = `select s.id::text, s.rev::text, s.at::text, s.body, s.gone, (s.thinking and s.at > now() - interval '110 seconds') as thinking, coalesce(s.account_id = $1, false) as mine,
@@ -19,7 +21,7 @@ const SELECT = `select s.id::text, s.rev::text, s.at::text, s.body, s.gone, (s.t
     (select jsonb_object_agg(m.mark, jsonb_build_array(m.n, m.me, m.o)) from (select k.mark, count(*) as n, coalesce(bool_or(k.account_id = $1), false) as me, (extract(epoch from min(k.at)) * 1000000)::bigint as o from (${ON}) k group by k.mark) m) as marks,
     (select jsonb_agg(f.u) from (select coalesce(fa.username, 'tyrone') as u from (${ON}) k left join squad_account fa on fa.id = k.account_id where k.account_id is distinct from $1 group by 1 order by max(k.at) desc limit 3) f) as fans,
     (select count(*)::int from squad_say c left join squad_account ca on ca.id = c.account_id where c.reply_to = s.id and not c.gone and not c.thinking and (ca.id is null or not ca.banned)) as kids,
-    s.edited, s.pinned_at is not null as pinned, s.event, s.gif,
+    s.edited, s.pinned_at is not null as pinned, s.event, s.gif, ${LINK_JSON} as card,
     (select jsonb_build_object('id', x.id, 'kind', case when x.name <> '' or x.mime not like 'image/%' and x.mime not in ('audio/webm', 'audio/mp4', 'audio/ogg', 'video/mp4') then 'file' when x.mime like 'video/%' then 'video' when x.mime like 'audio/%' then 'voice' else 'photo' end, 'name', x.name, 'bytes', greatest(x.bytes, octet_length(x.body)), 'w', x.w, 'h', x.h, 'seconds', x.seconds) from squad_media x where x.id = s.media_id) as media,
     (select jsonb_build_object('id', k.id, 'media', k.media_id, 'name', k.name) from squad_sticker k where k.id = s.sticker_id and not k.gone) as sticker,
     (select jsonb_build_object('id', p.id, 'question', p.question, 'many', p.many, 'secret', p.secret, 'endsAt', to_char(p.ends_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'over', p.ends_at <= now(),
@@ -37,7 +39,7 @@ const said = (r: Row): Said => {
     re: r.re ? { id: Number(r.re), name: r.re_name ?? "", body: r.re_gone ? "" : (r.re_body ?? "").replace(/\s*\n::looked[\s\S]*$/, "") } : null,
     ...(mine.from.length && { places: mine.from }),
     ...(r.edited && !r.gone && { edited: true }), ...(r.pinned && !r.gone && { pinned: true }), ...(r.event && { event: r.event }),
-    ...(!r.gone && r.media && { media: r.media }), ...(!r.gone && r.sticker && { sticker: r.sticker }), ...(!r.gone && r.poll && { poll: r.poll }), ...(!r.gone && readGif(r.gif) && { gif: readGif(r.gif)! }),
+    ...(!r.gone && r.media && { media: r.media }), ...(!r.gone && r.sticker && { sticker: r.sticker }), ...(!r.gone && r.poll && { poll: r.poll }), ...(!r.gone && r.card ? { link: readCard(r.card) } : {}), ...(!r.gone && readGif(r.gif) && { gif: readGif(r.gif)! }),
     marks: r.gone ? {} : (r.marks ?? {}), ...(!r.gone && r.fans?.length && { fans: r.fans }), ...(r.kids && { kids: Number(r.kids) }),
   };
 };
@@ -135,7 +137,7 @@ export async function speak(sql: Sql, me: Account, raw: unknown, to: unknown, mo
   const last = (await sql.query<{ tyrone: boolean; to: string | null; fresh: boolean }>(
     "select s.account_id is null as tyrone, (select q.account_id::text from squad_say q where q.id = s.answers) as to, s.at > now() - interval '3 minutes' as fresh from squad_say s where not s.gone order by s.id desc limit 1"))[0];
   const talking = Boolean(last?.tyrone && last.fresh && last.to === me.id && !re);
-  const row = (await sql.query<{ id: string }>("insert into squad_say (account_id, body, reply_to, media_id, sticker_id, gif, nonce) values ($1, $2, $3, $4, $5, $6::jsonb, $7) on conflict (account_id, nonce) where nonce is not null do nothing returning id::text", [me.id, body, re ? Number(re.id) : null, media, sticker, gif && JSON.stringify(gif), more.nonce ?? null]))[0];
+  const row = (await sql.query<{ id: string }>("insert into squad_say (account_id, body, reply_to, media_id, sticker_id, gif, nonce, link) values ($1, $2, $3, $4, $5, $6::jsonb, $7, $8) on conflict (account_id, nonce) where nonce is not null do nothing returning id::text", [me.id, body, re ? Number(re.id) : null, media, sticker, gif && JSON.stringify(gif), more.nonce ?? null, cardIn(body)?.key ?? null]))[0];
   // The same one, sent twice at once. The other one's got it.
   if (!row) return speak(sql, me, raw, to, more);
   return { id: Number(row.id), woke: Boolean(body) && summons(body, { toTyrone: Boolean(re?.tyrone), talking }), ...(re?.who && re.who !== me.id && { answers: re.who }) };
@@ -222,7 +224,7 @@ export const newest = async (sql: Sql) => Number((await sql.query<{ n: unknown }
 /** Fixing a typo. The time limit keeps people from rewriting what others already answered. */
 export async function amend(sql: Sql, me: Account, id: number, raw: unknown) {
   const body = readFire(raw);
-  return Boolean(body) && (await sql.query("update squad_say set body = $3, edited = true, rev = nextval('squad_say_rev') where id = $1 and account_id = $2 and not gone and at > now() - interval '1 hour' returning id", [id, me.id, body])).length > 0;
+  return Boolean(body) && (await sql.query("update squad_say set body = $3, link = $4, edited = true, rev = nextval('squad_say_rev') where id = $1 and account_id = $2 and not gone and at > now() - interval '1 hour' returning id", [id, me.id, body, cardIn(body)?.key ?? null])).length > 0;
 }
 /** One thing at a time stays pinned to the top. Brent's call. */
 export async function pin(sql: Sql, id: number, on: boolean) {

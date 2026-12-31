@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ageAt, AGAIN, calling, covers, DAILY_DUST, dailyMost, dryBeds, FIRST_SEEDS, flower, FLOWERS, givesFor, GIVES, GROVE, GROWS, HOUR, isTree, lookAt, MEALS, MOONRISE, MOST_SPOTS, NEAR, NO_GARDEN, out, PLOT, readGarden, seedFrom, shown, SPOTS, spotCost, sunny, tend, TREE_DUST, TREES, type Garden, type Tend } from "./garden";
+import { ageAt, AGAIN, calling, covers, DAILY_DUST, dailyMost, dryBeds, FIRST_SEEDS, flower, FLOWERS, givesFor, GIVES, GROVE, GROWS, HOUR, isTree, lookAt, MEALS, MOONRISE, MOST_SPOTS, NEAR, NO_GARDEN, out, parched, PLOT, readGarden, seedFrom, shown, SPOTS, spotCost, sunny, tend, TREE_DUST, TREES, type Garden, type Tend } from "./garden";
 
 const T0 = 1_790_000_000_000;
 const DAY = "2026-12-28";
@@ -181,4 +181,25 @@ test("the new ones do what they say", () => {
   assert.equal(covers({ ...b.g, saved: "2026-12-28" }, b.t, "2026-12-30"), false);
   assert.equal(covers({ ...b.g, saved: "2026-12-28" }, b.t, "2027-01-04"), true, "once a week");
   assert.equal(covers(plot, T0, DAY), false);
+});
+test("gathering everything comes to exactly what tapping each one does", () => {
+  const ids = ["rose", "peony", "strawberry", "bramble"];
+  let g: Garden = { ...plot, seeds: { ...Object.fromEntries(ids.map((k) => [k, 1])), apple: 1 } };
+  ids.forEach((k, i) => { g = ok(g, { do: "plant", i, k }).garden; });
+  g = ok(g, { do: "plant", i: GROVE, k: "apple" }).garden;
+  let t = T0;
+  for (let n = 0; n < 400; n += 1) { g = ok(g, { do: "water", at: "all" }, t).garden; t += 6 * HOUR; }
+  g = ok(g, { do: "water", at: "all" }, t).garden;
+  const all = ok(g, { do: "harvest" }, t);
+  let one = g, dust = 0, plants = 0;
+  for (const i of [...ids.keys(), GROVE]) { const r = ok(one, { do: "gather", i }, t); one = r.garden; dust += r.dust; plants += 1; }
+  assert.deepEqual(all.garden, one);
+  assert.deepEqual([all.dust, all.haul!.plants, all.haul!.fruit], [dust, plants, one.fruit]);
+  assert.equal(tend(all.garden, { do: "harvest" }, 0, t, DAY, 0), "nothing", "only the once");
+  assert.ok(all.garden.took.n <= dailyMost(g, t));
+  const dry = { ...g, beds: g.beds.map((b) => b && { ...b, wet: 0 }), trees: g.trees.map((b) => b && { ...b, wet: 0 }) };
+  assert.equal(tend(dry, { do: "harvest" }, 0, t, DAY, 0), "nothing");
+  assert.equal(parched(dry, t, DAY).length, 5);
+  assert.equal(ok(ok(dry, { do: "water", at: "all" }, t).garden, { do: "harvest" }, t).haul!.plants, 5);
+  assert.equal(tend(NO_GARDEN, { do: "harvest" }, 0, t, DAY, 0), "locked");
 });

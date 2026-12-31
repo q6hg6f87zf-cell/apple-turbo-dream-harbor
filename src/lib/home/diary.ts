@@ -59,6 +59,13 @@ export function didOf(a: Act, g: Gave, was: Bag, b: Bag): Did[] {
     case "splash": return one("splash", { u: a.who });
     case "garden": {
       if (g.moon) return one("moontree");
+      // Everything at once: he draws the fruit there was most of, or else one of what was out.
+      if (a.act.do === "harvest") {
+        const [k, n] = Object.entries(g.haul?.fruit ?? {}).sort((x, y) => y[1] - x[1])[0] ?? [];
+        if (k) return one("fruit", { k, n: num(n) || 1 });
+        const i = was.garden.beds.findIndex((b) => b && b.g >= (flower(b.k)?.hours ?? Infinity));
+        return i < 0 ? [] : one("bloom", { k: was.garden.beds[i]!.k, tree: false });
+      }
       if (a.act.do !== "gather" && a.act.do !== "cut") return [];
       const i = a.act.i;
       const k = (i >= GROVE ? was.garden.trees[i - GROVE] : was.garden.beds[i])?.k;

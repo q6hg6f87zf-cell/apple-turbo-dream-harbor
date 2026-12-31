@@ -195,6 +195,8 @@ export function lookAt(g: Garden, i: number, now: number, day: string): Look | n
   return { k: b.k, age, bloom, wet: wetAt(b, now), ready: bloom && wetAt(b, now) && b.got !== day, left: Math.max(0, (flower(b.k)!.hours - grownAt(b, now, fast)) / (fast ? 1.25 : 1)), s: b.s, dry: b.wet };
 }
 export const dryBeds = (g: Garden, now: number) => PLACES.filter((i) => { const b = bedAt(g, i); return b && !wetAt(b, now); });
+/** Flowers that would have something for them today if they weren't so dry. */
+export const parched = (g: Garden, now: number, day: string) => PLACES.filter((i) => { const l = lookAt(g, i, now, day); return l?.bloom && !l.wet && bedAt(g, i)!.got !== day; });
 /** Water on some of it, or all of it. Wet ground just stays wet longer. */
 export function water(g: Garden, at: number[] | "all", now: number): Garden {
   const hours = WET * (out(g, "bluebell", now) ? 2 : 1), more = out(g, "wisteria", now) ? SHADE : 0;
@@ -210,12 +212,16 @@ export type Tend =
   | { do: "plant"; i: number; k: string }
   | { do: "water"; at: number[] | "all" }
   | { do: "gather"; i: number }
+  /** Everything that's ready, both sides of the gate, in one go. */
+  | { do: "harvest" }
   | { do: "cut"; i: number }
   | { do: "dig"; i: number }
   | { do: "vase"; ks: string[] }
   /** Something out of the basket, for Georgie. */
   | { do: "eat"; k: string };
-export type Tended = { garden: Garden; dust: number; eggs?: number; xp?: number; seed?: string; bloom?: string; got?: number; /** What was picked, and how many. */ fruit?: string; picked?: number; /** Hours of going that Georgie got out of it. */ fed?: number } | "already" | "nothing" | "dust" | "locked";
+/** What one go at the whole garden came to. */
+export type Haul = { plants: number; dust: number; fruit: Record<string, number>; seeds: string[]; eggs: number; xp: number };
+export type Tended = { haul?: Haul; garden: Garden; dust: number; eggs?: number; xp?: number; seed?: string; bloom?: string; got?: number; /** What was picked, and how many. */ fruit?: string; picked?: number; /** Hours of going that Georgie got out of it. */ fed?: number } | "already" | "nothing" | "dust" | "locked";
 /** Does one thing in the garden. `dust` is how much that's cost (below 0) or given. `all` is somebody who's got one of everything. */
 export function tend(was: Garden, a: Tend, dust: number, now: number, day: string, roll: number, all = false): Tended {
   if (a.do === "plot") {
@@ -264,6 +270,23 @@ export function tend(was: Garden, a: Tend, dust: number, now: number, day: strin
       const eggs = (b.k === "orchid" && n % 7 === 0) || (b.k === "comet" && roll > 0.9) ? 1 : 0;
       const picked = f.fruit ? f.fruit.n ?? 1 : 0;
       return { garden: { ...putAt(g, a.i, { ...b, got: day, n }), took: { day, n: had + got }, seeds: seed ? add(g.seeds, seed, 1) : g.seeds, fruit: picked ? add(g.fruit, b.k, picked, MOST_FRUIT) : g.fruit }, dust: got, got, ...(picked ? { fruit: b.k, picked } : {}), ...(eggs ? { eggs } : {}), ...(b.k === "peony" ? { xp: SMELL } : {}), ...(seed ? { seed } : {}) };
+    }
+    case "harvest": {
+      // The very same thing as tapping each one, so it can't ever be worth more or less than that.
+      let next = g;
+      const haul: Haul = { plants: 0, dust: 0, fruit: {}, seeds: [], eggs: 0, xp: 0 };
+      for (const i of PLACES) {
+        const r = tend(next, { do: "gather", i }, dust, now, day, (roll + i * 0.61803399) % 1, all);
+        if (typeof r === "string") continue;
+        next = r.garden;
+        haul.plants += 1;
+        haul.dust += r.dust;
+        if (r.fruit) haul.fruit[r.fruit] = (haul.fruit[r.fruit] ?? 0) + (r.picked ?? 1);
+        if (r.seed) haul.seeds.push(r.seed);
+        haul.eggs += r.eggs ?? 0;
+        haul.xp += r.xp ?? 0;
+      }
+      return haul.plants ? { garden: next, dust: haul.dust, got: haul.dust, haul, ...(haul.eggs ? { eggs: haul.eggs } : {}), ...(haul.xp ? { xp: haul.xp } : {}) } : "nothing";
     }
     case "cut": {
       const b = bedAt(g, a.i);

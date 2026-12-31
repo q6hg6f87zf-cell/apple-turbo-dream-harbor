@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { dayOf, type Act, type Bag, type Gave } from "../lib/home/bag";
 import { glowOf } from "../lib/home/dust";
-import { dailyMost, dryBeds, flower, FLOWERS, FIRST_SEEDS, GIVES, givesFor, GROVE, GROWS, HOUR, isGrove, isTree, lookAt, MEALS, MOONRISE, MOST_SPOTS, NEAR, PLACES, PLOT, spotCost, SPOTS, TREE_DUST, TREE_SPOTS, TREES, VASE, type Kind, type Look as Bed, type Shown } from "../lib/home/garden";
+import { dailyMost, dryBeds, flower, FLOWERS, FIRST_SEEDS, GIVES, givesFor, GROVE, GROWS, HOUR, isGrove, isTree, lookAt, MEALS, MOONRISE, MOST_SPOTS, NEAR, parched, PLACES, PLOT, spotCost, SPOTS, TREE_DUST, TREE_SPOTS, TREES, VASE, type Haul, type Kind, type Look as Bed, type Shown } from "../lib/home/garden";
 import { hourNow, PRESETS } from "../lib/home/hours";
 import { LEGS } from "../lib/home/journey";
 import type { Folk, Mini } from "../lib/home/shape";
@@ -287,6 +287,40 @@ export function Garden({ mini, bag, owner, act, onBag, earn, pour, store }: Prop
     flash(bits.length ? bits.join(". ") : `That's all ${most} for today. It'll have more tomorrow.`);
     if (r.seed || r.eggs) { speak("wow"); stage.current?.act("flip"); } else { speak("happy"); stage.current?.act("hop"); }
   };
+  /** What the last go at everything came to, on show till they touch something or it's been read. */
+  const [haul, setHaul] = useState<Haul | null>(null);
+  useEffect(() => { if (!haul) return; const t = setTimeout(() => setHaul(null), 7000); return () => clearTimeout(t); }, [haul]);
+  const picking = useRef(false);
+  const gatherAll = async () => {
+    if (picking.current) return;
+    picking.current = true;
+    wake();
+    setOn(null);
+    setCan(false);
+    setHaul(null);
+    setBusy(true);
+    try {
+      // Dry ones have a drink first, or they'd give nothing.
+      if (parched(g, Date.now(), day).length) {
+        await new Promise<void>((next) => { const late = setTimeout(next, 3500); stage.current?.rain(() => { clearTimeout(late); sound("wind"); next(); }); watering(true); });
+        setTimeout(() => watering(false), 1600);
+        if (!(await act({ do: "garden", act: { do: "water", at: "all" } }))) return;
+        await new Promise((next) => setTimeout(next, 900));
+      }
+      const r = await act({ do: "garden", act: { do: "harvest" } });
+      if (!r?.haul) return;
+      // It comes off them one after another, nearest first, each with its own note. The other side of the gate's in the total.
+      const seen = PLACES.filter((i) => sideOf(i) === side && at(i)?.bloom);
+      const gap = Math.min(150, 1500 / Math.max(1, seen.length));
+      seen.forEach((i, n) => setTimeout(() => { stage.current?.burst(i); chime(n); }, n * gap));
+      await new Promise((next) => setTimeout(next, seen.length * gap + 650));
+      setHaul(r.haul);
+      sound("shimmer");
+      speak(r.haul.seeds.length || r.haul.eggs ? "wow" : "happy");
+      stage.current?.act(r.haul.seeds.length || r.haul.eggs ? "flip" : "dance");
+      if (r.moon) setTimeout(() => flash("There's a sapling by the water that wasn't there before. It's in your pocket."), 3200);
+    } finally { picking.current = false; setBusy(false); }
+  };
   const sow = async (i: number, k: string) => { const r = await tend({ do: "plant", i, k }); if (!r) return; setSowing(""); setOn(i); sound("dig"); setTimeout(() => { stage.current?.sow(i); chime(2); stage.current?.act("hop"); }, 60); };
   // Everything the can's gone over goes in one go, once they've stopped.
   const wetted = useRef(new Set<number>());
@@ -317,6 +351,8 @@ export function Garden({ mini, bag, owner, act, onBag, earn, pour, store }: Prop
   const l = on === null ? null : at(on);
   const k = l && flower(l.k);
   const thirsty = g.own ? dryBeds(g, now).length : 0;
+  const ripe = g.own ? PLACES.filter((i) => at(i)?.ready).length : 0;
+  const waiting = g.own ? parched(g, now, day).length : 0;
   const pocket = GROWS.filter((f) => g.seeds[f.id] || owner);
   const fits = pocket.filter((f) => isTree(f.id) === (on !== null && isGrove(on)));
   const most = dailyMost(g, now);
@@ -383,6 +419,17 @@ export function Garden({ mini, bag, owner, act, onBag, earn, pour, store }: Prop
         ) : (
           <>
             {friends.length > 0 && <p className="gby">{friends.length === 1 ? `@${friends[0]} watered your garden today.` : `${friends.length} friends watered your garden today.`}</p>}
+            {haul ? <button type="button" className="ghaul" aria-live="polite" onClick={() => setHaul(null)}>
+              <b>{haul.plants === 1 ? "Gathered from 1 plant" : `Gathered from ${haul.plants} plants`}</b>
+              <span>
+                <i style={{ animationDelay: "0ms" }}><img src="/icons/dust.webp" alt="Moon Dust" /><em translate="no">{haul.dust}</em></i>
+                {Object.entries(haul.fruit).map(([id, n], j) => <i key={id} style={{ animationDelay: `${(j + 1) * 70}ms` }}><img src={`/flowers/${id}-fruit.webp`} alt={flower(id)!.fruit!.name} /><em translate="no">{n}</em></i>)}
+                {[...new Set(haul.seeds)].map((id) => <i key={`s${id}`}><img src={`/flowers/${id}.webp`} alt={flower(id)!.name} /><em>{haul.seeds.filter((x) => x === id).length > 1 ? `${haul.seeds.filter((x) => x === id).length} seeds` : "1 seed"}</em></i>)}
+                {haul.eggs > 0 && <i><img src="/icons/egg.webp" alt="" /><em>{haul.eggs === 1 ? "1 egg" : `${haul.eggs} eggs`}</em></i>}
+              </span>
+              {haul.dust === 0 && <small>{`That's all ${most} Moon Dust for today`}</small>}
+            </button>
+              : ripe + waiting > 1 && <button type="button" className="gall" disabled={busy || !ready} onClick={() => void gatherAll()}><img src="/icons/dust.webp" alt="" /><span>{waiting ? "Water and gather everything" : "Gather everything"}</span><em translate="no">{ripe + waiting}</em></button>}
             <nav className="gdock" aria-label="Garden">
               <button type="button" onClick={() => { wake(); setCan(true); }}><i><Icon d="M5 10h10v9H5zM15 13l5-4.500M18.700 7.200l2.600 2.600M7 10V8a3 3 0 0 1 6 0v2" /></i><span>Water</span>{thirsty > 0 && <em translate="no">{thirsty}</em>}</button>
               <button type="button" onClick={() => setSheet("seeds")}><i><Icon d="M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 14c0-3 2.500-5 7-5 0 4-3 5-7 5z" /></i><span>Seeds</span></button>
