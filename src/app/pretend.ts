@@ -1,3 +1,4 @@
+import { letters } from "./pretend-letters";
 import { readSettings } from "../lib/home/settings";
 import type { Friends, Tie as FriendTie } from "../lib/home/friends";
 import type { Beat, Deed, Who } from "../lib/home/dash";
@@ -272,6 +273,7 @@ export const pretend = {
   stickers: () => state.stickers,
   media: (id: string) => state.files.get(id) ?? album().find(([k]) => k === id)?.[1] ?? "",
   keepMedia(b: Blob, name?: string) { const id = `${name ? "file" : b.type.startsWith("audio") ? "voice" : b.type.startsWith("video") ? "clip" : "pic"}${Date.now()}`; if (name) state.names.set(id, { name, bytes: b.size }); state.files.set(id, URL.createObjectURL(b)); if (!name && b.type.startsWith("image/") && b.size < 600_000) remember(id, b); return id; },
+  letters: undefined as unknown as ReturnType<typeof letters>,
   // ---- friends, all of them made up ----
   friends(): Friends {
     const m = pals(), who = (u: string) => { const d = someone(u); return { u, name: d.name, mini: d.mini, ink: d.ink }; };
@@ -296,7 +298,7 @@ export const pretend = {
     keepPals();
     return { ok: true };
   },
-  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [], draw: null, friends: pretend.friendNews(), gifts: pretend.gifts(false), door: state.met ? [] : (stage.page(stage.read()?.username ?? "")?.guests ?? []).slice(0, 1), help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
+  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [], draw: null, friends: pretend.friendNews(), letters: pretend.letters.unread(), gifts: pretend.gifts(false), door: state.met ? [] : (stage.page(stage.read()?.username ?? "")?.guests ?? []).slice(0, 1), help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
   calendar(): Happening[] {
     const day = (n: number, h = 12) => { const d = new Date(Date.now() + n * 864e5); d.setHours(h, 0, 0, 0); return d.toISOString(); };
     const who = (u: string, n: number): Happening => { const d = someone(u); return { id: `b:${u}`, kind: "birthday", title: d.name, about: "", link: "", at: day(n), going: 0, mine: false, u, mini: d.mini }; };
@@ -667,3 +669,9 @@ export const pretend = {
     return { ok: true, told: 0, live: state.live, ear: { on: false, state: "new", triedAt: null, host: "fancybannock_" }, faces: [], flagged: [], said: [], oops: [], alerts: 0, people: [], roles: roles() };
   },
 };
+/** Private messages, all of them made up too. */
+pretend.letters = letters({
+    settings: () => stage.read()?.settings, friends: () => pretend.friends().friends, blocked: () => pals().blocked, owner: () => Boolean(stage.read()?.owner), best: (g) => pretend.club().bag[g as "hop"] ?? 0,
+    give: (what, id) => { const k = stage.read(); if (!k) return "guest"; const b = pretend.club().bag, g = b.garden; const from = what === "seed" ? g.seeds : what === "fruit" ? g.fruit : g.cut; if (!from[id]) return "locked"; const { [id]: had, ...rest } = from; const next = had > 1 ? { ...rest, [id]: had - 1 } : rest; stage.write({ ...k, bag: { ...b, garden: { ...g, ...(what === "seed" ? { seeds: next } : what === "fruit" ? { fruit: next } : { cut: next }) } } }); return ""; },
+    water: async (u) => { const r = await stage.onPage({ do: "splash", who: u }); return r.ok ? "" : r.error ?? "x"; }, visit: async (u) => { const r = await stage.onPage({ do: "visit", who: u }); return r.ok ? "" : r.error ?? "x"; },
+});

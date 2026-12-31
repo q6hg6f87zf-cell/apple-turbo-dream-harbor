@@ -1,4 +1,5 @@
 import { shut } from "./friends.server";
+import { settleDares } from "./notes.server";
 import type { Sql } from "@/lib/db";
 import { byName, faceFor, setting, standingOf, type Account } from "./accounts.server";
 import { dayOf, GAME_TIME, play, readBag, statsOf, type Act, type Arcade, type Bag, type Facts, type Played } from "./bag";
@@ -72,6 +73,15 @@ export async function giveTo(sql: Sql, me: Account, username: string, k: string,
   await doIt(sql, me, { do: "given", k, from: "", back: true }, now);
   return theirs;
 }
+/** A seed or some fruit for a friend, by private message. Out of one pocket before it's in the other, and back again if it can't be. */
+export async function handOver(sql: Sql, me: Account, to: Account, what: "seed" | "fruit", k: string, now = Date.now()): Promise<Played | { ok: false; error: "busy" }> {
+  const mine = await doIt(sql, me, { do: "part", what, k }, now);
+  if (!mine.ok) return mine;
+  const theirs = await doIt(sql, to, { do: "gift", what, k }, now);
+  if (theirs.ok) return mine;
+  await doIt(sql, me, { do: "gift", what, k }, now);
+  return theirs;
+}
 export async function startGame(sql: Sql, a: Account, game: Arcade) {
   await sql.query("insert into squad_purse (account_id, game, game_at) values ($1, $2, now()) on conflict (account_id) do update set game = excluded.game, game_at = now()", [a.id, game]);
 }
@@ -85,7 +95,7 @@ export async function endGame(sql: Sql, a: Account, game: Arcade, score: number)
   const ms = Number(took[0]?.ms ?? 0);
   if (!took[0] || ms < GAME_TIME[game](score) || ms > 3 * 3600_000) return { ok: false, error: "too quick" };
   const r = await doIt(sql, a, { do: "game", game, score });
-  if (r.ok && score > 0) await keepScore(sql, a.id, game, score);
+  if (r.ok && score > 0) { await keepScore(sql, a.id, game, score); await settleDares(sql, a.id, game, score); }
   return r;
 }
 /** `EVER` is the best there's been. Everything else is one day. */

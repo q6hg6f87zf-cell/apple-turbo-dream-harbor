@@ -4,7 +4,7 @@ import { kinOf, LEARN, KIN, NO_SKILLS, readKin, readSkills, spare, TOP_KIN, TOP_
 import { CHARMS, COST, gearLevel, legDone, legOf, legPrize, legsDone, mayBuild, openTo, partsIn, readFinds, readGear, ROAD, STORY, suited, told, TOP_GEAR, TREAT, TREAT_TAKES, type Find } from "./journey";
 import { BRIGHT, glowOf, GRAIN, jarOpen, JAR, NO_FUEL, readFuel, roomFor, SPECK, SPECKS, SPRING, topUp, type Fuel } from "./dust";
 import { owed, tally } from "./goals";
-import { addSeed, BERRY, calling, covers, DAISY, FOXED, give, given, HANAMI, IRIS, LAVENDER, LEMONADE, LILY, NO_GARDEN, ORANGES, out, rained, readGarden, seedFrom, settle as grow, splash, SPLASH_DUST, sunny, tend, WHITTLE, type Bed, type Garden, type Haul, type Tend } from "./garden";
+import { addSeed, BERRY, calling, covers, DAISY, FOXED, give, given, HANAMI, IRIS, LAVENDER, LEMONADE, LILY, NO_GARDEN, ORANGES, out, rained, readGarden, seedFrom, settle as grow, splash, SPLASH_DUST, sunny, tend, WHITTLE, type Bed, type Garden, type Haul, type Tend, handed, partWith } from "./garden";
 import { around, isHabit, mark, NO_HABITS, NO_TALLY, readHabits, type HabitId, type Habits, type Tally } from "./habits";
 import { NO_PICK, priceOf, readPicked, type Picked } from "./shop";
 import { homeDay } from "./zone";
@@ -141,6 +141,8 @@ export type Act =
   | { do: "splash"; who: string }
   | { do: "rained"; by: string }
   | { do: "give"; k: string }
+  /** A seed or a piece of fruit out of your pocket, and into a friend's. Only the server ever does these. */
+  | { do: "part" | "gift"; what: "seed" | "fruit"; k: string }
   | { do: "given"; k: string; from: string; /** It's the same flower, coming back. */ back?: boolean }
   /** They've turned up, at whatever time it is where they are. `tally` is filled in by the server: what they've been up to. */
   | { do: "around"; hour: number; tally?: Tally }
@@ -431,6 +433,11 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
     case "give": {
       const r = give(b.garden, a.k, day, now);
       return typeof r === "string" ? no(r) : yes({ garden: r.garden, dust: b.dust + r.dust }, { bloom: a.k, ...(r.dust ? { dust: r.dust } : {}) });
+    }
+    case "part":
+    case "gift": {
+      const g = a.do === "part" ? partWith(b.garden, a.what, a.k) : handed(b.garden, a.what, a.k);
+      return typeof g === "string" ? no(g) : yes({ garden: g }, {});
     }
     case "given": {
       if (a.back) return yes({ garden: { ...b.garden, cut: { ...b.garden.cut, [a.k]: (b.garden.cut[a.k] ?? 0) + 1 } } }, {});

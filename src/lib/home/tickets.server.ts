@@ -60,6 +60,6 @@ export async function answer(sql: Sql, id: string, text: string, state: State, s
 }
 /** How many are waiting on somebody, for the dots on the icons. */
 export async function helpDots(sql: Sql, me: Account): Promise<{ mine: number; desk: number }> {
-  const r = (await sql.query<{ mine: unknown; desk: unknown }>("select (select count(*) from squad_ticket where account_id = $1 and mine_new) as mine, (select count(*) from squad_ticket where $2 and desk_new and state <> 'done') as desk", [me.id, me.owner]))[0];
+  const r = (await sql.query<{ mine: unknown; desk: unknown }>("select (select count(*) from squad_ticket where account_id = $1 and mine_new) as mine, (select count(*) from squad_ticket where $2 and desk_new and state <> 'done') + (select count(*) from squad_letter_report where $2 and done_at is null) as desk", [me.id, me.owner]))[0];
   return { mine: Number(r.mine), desk: Number(r.desk) };
 }

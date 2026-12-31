@@ -353,6 +353,17 @@ export function given(g: Garden, k: string, from: string, day: string): { garden
   const dust = k === "rose" && g.rosed !== day ? ROSE_DUST : 0;
   return { garden: { ...addCut(g, k, 1), post: [...g.post, { from, k, day }].slice(-MOST_POST), ...(dust ? { rosed: day } : {}) }, dust };
 }
+/** What can go to a friend in a message. The moon tree's own seed can't: it only ever turns up for somebody who's grown the rest. */
+export const mayGive = (what: "seed" | "fruit", k: string) => Boolean(flower(k)) && (what === "seed" ? k !== "moon" : Boolean(flower(k)!.fruit));
+export function partWith(g: Garden, what: "seed" | "fruit", k: string): Garden | "locked" {
+  if (!mayGive(what, k) || !(what === "seed" ? g.seeds : g.fruit)[k]) return "locked";
+  return what === "seed" ? { ...g, seeds: add(g.seeds, k, -1) } : { ...g, fruit: add(g.fruit, k, -1, MOST_FRUIT) };
+}
+export function handed(g: Garden, what: "seed" | "fruit", k: string): Garden | "locked" | "nothing" {
+  if (!mayGive(what, k)) return "locked";
+  if (what === "fruit" && (g.fruit[k] ?? 0) >= MOST_FRUIT) return "nothing";
+  return what === "seed" ? { ...g, seeds: add(g.seeds, k, 1) } : { ...g, fruit: add(g.fruit, k, 1, MOST_FRUIT) };
+}
 /** What a visitor sees. No counts, no dust, nothing that's anybody's business. */
 export type Shown = { beds: (Look | null)[]; trees: (Look | null)[]; vase: string[]; dry: number };
 export function shown(g: Garden, now: number, day: string): Shown | null {

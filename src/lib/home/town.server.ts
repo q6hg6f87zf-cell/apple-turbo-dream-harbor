@@ -1,4 +1,5 @@
 import type { FriendNews } from "./friends";
+import { unread } from "./notes.server";
 import { friendNews } from "./friends.server";
 import type { Bonus } from "./bonus";
 import { unopened } from "./bonus.server";
@@ -19,7 +20,7 @@ import { homeZone } from "./zone";
 
 /** What's on, what's coming, and Tyrone's shouts at the campfire. */
 export type Happening = { id: string; kind: "event" | "birthday"; title: string; about: string; link: string; at: string; going: number; mine: boolean; u?: string; mini?: Mini; face?: string };
-export type Now = { v: string; /** Who wants to be friends, and who's just said yes. */ friends: FriendNews; said: number; last: { name: string; body: string } | null; rooms: RoomRow[]; next: Happening[]; knocks: string[]; /** Georgies who came over today that they haven't seen yet. */ door: Pick<Caller, "u" | "name" | "mini">[]; /** A draw that's about to start or going on right now. */ draw: { id: string; title: string; host: string; starts: string | null; official: boolean } | null; /** Tickets with something new in them. */ help: { mine: number; desk: number }; /** Dust from Brent they haven't opened yet, oldest first. */ gifts: Bonus[] };
+export type Now = { v: string; /** Who wants to be friends, and who's just said yes. */ friends: FriendNews; /** Private messages they haven't read. */ letters: number; said: number; last: { name: string; body: string } | null; rooms: RoomRow[]; next: Happening[]; knocks: string[]; /** Georgies who came over today that they haven't seen yet. */ door: Pick<Caller, "u" | "name" | "mini">[]; /** A draw that's about to start or going on right now. */ draw: { id: string; title: string; host: string; starts: string | null; official: boolean } | null; /** Tickets with something new in them. */ help: { mine: number; desk: number }; /** Dust from Brent they haven't opened yet, oldest first. */ gifts: Bonus[] };
 const CLUB = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000];
 const LIVES = [10, 25, 50, 100, 250, 500];
 const STREAK = [7, 30, 100, 365];
@@ -83,9 +84,9 @@ export async function cry(sql: Sql, now = Date.now()) {
   return told;
 }
 export async function readNow(sql: Sql, me: Account, said: number): Promise<Now> {
-  const [friends, gifts, door, rooms, next, knocks, help, draw, last] = await Promise.all([friendNews(sql, me), unopened(sql, me), atTheDoor(sql, me, dayOf(Date.now())), roomsOn(sql, me), happenings(sql, me, 30), roomKnocks(sql), helpDots(sql, me), onNow(sql, me),
+  const [letters, friends, gifts, door, rooms, next, knocks, help, draw, last] = await Promise.all([unread(sql, me), friendNews(sql, me), unopened(sql, me), atTheDoor(sql, me, dayOf(Date.now())), roomsOn(sql, me), happenings(sql, me, 30), roomKnocks(sql), helpDots(sql, me), onNow(sql, me),
     sql.query<{ name: string | null; body: string; what: string }>("select a.profile ->> 'callName' as name, left(s.body, 120) as body, case when s.poll_id is not null then 'poll' when s.media_id is not null then 'photo' when s.sticker_id is not null then 'sticker' when s.gif is not null then 'gif' else '' end as what from squad_say s left join squad_account a on a.id = s.account_id where not s.gone and not s.thinking and (a.id is null or not a.banned) order by s.id desc limit 1")]);
-  return { v: (process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 12), said, last: last[0] ? { name: last[0].name ?? "Tyrone", body: last[0].body || ({ poll: "Started a poll", photo: "Sent a photo", sticker: "Sent a sticker", gif: "Sent a GIF" }[last[0].what] ?? "") } : null, rooms, next: next.slice(0, 6), knocks, draw, help, gifts, door, friends };
+  return { v: (process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 12), said, last: last[0] ? { name: last[0].name ?? "Tyrone", body: last[0].body || ({ poll: "Started a poll", photo: "Sent a photo", sticker: "Sent a sticker", gif: "Sent a GIF" }[last[0].what] ?? "") } : null, rooms, next: next.slice(0, 6), knocks, draw, help, gifts, door, friends, letters };
 }
 export async function saveEvent(sql: Sql, raw: Record<string, unknown>) {
   const title = tidy(raw.title, 80);

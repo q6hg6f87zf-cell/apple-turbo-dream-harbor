@@ -99,6 +99,7 @@ const TOGETHER = `(select x.day from (
     union select r.day from squad_romp r where (r.guest_id = $1 and r.host_id = a.id) or (r.guest_id = a.id and r.host_id = $1)
     union select h.on_day from squad_five h where (h.from_id = $1 and h.to_id = a.id) or (h.from_id = a.id and h.to_id = $1)
     union select (n.created_at at time zone $2)::date from squad_note n where (n.from_id = $1 and n.to_id = a.id) or (n.from_id = a.id and n.to_id = $1)
+    union select (l.at at time zone $2)::date from squad_letter l where l.extra is not null and ((l.from_id = $1 and l.to_id = a.id) or (l.from_id = a.id and l.to_id = $1))
     union select d.day from squad_dash d where d.how <> 'missed' and ((d.from_id = $1 and d.host_id = a.id) or (d.from_id = a.id and d.host_id = $1))) x)`;
 export async function readFriends(sql: Sql, me: Account, today: string): Promise<Friends> {
   const [rows, others, barred] = await Promise.all([

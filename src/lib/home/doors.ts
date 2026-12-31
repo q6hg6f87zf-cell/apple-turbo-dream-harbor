@@ -17,6 +17,7 @@ export const DOORS: Door[] = [
   d("stories", "stories story historias histoires", "Films and episodes from the squad"),
   d("calendar", "calendar events calendario calendrier", "What's coming up"),
   d("folks", "folks people members gente gens", "Everybody in the squad"),
+  d("letters", "messages message dm dms inbox mensajes mensaje messagerie", "Private messages with your friends"),
   d("world", "world map mundo monde", "Where we all are"),
   d("rings", "rings ring anillos anneaux", "Rings to go round your picture"),
   d("cards", "cards card cartas cartes", "Your squad card, and how to do it up"),

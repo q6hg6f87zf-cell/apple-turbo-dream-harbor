@@ -129,7 +129,7 @@ export function Games({ p, set }: { p: Profile; set(c: Partial<Profile>): void }
 }
 
 export const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1));
-const monthName = (i: number) => MONTHS[i].toLocaleDateString(document.documentElement.lang || "en", { month: "long" });
+export const monthName = (i: number) => MONTHS[i].toLocaleDateString(document.documentElement.lang || "en", { month: "long" });
 /** A month and a day. That's all a birthday needs. */
 export function BirthDay({ birth, set }: { birth: Birth; set(b: Birth): void }) {
   const days = birth.month ? new Date(2000, birth.month, 0).getDate() : 31;

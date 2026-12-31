@@ -6,6 +6,7 @@ import { Face, Fold, Icon, MiniPic, plate } from "./bits";
 import { tr } from "./lang";
 import { calm, Drawer } from "./Marks";
 import { buzz, note } from "./sound";
+import { writeTo } from "./writeto";
 
 export const LAMP = "M9 7.500h6M8 7.500l1.500-3h5l1.500 3M7 20.500h10M8.500 7.500C6.500 10 6.500 14.500 8.500 17.500h7c2-3 2-7.500 0-10M8.500 17.500L7 20.500M15.500 17.500l1.500 3M12 15c1.400-1 1.700-2.500 0-4.500-1.700 2-1.400 3.500 0 4.500z";
 type Say = (line: string) => void;
@@ -121,6 +122,7 @@ export function FriendSheet({ f, say, go, close, changed }: { f: Friend; say: Sa
       <p className="fine">{f.today || did.length ? "Today's counted. Anything else is just for fun." : "Do one thing together and today counts."}</p>
       <div className="lmacts">
         <button onClick={() => { close(); go(`@${f.u}`); }}><MiniPic mini={f.mini} px={176} /><span>Their page</span></button>
+        <button onClick={() => { close(); writeTo(f.u, go); }}><img src="/icons/letters.webp" alt="" /><span>Message</span></button>
         <button disabled={f.over === "there" || did.includes("visit")} onClick={() => void act("visit", "He's on his way over.", { already: "Your Georgie's already out for the day.", nobody: "He couldn't get there. Try again in a moment." })}><img src="/icons/play.webp" alt="" /><span>Send Georgie</span></button>
         <button disabled={did.includes("splash")} onClick={() => void act("splash", "Watered. Their garden will thank you.", { locked: "They haven't started a garden yet.", already: "You've watered this one today. It'll keep till tomorrow.", nothing: "That's enough watering for one day, partner. Your arm'll drop off." })}><img src="/icons/garden.webp" alt="" /><span>Water garden</span></button>
         <button disabled={did.includes("five")} onClick={() => void act("five", "High five given.", {})}><img src="/marks/wink.webp" alt="" /><span>High five</span></button>
@@ -153,6 +155,7 @@ export function TieBar({ u, name, tie, mine, owner, say, go, changed }: { u: str
       {tie === "asked" && <><p><Icon d={LAMP} /><span>{`Waiting for ${name} to say yes`}</span></p><button className="lmtiny" disabled={busy} onClick={() => void run({ do: "pull" }, "")}>Take it back</button></>}
       {tie === "asking" && <><p><Icon d={LAMP} /><span>{`${name} wants to be friends`}</span></p><button className="b pri" disabled={busy || !who} onClick={async () => { const w = who!; setBusy(true); const r = await onFriends({ do: "yes", who: u }); setBusy(false); if (!r.ok) return setBad(why(r.error)); setGlow(w); }}>Light the lantern</button><button className="lmtiny" disabled={busy} onClick={() => void run({ do: "no" }, "")}>Not now</button>{small}</>}
       {tie === "friends" && <button className="lmgot" disabled={!f} onClick={() => setOpen(true)}>{f ? <Lantern m={f} days={f.days} on={f.on} /> : <span className="lamp" />}<span><b>Friends</b><small>{f ? daysOf(f.days) : "One moment"}</small></span><Icon d="M9 5l7 7-7 7" /></button>}
+      {tie === "friends" && <button className="ltshort" aria-label={`Message ${name}`} onClick={() => writeTo(u, go)}><img src="/icons/letters.webp" alt="" /></button>}
       {tie === "closed" && <><p className="soft">{`${name} isn't taking friend requests right now.`}</p>{small}</>}
       {tie === "blocked" && <><p>{`You've blocked ${name}.`}</p><button className="b sec" disabled={busy} onClick={() => void run({ do: "unblock" }, `${name}'s unblocked.`)}>Unblock</button></>}
       {bad && <p className="trouble" role="alert">{bad}</p>}

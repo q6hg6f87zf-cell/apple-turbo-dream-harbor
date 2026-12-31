@@ -18,6 +18,8 @@ import type { Gif, Pickable } from "../lib/home/gifs";
 import type { Ticket } from "../lib/home/tickets";
 import { countryName } from "../lib/home/places";
 import { DRESSED, sample, MADE_UP, madeUpTie, quirksOf } from "./made-up";
+import type { Box, Thread as Post } from "../lib/home/notes";
+import type { Told } from "../lib/home/notes.server";
 import type { Friends, Tie as FriendTie } from "../lib/home/friends";
 import { type KeptPocket, pretend, rolesOf, STANDING } from "./pretend";
 import { dayOf, readBag, type Act, type Arcade, type Bag, type Facts, type Gave } from "../lib/home/bag";
@@ -98,6 +100,13 @@ export const onPage = (body: object) => (practice ? stage.onPage(body as Record<
 /** Their friends, everybody waiting on an answer, and who they've blocked. Null if it couldn't be fetched. */
 export const getFriends = async (): Promise<Friends | null> => { if (practice) return pretend.friends(); const r = await call("friends"); return r.ok ? (r as unknown as Friends) : null; };
 export const onFriends = async (b: { do: "ask" | "yes" | "no" | "pull" | "end" | "block" | "unblock" | "told" | string; who?: string }): Promise<Reply & { tie?: FriendTie }> => (practice ? pretend.onFriends(b) : ((await call("friends", b)) as Reply & { tie?: FriendTie }));
+/** Private messages: everybody they can write to, one conversation, and anything done in one. */
+export const getBox = async (): Promise<Box | null> => { if (practice) return pretend.letters.box(); const r = await call("letters"); return r.ok ? (r as unknown as Box) : null; };
+export const getLetters = async (u: string, o: { after?: number; before?: number; writing?: boolean } = {}): Promise<Post | null> => { if (practice) return pretend.letters.thread(u, o); const r = await call(`letters?with=${encodeURIComponent(u)}${o.after === undefined ? "" : `&after=${o.after}`}${o.before === undefined ? "" : `&before=${o.before}`}${o.writing ? "&w=1" : ""}`); return r.ok ? (r as unknown as Post) : null; };
+export const onLetters = async (b: Record<string, unknown>): Promise<Reply> => (practice ? pretend.letters.on(b) : call("letters", b));
+export const getLetterDesk = async (): Promise<{ told: Told[]; young: { u: string; name: string; at: string }[] } | null> => { if (practice) return pretend.letters.desk(); const r = await call("letters?desk"); return r.ok ? (r as unknown as { told: Told[]; young: { u: string; name: string; at: string }[] }) : null; };
+/** Something from Brent's desk that isn't on it. */
+export const change2 = async (b: Record<string, unknown>): Promise<Reply> => (practice ? { ok: true } : call("desk", b));
 /** Where to find somebody's picture. In practice there's only yours, and it's kept right here. */
 export const faceOf = (username: string, face?: string) => (!face ? "" : face.startsWith("data:") ? face : `/api/home/face?who=${encodeURIComponent(username)}&v=${face}`);
 /** A TikTok picture we kept a copy of. What comes with a name is "who.which", and the address changes with the picture. */

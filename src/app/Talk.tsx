@@ -16,7 +16,7 @@ import { buzz } from "./sound";
 /** One message at the campfire, and what fingers do to it. */
 const NAMED = /((?:^|[^\p{L}\p{N}@])@?tyrone(?:bot)?(?![\p{L}\p{N}]))|(@[a-z0-9_]{3,20})|((?:https?:\/\/)?(?:[\w-]+\.)*(?:tiktok\.com|youtube\.com|youtu\.be|spotify\.com|thehollowrealm\.com)[^\s]*)/giu;
 /** Their words, with names you can tap and links that work. Everything else is left exactly as typed. */
-function Text({ body, go, art, names, me }: { body: string; go(p: string): void; art: Art; /** What people we can see are called, by username. */ names: Map<string, string>; me: string }) {
+export function Text({ body, go, art, names, me }: { body: string; go(p: string): void; art: Art; /** What people we can see are called, by username. */ names: Map<string, string>; me: string }) {
   if (lone(body)) return <p translate="no" className="cfbig">{body}</p>;
   const out: ReactNode[] = [];
   let at = 0;

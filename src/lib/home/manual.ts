@@ -1,3 +1,4 @@
+import { GIFTS_A_DAY, KEPT_DAYS } from "./notes";
 import { ASKS_A_DAY, LAMPS } from "./friends";
 import { DASH_DUST, MOST_HOPS, MOST_STAY, PAID_A_DAY, RACE_MOST, share, STAY } from "./dash";
 import { glowOf, hoursLeft, spiritOf } from "./dust";
@@ -301,9 +302,18 @@ export const MANUAL: Entry[] = [
     "Tap a lantern to see their page, send Georgie over, water their garden or give a high five. Stop being friends is in there too, and they aren't told.",
     "Block is on somebody's page, on their message at the campfire, and behind a friend's lantern. It works both ways: no requests, visits, notes, gifts or alerts, and what they say at the campfire is folded away for whoever blocked them. They're never told. Brent can't be blocked. Undo it under Folks, in People you've blocked.",
     "Settings has a switch for whether people can ask you, and one for whether friends can see when you're on.",
-    "There are no private messages yet.",
     "Tap somebody to visit their page and their playground.",
     "Search by name at the top."),
+  e("letters", "Messages", "Private messages between friends. Only for people 18 and up, and only friends can write to each other.",
+    "The first time, it asks for a full date of birth. It's checked once and thrown away, and the site only keeps whether they passed. It has to match the birthday they gave when they joined. Both people have to have done it. Somebody who doesn't pass is kept out, and only Brent can let them try again.",
+    "You can't read anybody's private messages, ever, and you can't send one for somebody. If they want help writing one, they can ask you in your own chat and copy it over.",
+    `The plus has the game buttons: water their garden, send Georgie over, give a cut flower, some fruit or a seed (up to ${GIFTS_A_DAY} gifts a day), or dare them to beat your best in Moon Hop, Moon Run or Star Trail within a week. Moon Dust, critters and eggs can't be given.`,
+    "Hold a message to react, copy it, take back your own, or report one of theirs. Two quick taps puts your first reaction on it. Links to TikTok, YouTube, Spotify and this site work, and other links don't go through. There are no photos or voice messages in there.",
+    `Report sends Brent only the messages they tick, and the other person isn't told. "I think they're under 18" goes to the top of his desk. A message that's been taken back can still be reported for ${KEPT_DAYS} days.`,
+    "Tap their name at the top for mute, clear, report and block. Clearing empties your side only. If two people stop being friends or one blocks the other, the conversation stays readable but nothing more can be sent.",
+    "They aren't end-to-end encrypted. They're kept in the site's database and its nightly locked copy. Nobody in the squad can see them, and Brent has no page that shows them unless one's reported. Say so plainly if anybody asks.",
+    "Settings can switch messages off altogether, and turn off showing when you've read one. Turning that off hides everybody else's from you too.",
+    "If anybody says they're under 18, or that somebody they're talking to is, tell them to stop and report it to Brent. If somebody's in danger, their local emergency number comes first."),
   e("cards", "Cards", "Your Squad card. Turn it, dress it up, and share it.",
     "Change the frame, the scene, the shine and the title. What you see is yours. More in the Store has the rest.",
     "Drag the card to tilt it. Tap to see the back.",

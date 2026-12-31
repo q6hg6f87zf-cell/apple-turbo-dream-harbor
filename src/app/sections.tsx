@@ -1,3 +1,4 @@
+import { LetterDesk } from "./LetterDesk";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { countryName, REGIONS } from "../lib/home/places";
 import { canWear, type Ring } from "../lib/home/rings";
@@ -250,6 +251,7 @@ function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
       {d.faces.length > 0 && <><h3>Reported pictures</h3><div className="mem">{d.faces.map((f) => <div key={f.username}><Face u={f.username} face={f.stamp} /><span>@{f.username}</span><button onClick={() => void act({ face: f.username }, "Took it down, boss.")}>Take down</button></div>)}</div></>}
       {d.said.length > 0 && <><h3>Reported at the campfire</h3><div className="mem">{d.said.map((n) => <div key={n.id}><span>{n.body}<br /><small>@{n.from}</small></span><button onClick={() => void act({ hush: n.id }, "Off the record, boss.")}>Take down</button></div>)}</div></>}
       {d.flagged.length > 0 && <><h3>Reported notes</h3><div className="mem">{d.flagged.map((n) => <div key={n.id}><span>{n.body}<br /><small>@{n.from} on @{n.to}'s page</small></span><button onClick={() => void act({ drop: n.id }, "Tore it down, boss.")}>Take down</button></div>)}</div></>}
+      <LetterDesk say={(l) => say(l, "nod")} />
       <h3>Who's joined ({num(d.people.length)})</h3>
       <div className="mem">
         {d.people.map((p) => (

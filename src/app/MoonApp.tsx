@@ -40,6 +40,7 @@ import { useNow } from "./now";
 import { chirp, PARTIES, Party } from "./Party";
 import { listenForHim } from "./chirps";
 import { Playground } from "./Playground";
+import { Letters } from "./Letters";
 import { Folks, PorchPage } from "./Porch";
 import { Rings } from "./Rings";
 import { AboutTyrone, You } from "./sections";
@@ -396,6 +397,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       case "help": return <Help from={stuckIn} dots={answers} say={say} go={go} seen={() => setRead((n) => n + 1)} />;
       case "stories": return <Stories owner={home.owner} say={say} />;
       case "rings": return <Rings owner={home.owner} face={home.face} look={look} say={say} refresh={refresh} />;
+      case "letters": return <Letters mini={look.mini} me={home.username} bubble={look.bubble} bag={purse?.bag} six={home.settings.six} still={still} art={art} off={!home.settings.pms} say={say} go={(p) => (p in APPS ? launch(p as App) : go(p))} refill={() => void load()} turnOn={() => void change({ settings: { pms: true } }).then((r) => { if (r.ok) void refresh(); })} blocked={() => void refresh()} />;
       case "folks": return <Page><Folks go={go} me={home.username} mini={look.mini} news={town?.friends.lit ?? NOBODY} say={say} refresh={() => void refresh()} /></Page>;
       default:
     }
@@ -408,7 +410,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p === "arcade") return <Arcade purse={openPurse} mini={look.mini} onBag={bag} go={go} />;
     return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} onSaved={refresh} say={say} still={still} pour={() => setPouring(true)} diary={() => setBook(true)} penned={penned} fits={home.settings.fits} home={() => go("home")} back={depth() > 1 ? () => history.back() : undefined} help={() => setAsk(spotIn("mini"))} />;
   };
-  const badge = (a: App): string => (a === "garden" ? (left?.garden ? "new" : "") : a === "play" ? (town?.door?.length && !met ? String(town.door.length) : left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "board" && left?.goals ? String(left.goals) : a === "fire" && Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : a === "mini" && (left?.home || penned) ? "new" : a === "folks" && town && town.friends.asks + town.friends.lit.length ? String(town.friends.asks + town.friends.lit.length) : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
+  const badge = (a: App): string => (a === "garden" ? (left?.garden ? "new" : "") : a === "play" ? (town?.door?.length && !met ? String(town.door.length) : left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left?.live ? String(left.live) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs ? 1 : 0) || "") : a === "board" && left?.goals ? String(left.goals) : a === "fire" && Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : a === "mini" && (left?.home || penned) ? "new" : a === "folks" && town && town.friends.asks + town.friends.lit.length ? String(town.friends.asks + town.friends.lit.length) : a === "letters" && town?.letters ? (town.letters > 99 ? "99+" : String(town.letters)) : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
   const yard = useYard(Boolean(openPurse && home.settings.roam), home.owner);
   const opened = place !== "home";
   // What Georgie would point at, if he's loose out there.

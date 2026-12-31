@@ -55,6 +55,8 @@ export function Settings({ go, onWallpaper, home, widgets, setWidgets, resetHome
       <h3>What others see</h3>
       <Lever on={home.settings.asks} flip={(asks) => void set({ asks }, asks ? "Folks can ask, partner." : "Nobody can ask, partner. You still can.")}>People can ask to be friends</Lever>
       <Lever on={home.settings.glow} flip={(glow) => void set({ glow }, glow ? "They'll see your lantern, partner." : "Your lantern's turned down, partner.")}>Friends can see when I'm on</Lever>
+      <Lever on={home.settings.pms} flip={(pms) => void set({ pms }, pms ? "The mail's running, partner." : "No more mail, partner.")}>Friends can message me</Lever>
+      {home.settings.pms && <Lever on={home.settings.receipts} flip={(receipts) => void set({ receipts }, receipts ? "They'll know when you've read it, partner." : "Nobody will know, and you won't either.")}>Friends can see when I've read a message</Lever>}
       <Lever on={!home.hidden} flip={(on) => void save({ hidden: !on }, on ? pick("show", MOON.show) : pick("hide", MOON.hide))}>My name on the boards and in LIVE receipts</Lever>
       {home.hidden && <p className="fine">You keep your place, but others see “A quiet star”.</p>}
       <Lever on={p.map === "on"} flip={(on) => void save({ profile: { map: on ? "on" : "off" } }, on ? pick("light", MOON.light) : "Lights out, partner. You're off the map.")}>My light on the world map</Lever>

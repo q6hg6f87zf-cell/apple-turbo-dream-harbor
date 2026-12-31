@@ -25,6 +25,7 @@ import { Route as ApiHomeDeskRouteImport } from './routes/api/home/desk'
 import { Route as ApiHomeDoorRouteImport } from './routes/api/home/door'
 import { Route as ApiHomeMeRouteImport } from './routes/api/home/me'
 import { Route as ApiHomeFriendsRouteImport } from './routes/api/home/friends'
+import { Route as ApiHomeLettersRouteImport } from './routes/api/home/letters'
 import { Route as ApiHomePageRouteImport } from './routes/api/home/page'
 import { Route as ApiHomeTalkRouteImport } from './routes/api/home/talk'
 import { Route as ApiHomeBackupRouteImport } from './routes/api/home/backup'
@@ -133,6 +134,11 @@ const ApiHomeMeRoute = ApiHomeMeRouteImport.update({
 const ApiHomeFriendsRoute = ApiHomeFriendsRouteImport.update({
   id: '/api/home/friends',
   path: '/api/home/friends',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeLettersRoute = ApiHomeLettersRouteImport.update({
+  id: '/api/home/letters',
+  path: '/api/home/letters',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHomePageRoute = ApiHomePageRouteImport.update({
@@ -298,6 +304,7 @@ export interface FileRoutesByFullPath {
   '/api/home/door': typeof ApiHomeDoorRoute
   '/api/home/me': typeof ApiHomeMeRoute
   '/api/home/friends': typeof ApiHomeFriendsRoute
+  '/api/home/letters': typeof ApiHomeLettersRoute
   '/api/home/page': typeof ApiHomePageRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
   '/api/home/backup': typeof ApiHomeBackupRoute
@@ -345,6 +352,7 @@ export interface FileRoutesByTo {
   '/api/home/door': typeof ApiHomeDoorRoute
   '/api/home/me': typeof ApiHomeMeRoute
   '/api/home/friends': typeof ApiHomeFriendsRoute
+  '/api/home/letters': typeof ApiHomeLettersRoute
   '/api/home/page': typeof ApiHomePageRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
   '/api/home/backup': typeof ApiHomeBackupRoute
@@ -393,6 +401,7 @@ export interface FileRoutesById {
   '/api/home/door': typeof ApiHomeDoorRoute
   '/api/home/me': typeof ApiHomeMeRoute
   '/api/home/friends': typeof ApiHomeFriendsRoute
+  '/api/home/letters': typeof ApiHomeLettersRoute
   '/api/home/page': typeof ApiHomePageRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
   '/api/home/backup': typeof ApiHomeBackupRoute
@@ -442,6 +451,7 @@ export interface FileRouteTypes {
     | '/api/home/door'
     | '/api/home/me'
     | '/api/home/friends'
+    | '/api/home/letters'
     | '/api/home/page'
     | '/api/home/talk'
     | '/api/home/backup'
@@ -489,6 +499,7 @@ export interface FileRouteTypes {
     | '/api/home/door'
     | '/api/home/me'
     | '/api/home/friends'
+    | '/api/home/letters'
     | '/api/home/page'
     | '/api/home/talk'
     | '/api/home/backup'
@@ -536,6 +547,7 @@ export interface FileRouteTypes {
     | '/api/home/door'
     | '/api/home/me'
     | '/api/home/friends'
+    | '/api/home/letters'
     | '/api/home/page'
     | '/api/home/talk'
     | '/api/home/backup'
@@ -584,6 +596,7 @@ export interface RootRouteChildren {
   ApiHomeDoorRoute: typeof ApiHomeDoorRoute
   ApiHomeMeRoute: typeof ApiHomeMeRoute
   ApiHomeFriendsRoute: typeof ApiHomeFriendsRoute
+  ApiHomeLettersRoute: typeof ApiHomeLettersRoute
   ApiHomePageRoute: typeof ApiHomePageRoute
   ApiHomeTalkRoute: typeof ApiHomeTalkRoute
   ApiHomeBackupRoute: typeof ApiHomeBackupRoute
@@ -727,6 +740,13 @@ declare module '@tanstack/react-router' {
       path: '/api/home/friends'
       fullPath: '/api/home/friends'
       preLoaderRoute: typeof ApiHomeFriendsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/letters': {
+      id: '/api/home/letters'
+      path: '/api/home/letters'
+      fullPath: '/api/home/letters'
+      preLoaderRoute: typeof ApiHomeLettersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/home/page': {
@@ -952,6 +972,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHomeDoorRoute: ApiHomeDoorRoute,
   ApiHomeMeRoute: ApiHomeMeRoute,
   ApiHomeFriendsRoute: ApiHomeFriendsRoute,
+  ApiHomeLettersRoute: ApiHomeLettersRoute,
   ApiHomePageRoute: ApiHomePageRoute,
   ApiHomeTalkRoute: ApiHomeTalkRoute,
   ApiHomeBackupRoute: ApiHomeBackupRoute,
