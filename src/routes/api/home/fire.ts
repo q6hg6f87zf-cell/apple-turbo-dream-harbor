@@ -9,7 +9,7 @@ import { hisMark, markAt } from "@/lib/home/marks";
 import { inBackground } from "@/lib/live/ear.server";
 import { splitNotes } from "@/lib/home/docs";
 import { jotDown } from "@/lib/home/docs.server";
-import { amend, dropSticker, endPoll, fans, hear, hush, listen, mark, newPoll, newSticker, peek, pin, report, search, seat, settle, shared, speak, stickers, thread, vote, whosHere } from "@/lib/home/fire.server";
+import { amend, dropSticker, endPoll, fans, hear, hush, listen, mark, mayBig, newPoll, newSticker, peek, pin, report, search, seat, settle, shared, speak, stickers, thread, vote, whosHere } from "@/lib/home/fire.server";
 import { klipy, klipyOn } from "@/lib/home/gifs.server";
 import { spent } from "@/lib/home/images.server";
 import { eyesOn } from "@/lib/home/media.server";
@@ -125,7 +125,9 @@ export const Route = createFileRoute("/api/home/fire")({
           const m = markAt(body.mark);
           if (!m) return json({ error: "nothing to do" }, 400);
           if (!me.owner && !(await allow(sql, `mark:${me.id}`, 90, 1))) return json({ error: "slow down" }, 429);
-          return (await mark(sql, me, at, m.k, body.on !== false)) ? json({ ok: true }) : json({ error: "full" }, 409);
+          // Out of big ones for now, it still goes on as an ordinary one.
+          const big = body.big === true && body.on !== false && (await mayBig(sql, me));
+          return (await mark(sql, me, at, m.k, body.on !== false, big)) ? json({ ok: true, big }) : json({ error: "full" }, 409);
         }
         if (body.do === "drop") return (await hush(sql, me, at)) ? json({ ok: true }) : json({ error: "nobody" }, 404);
         if (body.do === "flag") {

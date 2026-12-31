@@ -64,9 +64,9 @@ const HIDDEN = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028
 const LINK = /\b(?:https?:\/\/)?((?:[\w-]+\.)+(?:com|net|org|gg|io|xyz|ru|link|me|co|be|tv|app|dev|info|biz|shop|top|site|online|ca|uk|us|ly))\b[^\s]*/gi;
 const FINE = /(^|\.)(tiktok\.com|youtube\.com|youtu\.be|spotify\.com|thehollowrealm\.com)$/i;
 /** What they typed, tidied. Empty if there's nothing left, or it has a link to somewhere strange in it. */
-export function readFire(v: unknown): string {
+export function readFire(v: unknown, most = MOST_SAID): string {
   if (typeof v !== "string") return "";
-  const s = [...v.replace(/\r\n?/g, "\n").replace(HIDDEN, "").replace(/\n{3,}/g, "\n\n").trim()].slice(0, MOST_SAID).join("");
+  const s = [...v.replace(/\r\n?/g, "\n").replace(HIDDEN, "").replace(/\n{3,}/g, "\n\n").trim()].slice(0, most).join("");
   for (const m of s.matchAll(LINK)) if (!FINE.test(m[1])) return "";
   return s;
 }

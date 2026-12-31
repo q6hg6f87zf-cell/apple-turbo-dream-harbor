@@ -38,6 +38,7 @@ function readAct(b: Record<string, unknown>): Act | null {
   if (b.do === "track" && way) return { do: "track", way };
   if (b.do === "buy" && typeof b.item === "string") return { do: "buy", item: b.item };
   if (b.do === "play" && typeof b.critter === "string") return { do: "play", critter: b.critter };
+  if (b.do === "name" && typeof b.critter === "string" && typeof b.name === "string") return { do: "name", critter: b.critter, name: b.name.slice(0, 200) };
   if (b.do === "make" && typeof b.k === "string") return { do: "make", k: b.k, of: typeof b.of === "string" ? b.of : "" };
   if (b.do === "pour" && typeof b.n === "number" && Number.isInteger(b.n) && b.n > 0) return { do: "pour", n: b.n };
   if (b.do === "toss" && typeof b.id === "number") return { do: "toss", id: Math.trunc(b.id) };

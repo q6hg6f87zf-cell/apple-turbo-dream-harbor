@@ -16,7 +16,7 @@ export function Backdrop({ b, still = false, spot = null, lang, aim, mid }: { b:
   const held = useRef(still);
   held.current = still;
   // Something's open on top of it, like the GIFs: it holds still, so the phone has its hands free for that.
-  const rest = () => { if (held.current) return true; const over = [...document.querySelectorAll("dialog[open]")].pop(); return Boolean(over && c.current && !over.contains(c.current)); };
+  const rest = () => { if (held.current) return true; const over = [...document.querySelectorAll<HTMLElement>("dialog[open]")].pop(); return Boolean(over && c.current && !("see" in over.dataset) && !over.contains(c.current)); };
   const box = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
   // Goes by the shape of what it's filling, not the phone: the little preview's tall whichever way the phone is.

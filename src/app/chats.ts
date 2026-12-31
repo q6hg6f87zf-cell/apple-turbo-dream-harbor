@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Fire, Nod, Said, Someone } from "../lib/home/fire";
-import type { RoomInfo } from "../lib/home/rooms";
+import { NEWS, type RoomInfo } from "../lib/home/rooms";
 import { fire, findFire, findGroup, getFans, getFire, getGroup, getShared, getTalk, groupFans, groupShared, groupTalk, onGroup, type FireAct, type Reply } from "./api";
 
 /**
@@ -22,7 +22,7 @@ export const CAMP: Chat = { key: "fire", room: "", get: getFire, talk: getTalk, 
 const made = new Map<string, Chat>();
 export function groupChat(room: string): Chat {
   let c = made.get(room);
-  if (!c) made.set(room, (c = { key: `g:${room}`, room, get: (q) => getGroup(room, q), talk: (id) => groupTalk(room, id), fans: (id) => groupFans(room, id), shared: (b) => groupShared(room, b), find: (w) => findGroup(room, w), act: (b) => onGroup({ ...b, room }) }));
+  if (!c) made.set(room, (c = { key: room === NEWS ? NEWS : `g:${room}`, room, get: (q) => getGroup(room, q), talk: (id) => groupTalk(room, id), fans: (id) => groupFans(room, id), shared: (b) => groupShared(room, b), find: (w) => findGroup(room, w), act: (b) => onGroup({ ...b, room }) }));
   return c;
 }
 export const ChatAt = createContext<Chat>(CAMP);

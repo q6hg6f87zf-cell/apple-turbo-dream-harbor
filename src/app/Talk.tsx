@@ -2,6 +2,7 @@ import { memo, type ReactNode, type RefObject } from "react";
 import { doorAt, atsIn } from "../lib/home/doors";
 import { lone, type Said, type Someone } from "../lib/home/fire";
 import type { Mark } from "../lib/home/marks";
+import { headline } from "../lib/home/rooms";
 import { mediaUrl } from "./api";
 import { Face, Icon, plate } from "./bits";
 import { DoorCards, DoorWord, type Art } from "./Doors";
@@ -42,6 +43,11 @@ export function Text({ body, go, art, names, me }: { body: string; go(p: string)
   out.push(body.slice(at));
   return <p translate="no">{out}</p>;
 }
+/** An update: what it's called, if its first line's a title, and the rest of it. */
+export function Post({ body, children }: { body: string; /** The rest, drawn some other way. */ children?(rest: string): ReactNode }) {
+  const [title, rest] = headline(body);
+  return <>{title && <h4 translate="no">{title}</h4>}{children ? children(rest) : <p translate="no">{rest}</p>}</>;
+}
 /** Enough of what's being answered to know which one it was. */
 export const brief = (s: string) => (s ? (s.length > 96 ? `${[...s].slice(0, 90).join("").trimEnd()}…` : s) : "…");
 export const clock = (iso: string) => new Date(iso).toLocaleTimeString(document.documentElement.lang || [], { hour: "numeric", minute: "2-digit" });
@@ -60,11 +66,12 @@ export function DidLine({ s }: { s: Pick<Said, "did" | "mine" | "from"> }) {
 }
 /** Everything a message can ask the page to do. It never changes, so a message is only drawn again when it does. */
 export type Hub = { go(p: string): void; jump(id: number): void; mark(s: Said, k: Mark): void; who(id: number, k?: Mark): void; lift(id: number, /** The finger that did it is still down. */ down?: boolean): void; reply(s: Said): void; talk(id: number): void; again(): void; wave(s: Said): void; hide(id: number): void };
-type Props = { s: Said; hub: Hub; /** Straight after something else of theirs. */ run: boolean; /** Nothing of theirs comes straight after. */ last: boolean; glow: boolean; me: string; owner: boolean; art: Art; live: boolean; still: boolean; names: Map<string, string>; folk: Record<string, Someone>; tongue?: { text: string; note: string }; /** In a conversation by itself there's no need to say what it answers, when that's the one above. */ bare?: boolean; /** It's in a conversation by itself already. */ alone?: boolean };
-export const Line = memo(function Line({ s, hub, run, last, glow, me, owner, art, live, still, names, folk, tongue, bare, alone }: Props) {
+type Props = { s: Said; hub: Hub; /** Straight after something else of theirs. */ run: boolean; /** Nothing of theirs comes straight after. */ last: boolean; glow: boolean; me: string; owner: boolean; art: Art; live: boolean; still: boolean; names: Map<string, string>; folk: Record<string, Someone>; tongue?: { text: string; note: string }; /** In a conversation by itself there's no need to say what it answers, when that's the one above. */ bare?: boolean; /** It's in a conversation by itself already. */ alone?: boolean; /** In the updates, where what Brent says is a card of its own. */ news?: boolean; /** They can't answer here. */ hush?: boolean };
+export const Line = memo(function Line({ s, hub, run, last, glow, me, owner, art, live, still, names, folk, tongue, bare, alone, news, hush }: Props) {
+  const post = Boolean(news && s.from?.owner && !s.gone);
   const chips = !s.gone && <Chips marks={s.marks} fans={s.fans} folk={folk} onMark={(k) => hub.mark(s, k)} onWho={(k) => hub.who(s.id, k)} />;
   const kids = !s.gone && !alone && (s.kids ?? 0) > 1 && <button type="button" className="cfkids" onClick={() => hub.talk(s.id)}><Icon d="M4 5h16v11H11l-4 4v-4H4z" /><span>{`${s.kids} replies`}</span></button>;
-  const side = !s.gone && !s.thinking && <span className="cfside"><button type="button" aria-label="React" onClick={() => hub.lift(s.id)}><Icon d="M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM8.500 14c.8 1.300 2 2 3.500 2s2.700-.7 3.500-2M9 9.500h.01M15 9.500h.01" /></button><button type="button" aria-label="Reply" onClick={() => hub.reply(s)}><Icon d="M10 7L4 12l6 5M4.500 12H14c3.500 0 6 2 6 6" /></button></span>;
+  const side = !s.gone && !s.thinking && <span className="cfside"><button type="button" aria-label="React" onClick={() => hub.lift(s.id)}><Icon d="M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM8.500 14c.8 1.300 2 2 3.500 2s2.700-.7 3.500-2M9 9.500h.01M15 9.500h.01" /></button>{!hush && <button type="button" aria-label="Reply" onClick={() => hub.reply(s)}><Icon d="M10 7L4 12l6 5M4.500 12H14c3.500 0 6 2 6 6" /></button>}</span>;
   if (s.event && !s.gone) return (
     <div id={`s${s.id}`} className={`wrap${glow ? " glow" : ""}`}>
       <article className="msg event" data-say={s.id}>
@@ -75,20 +82,20 @@ export const Line = memo(function Line({ s, hub, run, last, glow, me, owner, art
     </div>
   );
   if (s.did) return <p id={`s${s.id}`} className="ltdid"><DidLine s={s} /></p>;
-  const bare2 = !s.gone && (s.sticker || (s.gif && !s.body) || (!s.media && !s.poll && !s.thinking && !s.re && lone(s.body)));
+  const bare2 = !s.gone && !post && (s.sticker || (s.gif && !s.body) || (!s.media && !s.poll && !s.thinking && !s.re && lone(s.body)));
   return (
     <div id={`s${s.id}`} className={`wrap${glow ? " glow" : ""}`}>
-      <article data-say={s.gone || s.thinking ? undefined : s.id} style={s.mine || s.from ? dye(s.from?.bubble) : undefined} className={`msg${s.from?.bubble ? " dyed" : ""}${bare2 ? " stick" : ""}${s.mine ? " own" : ""}${run ? " run" : ""}${s.from ? "" : " tyrone"}${!s.mine && !s.gone && (atsIn(s.body).includes(me)) ? " tome" : ""}`}>
-        {!s.mine && <button className="who" tabIndex={run ? -1 : 0} onClick={() => hub.go(`@${s.from?.u ?? "tyrone"}`)} aria-label={s.from?.name ?? "Tyrone"}>{!run && <Face u={s.from?.u ?? "tyrone"} face={s.from?.face} mini={s.from?.mini} />}</button>}
+      <article data-say={s.gone || s.thinking ? undefined : s.id} style={!post && (s.mine || s.from) ? dye(s.from?.bubble) : undefined} className={post ? "msg ltpost" : `msg${s.from?.bubble ? " dyed" : ""}${bare2 ? " stick" : ""}${s.mine ? " own" : ""}${run ? " run" : ""}${s.from ? "" : " tyrone"}${!s.mine && !s.gone && (atsIn(s.body).includes(me)) ? " tome" : ""}`}>
+        {!s.mine && !post && <button className="who" tabIndex={run ? -1 : 0} onClick={() => hub.go(`@${s.from?.u ?? "tyrone"}`)} aria-label={s.from?.name ?? "Tyrone"}>{!run && <Face u={s.from?.u ?? "tyrone"} face={s.from?.face} mini={s.from?.mini} />}</button>}
         <div className="bub">
-          {!run && !s.mine && <header><b translate="no" className={s.from ? plate(s.from.ink, s.from.mini) : "k-mint"}>{s.from?.name ?? "Tyrone"}</b>{s.from?.owner ? <em className="role founder">Founder</em> : s.from?.role && <RoleTag n={s.from.role.n} c={s.from.role.c} />}{!s.from && <em>Steward</em>}<time translate="no">{clock(s.at)}</time></header>}
+          {post ? <header><button type="button" onClick={() => hub.go(`@${s.from!.u}`)}><Face u={s.from!.u} face={s.from!.face} mini={s.from!.mini} /><b translate="no" className={plate(s.from!.ink, s.from!.mini)}>{s.from!.name}</b></button><em className="role founder">Founder</em><time translate="no">{clock(s.at)}</time></header> : !run && !s.mine && <header><b translate="no" className={s.from ? plate(s.from.ink, s.from.mini) : "k-mint"}>{s.from?.name ?? "Tyrone"}</b>{s.from?.owner ? <em className="role founder">Founder</em> : s.from?.role && <RoleTag n={s.from.role.n} c={s.from.role.c} />}{!s.from && <em>Steward</em>}<time translate="no">{clock(s.at)}</time></header>}
           {s.re && !bare && <button className="re" onClick={() => hub.jump(s.re!.id)}><b translate="no">{s.re.name}</b> <span translate="no">{brief(s.re.body)}</span></button>}
           {s.gone ? <p className="soft">Taken down.</p> : s.thinking ? <div className="wait" aria-label="Tyrone is thinking"><i /><i /><i /></div> : <button className="tap" aria-label="Reply, react or report" onClick={(e: { detail: number }) => { if (!e.detail) hub.lift(s.id); }} />}
           {!s.gone && s.media && <Things list={s.pack ?? [s.media]} name={s.from?.name ?? "Tyrone"} seed={s.id} />}
           {!s.gone && s.sticker && <img className="stk" src={mediaUrl(s.sticker.media)} alt={s.sticker.name} loading="lazy" />}
           {!s.gone && s.gif && <GifPic g={s.gif} still={still} />}
           {!s.gone && s.poll && <PollCard p={s.poll} mine={s.mine || owner} again={hub.again} />}
-          {!s.gone && !s.thinking && s.body && (!s.link || besideCard(s.body)) && <Text body={s.link ? besideCard(s.body) : s.body} go={hub.go} art={art} names={names} me={me} />}
+          {!s.gone && !s.thinking && s.body && (!s.link || besideCard(s.body)) && (post ? <Post body={s.link ? besideCard(s.body) : s.body}>{(rest) => <Text body={rest} go={hub.go} art={art} names={names} me={me} />}</Post> : <Text body={s.link ? besideCard(s.body) : s.body} go={hub.go} art={art} names={names} me={me} />)}
           {!s.gone && !s.thinking && s.body && <DoorCards body={s.body} art={art} go={hub.go} live={live} />}
           {!s.gone && s.link && <LinkBox key={s.link.url} l={s.link} />}
           {!s.gone && s.places && <Places from={s.places} />}
@@ -97,7 +104,7 @@ export const Line = memo(function Line({ s, hub, run, last, glow, me, owner, art
           {chips}
           {side}
         </div>
-        {(kids || (s.mine && last && !s.gone)) && <div className="cffoot">{kids}{s.mine && last && !s.gone && <time className="cfwhen" translate="no">{clock(s.at)}</time>}</div>}
+        {(kids || (s.mine && last && !s.gone && !post)) && <div className="cffoot">{kids}{s.mine && last && !s.gone && !post && <time className="cfwhen" translate="no">{clock(s.at)}</time>}</div>}
       </article>
     </div>
   );
@@ -110,7 +117,7 @@ const FAR = 52;
  * One set of ears for the whole list: hold or tap brings a message up, two quick taps love it, and dragging it to the right answers it.
  * Anything with a job of its own in a message (a link, a picture, a poll) still does it with a tap.
  */
-export function touches(list: HTMLElement, hub: RefObject<Hub & { love(id: number): void; answer(id: number): void }>): () => void {
+export function touches(list: HTMLElement, hub: RefObject<{ lift(id: number, down?: boolean): void; love(id: number): void; answer(id: number): void }>): () => void {
   let g: { id: number; el: HTMLElement; x: number; y: number; how: "" | "swipe" | "held" | "no"; far: boolean; own: boolean } | null = null;
   let hold: ReturnType<typeof setTimeout> | undefined;
   let one: { id: number; t: number; timer: ReturnType<typeof setTimeout> } | null = null;
@@ -124,7 +131,7 @@ export function touches(list: HTMLElement, hub: RefObject<Hub & { love(id: numbe
     const t = e.target as Element;
     const el = t.closest<HTMLElement>("[data-say]");
     if (!el || e.button || !e.isPrimary || t.closest(".cfchips,.cfside,.cfkids,.who,input,textarea,audio,video")) return;
-    const job = t.closest("a,button:not(.tap):not(.tap2)");
+    const job = t.closest("a,button:not(.tap):not(.tap2):not(.lttap)");
     g = { id: Number(el.dataset.say), el, x: e.clientX, y: e.clientY, how: "", far: false, own: Boolean(job) };
     if (e.pointerType !== "mouse") { el.classList.add("cfpress"); hold = setTimeout(() => { if (!g || g.how) return; g.how = "held"; quiet = performance.now(); g.el.classList.remove("cfpress"); buzz(14); hub.current!.lift(g.id, true); }, HOLD); }
   }, sig);
@@ -136,7 +143,7 @@ export function touches(list: HTMLElement, hub: RefObject<Hub & { love(id: numbe
       clearTimeout(hold);
       g.el.classList.remove("cfpress");
       // The left edge of the glass belongs to the phone.
-      if (e.pointerType === "mouse" || dx < 0 || Math.abs(dx) < Math.abs(dy) * 1.3 || g.x < 24) { g.how = "no"; return; }
+      if (e.pointerType === "mouse" || "hush" in list.dataset || dx < 0 || Math.abs(dx) < Math.abs(dy) * 1.3 || g.x < 24) { g.how = "no"; return; }
       g.how = "swipe";
       g.el.classList.add("cfpull");
       try { list.setPointerCapture(e.pointerId); } catch { /* A finger that's gone already. */ }

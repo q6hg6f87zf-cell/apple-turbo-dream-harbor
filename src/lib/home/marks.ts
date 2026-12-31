@@ -35,5 +35,13 @@ export const mayUse = (k: Mark, met: Record<string, number>, owner: boolean) => 
 export const HIS: Mark[] = ["heart", "laugh", "moon", "fire", "wow", "cowboy", "clap", "yes", "hug", "luck", "hundred", "star", "tada", "coffee", "maple", "strong", "eyes", "trophy", "rose", "hooray"];
 export const hisMark = (v: unknown): Mark | null => { const k = String(v ?? "").trim().toLowerCase(); return HIS.includes(k) ? k : null; };
 /** The ones on a message, in the order they first turned up, so nothing moves under anybody's thumb. */
-export type Tally = Record<Mark, [count: number, mine: boolean, order?: number]>;
+export type Tally = Record<Mark, [count: number, mine: boolean, order?: number, /** How many were held down for a big one, when somebody else last did, and whether yours was. */ big?: number, last?: number, mineBig?: boolean]>;
+/** Holding a reaction down sends a big one, over everybody's screen. A few at a time, so it stays a treat. */
+export const BIG = { few: 6, minutes: 10, day: 60 };
+/** The newest big one on a page that hasn't been shown yet, and when it was. `at` is in thousandths of a second. */
+export function freshBig(all: { id: number; gone?: boolean; marks: Tally }[], since: number): { id: number; k: Mark; at: number } | null {
+  let top: { id: number; k: Mark; at: number } | null = null;
+  for (const s of all) if (!s.gone) for (const [k, m] of Object.entries(s.marks)) if (markAt(k) && m[4] && m[4] > since && m[4] > (top?.at ?? 0)) top = { id: s.id, k, at: m[4] };
+  return top;
+}
 export const inOrder = (t: Tally): Mark[] => Object.keys(t).filter((k) => markAt(k)).sort((a, b) => (t[a][2] ?? 0) - (t[b][2] ?? 0) || (a < b ? -1 : 1));

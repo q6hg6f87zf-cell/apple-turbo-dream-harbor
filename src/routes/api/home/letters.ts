@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
-import { box, checkAge, clear, letterDesk, markOn, mute, nudge, playWith, report, say, setGate, settled, takeBack, thread } from "@/lib/home/notes.server";
+import { amendLetter, box, checkAge, clear, hangBack, letterDesk, markOn, mute, nudge, playWith, report, say, setGate, settled, takeBack, thread } from "@/lib/home/notes.server";
+import { allow } from "@/lib/home/accounts.server";
+import { mayBig } from "@/lib/home/fire.server";
 import { members } from "@/lib/home/guard.server";
 import { readDoor } from "@/lib/home/shape";
 
@@ -23,13 +25,19 @@ export const Route = createFileRoute("/api/home/letters")({
         const say2 = (error: string) => json({ error }, STATUS[error] ?? 409);
         if (body.do === "age") { const g = await checkAge(sql, me, body.y, body.m, body.d); return g === "in" ? json({ ok: true }) : say2(g); }
         if (body.do === "back") return (await takeBack(sql, me, int(body.id))) ? json({ ok: true }) : say2("nobody");
-        if (body.do === "mark") return (await markOn(sql, me, int(body.id), body.mark)) ? json({ ok: true }) : say2("nobody");
+        if (body.do === "mark") { const big = body.big === true && Boolean(body.mark) && (await mayBig(sql, me)); return (await markOn(sql, me, int(body.id), body.mark, big)) ? json({ ok: true, big }) : say2("nobody"); }
+        if (body.do === "edit") return (await allow(sql, `fix:${me.id}`, 30, 10)) ? ((await amendLetter(sql, me, int(body.id), body.text)) ? json({ ok: true }) : say2("late")) : say2("slow down");
         if (me.owner && body.do === "gate" && who) return (await setGate(sql, who, body.off === true)) ? json({ ok: true }) : say2("nobody");
         if (me.owner && body.do === "settled") return json({ ok: await settled(sql, int(body.id)) });
         if (!who) return say2("nobody");
         if (body.do === "say" || body.do === "play") {
-          const r = body.do === "say" ? await say(sql, me, who, body.text, typeof body.nonce === "string" && /^[\w-]{8,60}$/.test(body.nonce) ? body.nonce : null, fetch, { media: body.media, gif: body.gif }) : await playWith(sql, me, who, body);
+          const r = body.do === "say" ? await say(sql, me, who, body.text, typeof body.nonce === "string" && /^[\w-]{8,60}$/.test(body.nonce) ? body.nonce : null, fetch, { media: body.media, gif: body.gif, to: body.to }) : await playWith(sql, me, who, body);
           return r.ok ? json(r) : say2(r.error);
+        }
+        if (body.do === "hang") {
+          if (!(await allow(sql, `room-look:${me.id}`, 60, 60))) return say2("slow down");
+          const r = await hangBack(sql, me, who, body.back ?? null, body.both === true);
+          return r === "ok" ? json({ ok: true }) : say2(r);
         }
         if (body.do === "mute") return json({ ok: await mute(sql, me, who, body.on === true) });
         if (body.do === "clear") return json({ ok: await clear(sql, me, who) });

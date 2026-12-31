@@ -2,8 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { Bag } from "../lib/home/bag";
 import { MOST_SAID, readFire } from "../lib/home/fire";
 import { flower, GROWS, mayGive } from "../lib/home/garden";
-import { markAt, readSix, START_SIX, type Mark } from "../lib/home/marks";
-import { GIFTS_A_DAY, type Extra, type Gift, type Letter, type Thread } from "../lib/home/notes";
+import type { Stats } from "../lib/home/goods";
+import { readSix, START_SIX, type Mark, type Tally } from "../lib/home/marks";
+import { FIX_MINUTES, GIFTS_A_DAY, type Extra, type Gift, type Letter, type Sort, type Thread } from "../lib/home/notes";
+import { fitting } from "../lib/home/replies";
 import type { Gif } from "../lib/home/gifs";
 import type { Mini } from "../lib/home/shape";
 import { getLetters, onLetters } from "./api";
@@ -14,15 +16,19 @@ import type { Art } from "./Doors";
 import { Drop, monthName } from "./fields";
 import { Bloom } from "./Garden";
 import { BlockSheet, freshFriends } from "./Lanterns";
-import { BackKey, type Top } from "./Fire";
+import { BackKey, Hung, type Top } from "./Fire";
 import { tr } from "./lang";
+import { Lift, LinesSheet, type Deed, type Lifted } from "./Lift";
 import { dye } from "./Looks";
-import { burst, calm, Drawer, MarkPic } from "./Marks";
+import { boom, burst, calm, Drawer, hurrah, knowsBig, MarkPic, MarkSheet, PLENTY, used, useBooms } from "./Marks";
 import { DropHere, Going, letPicked, PackTray, pasted, sendPack, Things, useDrop, usePack, type Picked } from "./Pack";
+import { PaperSheet, wallOf, type Trying } from "./Paper";
+import type { Pin } from "./Pins";
 import { ReportSheet } from "./Report";
-import { FILES, GifPic, GifSheet } from "./share";
+import { FILES, GifPic, GifSheet, keep } from "./share";
+import type { Spot } from "./skymap";
 import { buzz, note } from "./sound";
-import { clock, Text } from "./Talk";
+import { brief, clock, Text, touches } from "./Talk";
 
 /** Private messages between friends. */
 type Say = (line: string) => void;
@@ -31,6 +37,7 @@ const NOPE: Record<string, string> = { "slow down": "Easy, partner. Give it a fe
 const nope = (e?: string) => NOPE[e ?? ""] ?? "That didn't go through. Try again in a moment.";
 /** What a game card says in one line, for the list. */
 export function inBrief(x: Extra, mine: boolean): string {
+  if (x.k === "back") return x.off ? (mine ? "You took the background down" : "Took the background down") : mine ? "You changed the background" : "Changed the background";
   if (x.k === "water") return mine ? "You watered their garden" : "Watered your garden";
   if (x.k === "visit") return mine ? "Your Georgie went over" : "Their Georgie came over";
   if (x.k === "gift") return mine ? "You sent a gift" : "Sent you a gift";
@@ -77,13 +84,17 @@ export function AgeGate({ done }: { done(): Promise<void> }) {
 }
 
 // ---- one conversation ----
-type Ours = { nonce: string; body: string; at: string; stuck: string; id?: number; gif?: Gif; pack: Picked[]; done: Map<string, string>; sent: number };
+type Ours = { nonce: string; body: string; at: string; re: Letter | null; stuck: string; id?: number; gif?: Gif; pack: Picked[]; done: Map<string, string>; sent: number };
 type Kept = { t: Thread; all: Letter[]; more: boolean };
+/** What it answers, in a line. */
+const RE: Record<Sort, string> = { photo: "A picture", photos: "Some pictures", file: "A file", gif: "A GIF", play: "Something from the game" };
 /** What a message is, when it's got no words on it. */
 const sortOf = (l: Letter) => (l.gif ? "A GIF" : !l.pack?.length ? "" : l.pack.every((m) => m.kind === "file") ? (l.pack.length > 1 ? "Some files" : "A file") : l.pack.length > 1 ? "Some pictures" : "A picture");
 const dayOf = (iso: string) => { const n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5); if (n < 2) { const w = new Intl.RelativeTimeFormat(document.documentElement.lang || "en", { numeric: "auto" }).format(-n, "day"); return w.charAt(0).toUpperCase() + w.slice(1); } return new Date(iso).toLocaleDateString(document.documentElement.lang || [], { weekday: "long", month: "long", day: "numeric" }); };
+/** What a message says, or what it was, in as little room as it takes to know which one it is. */
+const Quoted = ({ body, what }: { body: string; what: string }) => (body ? <span translate="no">{brief(body)}</span> : <span>{what || "Taken back"}</span>);
 const drafts = new Map<string, string>();
-export function Talk({ u, top, mini, me, bubble, bag, six, still, art, say, go, refill, blocked, back }: { u: string; top: Top; mini: Mini; me: string; bubble: string; bag: Bag | undefined; six: Mark[]; still: boolean; art: Art; say: Say; go(p: string): void; refill(): void; blocked(): void; back(): void }) {
+export function Talk({ u, top, mini, me, bubble, bag, stats, spot, lang, six, lines, onPrefs, pin, still, art, say, go, refill, blocked, back, moved }: { u: string; top: Top; mini: Mini; me: string; bubble: string; bag: Bag | undefined; stats: Stats; spot: Spot | null; lang: string; six: Mark[]; lines: string[]; onPrefs(p: { six?: Mark[]; lines?: string[] }): Promise<boolean>; /** Whether it's kept at the top of the list, and the way to change that. */ pin: Pin; still: boolean; art: Art; say: Say; go(p: string): void; refill(): void; blocked(): void; back(): void; /** Something about it that the list shows has changed. */ moved(): void }) {
   const [was] = useState(() => lastSeen.get<Kept>(me, `@${u}`));
   const [t, setT] = useState<Thread | null | undefined>(was?.t);
   const [all, setAll] = useState<Letter[]>(was?.all ?? []);
@@ -97,7 +108,17 @@ export function Talk({ u, top, mini, me, bubble, bag, six, still, art, say, go, 
   const { add } = pk;
   const pics = useRef<HTMLInputElement>(null);
   const papers = useRef<HTMLInputElement>(null);
-  const [held, setHeld] = useState<Letter | null>(null);
+  /** A message that's been lifted, one that's being reacted to, and one that's about to be taken back. */
+  const [lift, setLift] = useState<{ l: Letter; el: HTMLElement; down: boolean } | null>(null);
+  const [marking, setMarking] = useState<Letter | null>(null);
+  const [away, setAway] = useState<Letter | null>(null);
+  const [mineOpen, setMineOpen] = useState(false);
+  /** What they're answering, and what they're putting right. */
+  const [to, setTo] = useState<Letter | null>(null);
+  const [change, setChange] = useState<Letter | null>(null);
+  const [glow, setGlow] = useState(0);
+  const [paper, setPaper] = useState(false);
+  const [trying, setTrying] = useState<Trying | null>(null);
   const [menu, setMenu] = useState(false);
   const [block, setBlock] = useState(false);
   const [tell, setTell] = useState<number[] | null>(null);
@@ -110,11 +131,11 @@ export function Talk({ u, top, mini, me, bubble, bag, six, still, art, say, go, 
   const stuck = useRef(true);
   const quick = useRef<() => void>(() => undefined);
   const seen = useRef(new Map<number, Letter>());
-  useEffect(() => { drafts.set(u, text); }, [u, text]);
+  useEffect(() => { if (!change) drafts.set(u, text); }, [u, text, change]);
   const merge = useCallback((next: Letter[]) => {
     for (const l of next) {
       const had = seen.current.get(l.id);
-      if (had && l.theirs && l.theirs !== had.theirs) { buzz(12); const k = l.theirs; requestAnimationFrame(() => requestAnimationFrame(() => burst(k, document.querySelector(`#l${l.id} .ltmark`), 7))); }
+      if (had && l.theirs && l.theirs !== had.theirs && !l.boom) { buzz(12); const k = l.theirs; requestAnimationFrame(() => requestAnimationFrame(() => burst(k, document.querySelector(`#l${l.id} .ltmark`), 7))); }
       seen.current.set(l.id, l);
     }
     if (next.length) setAll([...seen.current.values()].sort((a, b) => a.id - b.id));
@@ -132,7 +153,7 @@ export function Talk({ u, top, mini, me, bubble, bag, six, still, art, say, go, 
         lull = first || r.letters.length || r.writing || writing ? 0 : lull + 1;
         // What's there now takes over from what was on the page last time, which may have been taken back since.
         if (first) seen.current.clear();
-        const fresh = !first && r.letters.some((l) => !l.mine && !seen.current.has(l.id));
+        const fresh = !first && r.letters.some((l) => !l.mine && l.extra?.k !== "back" && !seen.current.has(l.id));
         rev.current = Math.max(rev.current, r.rev);
         setT(r); if (first) setMore(r.more);
         if (first && !r.letters.length) setAll([]);
@@ -151,7 +172,7 @@ export function Talk({ u, top, mini, me, bubble, bag, six, still, art, say, go, 
   const keepsake = useRef<Kept | null>(null);
   keepsake.current = t && rev.current >= 0 ? { t, all: all.slice(-40), more: more || all.length > 40 } : null;
   useEffect(() => () => { if (keepsake.current) lastSeen.set(me, `@${u}`, keepsake.current); }, [me, u]);
-  useLayoutEffect(() => { const el = list.current; if (el && stuck.current) el.scrollTop = el.scrollHeight; }, [all, ours, t?.writing, tray, line, pk.pack.length]);
+  useLayoutEffect(() => { const el = list.current; if (el && stuck.current) el.scrollTop = el.scrollHeight; }, [all, ours, t?.writing, tray, line, pk.pack.length, to, paper]);
   useEffect(() => { const b = area.current; if (!b) return; b.style.height = "auto"; if (text) b.style.height = `${Math.min(b.scrollHeight, 132)}px`; }, [text, t]);
   // The box sits on top of the keyboard.
   useEffect(() => {
@@ -160,6 +181,9 @@ export function Talk({ u, top, mini, me, bubble, bag, six, still, art, say, go, 
     v?.addEventListener("resize", fit); v?.addEventListener("scroll", fit);
     return () => { v?.removeEventListener("resize", fit); v?.removeEventListener("scroll", fit); document.documentElement.style.removeProperty("--kb"); };
   }, []);
+  /** Theirs, the way the page knows about big ones. */
+  const booms = useMemo(() => all.filter((l) => l.boom && l.theirs).map((l) => ({ id: l.id, gone: l.gone, marks: { [l.theirs!]: [1, false, 0, 1, l.boom] } as Tally })), [all]);
+  useBooms(`@${u}`, rev.current >= 0 ? booms : null, still);
   const older = async () => {
     const el = list.current, first = all[0]?.id;
     if (!first || !el) return;
@@ -173,17 +197,18 @@ export function Talk({ u, top, mini, me, bubble, bag, six, still, art, say, go, 
   };
   const queue = useRef<Promise<void>>(Promise.resolve());
   const touch = (n: string, p: Partial<Ours>) => setOurs((o) => o.map((x) => (x.nonce === n ? { ...x, ...p } : x)));
-  const post = async (o: Ours) => { const media = await sendPack(o.pack, o.done, true, (sent) => touch(o.nonce, { sent })); if ("bad" in media) return touch(o.nonce, { stuck: media.bad }); const r = await onLetters({ do: "say", who: u, text: o.body, nonce: o.nonce, ...(media.length && { media }), ...(o.gif && { gif: o.gif }) }); if (!r.ok) return touch(o.nonce, { stuck: nope(r.error) }); touch(o.nonce, { id: Number(r.id), stuck: "" }); quick.current(); return undefined; };
+  const post = async (o: Ours) => { const media = await sendPack(o.pack, o.done, true, (sent) => touch(o.nonce, { sent })); if ("bad" in media) return touch(o.nonce, { stuck: media.bad }); const r = await onLetters({ do: "say", who: u, text: o.body, nonce: o.nonce, to: o.re?.id ?? null, ...(media.length && { media }), ...(o.gif && { gif: o.gif }) }); if (!r.ok) return touch(o.nonce, { stuck: nope(r.error) }); touch(o.nonce, { id: Number(r.id), stuck: "" }); quick.current(); return undefined; };
   const line2 = (o: Ours) => { queue.current = queue.current.then(() => post(o), () => post(o)); };
-  const put = (body: string, pack: Picked[] = [], gif?: Gif) => { const o: Ours = { nonce: crypto.randomUUID(), body, at: new Date().toISOString(), stuck: "", pack, done: new Map(), sent: 0, gif }; stuck.current = true; typed.current = 0; setLine(""); setTray(""); setOurs((l) => [...l, o]); line2(o); };
+  const put = (body: string, pack: Picked[] = [], gif?: Gif, re: Letter | null = to) => { const o: Ours = { nonce: crypto.randomUUID(), body, at: new Date().toISOString(), re, stuck: "", pack, done: new Map(), sent: 0, gif }; stuck.current = true; typed.current = 0; setLine(""); setTray(""); setTo(null); setOurs((l) => [...l, o]); line2(o); };
   const send = () => {
     const body = text.trim();
     if (pk.busy || (!body && !pk.pack.length)) return;
     if (body && !readFire(body)) return setLine(NOPE.text);
+    if (change) { const l = change; void onLetters({ do: "edit", id: l.id, text: body }).then((r) => { if (!r.ok) return setLine(r.error === "late" ? "You can only fix a message in its first hour." : nope(r.error)); setChange(null); setText(drafts.get(u) ?? ""); quick.current(); return undefined; }); return undefined; }
     setText(""); put(readFire(body), pk.take());
     return undefined;
   };
-  const bring = useCallback((files: Iterable<File>) => { setTray(""); void add(files).then(() => area.current?.focus({ preventScroll: true })); }, [add]);
+  const bring = useCallback((files: Iterable<File>) => { setTray(""); setChange(null); void add(files).then(() => area.current?.focus({ preventScroll: true })); }, [add]);
   const drop = useDrop(t?.way === "ready" ? bring : null);
   const name = t?.who.name ?? "";
   const play = async (b: Record<string, unknown>) => {
@@ -200,22 +225,62 @@ export function Talk({ u, top, mini, me, bubble, bag, six, still, art, say, go, 
     stuck.current = true; setTray(""); quick.current(); refill(); void freshFriends();
     return true;
   };
-  const react = async (l: Letter, k: Mark | null) => { const next = { ...l, mark: k ?? undefined }; seen.current.set(l.id, next); setAll([...seen.current.values()].sort((a, b) => a.id - b.id)); if (k) { buzz(8); requestAnimationFrame(() => requestAnimationFrame(() => burst(k, document.querySelector(`#l${l.id} .ltmark`), 7))); } const r = await onLetters({ do: "mark", id: l.id, mark: k }); if (!r.ok) setLine(nope(r.error)); quick.current(); };
-
-  // Hold for everything that can be done with one; two taps for the first reaction.
-  const press = useRef<{ id: number; x: number; y: number; t: number; far: boolean; timer: ReturnType<typeof setTimeout> } | null>(null);
-  const tap = useRef({ id: 0, t: 0 });
-  const fav = (six.length ? readSix(six) : START_SIX);
-  const six6 = (fav.length ? fav : START_SIX).filter((k) => markAt(k) && !k.startsWith("c:")).slice(0, 6);
-  const at = (e: { target: EventTarget }) => { const x = (e.target as Element).closest<HTMLElement>("[data-l]"); return x ? seen.current.get(Number(x.dataset.l)) : undefined; };
+  const spotOf = (id: number) => document.querySelector(`#l${id} .ltmark`) ?? document.querySelector(`#l${id} .ltbub`);
+  const react = async (l: Letter, k: Mark | null, big = false) => {
+    const next: Letter = { ...l, mark: k ?? undefined, big: big || undefined };
+    seen.current.set(l.id, next);
+    setAll([...seen.current.values()].sort((a, b) => a.id - b.id));
+    if (k) { used(k); if (big) { knowsBig(); hurrah(); boom(k, spotOf(l.id), still); } else { buzz(8); requestAnimationFrame(() => requestAnimationFrame(() => burst(k, spotOf(l.id), 7))); } }
+    const r = await onLetters({ do: "mark", id: l.id, mark: k, ...(big && { big }) });
+    if (!r.ok) setLine(nope(r.error)); else if (big && !r.big) setLine(PLENTY);
+    quick.current();
+  };
+  const fav = readSix(six).length ? six : START_SIX;
+  const ready = t?.way === "ready";
+  const answer = (l: Letter) => { if (!ready || l.gone || l.extra?.k === "back") return; setTo(l); setChange(null); area.current?.focus(); };
+  /** To one of them, bringing in as much of what came before as it takes. */
+  const jump = async (id: number) => {
+    for (let n = 0; n < 12 && !seen.current.has(id); n += 1) {
+      const first = Math.min(...seen.current.keys());
+      const r = first > id ? await getLetters(u, { before: first }) : null;
+      if (!r?.letters.length) return setLine("That one's not here any more.");
+      stuck.current = false; setMore(r.more); merge(r.letters);
+    }
+    stuck.current = false;
+    setGlow(id);
+    setTimeout(() => document.getElementById(`l${id}`)?.scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" }), 60);
+    setTimeout(() => setGlow(0), 2600);
+    return undefined;
+  };
+  // Hold or tap to bring one up, two quick taps to love it, and drag it to the right to answer it: the same as everywhere else.
+  const hub = useRef<{ lift(id: number, down?: boolean): void; love(id: number): void; answer(id: number): void }>(null!);
+  const byId = (id: number) => seen.current.get(id);
+  hub.current = {
+    lift: (id, down = false) => { const [l, el] = [byId(id), document.getElementById(`l${id}`)]; if (l && el && !l.gone) { area.current?.blur(); setLift({ l, el, down }); } },
+    love: (id) => { const l = byId(id); if (l && !l.gone && ready && l.mark !== fav[0]) void react(l, fav[0]); else if (l?.mark) burst(l.mark, spotOf(id), 1, true); },
+    answer: (id) => { const l = byId(id); if (l) answer(l); },
+  };
+  const there = Boolean(t);
+  useEffect(() => (list.current ? touches(list.current, hub) : undefined), [there]);
+  const deeds = (l: Letter): Deed[] => [
+    ...(ready ? [{ key: "reply", name: "Reply", icon: "M10 7L4 12l6 5M4.500 12H14c3.500 0 6 2 6 6", run: () => answer(l) }] : []),
+    ...(l.body ? [{ key: "copy", name: "Copy", icon: "M9 9h11v11H9zM5 15H4V4h11v1", run: () => { void navigator.clipboard?.writeText(l.body); setLine("Copied."); } }] : []),
+    ...(l.pack?.length === 1 ? [{ key: "save", name: l.pack[0].kind === "file" ? "Save the file" : "Save the picture", icon: "M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14", run: () => void keep(l.pack![0]).then((ok) => { if (!ok) setLine("That didn't download. Try again."); }) }] : []),
+    ...(ready && l.mine && l.body && !l.extra && Date.now() - Date.parse(l.at) < FIX_MINUTES * 60_000 ? [{ key: "fix", name: "Fix it", icon: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", run: () => { setTo(null); setChange(l); setText(l.body); area.current?.focus(); } }] : []),
+    ...(l.mine ? [{ key: "back", name: "Take it back", icon: "M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13", run: () => setAway(l), bad: true }] : [{ key: "flag", name: "Report", icon: "M6 21V4h12l-2.500 4L18 12H6", run: () => setTell([l.id]), bad: true }]),
+  ];
+  const wall = wallOf(trying, t?.own, t?.back);
   const days = useMemo(() => { const out: { d: string; list: Letter[] }[] = []; for (const l of all) { const d = dayOf(l.at); if (out.at(-1)?.d === d) out.at(-1)!.list.push(l); else out.push({ d, list: [l] }); } return out; }, [all]);
   const lastRead = t?.read ? all.filter((l) => l.mine && l.id <= t.read && !l.gone).at(-1)?.id : 0;
+  const asSaid = (l: Letter): Lifted => ({ id: l.id, mine: l.mine, body: l.body, marks: { ...(l.theirs && { [l.theirs]: [1, false] }), ...(l.mark && { [l.mark]: [l.mark === l.theirs ? 2 : 1, true] }) } as Tally, ...(l.pack && { media: l.pack[0] }), ...(l.gif && { gif: l.gif }) });
+  const answers = to && !text && !pk.pack.length && !to.mine ? [...(to.extra ? [] : fitting(asSaid(to))), ...lines] : [];
   const bare = <header className="ltbar"><BackKey top={top} /></header>;
   if (t === undefined) return <div className="lt">{bare}<p className="soft ltwait" role="status">Opening the envelope.</p></div>;
   if (!t) return <div className="lt">{bare}<div className="ltwait"><p>That conversation couldn't be opened.</p><button className="b sec" onClick={back}>Back to messages</button></div></div>;
-  const ready = t.way === "ready";
   return (
-    <div className="lt lttalk" style={dye(bubble)} {...drop.on}>
+    <>
+    {wall && <Hung key={wall.k} b={wall} spot={spot} lang={lang} still={still} />}
+    <div className={`lt lttalk${wall ? " walled" : ""}`} style={dye(bubble)} {...drop.on}>
       {drop.over && <DropHere />}
       <header className="ltbar">
         <BackKey top={top} />
@@ -223,37 +288,27 @@ export function Talk({ u, top, mini, me, bubble, bag, six, still, art, say, go, 
         <button className="round" aria-label="More" onClick={() => setMenu(true)}><Icon d="M5 12h.01M12 12h.01M19 12h.01" /></button>
       </header>
       <div className="ltsaid" ref={list} role="log" aria-live="polite" aria-label={`Messages with ${name}`} tabIndex={0}
-        onScroll={(e: { currentTarget: HTMLElement }) => { const el = e.currentTarget; stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; if (stuck.current) setBelow(false); }}
-        onPointerDown={(e: { target: EventTarget; clientX: number; clientY: number }) => { const l = at(e); if (!l || l.gone || (e.target as Element).closest("a,button:not(.lttap)")) return; clearTimeout(press.current?.timer); const p = { id: l.id, x: e.clientX, y: e.clientY, t: performance.now(), far: false, timer: setTimeout(() => { if (!p.far) buzz(14); }, 380) }; press.current = p; }}
-        onPointerMove={(e: { clientX: number; clientY: number }) => { const p = press.current; if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 9) { p.far = true; clearTimeout(p.timer); } }}
-        onPointerCancel={() => { clearTimeout(press.current?.timer); press.current = null; }}
-        onPointerUp={() => {
-          const p = press.current; press.current = null;
-          if (!p) return;
-          clearTimeout(p.timer);
-          const l = seen.current.get(p.id);
-          if (p.far || !l) return;
-          // It opens once the finger's off, so nothing that turns up under it gets pressed.
-          if (performance.now() - p.t > 380) { setTimeout(() => setHeld(l), 40); return; }
-          if (ready && tap.current.id === l.id && performance.now() - tap.current.t < 300) { tap.current = { id: 0, t: 0 }; void react(l, l.mark === six6[0] ? null : six6[0]); } else tap.current = { id: l.id, t: performance.now() };
-        }}
-        onContextMenu={(e: { target: EventTarget; preventDefault(): void }) => { const l = at(e); if (!l || (e.target as Element).closest("a")) return; e.preventDefault(); if (!l.gone && matchMedia("(pointer:fine)").matches) setHeld(l); }}>
-        {more ? <button className="b sec ltmore" onClick={() => void older()}>Earlier</button> : <div className="ltstart"><span aria-hidden="true"><MiniPic mini={t.who.mini} kind="stand" px={220} /><MiniPic mini={mini} kind="stand" px={220} /></span><p>{`This is just you and ${name}.`}</p><small>Never send money, passwords or where you live. Hold a message to react to it or report it.</small></div>}
+        onScroll={(e: { currentTarget: HTMLElement }) => { const el = e.currentTarget; stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; if (stuck.current) setBelow(false); }}>
+        {more ? <button className="b sec ltmore" onClick={() => void older()}>Earlier</button> : <div className="ltstart"><span aria-hidden="true"><MiniPic mini={t.who.mini} kind="stand" px={220} /><MiniPic mini={mini} kind="stand" px={220} /></span><p>{`This is just you and ${name}.`}</p><small>Never send money, passwords or where you live. Hold a message to react, reply or report it.</small></div>}
         {days.map(({ d, list: l }) => <section key={d}><h3 className="day" translate="no">{d}</h3>{l.map((x, i) => {
-          const run = i > 0 && l[i - 1].mine === x.mine && !l[i - 1].extra && !x.extra && Date.parse(x.at) - Date.parse(l[i - 1].at) < 300_000;
-          const end = !(l[i + 1] && l[i + 1].mine === x.mine && !l[i + 1].extra && Date.parse(l[i + 1].at) - Date.parse(x.at) < 300_000);
+          if (x.extra?.k === "back") return <p key={x.id} id={`l${x.id}`} className="ltdid ltpaper">{x.extra.off ? <>{x.mine ? <span>You</span> : <span translate="no">{name}</span>} <span>took the background down</span></> : <>{x.mine ? <span>You</span> : <span translate="no">{name}</span>} <span>changed the background</span></>}{ready && <button type="button" onClick={() => setPaper(true)}>Change it</button>}</p>;
+          const beside = (a: Letter | undefined, b: Letter | undefined) => Boolean(a && b && a.mine === b.mine && !a.extra && !b.extra && !b.re && Date.parse(b.at) - Date.parse(a.at) < 300_000);
+          const run = beside(l[i - 1], x), end = !beside(x, l[i + 1]);
           return (
-            <div key={x.id} id={`l${x.id}`} data-l={x.gone ? undefined : x.id} className={`ltrow${x.mine ? " own2" : ""}${run ? " run" : ""}${x.extra && !x.gone ? " card" : ""}${(x.pack || x.gif) && !x.gone ? (x.body ? " pics" : " pics bare") : ""}`}>
-              <div className="ltbub">
+            <div key={x.id} id={`l${x.id}`} className={`ltrow${x.mine ? " own2" : ""}${run ? " run" : ""}${glow === x.id ? " glow" : ""}${x.extra && !x.gone ? " card" : ""}${(x.pack || x.gif) && !x.gone ? (x.body || x.re ? " pics" : " pics bare") : ""}`}>
+              <div className="ltbub" data-say={x.gone ? undefined : x.id}>
+                {x.re && !x.gone && <button type="button" className="re" onClick={() => void jump(x.re!.id)}><b translate={x.re.mine ? undefined : "no"}>{x.re.mine ? "You" : name}</b> <Quoted body={x.re.body} what={x.re.what ? RE[x.re.what] : ""} /></button>}
                 {x.gone ? <p className="soft">Taken back</p> : x.extra ? <PlayCard x={x.extra} mine={x.mine} name={name} mini={x.mine ? mini : t.who.mini} still={still} go={go} /> : <>{x.pack && <Things list={x.pack} name={x.mine ? tr("You") : name} seed={x.id} />}{x.gif && <GifPic g={x.gif} still={still} />}{x.body && <Text body={x.body} go={go} art={art} names={new Map([[u, name]])} me={me} />}</>}
-                {!x.gone && <button type="button" className="lttap" aria-label="React, copy or report" onClick={(e: { detail: number }) => { if (!e.detail) setHeld(x); }} />}
-                {(x.mark || x.theirs) && <span className="ltmark">{x.theirs && <MarkPic k={x.theirs} />}{x.mark && x.mark !== x.theirs && <MarkPic k={x.mark} />}{x.mark && x.mark === x.theirs && <em>2</em>}</span>}
+                {x.edited && !x.gone && <small className="fixed">Edited</small>}
+                {!x.gone && <button type="button" className="lttap" aria-label="React, reply, copy or report" onClick={(e: { detail: number }) => { if (!e.detail) hub.current.lift(x.id); }} />}
+                {!x.gone && ready && <span className="cfside"><button type="button" aria-label="React" onClick={() => hub.current.lift(x.id)}><Icon d="M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM8.500 14c.8 1.300 2 2 3.500 2s2.700-.7 3.500-2M9 9.500h.01M15 9.500h.01" /></button><button type="button" aria-label="Reply" onClick={() => answer(x)}><Icon d="M10 7L4 12l6 5M4.500 12H14c3.500 0 6 2 6 6" /></button></span>}
+                {(x.mark || x.theirs) && <span className={`ltmark${x.big || x.boom ? " grand" : ""}`} data-k={x.theirs ?? x.mark}>{x.theirs && <MarkPic k={x.theirs} />}{x.mark && x.mark !== x.theirs && <MarkPic k={x.mark} />}{x.mark && x.mark === x.theirs && <em>2</em>}</span>}
               </div>
               {end && <small className="lttime"><span translate="no">{clock(x.at)}</span>{x.id === lastRead && <em>Read</em>}</small>}
             </div>
           );
         })}</section>)}
-        {ours.map((o) => <div key={o.nonce} className={`ltrow own2 sending${o.stuck ? " ltfail" : ""}${o.pack.length || o.gif ? (o.body ? " pics" : " pics bare") : ""}`}><div className="ltbub">{o.pack.length > 0 && <Going pack={o.pack} n={o.sent} />}{o.gif && <GifPic g={o.gif} still={still} />}{o.body && <p translate="no">{o.body}</p>}</div>{o.stuck ? <small className="lttime bad"><span>{o.stuck}</span><button onClick={() => { touch(o.nonce, { stuck: "" }); line2(o); }}>Try again</button><button onClick={() => setOurs((l) => l.filter((x) => x.nonce !== o.nonce))}>Drop it</button></small> : <small className="lttime">{o.pack.length > 1 && o.sent < o.pack.length ? `Sending ${o.sent + 1} of ${o.pack.length}` : "Sending"}</small>}</div>)}
+        {ours.map((o) => <div key={o.nonce} className={`ltrow own2 sending${o.stuck ? " ltfail" : ""}${o.pack.length || o.gif ? (o.body || o.re ? " pics" : " pics bare") : ""}`}><div className="ltbub">{o.re && <span className="re"><b translate={o.re.mine ? undefined : "no"}>{o.re.mine ? "You" : name}</b> <Quoted body={o.re.body} what={o.re.extra ? RE.play : sortOf(o.re)} /></span>}{o.pack.length > 0 && <Going pack={o.pack} n={o.sent} />}{o.gif && <GifPic g={o.gif} still={still} />}{o.body && <p translate="no">{o.body}</p>}</div>{o.stuck ? <small className="lttime bad"><span>{o.stuck}</span><button onClick={() => { touch(o.nonce, { stuck: "" }); line2(o); }}>Try again</button><button onClick={() => setOurs((l) => l.filter((x) => x.nonce !== o.nonce))}>Drop it</button></small> : <small className="lttime">{o.pack.length > 1 && o.sent < o.pack.length ? `Sending ${o.sent + 1} of ${o.pack.length}` : "Sending"}</small>}</div>)}
         {t.writing && <Writing who={[t.who]} />}
       </div>
       {below && <button className="ltnew" onClick={() => { stuck.current = true; setBelow(false); list.current?.scrollTo({ top: list.current.scrollHeight, behavior: calm() ? "auto" : "smooth" }); }}><Icon d="M12 5v14M6 13l6 6 6-6" /><span>New message</span></button>}
@@ -262,10 +317,16 @@ export function Talk({ u, top, mini, me, bubble, bag, six, still, art, say, go, 
         {!ready ? <div className="ltclosed"><p>{t.way === "wait" ? `${name} hasn't turned messages on yet.` : t.way === "barred" ? `You've blocked ${name}.` : "You two aren't friends right now, so nothing can be sent."}</p>
           {t.way === "wait" && <button type="button" className="b sec" disabled={busy} onClick={async () => { setBusy(true); const r = await onLetters({ do: "nudge", who: u }); setBusy(false); setLine(r.ok ? `${name} will know you'd like to talk.` : r.error === "already" ? "You've let them know today." : nope(r.error)); }}>Let them know</button>}
           {t.way === "shut" && <button type="button" className="b sec" onClick={() => go(`@${u}`)}>Their page</button>}</div> : <>
+          {to && <div className="cfto">
+            <button type="button" className="cftoo" onClick={() => void jump(to.id)}><Face u={to.mine ? me : u} face={to.mine ? undefined : t.who.face} mini={to.mine ? mini : t.who.mini} /><span><b>{to.mine ? "Adding to your own" : <>Replying to <span translate="no">{name}</span></>}</b><small translate={to.body ? "no" : undefined}>{to.body || (to.extra ? RE.play : sortOf(to))}</small></span></button>
+            <button type="button" className="cfx" aria-label="Don't reply" onClick={() => setTo(null)}><Icon d="M5 5l14 14M19 5L5 19" /></button>
+            {answers.length > 0 && <div className="cfquick" role="group" aria-label="Quick answers">{answers.map((q, i) => <button type="button" key={q} translate={i < answers.length - lines.length ? undefined : "no"} onPointerDown={(e: { preventDefault(): void }) => e.preventDefault()} onClick={() => put(i < answers.length - lines.length ? tr(q) : q)}>{q}</button>)}</div>}
+          </div>}
+          {change && <div className="to"><span>Fixing your message</span><button type="button" aria-label="Leave it as it was" onClick={() => { setChange(null); setText(drafts.get(u) ?? ""); }}><Icon d="M5 5l14 14M19 5L5 19" /></button></div>}
           <PackTray p={pk} more={() => (pk.pack.at(-1)?.kind === "file" ? papers : pics).current?.click()} />
           <input ref={pics} type="file" accept="image/*" multiple hidden onChange={(e: { target: HTMLInputElement }) => { bring([...(e.target.files ?? [])]); e.target.value = ""; }} />
           <input ref={papers} type="file" accept={FILES.join(",")} multiple hidden onChange={(e: { target: HTMLInputElement }) => { bring([...(e.target.files ?? [])]); e.target.value = ""; }} />
-          {tray === "play" && <div className="ltadd"><button type="button" onClick={() => pics.current?.click()}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01" /><span>Photos</span></button><button type="button" onClick={() => papers.current?.click()}><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 16.500h6" /><span>Files</span></button></div>}
+          {tray === "play" && <div className="ltadd"><button type="button" onClick={() => pics.current?.click()}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01" /><span>Photos</span></button><button type="button" onClick={() => papers.current?.click()}><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 16.500h6" /><span>Files</span></button><button type="button" onClick={() => { setTray(""); setPaper(true); }}><Icon d="M12 3.500a8.500 8.500 0 1 0 0 17c1.500 0 2-1 1.500-2-.7-1.500.3-2.800 2-2.800h2.300c1.600 0 2.700-1.300 2.700-3.200 0-5-3.800-9-8.500-9zM8 10.500h.01M11.500 7.500h.01M15.500 9h.01" /><span>Background</span></button></div>}
           {tray === "play" && <div className="ltplay">
             <button type="button" disabled={busy || t.did.includes("water")} onClick={() => void play({ k: "water" })}><img src="/icons/garden.webp" alt="" /><span>{t.did.includes("water") ? "Watered today" : "Water garden"}</span></button>
             <button type="button" disabled={busy || t.did.includes("visit")} onClick={() => void play({ k: "visit" })}><MiniPic mini={mini} kind="full" px={176} /><span>{t.did.includes("visit") ? "Out for today" : "Send Georgie"}</span></button>
@@ -283,18 +344,16 @@ export function Talk({ u, top, mini, me, bubble, bag, six, still, art, say, go, 
       {tray === "gifs" && <GifSheet close={() => setTray("")} send={(g) => put("", [], g)} />}
       {tray === "gift" && <GiftSheet bag={bag} left={t.gifts} name={name} busy={busy} line={line} give={(what, id) => void play({ k: "gift", what, id })} close={() => setTray("")} />}
       {tray === "dare" && <DareSheet bag={bag} name={name} busy={busy} line={line} dare={(game) => void play({ k: "dare", game })} close={() => setTray("")} play={() => go("arcade")} />}
-      {held && <Drawer title={held.extra ? "This one" : "This message"} close={() => setHeld(null)} className="lmdrawer ltheld">
-        {held.body ? <p className="ltquote" translate="no">{held.body}</p> : sortOf(held) && <p className="ltquote">{sortOf(held)}</p>}
-        {ready && <div className="ltsix" role="group" aria-label="React">{six6.map((k) => <button key={k} aria-label={markAt(k)!.name} aria-pressed={held.mark === k} onClick={() => { const l = held; setHeld(null); void react(l, l.mark === k ? null : k); }}><MarkPic k={k} /></button>)}</div>}
-        <div className="ltdeeds">
-          {held.body && <button onClick={() => { void navigator.clipboard?.writeText(held.body); setHeld(null); setLine("Copied."); }}>Copy</button>}
-          {held.mine ? <button className="bad" onClick={async () => { const l = held; setHeld(null); const r = await onLetters({ do: "back", id: l.id }); if (!r.ok) setLine(nope(r.error)); quick.current(); }}>Take it back</button> : <button className="bad" onClick={() => { setTell([held.id]); setHeld(null); }}>Report</button>}
-        </div>
-        {held.mine && <p className="fine">It goes for both of you. If it's reported in the next 30 days, Brent can still see it.</p>}
-      </Drawer>}
+      {lift && <Lift s={asSaid(lift.l)} el={lift.el} down={lift.down} six={fav} lines={lines} deeds={deeds(lift.l)} onMark={(k, big) => { const l = byId(lift.l.id) ?? lift.l; void react(l, l.mark === k && !big ? null : k, big); }} onMore={() => setMarking(lift.l)} onSay={ready && !lift.l.extra ? (q) => put(lines.includes(q) ? q : tr(q), [], undefined, lift.l) : undefined} onLines={() => setMineOpen(true)} close={() => setLift(null)} />}
+      {marking && <MarkSheet six={fav} met={bag?.critters ?? {}} owner={stats.owner} on={byId(marking.id)?.mark ? [byId(marking.id)!.mark!] : []} pick={(k, big) => { const l = byId(marking.id) ?? marking; setMarking(null); void react(l, l.mark === k && !big ? null : k, big); }} onSix={(x) => void onPrefs({ six: x })} close={() => setMarking(null)} />}
+      {mineOpen && <LinesSheet lines={lines} save={(l) => onPrefs({ lines: l })} close={() => setMineOpen(false)} />}
+      {away && <Drawer title="Take it back?" close={() => setAway(null)} className="lmdrawer ltheld"><p className="soft">It goes for both of you. If it's reported in the next 30 days, Brent can still see it.</p><div className="ltdeeds"><button className="bad" onClick={async () => { const l = away; setAway(null); const r = await onLetters({ do: "back", id: l.id }); if (!r.ok) setLine(nope(r.error)); quick.current(); }}>Take it back</button></div></Drawer>}
+      {paper && <PaperSheet shared={t.back} own={t.own} everybody={ready ? "Both of us" : ""} plain="Plain night" stats={stats} onTry={setTrying} hang={async (b, both) => { const r = await onLetters({ do: "hang", who: u, back: b, both }); if (!r.ok) return r.error; setT((x) => x && (both ? { ...x, back: b, own: null } : { ...x, own: b })); quick.current(); return ""; }} done={setLine} close={() => setPaper(false)} />}
       {menu && <Drawer title={name} close={() => setMenu(false)} className="lmdrawer ltheld"><div className="ltdeeds">
         <button onClick={() => { setMenu(false); go(`@${u}`); }}>Their page</button>
-        <button onClick={async () => { setMenu(false); const on = !t.muted; const r = await onLetters({ do: "mute", who: u, on }); if (r.ok) { setT({ ...t, muted: on }); setLine(on ? "Muted. Your phone won't ring for this one." : "Your phone will ring for this one again."); } else setLine(nope(r.error)); }}>{t.muted ? "Unmute" : "Mute"}</button>
+        <button onClick={() => { setMenu(false); setPaper(true); }}>Background</button>
+        <button onClick={() => { setMenu(false); void pin.flip().then(setLine); }}>{pin.on ? "Unpin from the top" : "Pin to the top"}</button>
+        <button onClick={async () => { setMenu(false); const on = !t.muted; const r = await onLetters({ do: "mute", who: u, on }); if (r.ok) { setT({ ...t, muted: on }); moved(); setLine(on ? "Muted. Your phone won't ring for this one." : "Your phone will ring for this one again."); } else setLine(nope(r.error)); }}>{t.muted ? "Unmute" : "Mute"}</button>
         <Sure ask="Clear the conversation" sure="Clear your side of it?" run={async () => { setMenu(false); const r = await onLetters({ do: "clear", who: u }); if (!r.ok) return setLine(nope(r.error)); say("Cleared. They still have theirs."); back(); return undefined; }} />
         <button className="bad" onClick={() => { setMenu(false); setTell([]); }}>Report</button>
         {!t.who.owner && t.way !== "barred" && <button className="bad" onClick={() => { setMenu(false); setBlock(true); }}>Block</button>}
@@ -302,13 +361,14 @@ export function Talk({ u, top, mini, me, bubble, bag, six, still, art, say, go, 
       {tell && <ReportSheet u={u} name={name} owner={t.who.owner} blocked={t.way === "barred"} send={(b) => onLetters({ ...b, do: "report", who: u })} all={all.slice(-30).map((l) => ({ id: l.id, name: l.mine ? tr("You") : name, gone: l.gone, words: l.body, sort: l.extra ? inBrief(l.extra, l.mine) : sortOf(l) }))} start={tell} close={() => setTell(null)} done={(b) => { setTell(null); say("Got it. Brent will look into it."); if (b) { blocked(); back(); } }} />}
       {block && <BlockSheet u={u} name={name} done={(l) => { say(l); blocked(); back(); }} close={() => setBlock(false)} />}
     </div>
+    </>
   );
 }
 function Sure({ ask, sure, run }: { ask: string; sure: string; run(): unknown }) { const [on, setOn] = useState(false); return <button className={on ? "bad" : ""} onClick={() => (on ? void run() : setOn(true))}>{on ? sure : ask}</button>; }
 
 const things: Record<Gift, (id: string) => { pic: "bloom" | "fruit" | "plant"; name: string }> = { seed: (id) => ({ pic: "plant", name: tr("{0} seed").replace("{0}", () => tr(flower(id)?.name ?? "")) }), fruit: (id) => ({ pic: "fruit", name: tr(flower(id)?.fruit?.name ?? "") }), flower: (id) => ({ pic: "bloom", name: tr(flower(id)?.name ?? "") }) };
 /** What one of the game buttons did, as something to look at. */
-function PlayCard({ x, mine, name, mini, still, go }: { x: Extra; mine: boolean; name: string; mini: Mini; still: boolean; go(p: string): void }) {
+function PlayCard({ x, mine, name, mini, still, go }: { x: Exclude<Extra, { k: "back" }>; mine: boolean; name: string; mini: Mini; still: boolean; go(p: string): void }) {
   if (x.k === "water") return <div className="ltcard water"><span className="ltart" aria-hidden="true">{!still && Array.from({ length: 9 }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}<img src="/icons/garden.webp" alt="" /></span><div><b>{mine ? `You watered ${name}'s garden` : `${name} watered your garden`}</b><small>Everything's good for another day.</small>{!mine && <button className="b sec" onClick={() => go("garden")}>Open my garden</button>}</div></div>;
   if (x.k === "visit") return <div className="ltcard visit"><span className="ltart" aria-hidden="true"><MiniPic mini={mini} kind="stand" px={240} /></span><div><b>{mine ? `Your Georgie's gone over to ${name}'s` : `${name}'s Georgie has come to see yours`}</b><small>He's there till midnight.</small><button className="b sec" onClick={() => go(mine ? "folks" : "play")}>{mine ? "See your friends" : "Open my playground"}</button></div></div>;
   if (x.k === "gift") {

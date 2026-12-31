@@ -20,7 +20,7 @@ import { countryName } from "../lib/home/places";
 import { DRESSED, sample, MADE_UP, madeUpTie, quirksOf } from "./made-up";
 import type { Box, Thread as Post } from "../lib/home/notes";
 import type { Told } from "../lib/home/notes.server";
-import type { RoomCard, RoomFire } from "../lib/home/rooms";
+import type { RoomFire, RoomsBox } from "../lib/home/rooms";
 import type { Friends, Tie as FriendTie } from "../lib/home/friends";
 import { type KeptPocket, pretend, rolesOf, STANDING } from "./pretend";
 import { dayOf, readBag, type Act, type Arcade, type Bag, type Facts, type Gave } from "../lib/home/bag";
@@ -193,12 +193,12 @@ export async function moreGifs(q: string, page = 1): Promise<{ on: boolean; gifs
   const r = await call(`fire?gifs=1&page=${page}&q=${encodeURIComponent(q)}`);
   return r.ok ? { on: Boolean(r.on), gifs: r.gifs as Gif[] } : { on: false, gifs: [] };
 }
-export type FireAct = { do: "say"; text: string; to: number | null; /** One, or up to ten. */ media?: string | string[]; sticker?: string; gif?: Gif; /** Made up when Send was pressed, so trying again never says it twice. */ nonce?: string } | { do: "wake" | "drop" | "flag"; id: number } | { do: "mark"; id: number; mark: Mark; on: boolean } | { do: "edit"; id: number; text: string } | { do: "pin"; id: number; on: boolean }
+export type FireAct = { do: "say"; text: string; to: number | null; /** One, or up to ten. */ media?: string | string[]; sticker?: string; gif?: Gif; /** Made up when Send was pressed, so trying again never says it twice. */ nonce?: string; /** Whether an update rings everybody's phone. Brent's to say. */ ring?: boolean } | { do: "wake" | "drop" | "flag"; id: number } | { do: "mark"; id: number; mark: Mark; on: boolean; big?: boolean } | { do: "edit"; id: number; text: string } | { do: "pin"; id: number; on: boolean }
   | { do: "tongue"; id: number } | { do: "poll"; question: string; options: string[]; minutes: number; many: boolean; secret: boolean } | { do: "vote"; id: string; pick: number } | { do: "endpoll" | "unsticker"; id: string } | { do: "sticker"; id: string; name: string } | { do: "back"; back: Backdrop | null | "calendar" };
 export const fire = (body: FireAct): Promise<Reply> => (practice ? pretend.onFire(body) : call("fire", body));
 
 // ---- group chats ----
-export const getGroups = async (): Promise<RoomCard[] | null> => { if (practice) return pretend.groups.list(); const r = await call("rooms"); return r.ok ? (r.rooms as RoomCard[]) : null; };
+export const getGroups = async (): Promise<RoomsBox | null> => { if (practice) return { rooms: pretend.groups.list(), news: pretend.groups.news() }; const r = await call("rooms"); return r.ok ? (r as unknown as RoomsBox) : null; };
 /** `null` is no signal, and "gone" is a group they're not in any more. */
 export async function getGroup(room: string, q: { after?: number; before?: number; around?: number; open?: boolean; writing?: boolean } = {}): Promise<RoomFire | "gone" | null> {
   if (practice) return pretend.groups.open(room, q) ?? "gone";

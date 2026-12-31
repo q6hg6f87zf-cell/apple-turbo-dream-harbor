@@ -3,16 +3,18 @@ import { readFire, readPoll, type Did, type Media, type Nod, type Peek, type Sai
 import { readGif } from "../lib/home/gifs";
 import { markAt, type Mark } from "../lib/home/marks";
 import type { Mate } from "../lib/home/friends";
-import type { RoomCard, RoomFire, RoomMate } from "../lib/home/rooms";
+import { forBoth, type Backdrop } from "../lib/home/backdrop";
+import { MOST_NEWS, NEWS, type NewsCard, type RoomCard, type RoomFire, type RoomMate } from "../lib/home/rooms";
 import type { Ink } from "../lib/home/shape";
 import type { Reply } from "./api";
 
 /** Group chats for the practice copy. The same rules as the real ones, with made-up people who answer now and then. */
 type Me = Someone & { ink: Ink; owner: boolean; bubble?: string };
 type Hooks = { me(): Me | null; in(): boolean; friends(): (Mate & { on: boolean })[]; blocked(): string[]; someone(u: string): Someone & { ink: Ink; owner: boolean }; media(id: string): Media; picture(id: string, url: string): void; sticker(id: string): Said["sticker"]; card(body: string): Said["link"]; ago(m: number): string };
-type Put = { u: string; k: Mark; at: number };
-type Room = { id: string; name: string; back: RoomCard["back"]; people: string[]; keeper: string; muted: boolean; seen: number; said: Said[]; puts: Map<number, Put[]>; next: { by: string; to: number; from: number; at: number } | null };
+type Put = { u: string; k: Mark; at: number; big?: number };
+type Room = { id: string; name: string; back: Backdrop | null; own?: Backdrop | null; open?: boolean; people: string[]; keeper: string; muted: boolean; seen: number; said: Said[]; puts: Map<number, Put[]>; next: { by: string; to: number; from: number; at: number } | null };
 const all: Room[] = [];
+let news: Room | null = null;
 let n = 5000;
 const BACK = ["That's the one.", "Count me in.", "Ha. Every single time.", "I'll bring the good snacks.", "Somebody save this one for the wall."];
 const LIKES: Mark[] = ["heart", "laugh", "fire", "moon"];
@@ -32,19 +34,38 @@ export function groups(h: Hooks) {
     const birthday = { id: "bday", name: "", back: null, people: ["luz", "wren"], keeper: "me", muted: true, said: [did("me", 6000, { k: "made" }), line("wren", "Nobody tell him about the cake", 5900), line("luz", "What cake", 5890)], puts: new Map<number, Put[]>(), next: null, seen: 99_999 } as unknown as Room;
     all.push(ride, birthday);
   };
-  const find = (id: unknown) => { start(); return all.find((r) => r.id === id); };
+  /** The updates. In the practice copy they're Brent's if it's Brent who's looking. */
+  const updates = (): Room => {
+    if (news) return news;
+    const by = h.me()?.owner ? "me" : "practice_brent";
+    h.picture("pic-news", "/places/aurora.webp");
+    const said = [
+      line(by, "Messages has a new home\nCampfire, your groups and your private chats are all in one place now. Tap Messages at the bottom of the screen and everything's there.", 4300),
+      line(by, "Send up to ten things at once\nPictures and files, all in the one message. Hold one to change the order before it goes.", 2900, { media: { id: "pic-news", kind: "photo", w: 1200, h: 800, seconds: 0 } }),
+      line(by, "Fixed: the garden not saving on some phones. Thanks to everybody who wrote in about it.", 1500),
+      line(by, "Name your critters\nOpen Moon Club, tap one you've hatched, and call it whatever you like. Your playground knows their names too, so try asking for one.", 40),
+    ];
+    news = { id: NEWS, name: "", back: null, own: null, open: false, people: [], keeper: by, muted: false, seen: by === "me" ? 99_999 : said[1].id, said, puts: new Map(), next: null };
+    news.puts.set(said[0].id, [{ u: "maple_jo", k: "tada", at: 1 }, { u: "wren", k: "heart", at: 2 }, { u: "bayou", k: "heart", at: 3 }]);
+    news.puts.set(said[1].id, [{ u: "juniper", k: "g:wow", at: 1 }, { u: "luz", k: "hooray", at: 2 }]);
+    news.puts.set(said[3].id, [{ u: "juniper", k: "g:love", at: 1 }, { u: "maple_jo", k: "g:love", at: 2 }, { u: "wren", k: "rocket", at: 3 }]);
+    return news;
+  };
+  const find = (id: unknown) => { if (id === NEWS) return h.me() ? updates() : undefined; start(); return all.find((r) => r.id === id); };
+  const may = (r: Room) => r.id !== NEWS || Boolean(r.open || h.me()?.owner);
   const counted = (r: Room, s: Said): Said => {
     const l = r.puts.get(s.id) ?? [], marks: Said["marks"] = {};
-    for (const p of l) { const m = (marks[p.k] ??= [0, false, p.at]); m[0] += 1; if (p.u === "me") m[1] = true; }
+    for (const p of l) { const m = (marks[p.k] ??= [0, false, p.at, 0, 0, false]); m[0] += 1; if (p.big) { m[3] = (m[3] ?? 0) + 1; if (p.u !== "me") m[4] = Math.max(m[4] ?? 0, p.big); } if (p.u === "me") { m[1] = true; m[5] = Boolean(p.big); } }
     const kids = r.said.filter((x) => x.re?.id === s.id && !x.gone).length;
     return { ...s, marks: s.gone ? {} : marks, fans: [...new Set(l.filter((p) => p.u !== "me").map((p) => p.u).reverse())].slice(0, 3), ...(kids && { kids }) };
   };
   const folk = (l: Said[]) => Object.fromEntries([...new Set(l.flatMap((s) => s.fans ?? []))].map((u) => [u, h.someone(u)]));
-  const stir = (r: Room) => { const x = r.next; if (!x || Date.now() < x.at) return; r.next = null; const to = r.said.find((s) => s.id === x.to); if (to && !to.gone) { r.puts.set(to.id, [...(r.puts.get(to.id) ?? []), { u: x.by, k: LIKES[to.id % LIKES.length], at: Date.now() }]); r.said.push(line(x.by, BACK[to.id % BACK.length], 0)); } };
+  const stir = (r: Room) => { const x = r.next; if (!x || Date.now() < x.at) return; r.next = null; const to = r.said.find((s) => s.id === x.to); if (to && !to.gone) { r.puts.set(to.id, [...(r.puts.get(to.id) ?? []), { u: x.by, k: LIKES[to.id % LIKES.length], at: Date.now(), ...(to.id % 2 && { big: Date.now() }) }]); r.said.push(line(x.by, BACK[to.id % BACK.length], 0)); } };
   const people = (r: Room): RoomMate[] => { const me = h.me()!; const on = new Set(h.friends().filter((f) => f.on).map((f) => f.u)); return [{ ...me, on: true, keeper: r.keeper === "me", you: true }, ...r.people.map((u) => ({ ...h.someone(u), on: on.has(u), keeper: r.keeper === u, you: false }))]; };
   const fresh = (r: Room) => r.said.filter((s) => !s.mine && !s.gone && !s.did && s.id > r.seen && !h.blocked().includes(s.from!.u)).length;
   return {
-    unread: () => { start(); return h.in() ? all.filter((r) => !r.muted).reduce((c, r) => c + fresh(r), 0) : 0; },
+    unread: () => { start(); return (h.in() ? all.filter((r) => !r.muted).reduce((c, r) => c + fresh(r), 0) : 0) + (h.me() && !updates().muted ? fresh(updates()) : 0); },
+    news(): NewsCard { const r = updates(), l = r.said.filter((s) => !s.gone).at(-1); return { fresh: fresh(r), muted: r.muted, last: l ? { at: l.at, mine: l.mine, name: l.from!.name, body: l.body, ...(l.poll ? { what: "poll" } : l.media ? { what: "photo" } : {}) } : null }; },
     list(): RoomCard[] {
       start();
       if (!h.in()) return [];
@@ -52,12 +73,12 @@ export function groups(h: Hooks) {
     },
     open(id: string, q: { open?: boolean }): RoomFire | null {
       const r = find(id);
-      if (!r || !h.in()) return null;
+      if (!r || (!h.in() && id !== NEWS)) return null;
       stir(r);
       const missed = q.open && r.said.some((s) => s.id > r.seen) ? { since: Math.max(r.seen, r.said[0].id - 1), n: fresh(r), calls: [], loved: [] } : undefined;
       r.seen = Math.max(r.seen, r.said.at(-1)!.id);
-      const said = r.said.map((s) => counted(r, s)), all2 = people(r);
-      return { back: r.back, auto: false, pinned: null, said, rev: Date.now(), here: { n: all2.length, faces: all2.slice(1) }, folk: folk(said), writing: r.next && Date.now() > r.next.from ? [h.someone(r.next.by)] : [], ...(missed && { missed }), room: { id: r.id, name: r.name, back: r.back, muted: r.muted, keeper: r.keeper === "me", people: all2 } };
+      const said = r.said.map((s) => counted(r, s)), all2 = r.id === NEWS ? [] : people(r);
+      return { back: r.own ?? r.back, auto: false, pinned: null, said, rev: Date.now(), here: { n: all2.length, faces: all2.slice(1) }, folk: folk(said), writing: r.next && Date.now() > r.next.from ? [h.someone(r.next.by)] : [], ...(missed && { missed }), room: { id: r.id, name: r.name, back: r.back, mine: r.own ?? null, may: may(r), ...(r.id === NEWS && { kind: "news" as const, open: Boolean(r.open) }), muted: r.muted, keeper: r.keeper === "me", people: all2 } };
     },
     fans(id: string, s: number): Nod[] { const r = find(id), me = h.me(); return (r?.puts.get(s) ?? []).map((p): Nod => (p.u === "me" ? { ...me!, mark: p.k, me: true } : { ...h.someone(p.u), mark: p.k })).reverse(); },
     thread(id: string, s: number) {
@@ -89,11 +110,19 @@ export function groups(h: Hooks) {
       if (b.do === "leave") { all.splice(all.indexOf(r), 1); return { ok: true }; }
       if (b.do === "out") { r.people = r.people.filter((u) => u !== b.who); return note({ k: "out", who: [h.someone(String(b.who)).name] }); }
       if (b.do === "name") { r.name = String(b.name ?? "").trim().slice(0, 40); return note({ k: "name", what: r.name }); }
-      if (b.do === "back") { r.back = b.back === null ? null : readBackdrop(b.back); return note({ k: "back" }); }
+      if (b.do === "back") {
+        const back = b.back === null ? null : readBackdrop(b.back);
+        if (b.alone === true) { r.own = back; return { ok: true }; }
+        if (!forBoth(back) || (r.id === NEWS && !h.me()?.owner)) return { ok: false, error: "check" };
+        r.back = back; r.own = null;
+        return r.id === NEWS || r.said.at(-1)?.did?.k === "back" ? { ok: true } : note({ k: "back" });
+      }
+      if (b.do === "open" && r.id === NEWS) { r.open = b.on === true; return { ok: true }; }
+      if ((b.do === "say" || b.do === "poll") && !may(r)) return { ok: false, error: "quiet" };
       if (b.do === "mute") { r.muted = b.on === true; return { ok: true }; }
       if (b.do === "report") return { ok: true };
       if (b.do === "say") {
-        const body = readFire(b.text), pack = (Array.isArray(b.media) ? b.media : b.media ? [b.media] : []).slice(0, 10).map((m) => h.media(String(m))), gif = readGif(b.gif), sticker = b.sticker ? h.sticker(String(b.sticker)) : undefined;
+        const body = readFire(b.text, r.id === NEWS ? MOST_NEWS : undefined), pack = (Array.isArray(b.media) ? b.media : b.media ? [b.media] : []).slice(0, 10).map((m) => h.media(String(m))), gif = readGif(b.gif), sticker = b.sticker ? h.sticker(String(b.sticker)) : undefined;
         if (!body && !pack.length && !gif && !sticker) return { ok: false, error: "text" };
         const re = r.said.find((s) => s.id === b.to);
         const s = line("me", body, 0, { re: re ? { id: re.id, name: re.from!.name, body: re.body } : null, ...(pack[0] && { media: pack[0] }), ...(pack.length > 1 && { pack }), ...(gif && { gif }), ...(sticker && { sticker }) });
@@ -106,10 +135,10 @@ export function groups(h: Hooks) {
       if (!at) return { ok: false, error: "nobody" };
       if (b.do === "endpoll" && at.poll) at.poll.over = true;
       if (b.do === "vote" && at.poll) { const p = at.poll, had = p.options.some((o) => o.mine); p.options.forEach((o, i) => { const want = i === b.pick ? !o.mine : p.many && o.mine; if (o.mine !== want) { o.votes += want ? 1 : -1; o.mine = want; } }); p.voters += Number(p.options.some((o) => o.mine)) - Number(had); }
-      if (b.do === "edit") Object.assign(at, { body: readFire(b.text), edited: true });
+      if (b.do === "edit") Object.assign(at, { body: readFire(b.text, r.id === NEWS ? MOST_NEWS : undefined), edited: true });
       if (b.do === "drop") Object.assign(at, { gone: true, body: "", media: undefined, pack: undefined });
-      if (b.do === "mark" && markAt(b.mark)) { const l = (r.puts.get(at.id) ?? []).filter((p) => !(p.u === "me" && p.k === b.mark)); r.puts.set(at.id, b.on === false ? l : [...l, { u: "me", k: String(b.mark), at: Date.now() }]); }
-      return { ok: true };
+      if (b.do === "mark" && markAt(b.mark)) { const l = (r.puts.get(at.id) ?? []).filter((p) => !(p.u === "me" && p.k === b.mark)); r.puts.set(at.id, b.on === false ? l : [...l, { u: "me", k: String(b.mark), at: Date.now(), ...(b.big === true && { big: Date.now() }) }]); }
+      return { ok: true, ...(b.big === true && { big: true }) };
     },
   };
 }

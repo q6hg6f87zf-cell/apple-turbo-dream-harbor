@@ -7,7 +7,7 @@ import type { Sql } from "@/lib/db";
 import { readPurse } from "./purse.server";
 import { shown } from "./garden";
 import { readSettings, type Settings } from "./settings";
-import { kinLevels } from "./growth";
+import { kinLevels, namesOf } from "./growth";
 import { habitsShown, readBond, readHabits } from "./habits";
 import { NO_BIRTH, chart } from "./stars";
 import { shownBirth, dress, outside, editProfile, missing, readLook, readProfile, SOCIALS, GAMES, type Folk, type Home, type Look, type Note, type Page, type Profile, type Standing } from "./shape";
@@ -268,7 +268,7 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
   for (const k of SOCIALS) if (show.has(k) && a.profile[k]) links[k] = a.profile[k];
   for (const k of GAMES) if (show.has(k) && a.profile.games[k]) links[k] = a.profile.games[k];
   return {
-    username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, tie, face: faceFor(a.look, a.face), roles, look: { ...a.look, herd: outside(a.look, purse.stats) }, kin: kinLevels(purse.bag.kin, outside(a.look, purse.stats)), trip: purse.bag.trip && purse.bag.trip.back > Date.now() ? purse.bag.trip.to : "",
+    username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, tie, face: faceFor(a.look, a.face), roles, look: { ...a.look, herd: outside(a.look, purse.stats) }, kin: kinLevels(purse.bag.kin, outside(a.look, purse.stats)), named: namesOf(purse.bag.named, outside(a.look, purse.stats)), trip: purse.bag.trip && purse.bag.trip.back > Date.now() ? purse.bag.trip.to : "",
     garden: shown(purse.bag.garden, Date.now(), today),
     from: { country: a.profile.country, region: show.has("region") ? a.profile.region : "", city: show.has("city") ? a.profile.city : "" },
     links, standing, starKey: a.personKey ?? sha(a.id).slice(0, 18), ...shownBirth(a.profile), fives: num(fives[0]?.n), fived: Boolean(fives[0]?.mine),

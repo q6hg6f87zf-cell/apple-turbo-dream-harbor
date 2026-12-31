@@ -1,6 +1,6 @@
 import { critter, CRITTERS, item, owns, type Rarity, type Stats, type Way } from "./goods";
 import { craft, LEARN_CRAFT, MOST_MADE, readMade, readMaking, type Made, type Making } from "./crafts";
-import { kinOf, LEARN, KIN, NO_SKILLS, readKin, readSkills, spare, TOP_KIN, TOP_SKILL, type Skill, type Skills } from "./growth";
+import { kinOf, LEARN, KIN, NO_SKILLS, readGiven, readKin, readNamed, readSkills, spare, TOP_KIN, TOP_SKILL, type Skill, type Skills } from "./growth";
 import { CHARMS, COST, gearLevel, legDone, legOf, legPrize, legsDone, mayBuild, openTo, partsIn, readFinds, readGear, ROAD, STORY, suited, told, TOP_GEAR, TREAT, TREAT_TAKES, type Find } from "./journey";
 import { BRIGHT, glowOf, GRAIN, jarOpen, JAR, NO_FUEL, readFuel, roomFor, SPECK, SPECKS, SPRING, topUp, type Fuel } from "./dust";
 import { owed, tally } from "./goals";
@@ -60,6 +60,8 @@ export type Bag = {
   skills: Skills;
   /** What each critter's picked up, riding along and playing. */
   kin: Record<string, number>;
+  /** What they've called their critters, by which one it is. Anybody who comes by can see it. */
+  named: Record<string, string>;
   /** How far he's got with each place's story, a part at a time, and the stories he came home with. */
   been: Record<string, number>;
   /** What he's found for building with, and how built up his packs and keepsakes are. */
@@ -79,7 +81,7 @@ export type Bag = {
   /** What they took home from the Store's window, and what day that was. */
   picked: Picked;
 };
-export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, goal: 0, dry: 0, run: 0, trail: 0, hop: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 }, trip: null, trips: 0, cards: {}, visited: "", bond: {}, mates: { day: "", who: [] }, xp: 0, skills: NO_SKILLS, kin: {}, been: {}, finds: {}, gear: {}, tales: [], making: null, made: [], fuel: NO_FUEL, specks: { day: "", n: 0 }, garden: NO_GARDEN, habits: NO_HABITS, picked: NO_PICK };
+export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, goal: 0, dry: 0, run: 0, trail: 0, hop: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 }, trip: null, trips: 0, cards: {}, visited: "", bond: {}, mates: { day: "", who: [] }, xp: 0, skills: NO_SKILLS, kin: {}, named: {}, been: {}, finds: {}, gear: {}, tales: [], making: null, made: [], fuel: NO_FUEL, specks: { day: "", n: 0 }, garden: NO_GARDEN, habits: NO_HABITS, picked: NO_PICK };
 export const EGG_PRICE = 40;
 export const ARCADE_DAILY = 60;
 export const LIVE_DUST = 10;
@@ -125,6 +127,8 @@ export type Act =
   | { do: "recall" }
   /** An afternoon in the playground with one of them. */
   | { do: "play"; critter: string }
+  /** Giving one of them a name of its own. An empty one goes back to what it is. */
+  | { do: "name"; critter: string; name: string }
   /** Something for the board. `of` is who it's of, when it's a portrait. */
   | { do: "make"; k: string; of: string }
   | { do: "made" }
@@ -166,7 +170,7 @@ export function readBag(v: unknown): Bag {
     day: String(b.day ?? ""), streak: int(b.streak), longest: int(b.longest), tracked: String(b.tracked ?? ""), lives: words(b.lives, 60), drop: String(b.drop ?? ""),
     turned: typeof b.turned === "number" ? Math.max(-1, Math.trunc(b.turned)) : -1, goal: int(b.goal), dry: int(b.dry), run: int(b.run), trail: int(b.trail), hop: int(b.hop), maps: int(b.maps), mapDay: String(b.mapDay ?? ""), mapRun: int(b.mapRun), played: { day: String(b.played?.day ?? ""), dust: int(b.played?.dust) },
     trip: readTrip(b.trip), trips: int(b.trips), cards: readCards(b.cards), visited: String(b.visited ?? ""), bond: Object.fromEntries(CRITTERS.flatMap((x) => (int(b.bond?.[x.id]) ? [[x.id, int(b.bond?.[x.id])]] : []))), mates: { day: String(b.mates?.day ?? ""), who: words(b.mates?.who, 60) },
-    xp: int(b.xp), skills: readSkills(b.skills), kin: readKin(b.kin), been: readBeen(b.been), finds: readFinds(b.finds), gear: readGear(b.gear, (id) => id in PACKS), tales: readTales(b.tales), making: readMaking(b.making), made: readMade(b.made), fuel: readFuel(b.fuel), specks: { day: String(b.specks?.day ?? ""), n: int(b.specks?.n, SPECKS + LILY) }, garden: readGarden(b.garden), habits: readHabits(b.habits), picked: readPicked(b.picked),
+    xp: int(b.xp), skills: readSkills(b.skills), kin: readKin(b.kin), named: readNamed(b.named), been: readBeen(b.been), finds: readFinds(b.finds), gear: readGear(b.gear, (id) => id in PACKS), tales: readTales(b.tales), making: readMaking(b.making), made: readMade(b.made), fuel: readFuel(b.fuel), specks: { day: String(b.specks?.day ?? ""), n: int(b.specks?.n, SPECKS + LILY) }, garden: readGarden(b.garden), habits: readHabits(b.habits), picked: readPicked(b.picked),
   };
 }
 export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, maps: b.maps, got: b.got, patches: patchesOf(b), letters: ROAD.filter((p) => told(b.been, p)), chapters: legsDone(b.been), gear: b.gear, trips: b.trips, grown: Object.keys(b.garden.book) });
@@ -380,6 +384,13 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
       if (!critter(a.critter) || who.includes(a.critter)) return no("already");
       const dust = who.length < PLAYS ? PLAY_DUST + (out(b.garden, "bramble", now) ? BERRY : 0) : 0;
       return yes({ bond: { ...b.bond, [a.critter]: (b.bond[a.critter] ?? 0) + 1 }, mates: { day, who: [...who, a.critter] }, dust: b.dust + dust, ...(who.length < PLAYS && { xp: b.xp + LEARN.play, kin: { ...b.kin, [a.critter]: (b.kin[a.critter] ?? 0) + KIN.play } }) }, { dust, critter: a.critter });
+    }
+    case "name": {
+      if (!critter(a.critter) || (!b.critters[a.critter] && !f.owner)) return no("locked");
+      const name = readGiven(a.name);
+      if (!name && a.name.trim()) return no("nothing");
+      const { [a.critter]: _, ...rest } = b.named;
+      return yes({ named: name ? { ...rest, [a.critter]: name } : rest }, { critter: a.critter });
     }
     case "pour": {
       const n = Math.min(int(a.n, 99), roomFor(b.fuel, now), b.dust);

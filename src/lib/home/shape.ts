@@ -141,6 +141,8 @@ export type Note = { id: string; from: string; name: string; mini: Mini; face?: 
 export type Page = {
   /** How grown each critter out there is. */
   kin?: Record<string, number>;
+  /** What they've called the ones that are out there. */
+  named?: Record<string, string>;
   username: string;
   /** How the two of you stand. Left out on your own. */
   tie?: FriendTie;

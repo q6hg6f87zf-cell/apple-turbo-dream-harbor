@@ -1,3 +1,4 @@
+import { forBoth, readBackdrop, type Backdrop } from "../lib/home/backdrop";
 import { readSettings } from "../lib/home/settings";
 import { ageOn, GIFTS_A_DAY, GROWN, readLetter, type Box, type Extra, type Letter, type Thread } from "../lib/home/notes";
 import type { Mate } from "../lib/home/friends";
@@ -7,7 +8,7 @@ import type { Told } from "../lib/home/notes.server";
 import type { Reply } from "./api";
 
 /** Private messages for the practice copy, with made-up friends who answer after a few seconds. Nothing leaves the browser. */
-type One = { letters: Letter[]; muted: boolean; seen: number; writing: number; read: number };
+type One = { back?: Backdrop | null; own?: Backdrop | null; letters: Letter[]; muted: boolean; seen: number; writing: number; read: number };
 type Hooks = { media(id: string): Media; settings(): unknown; friends(): (Mate & { on: boolean })[]; blocked(): string[]; best(game: string): number; give(what: string, id: string): string; owner(): boolean; water(u: string): Promise<string>; visit(u: string): Promise<string> };
 const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 let n = 100;
@@ -19,7 +20,9 @@ function start() {
   if (Object.keys(all).length) return;
   const one = (letters: Letter[], seen = 9999): One => ({ letters, muted: false, seen, writing: 0, read: 9999 });
   all.juniper = one([l(false, "Did you see the new store window today?", 1500), l(true, "I did. I want the castle and I can't afford the castle", 1496, { theirs: "laugh" }), l(false, "Nobody can afford the castle", 1495), l(false, "", 190, { extra: { k: "gift", what: "flower", id: "peony" } }), l(false, "For the vase. It was the best one this week", 189), l(true, "That's so nice, thank you", 170, { theirs: "heart" }), l(true, "", 168, { extra: { k: "water" } }), l(false, "", 12, { extra: { k: "dare", game: "hop", score: 41 } }), l(false, "Your turn", 11)], 107);
-  all.maple_jo = one([l(true, "You coming to the New Year's one?", 320), l(false, "Wouldn't miss it", 300, { mark: "maple" }), l(false, "", 298, { extra: { k: "visit" } })]);
+  all.juniper.back = { k: "snowfall", c: "#1a1440", c2: "#7a5ad8" };
+  const asked = l(true, "You coming to the New Year's one?", 320);
+  all.maple_jo = one([asked, l(false, "Wouldn't miss it", 300, { mark: "maple", re: { id: asked.id, mine: true, body: asked.body } }), l(false, "", 298, { extra: { k: "visit" } })]);
   all.luz = one([l(false, "Boa noite", 2900), l(true, "", 2880, { extra: { k: "dare", game: "run", score: 640, won: 702 } }), l(false, "Finally got you", 2870)]);
 }
 const BACK = ["Ha, good one", "I was just thinking that", "Tell me more, I've got coffee", "On my way to the campfire in a minute", "That made my evening"];
@@ -32,7 +35,10 @@ function answer(u: string) {
   const o = all[u];
   setTimeout(() => { o.read = n; }, 1500);
   setTimeout(() => { o.writing = Date.now() + 4000; }, 2600);
-  setTimeout(() => { o.writing = 0; add(u, l(false, BACK[n % BACK.length], 0)); }, 6200);
+  const last = o.letters.at(-1)!;
+  // Every other one gets a big reaction.
+  setTimeout(() => { if (!last.gone && last.id % 2 === 0) { Object.assign(last, { theirs: ["g:love", "tada", "laugh", "snow"][(last.id / 2) % 4], boom: Date.now() }); rev += 1; changed.set(last.id, rev); } }, 4200);
+  setTimeout(() => { o.writing = 0; add(u, l(false, BACK[n % BACK.length], 0, last.id % 3 || last.gone ? {} : { re: { id: last.id, mine: true, body: last.body, ...(!last.body && { what: last.gif ? "gif" as const : last.extra ? "play" as const : "photo" as const }) } })); }, 6200);
 }
 export const letters = (h: Hooks) => ({
   unread(): number { if (gateNow() !== "in") return 0; start(); const bar = h.blocked(); return Object.entries(all).filter(([u, o]) => !o.muted && !bar.includes(u)).reduce((s, [, o]) => s + o.letters.filter((x) => !x.mine && x.id > o.seen).length, 0); },
@@ -49,7 +55,7 @@ export const letters = (h: Hooks) => ({
     const c = (all[u] ??= { letters: [], muted: false, seen: 0, writing: 0, read: 0 });
     c.seen = Math.max(c.seen === 9999 ? 0 : c.seen, ...c.letters.map((x) => x.id), 0);
     const days = did.get(u) ?? new Set();
-    return { who: { u, name: f.name, mini: f.mini, ink: f.ink, on: f.on, owner: false }, way: u === "tuck" ? "wait" : "ready", muted: c.muted, letters: (o.after === undefined ? c.letters : c.letters.filter((x) => (changed.get(x.id) ?? 0) > o.after!)).map((x) => ({ ...x })), rev, more: false, read: c.read, writing: c.writing > Date.now(), did: [...days] as Thread["did"], gifts: GIFTS_A_DAY - gifts };
+    return { who: { u, name: f.name, mini: f.mini, ink: f.ink, on: f.on, owner: false }, way: u === "tuck" ? "wait" : "ready", muted: c.muted, back: c.back ?? null, own: c.own ?? null, letters: (o.after === undefined ? c.letters : c.letters.filter((x) => (changed.get(x.id) ?? 0) > o.after!)).map((x) => ({ ...x })), rev, more: false, read: c.read, writing: c.writing > Date.now(), did: [...days] as Thread["did"], gifts: GIFTS_A_DAY - gifts };
   },
   async on(b: Record<string, unknown>): Promise<Reply> {
     start();
@@ -61,9 +67,19 @@ export const letters = (h: Hooks) => ({
       try { localStorage.setItem("moon-grown", gate); } catch { /* Till the page closes. */ }
       return gate === "in" ? { ok: true } : { ok: false, error: "no" };
     }
-    if (b.do === "say") { const body = readLetter(b.text), pack = (Array.isArray(b.media) ? b.media : []).slice(0, MOST_PACK).map((m) => h.media(String(m))), gif = readGif(b.gif); if (!body && !pack.length && !gif) return { ok: false, error: "text" }; const x = l(true, body, 0, { ...(pack.length && { pack }), ...(gif && { gif }) }); add(u, x); answer(u); return { ok: true, id: x.id }; }
+    if (b.do === "say") { const body = readLetter(b.text), pack = (Array.isArray(b.media) ? b.media : []).slice(0, MOST_PACK).map((m) => h.media(String(m))), gif = readGif(b.gif); if (!body && !pack.length && !gif) return { ok: false, error: "text" }; const to = c?.letters.find((y) => y.id === b.to && !y.gone && y.extra?.k !== "back"); const x = l(true, body, 0, { ...(to && { re: { id: to.id, mine: to.mine, body: to.body, ...(!to.body && { what: to.gif ? "gif" as const : to.extra ? "play" as const : "photo" as const }) } }), ...(pack.length && { pack }), ...(gif && { gif }) }); add(u, x); answer(u); return { ok: true, id: x.id }; }
     if (b.do === "back" || b.do === "mark") {
-      for (const o of Object.values(all)) { const x = o.letters.find((y) => y.id === b.id); if (!x) continue; if (b.do === "back") { x.gone = true; x.body = ""; delete x.extra; delete x.pack; delete x.gif; delete x.mark; delete x.theirs; } else if (b.mark) x.mark = String(b.mark); else delete x.mark; rev += 1; changed.set(x.id, rev); }
+      for (const o of Object.values(all)) { const x = o.letters.find((y) => y.id === b.id); if (!x) continue; if (b.do === "back") { x.gone = true; x.body = ""; delete x.extra; delete x.pack; delete x.gif; delete x.mark; delete x.theirs; delete x.re; delete x.edited; } else if (b.mark) { x.mark = String(b.mark); if (b.big === true) x.big = true; else delete x.big; } else { delete x.mark; delete x.big; } rev += 1; changed.set(x.id, rev); }
+      return { ok: true, ...(b.big === true && { big: true }) };
+    }
+    if (b.do === "edit") { const x = Object.values(all).flatMap((o) => o.letters).find((y) => y.id === b.id && y.mine), body = readLetter(b.text); if (!x || !body) return { ok: false, error: "late" }; Object.assign(x, { body, edited: true }); rev += 1; changed.set(x.id, rev); return { ok: true }; }
+    if (b.do === "hang") {
+      const o = (all[u] ??= { letters: [], muted: false, seen: 0, writing: 0, read: 0 }), back = b.back === null ? null : readBackdrop(b.back);
+      if (b.both !== true) { o.own = back; return { ok: true }; }
+      if (!forBoth(back)) return { ok: false, error: "check" };
+      Object.assign(o, { back, own: null });
+      const last = o.letters.at(-1), extra: Extra = { k: "back", ...(!back && { off: true }) };
+      if (last?.mine && last.extra?.k === "back") { last.extra = extra; rev += 1; changed.set(last.id, rev); } else add(u, l(true, "", 0, { extra }));
       return { ok: true };
     }
     if (b.do === "mute" && c) c.muted = b.on === true;

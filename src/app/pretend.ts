@@ -78,14 +78,14 @@ const line = (u: string | null, body: string, m: number, more: Partial<Said> = {
 const practiceCard = (body: string): LinkCard | undefined => { const f = cardIn(body); return f ? { kind: f.kind, ref: f.ref, url: f.url, tall: f.tall, title: { youtube: "A YouTube video", tiktok: "A TikTok", spotify: "Something on Spotify" }[f.kind], by: "", plays: f.kind !== "tiktok" } : undefined; };
 const mediaOf = (id: string): Media => ({ id, kind: id.startsWith("voice") ? "voice" : id.startsWith("file") ? "file" : id.startsWith("clip") ? "video" : "photo", w: 0, h: 0, seconds: 0, ...state.names.get(id) });
 /** Who's put what on each message, in the practice squad. Everybody's counts and faces come from here. */
-type Put = { u: string; k: Mark; at: number };
+type Put = { u: string; k: Mark; at: number; big?: number };
 const puts = new Map<number, Put[]>();
 const CROWD = ["juniper", "tuck", "maple_jo", "wren", "bayou"];
 const put = (s: Said, ...l: [u: string, k: Mark][]) => { puts.set(s.id, [...(puts.get(s.id) ?? []), ...l.map(([u, k], i) => ({ u, k, at: Date.parse(s.at) + i }))]); return s; };
 function counted(s: Said): Said {
   const l = puts.get(s.id) ?? [];
   const marks: Said["marks"] = {};
-  for (const p of l) { const m = (marks[p.k] ??= [0, false, p.at]); m[0] += 1; if (p.u === "me") m[1] = true; }
+  for (const p of l) { const m = (marks[p.k] ??= [0, false, p.at, 0, 0, false]); m[0] += 1; if (p.big) { m[3] = (m[3] ?? 0) + 1; if (p.u !== "me") m[4] = Math.max(m[4] ?? 0, p.big); } if (p.u === "me") { m[1] = true; m[5] = Boolean(p.big); } }
   const kids = state.said.filter((x) => x.re?.id === s.id && !x.gone).length;
   return { ...s, marks: s.gone ? {} : marks, fans: [...new Set(l.filter((p) => p.u !== "me").map((p) => p.u).reverse())].slice(0, 3), ...(kids && { kids }) };
 }
@@ -255,8 +255,8 @@ export const pretend = {
       Object.assign(s, { thinking: false, body: aboutPicture(at) ? "I can see there's a picture there, partner, but my eyes aren't plugged in on the practice porch. On the real site I'll take a proper look and tell you what I think." : answers(at.body) });
     }
     if (b.do === "drop") Object.assign(at, { gone: true, body: "" });
-    if (b.do === "mark" && markAt(b.mark)) { const l = (puts.get(at.id) ?? []).filter((p) => !(p.u === "me" && p.k === b.mark)); puts.set(at.id, b.on === false ? l : [...l, { u: "me", k: b.mark!, at: Date.now() }]); }
-    return { ok: true };
+    if (b.do === "mark" && markAt(b.mark)) { const l = (puts.get(at.id) ?? []).filter((p) => !(p.u === "me" && p.k === b.mark)); puts.set(at.id, b.on === false ? l : [...l, { u: "me", k: b.mark!, at: Date.now(), ...(b.big ? { big: Date.now() } : {}) }]); }
+    return { ok: true, ...(b.do === "mark" && b.big ? { big: true } : {}) };
   },
   /** Goals and notes live with the practice account, so they're there after a reload. */
   pocket(today: string): Pocket {

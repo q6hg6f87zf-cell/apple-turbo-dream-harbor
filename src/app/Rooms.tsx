@@ -1,15 +1,13 @@
-import { useMemo, useRef, useState } from "react";
-import { DESIGNS, MOVING, TONES, TWO_TONE, type Backdrop } from "../lib/home/backdrop";
+import { useMemo, useState } from "react";
 import type { Someone } from "../lib/home/fire";
 import type { Chat } from "../lib/home/notes";
-import { calledAfter, MOST_IN, MOST_NAME, type RoomInfo } from "../lib/home/rooms";
-import { getBox, onGroup, sendMedia } from "./api";
-import { BackPic } from "./Backdrop";
+import { calledAfter, MOST_IN, MOST_NAME, NEWS, type RoomInfo } from "../lib/home/rooms";
+import { getBox, onGroup } from "./api";
 import { Face, Icon, Sheet } from "./bits";
-import { Box } from "./fields";
+import { Box, Lever } from "./fields";
 import { askFriend, freshFriends, useFriends } from "./Lanterns";
 import { tr } from "./lang";
-import { shrink, WHY } from "./share";
+import type { Pin } from "./Pins";
 
 /** What a group's called: its name, or a few of the people in it. */
 export const roomTitle = (name: string, names: string[]) => name || calledAfter(names) || tr("Just you");
@@ -60,9 +58,30 @@ export function NewChat({ all, open, made, close }: { all: Chat[]; open(u: strin
   );
 }
 
-type Tab = "" | "add" | "look" | "leave";
-/** Everything about a group: who's in it, what it's called, what's behind it, and the way out. */
-export function GroupSheet({ info, me, say, go, changed, left, close }: { info: RoomInfo; me: string; say(line: string): void; go(p: string): void; changed(): void; left(): void; close(): void }) {
+const PINNED = "M9 4h6l-1 6 3 3H7l3-3zM12 13v7";
+const PinKey = ({ pin, done }: { pin: Pin; done(line: string): void }) => <button type="button" aria-pressed={pin.on} onClick={() => void pin.flip().then(done)}><Icon d={PINNED} /><span>{pin.on ? "Unpin" : "Pin to the top"}</span></button>;
+const BELL = ["M5 9.500v5h3l4.500 4v-13l-4.500 4zM16 9.500l5 5M21 9.500l-5 5", "M5 9.500v5h3l4.500 4v-13l-4.500 4zM16 9c1.500 1.600 1.500 4.400 0 6M18.500 6.500c3 3 3 8 0 11"];
+/** The updates: whether they ring, what's behind them, and for Brent, who can write. */
+export function NewsSheet({ info, boss, pin, paper, changed, close }: { info: RoomInfo; boss: boolean; pin: Pin | null; paper(): void; changed(): void; close(): void }) {
+  const [line, setLine] = useState("");
+  const [busy, setBusy] = useState(false);
+  const act = async (b: Record<string, unknown>, said: string) => { setBusy(true); setLine(""); const r = await onGroup({ ...b, room: NEWS }); setBusy(false); setLine(r.ok ? said : whyNot(r.error)); if (r.ok) changed(); };
+  return (
+    <Sheet title="Updates" close={close} className="rmsheet">
+      <div className="rmhead"><span className="ltface ltmega rmbig"><img src="/icons/news.webp" alt="" /></span><p>{info.open ? "What's new on the site, from Brent. Everybody can write here at the moment." : "What's new on the site, from Brent. The whole squad can read it and react."}</p></div>
+      {line && <p className="fine" role="status">{line}</p>}
+      <div className="rmkeys">
+        <button type="button" onClick={paper}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01" /><span>Background</span></button>
+        <button type="button" aria-pressed={info.muted} disabled={busy} onClick={() => void act({ do: "mute", on: !info.muted }, info.muted ? "Your phone will ring for this one again." : "Muted. Your phone won't ring for this one.")}><Icon d={BELL[info.muted ? 0 : 1]} /><span>{info.muted ? "Unmute" : "Mute"}</span></button>
+        {pin && <PinKey pin={pin} done={setLine} />}
+      </div>
+      {boss && <><h3>Yours, boss</h3><Lever on={Boolean(info.open)} flip={(on) => void act({ do: "open", on }, on ? "Everybody can write here now." : "It's only you who writes here now.")}>Everybody can write here</Lever><p className="fine">With it off, only you post, and everybody else reads and reacts. You can have an update ring everybody's phone, up to three times a day.</p></>}
+    </Sheet>
+  );
+}
+type Tab = "" | "add" | "leave";
+/** Everything about a group: who's in it, what it's called, and the way out. */
+export function GroupSheet({ info, me, say, go, pin, paper, changed, left, close }: { info: RoomInfo; me: string; say(line: string): void; go(p: string): void; pin: Pin | null; /** To what's behind it. */ paper(): void; changed(): void; left(): void; close(): void }) {
   const [tab, setTab] = useState<Tab>("");
   const [name, setName] = useState(info.name);
   const [line, setLine] = useState("");
@@ -73,26 +92,12 @@ export function GroupSheet({ info, me, say, go, changed, left, close }: { info: 
   const mates = useFriends(true);
   const friends = useMemo(() => new Set((mates?.friends ?? []).map((f) => f.u)), [mates]);
   const asked = useMemo(() => new Set((mates?.sent ?? []).map((f) => f.u)), [mates]);
-  const file = useRef<HTMLInputElement>(null);
   const others = info.people.filter((p) => !p.you);
   const act = async (b: Record<string, unknown>) => { setBusy(true); setLine(""); const r = await onGroup({ ...b, room: info.id }); setBusy(false); if (!r.ok) setLine(whyNot(r.error)); else changed(); return r; };
   const adding = async () => { setTab("add"); setLine(""); const b = await getBox(); setPals((b?.chats ?? []).filter((c) => c.way === "ready" && !info.people.some((p) => p.u === c.u))); };
-  const tone: [string, string] = info.back?.c && info.back.c2 ? [info.back.c, info.back.c2] : [TONES[0][1], TONES[0][2]];
-  const hang = (b: Backdrop | null) => act({ do: "back", back: b });
-  const upload = async (f?: File) => {
-    if (!f) return;
-    setBusy(true); setLine("Hanging your picture.");
-    const p = await shrink(f, 2000);
-    const up = typeof p === "string" ? { ok: false as const, error: p } : await sendMedia(p.blob, { w: p.w, h: p.h, hush: true });
-    setBusy(false);
-    if (!up.ok) return setLine(WHY[up.error] ?? WHY.unavailable);
-    await hang({ k: "photo", photo: up.id, dim: 25 });
-  };
-  const tile = (b: Backdrop | null, title: string) => <button key={b?.k ?? "none"} type="button" disabled={busy} aria-pressed={(info.back?.k ?? "") === (b?.k ?? "")} onClick={() => void hang(b)}><span>{b ? <BackPic b={b} /> : <i className="rmnone" />}</span><b>{title}</b></button>;
-  const toned = (k: string): Backdrop => ({ k, c: tone[0], c2: tone[1] });
   const title = roomTitle(info.name, others.map((p) => p.name));
   return (
-    <Sheet title={tab === "add" ? "Add people" : tab === "look" ? "Background" : tab === "leave" ? "Leave the group?" : "This group"} close={close} className="rmsheet">
+    <Sheet title={tab === "add" ? "Add people" : tab === "leave" ? "Leave the group?" : "This group"} close={close} className="rmsheet">
       {tab && <button type="button" className="rmback" onClick={() => { setTab(""); setLine(""); }}><Icon d="M14 6l-6 6 6 6" /><span>Back</span></button>}
       {tab === "" && <>
         <div className="rmhead"><RoomFace big faces={others} /><b translate="no">{title}</b><small>{info.people.length === 1 ? "Just you" : `${info.people.length} people`}</small></div>
@@ -103,8 +108,9 @@ export function GroupSheet({ info, me, say, go, changed, left, close }: { info: 
         {line && <p className="fine" role="status">{line}</p>}
         <div className="rmkeys">
           <button type="button" disabled={info.people.length >= MOST_IN} onClick={() => void adding()}><Icon d="M10 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM3 20c.4-3.600 3.200-5.500 7-5.500 1.300 0 2.500.2 3.500.7M18 13v7M14.500 16.500h7" /><span>Add people</span></button>
-          <button type="button" onClick={() => { setTab("look"); setLine(""); }}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01" /><span>Background</span></button>
-          <button type="button" aria-pressed={info.muted} disabled={busy} onClick={() => void act({ do: "mute", on: !info.muted }).then((r) => { if (r.ok) setLine(info.muted ? "Your phone will ring for this one again." : "Muted. Your phone won't ring for this one."); })}><Icon d={info.muted ? "M5 9.500v5h3l4.500 4v-13l-4.500 4zM16 9.500l5 5M21 9.500l-5 5" : "M5 9.500v5h3l4.500 4v-13l-4.500 4zM16 9c1.500 1.600 1.500 4.400 0 6M18.500 6.500c3 3 3 8 0 11"} /><span>{info.muted ? "Unmute" : "Mute"}</span></button>
+          <button type="button" onClick={paper}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01" /><span>Background</span></button>
+          <button type="button" aria-pressed={info.muted} disabled={busy} onClick={() => void act({ do: "mute", on: !info.muted }).then((r) => { if (r.ok) setLine(info.muted ? "Your phone will ring for this one again." : "Muted. Your phone won't ring for this one."); })}><Icon d={BELL[info.muted ? 0 : 1]} /><span>{info.muted ? "Unmute" : "Mute"}</span></button>
+          {pin && <PinKey pin={pin} done={setLine} />}
           <button type="button" className="bad" onClick={() => { setTab("leave"); setLine(""); }}><Icon d="M10 5H5v14h5M14 8l4 4-4 4M18 12H9.500" /><span>Leave</span></button>
         </div>
         <h3>Who's in it</h3>
@@ -121,15 +127,6 @@ export function GroupSheet({ info, me, say, go, changed, left, close }: { info: 
         {line && <p className="fine" role="status">{line}</p>}
         <button className="b pri" disabled={!on.length || busy} onClick={async () => { const r = await act({ do: "add", who: on }); if (!r.ok) return; const no = ((r.no as string[] | undefined) ?? []).map((u) => pals.find((c) => c.u === u)?.name ?? u); setOn([]); setTab(""); setLine(no.length ? `${no.join(", ")} ${tr("couldn't be added.")}` : "They're in."); }}>{on.length === 1 ? "Add 1 person" : on.length ? `Add ${on.length} people` : "Pick somebody"}</button>
       </>)}
-      {tab === "look" && <>
-        <p className="soft">Everybody in the group sees it.</p>
-        {line && <p className="fine" role="status">{line}</p>}
-        <div className="backs">{tile(null, "Plain night")}{[...DESIGNS, ...MOVING].map(([k, n]) => tile(toned(k), n))}</div>
-        <h3>Colours</h3>
-        <div className="tones">{TONES.map(([n, c, c2]) => <button key={n} type="button" disabled={busy} aria-label={n} aria-pressed={tone[0] === c && tone[1] === c2 && Boolean(info.back?.c)} style={{ background: `linear-gradient(135deg,${c} 50%,${c2} 50%)` }} onClick={() => void hang({ k: info.back && TWO_TONE.includes(info.back.k) ? info.back.k : "fade", c, c2 })} />)}</div>
-        <input ref={file} type="file" accept="image/*" hidden onChange={(e: { target: HTMLInputElement }) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
-        <button type="button" className="b sec wide-b" disabled={busy} onClick={() => file.current?.click()}>{info.back?.k === "photo" ? "Pick a different photo" : "Use a photo"}</button>
-      </>}
       {tab === "leave" && <>
         <p>You won't see it any more, and nobody can add you back for a week. What you've said stays unless you take it down first.</p>
         {line && <p className="trouble" role="alert">{line}</p>}

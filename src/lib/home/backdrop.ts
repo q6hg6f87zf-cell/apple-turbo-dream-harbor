@@ -79,6 +79,8 @@ export function readBackdrop(v: unknown): Backdrop | null {
   if ((BOUGHT as readonly string[]).includes(k) || PLACE_BACKS.includes(k) || season(k)) return { k, ...shade() };
   return null;
 }
+/** What a chat can have behind it for everybody in it. The Store's and the places are only ever for whoever's earned them. */
+export const forBoth = (b: Backdrop | null) => b === null || b.k === "moon" || b.k === "photo" || TWO_TONE.includes(b.k);
 /** Is it theirs to hang? Places come with their letter, the Store's with the dust. A season's only ever the campfire's, and Brent puts those up. */
 export function mayHang(b: Backdrop, s: Pick<Stats, "owner"> & Stats): boolean {
   if (s.owner) return true;

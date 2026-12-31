@@ -1,14 +1,15 @@
 import type { Sql } from "@/lib/db";
 import { allow, faceFor, memberCalled, visit, type Account } from "./accounts.server";
+import { forBoth, mayHang, readBackdrop, type Backdrop } from "./backdrop";
 import { dayOf, type Arcade } from "./bag";
 import { HERE } from "./dash";
 import type { Mate } from "./friends";
 import { readPack, type Media } from "./fire";
 import { readGif, type Gif } from "./gifs";
 import { PACK_JSON, theirsOf } from "./media.server";
-import { ageOn, GIFTS_A_DAY, GROWN, isGame, isWhy, KEPT_DAYS, PAGE, readLetter, ringWords, type Box, type Chat, type Extra, type Gate, type Gift, type Letter, type Ring, type Thread, type Way } from "./notes";
-import { markAt } from "./marks";
-import { doIt, EVER, giveTo, handOver, splashFor } from "./purse.server";
+import { ageOn, GIFTS_A_DAY, FIX_MINUTES, GROWN, isGame, isWhy, KEPT_DAYS, PAGE, readLetter, ringWords, type Box, type Chat, type Extra, type Gate, type Gift, type Letter, type Ring, type Sort, type Thread, type Way } from "./notes";
+import { markAt, mayUse } from "./marks";
+import { doIt, EVER, giveTo, handOver, readPurse, splashFor } from "./purse.server";
 import { tell } from "./push.server";
 import { ringBell } from "./romp.server";
 import { readSettings } from "./settings";
@@ -56,14 +57,22 @@ export async function checkAge(sql: Sql, me: Account, y: unknown, m: unknown, d:
 }
 
 // ---- reading ----
-type L = { id: string; from: string; body: string; pack: Media[] | null; gif: unknown; extra: unknown; mark_from: string | null; mark_to: string | null; at: string; gone: boolean };
-const LETTER = `l.id::text, l.from_id::text as "from", case when l.gone_at is null then l.body else '' end as body, case when l.gone_at is null then l.extra end as extra, case when l.gone_at is null and l.media <> '{}' then ${PACK_JSON("l.media")} end as pack, case when l.gone_at is null then l.gif end as gif, l.mark_from, l.mark_to, l.at::text as at, l.gone_at is not null as gone`;
+type L = { id: string; from: string; body: string; pack: Media[] | null; gif: unknown; extra: unknown; mark_from: string | null; mark_to: string | null; big_from: string | null; big_to: string | null; edited: boolean; re: string | null; re_from: string; re_body: string; re_what: Sort | null; at: string; gone: boolean };
+/** SQL for what a message was, when it had no words on it. */
+const WHAT = (l: string) => `case when ${l}.gif is not null then 'gif' when ${l}.media <> '{}' then case when exists (select 1 from squad_media x where x.id = ${l}.media[1] and x.name <> '') then 'file' when cardinality(${l}.media) > 1 then 'photos' else 'photo' end when ${l}.extra is not null then 'play' end`;
+const LETTER = `l.id::text, l.from_id::text as "from", case when l.gone_at is null then l.body else '' end as body, case when l.gone_at is null then l.extra end as extra, case when l.gone_at is null and l.media <> '{}' then ${PACK_JSON("l.media")} end as pack, case when l.gone_at is null then l.gif end as gif, l.mark_from, l.mark_to, (extract(epoch from l.big_from) * 1000)::bigint::text as big_from, (extract(epoch from l.big_to) * 1000)::bigint::text as big_to, l.edited, l.at::text as at, l.gone_at is not null as gone,
+  r.id::text as re, r.from_id::text as re_from, case when r.gone_at is null then left(r.body, 140) else '' end as re_body, case when r.gone_at is null then ${WHAT("r")} end as re_what`;
+/** Where they come from. What somebody cleared isn't quoted back at them: $3 is where they cleared up to. */
+const FROM = "squad_letter l left join squad_letter r on r.id = l.reply_to and r.id > $3::bigint";
 const letter = (l: L, me: string): Letter => {
   const mine = l.from === me;
   const gif = readGif(l.gif);
-  const [mark, theirs] = mine ? [l.mark_from, l.mark_to] : [l.mark_to, l.mark_from];
-  return { id: Number(l.id), mine, body: l.body, at: new Date(l.at).toISOString(), gone: l.gone, ...(l.extra ? { extra: l.extra as Extra } : {}), ...(l.pack?.length ? { pack: l.pack } : {}), ...(gif ? { gif } : {}), ...(!l.gone && mark ? { mark } : {}), ...(!l.gone && theirs ? { theirs } : {}) };
+  const [mark, theirs, big, boom] = mine ? [l.mark_from, l.mark_to, l.big_from, l.big_to] : [l.mark_to, l.mark_from, l.big_to, l.big_from];
+  return { id: Number(l.id), mine, body: l.body, at: new Date(l.at).toISOString(), gone: l.gone, ...(l.extra ? { extra: l.extra as Extra } : {}), ...(l.pack?.length ? { pack: l.pack } : {}), ...(gif ? { gif } : {}), ...(!l.gone && mark ? { mark, ...(big && { big: true as const }) } : {}), ...(!l.gone && theirs ? { theirs, ...(boom && { boom: Number(boom) }) } : {}),
+    ...(!l.gone && l.re ? { re: { id: Number(l.re), mine: l.re_from === me, body: l.re_body, ...(l.re_what && !l.re_body && { what: l.re_what }) } } : {}), ...(l.edited && !l.gone ? { edited: true as const } : {}) };
 };
+/** SQL for whether one's worth telling somebody about. A new background isn't. */
+const COUNTS = (l: string) => `coalesce(${l}.extra ->> 'k', '') <> 'back'`;
 /** Everybody they could talk to: friends, and anybody they've talked to before. */
 export async function box(sql: Sql, me: Account): Promise<Box> {
   const gate = await gateOf(sql, me);
@@ -73,7 +82,7 @@ export async function box(sql: Sql, me: Account): Promise<Box> {
        select case when f.from_id = $1 then f.to_id else f.from_id end as id from squad_friend f where f.since is not null and $1 in (f.from_id, f.to_id)
        union select l.to_id from squad_letter l where l.from_id = $1 union select l.from_id from squad_letter l where l.to_id = $1)
      select ${WHO}, ${ON} as on, ${WAY} as way, s.muted, l.*,
-       (select count(*)::int from squad_letter n where n.to_id = $1 and n.from_id = a.id and n.id > greatest(coalesce(s.seen, 0), coalesce(s.cleared, 0)) and n.gone_at is null) as fresh
+       (select count(*)::int from squad_letter n where n.to_id = $1 and n.from_id = a.id and n.id > greatest(coalesce(s.seen, 0), coalesce(s.cleared, 0)) and n.gone_at is null and ${COUNTS("n")}) as fresh
      from mine m join squad_account a on a.id = m.id left join squad_letter_seat s on s.account_id = $1 and s.other_id = a.id
        left join lateral (select l.id::text as l_id, l.from_id::text as l_from, case when l.gone_at is null then left(l.body, 90) else '' end as l_body, case when l.gone_at is null then l.extra end as l_extra, l.at::text as l_at, l.gone_at is not null as l_gone,
            case when l.gone_at is not null then null when l.gif is not null then 'gif' when l.media <> '{}' then case when exists (select 1 from squad_media x where x.id = l.media[1] and x.name <> '') then 'file' when cardinality(l.media) > 1 then 'photos' else 'photo' end end as l_what
@@ -86,7 +95,7 @@ export async function box(sql: Sql, me: Account): Promise<Box> {
 export async function unread(sql: Sql, me: Account): Promise<number> {
   const [r] = await sql.query<{ n: number }>(
     `select count(*)::int as n from squad_letter l join squad_account a on a.id = l.from_id left join squad_letter_seat s on s.account_id = $1 and s.other_id = l.from_id
-     where l.to_id = $1 and l.gone_at is null and l.id > greatest(coalesce(s.seen, 0), coalesce(s.cleared, 0)) and not coalesce(s.muted, false) and not a.banned
+     where l.to_id = $1 and l.gone_at is null and l.id > greatest(coalesce(s.seen, 0), coalesce(s.cleared, 0)) and not coalesce(s.muted, false) and not a.banned and ${COUNTS("l")}
        and not exists (select 1 from squad_block k where k.by_id = $1 and k.who_id = l.from_id) and exists (select 1 from squad_account x where x.id = $1 and x.grown_at is not null and x.grown_no is null)`, [me.id]);
   return Number(r?.n ?? 0);
 }
@@ -105,12 +114,12 @@ export async function thread(sql: Sql, me: Account, username: string, { after = 
   if (!a) return null;
   // Which rev it's up to is read first: anything that lands while the rest is being fetched comes next time.
   const [top] = await sql.query<{ rev: string | null }>(`select max(l.rev)::text as rev from squad_letter l where ${PAIR}`, [me.id, a.id]);
-  const [seat] = await sql.query<{ cleared: string; muted: boolean }>(
-    "insert into squad_letter_seat as s (account_id, other_id, open_at, writing_at) values ($1, $2, now(), case when $3 then now() end) on conflict (account_id, other_id) do update set open_at = now(), writing_at = case when $3 then now() end returning s.cleared::text, s.muted", [me.id, a.id, writing]);
+  const [seat] = await sql.query<{ cleared: string; muted: boolean; back: unknown; shared: unknown }>(
+    "insert into squad_letter_seat as s (account_id, other_id, open_at, writing_at) values ($1, $2, now(), case when $3 then now() end) on conflict (account_id, other_id) do update set open_at = now(), writing_at = case when $3 then now() end returning s.cleared::text, s.muted, s.back, (select w.back from squad_letter_look w where w.low_id = least($1::uuid, $2::uuid) and w.high_id = greatest($1::uuid, $2::uuid)) as shared", [me.id, a.id, writing]);
   const cleared = Number(seat.cleared);
   const rows = await sql.query<L>(
-    after >= 0 ? `select ${LETTER} from squad_letter l where ${PAIR} and l.id > $3::bigint and l.rev > $4::bigint order by l.id desc limit 200`
-      : `select ${LETTER} from squad_letter l where ${PAIR} and l.id > $3::bigint and ($4::bigint = 0 or l.id < $4::bigint) order by l.id desc limit ${PAGE + 1}`, [me.id, a.id, cleared, after >= 0 ? after : before]);
+    after >= 0 ? `select ${LETTER} from ${FROM} where ${PAIR} and l.id > $3::bigint and l.rev > $4::bigint order by l.id desc limit 200`
+      : `select ${LETTER} from ${FROM} where ${PAIR} and l.id > $3::bigint and ($4::bigint = 0 or l.id < $4::bigint) order by l.id desc limit ${PAGE + 1}`, [me.id, a.id, cleared, after >= 0 ? after : before]);
   const more = after < 0 && rows.length > PAGE;
   const all = (more ? rows.slice(0, PAGE) : rows).reverse();
   const [[theirs], [day]] = await Promise.all([
@@ -121,7 +130,7 @@ export async function thread(sql: Sql, me: Account, username: string, { after = 
   ]);
   if (!before) await sql.query("update squad_letter_seat set seen = greatest(seen, coalesce((select max(id) from squad_letter where from_id = $2 and to_id = $1), 0)) where account_id = $1 and other_id = $2", [me.id, a.id]);
   const open = a.way === "ready";
-  return { who: { ...mate(a), on: a.on && (open || a.way === "wait"), owner: a.owner }, way: a.way, muted: seat.muted, letters: all.map((l) => letter(l, me.id)), rev: Number(top?.rev ?? 0), more,
+  return { who: { ...mate(a), on: a.on && (open || a.way === "wait"), owner: a.owner }, way: a.way, muted: seat.muted, back: a.way === "barred" ? null : readBackdrop(seat.shared), own: readBackdrop(seat.back), letters: all.map((l) => letter(l, me.id)), rev: Number(top?.rev ?? 0), more,
     read: open && readSettings(a.settings).receipts && me.settings.receipts ? Number(theirs?.seen ?? 0) : 0, writing: open && Boolean(theirs?.writing), did: [...(day.water ? ["water" as const] : []), ...(day.visit ? ["visit" as const] : [])], gifts: Math.max(0, GIFTS_A_DAY - Number(day.gifts)) };
 }
 
@@ -144,14 +153,14 @@ async function ring(sql: Sql, me: Account, to: Account, id: string, how: Ring, s
      where not s.muted and (s.open_at is null or s.open_at < now() - interval '12 seconds') and (s.rung_at is null or s.rung_at < now() - interval '2 minutes' or s.seen >= coalesce((select max(id) from squad_letter l where l.from_id = $2 and l.to_id = $1 and l.id < $3::bigint), 0)) returning 1`, [to.id, me.id, id]);
   if (got.length) await tell(sql, to.id, { title: "Moon Squad", body: ringWords(me.profile.callName, to.settings.lang, how), url: "/#letters" }, send).catch(() => 0);
 }
-async function put(sql: Sql, me: Account, to: Account, body: string, extra: Extra | null, nonce: string | null, send: typeof fetch, media: string[] = [], gif: unknown = null): Promise<number> {
-  const [row] = await sql.query<{ id: string }>("insert into squad_letter (from_id, to_id, body, extra, nonce, media, gif) values ($1, $2, $3, $4::jsonb, $5, $6::uuid[], $7::jsonb) on conflict (from_id, nonce) where nonce is not null do nothing returning id::text", [me.id, to.id, body, extra && JSON.stringify(extra), nonce, media, gif ? JSON.stringify(gif) : null]);
+async function put(sql: Sql, me: Account, to: Account, body: string, extra: Extra | null, nonce: string | null, send: typeof fetch, media: string[] = [], gif: unknown = null, re: string | null = null): Promise<number> {
+  const [row] = await sql.query<{ id: string }>("insert into squad_letter (from_id, to_id, body, extra, nonce, media, gif, reply_to) values ($1, $2, $3, $4::jsonb, $5, $6::uuid[], $7::jsonb, $8) on conflict (from_id, nonce) where nonce is not null do nothing returning id::text", [me.id, to.id, body, extra && JSON.stringify(extra), nonce, media, gif ? JSON.stringify(gif) : null, re]);
   if (!row) return Number((await sql.query<{ id: string }>("select id::text from squad_letter where from_id = $1 and nonce = $2", [me.id, nonce]))[0].id);
   await sql.query("update squad_letter_seat set writing_at = null where account_id = $1 and other_id = $2", [me.id, to.id]);
-  await ring(sql, me, to, row.id, extra?.k ?? "say", send);
+  await ring(sql, me, to, row.id, !extra || extra.k === "back" ? "say" : extra.k, send);
   return Number(row.id);
 }
-export async function say(sql: Sql, me: Account, username: string, raw: unknown, nonce: string | null, send: typeof fetch = fetch, more: { media?: unknown; gif?: unknown } = {}): Promise<Sent> {
+export async function say(sql: Sql, me: Account, username: string, raw: unknown, nonce: string | null, send: typeof fetch = fetch, more: { media?: unknown; gif?: unknown; to?: unknown } = {}): Promise<Sent> {
   const o = await open(sql, me, username);
   if (typeof o === "string") return { ok: false, error: o };
   const body = readLetter(raw);
@@ -160,7 +169,9 @@ export async function say(sql: Sql, me: Account, username: string, raw: unknown,
   // Words that aren't allowed stop it, but no words at all is fine when there's something to look at.
   if (!body && !(typeof raw === "string" && !raw.trim() && (media.length || gif))) return { ok: false, error: "text" };
   if (!(await allow(sql, `letter:${me.id}`, 40, 1)) || !(await allow(sql, `letters:${me.id}`, 1500, 1440))) return { ok: false, error: "slow down" };
-  return { ok: true, id: await put(sql, me, o.to, body, null, nonce, send, media, gif) };
+  // Only something between the two of them, that's still there.
+  const re = typeof more.to === "number" && Number.isSafeInteger(more.to) ? (await sql.query<{ id: string }>(`select l.id::text from squad_letter l where ${PAIR} and l.id = $3 and l.gone_at is null and ${COUNTS("l")}`, [me.id, o.to.id, more.to]))[0]?.id ?? null : null;
+  return { ok: true, id: await put(sql, me, o.to, body, null, nonce, send, media, gif, re) };
 }
 /** One of the game buttons. The thing itself happens first; the message only says it did. */
 export async function playWith(sql: Sql, me: Account, username: string, b: { k?: unknown; what?: unknown; id?: unknown; game?: unknown }, send: typeof fetch = fetch): Promise<Sent> {
@@ -205,14 +216,53 @@ export async function settleDares(sql: Sql, id: string, game: Arcade, score: num
   await sql.query("update squad_letter set extra = extra || jsonb_build_object('won', $3::int), rev = nextval('squad_letter_rev') where to_id = $1 and gone_at is null and extra ->> 'k' = 'dare' and extra ->> 'game' = $2 and not extra ? 'won' and (extra ->> 'score')::int < $3::int and at > now() - interval '7 days'", [id, game, score]);
 }
 /** Takes back one of theirs, for both of them. */
-export const takeBack = async (sql: Sql, me: Account, id: number) => (await sql.query("update squad_letter set gone_at = now(), rev = nextval('squad_letter_rev') where id = $1 and from_id = $2 and gone_at is null returning id", [id, me.id])).length > 0;
-export async function markOn(sql: Sql, me: Account, id: number, k: unknown): Promise<boolean> {
+export const takeBack = async (sql: Sql, me: Account, id: number) => (await sql.query(`update squad_letter l set gone_at = now(), rev = nextval('squad_letter_rev') where l.id = $1 and l.from_id = $2 and l.gone_at is null and ${COUNTS("l")} returning l.id`, [id, me.id])).length > 0;
+/** SQL for the two of them still being friends who can both talk. `l` is the message and $2 is whoever's asking. */
+const STILL = `exists (select 1 from squad_friend f where f.since is not null and least(f.from_id, f.to_id) = least(l.from_id, l.to_id) and greatest(f.from_id, f.to_id) = greatest(l.from_id, l.to_id))
+       and exists (select 1 from squad_account x where x.id = $2 and x.grown_at is not null and x.grown_no is null)`;
+/** Puts right what they said, for an hour. What it said first is kept for thirty days, only ever for a report. */
+export async function amendLetter(sql: Sql, me: Account, id: number, raw: unknown): Promise<boolean> {
+  const body = readLetter(raw);
+  return Boolean(body) && me.settings.pms && (await sql.query(`update squad_letter l set was = coalesce(l.was, l.body), body = $3, edited = true, rev = nextval('squad_letter_rev') where l.id = $1 and l.from_id = $2 and l.gone_at is null and l.extra is null and l.at > now() - interval '${FIX_MINUTES} minutes' and ${STILL} returning l.id`, [id, me.id, body])).length > 0;
+}
+/**
+ * What's behind the chat. "me" is theirs alone, and can be anything they've got. "both" is what the two of them see, so it takes being able
+ * to talk, and leaves a line saying who changed it. Hanging one for both takes down their own.
+ */
+export async function hangBack(sql: Sql, me: Account, username: string, v: unknown, both: boolean): Promise<string> {
+  const back = v === null ? null : readBackdrop(v);
+  if (v !== null && !back) return "check";
+  if (both) {
+    const o = await open(sql, me, username);
+    if (typeof o === "string") return o;
+    if (!forBoth(back)) return "check";
+    const [had] = await sql.query<{ back: unknown }>("select back from squad_letter_look where low_id = least($1::uuid, $2::uuid) and high_id = greatest($1::uuid, $2::uuid)", [me.id, o.to.id]);
+    const was = readBackdrop(had?.back);
+    if (back?.photo && back.photo !== was?.photo && !(await theirsOf(sql, me, [back.photo], true)).length) return "check";
+    await sql.query("insert into squad_letter_look (low_id, high_id, back, by_id) values (least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid), $3::jsonb, $1) on conflict (low_id, high_id) do update set back = excluded.back, by_id = excluded.by_id, at = now()", [me.id, o.to.id, back && JSON.stringify(back)]);
+    await sql.query("update squad_letter_seat set back = null where account_id = $1 and other_id = $2 and back is not null", [me.id, o.to.id]);
+    // Trying a few on one after another is one change, not six. The picture's on the line too, so it can be reported like anything else.
+    const line = JSON.stringify({ k: "back", ...(!back && { off: true }) }), pic = back?.photo ? [back.photo] : [];
+    const again = await sql.query(`update squad_letter l set extra = $3::jsonb, media = $4::uuid[], rev = nextval('squad_letter_rev') where l.id = (select max(l.id) from squad_letter l where ${PAIR}) and l.from_id = $1 and l.extra ->> 'k' = 'back' and l.at > now() - interval '10 minutes' returning l.id`, [me.id, o.to.id, line, pic]);
+    if (!again.length) await sql.query("insert into squad_letter (from_id, to_id, extra, media) values ($1, $2, $3::jsonb, $4::uuid[])", [me.id, o.to.id, line, pic]);
+    return "ok";
+  }
+  if ((await gateOf(sql, me)) !== "in") return "age";
+  const them = await other(sql, me, username);
+  if (!them) return "nobody";
+  if (back && !mayHang(back, (await readPurse(sql, me)).stats)) return "check";
+  const seen = back?.photo ? await sql.query<{ a: unknown; b: unknown }>("select (select back from squad_letter_look where low_id = least($1::uuid, $2::uuid) and high_id = greatest($1::uuid, $2::uuid)) as a, (select back from squad_letter_seat where account_id = $1 and other_id = $2) as b", [me.id, them.id]) : [];
+  if (back?.photo && ![readBackdrop(seen[0]?.a)?.photo, readBackdrop(seen[0]?.b)?.photo].includes(back.photo) && !(await theirsOf(sql, me, [back.photo], true)).length) return "check";
+  await sql.query("insert into squad_letter_seat (account_id, other_id, back) values ($1, $2, $3::jsonb) on conflict (account_id, other_id) do update set back = excluded.back", [me.id, them.id, back && JSON.stringify(back)]);
+  return "ok";
+}
+export async function markOn(sql: Sql, me: Account, id: number, k: unknown, big = false): Promise<boolean> {
   const mark = k === null || k === "" ? null : markAt(k)?.k;
-  if (mark === undefined || mark?.startsWith("c:")) return false;
+  if (mark === undefined || (mark?.startsWith("c:") && !mayUse(mark, (await readPurse(sql, me)).bag.critters, me.owner))) return false;
   return (await sql.query(
-    `update squad_letter l set mark_from = case when l.from_id = $2 then $3 else l.mark_from end, mark_to = case when l.to_id = $2 then $3 else l.mark_to end, rev = nextval('squad_letter_rev')
-     where l.id = $1 and $2::uuid in (l.from_id, l.to_id) and l.gone_at is null and exists (select 1 from squad_friend f where f.since is not null and least(f.from_id, f.to_id) = least(l.from_id, l.to_id) and greatest(f.from_id, f.to_id) = greatest(l.from_id, l.to_id))
-       and exists (select 1 from squad_account x where x.id = $2 and x.grown_at is not null and x.grown_no is null) returning l.id`, [id, me.id, mark])).length > 0;
+    `update squad_letter l set mark_from = case when l.from_id = $2 then $3 else l.mark_from end, mark_to = case when l.to_id = $2 then $3 else l.mark_to end,
+       big_from = case when l.from_id = $2 then case when $4 then now() end else l.big_from end, big_to = case when l.to_id = $2 then case when $4 then now() end else l.big_to end, rev = nextval('squad_letter_rev')
+     where l.id = $1 and $2::uuid in (l.from_id, l.to_id) and l.gone_at is null and ${COUNTS("l")} and ${STILL} returning l.id`, [id, me.id, mark, big && Boolean(mark)])).length > 0;
 }
 const seatFor = async (sql: Sql, me: Account, username: string, set: string, extra: unknown[] = []) => (await sql.query(`insert into squad_letter_seat as s (account_id, other_id) select $1, a.id from squad_account a where a.username = $2 and a.id <> $1 on conflict (account_id, other_id) do update set ${set} returning 1`, [me.id, username, ...extra])).length > 0;
 export async function mute(sql: Sql, me: Account, username: string, on: boolean) { await seatFor(sql, me, username, "muted = s.muted"); return seatFor(sql, me, username, "muted = $3::boolean", [on]); }
@@ -231,7 +281,7 @@ export async function nudge(sql: Sql, me: Account, username: string, send: typeo
 
 // ---- telling Brent ----
 /** One message somebody ticked, as Brent sees it. */
-export type Picked = { by: string; body: string; extra: Extra | null; /** Pictures and files that were on it. */ pics?: Media[]; gif?: Gif; at: string; gone: boolean };
+export type Picked = { by: string; body: string; /** What it said before they changed it. */ was?: string; extra: Extra | null; /** Pictures and files that were on it. */ pics?: Media[]; gif?: Gif; at: string; gone: boolean };
 /** Puts a report on his desk and rings him. `room` is the group it came from, if it was one. */
 export async function fileReport(sql: Sql, me: Account, about: string, why: unknown, note: unknown, picked: Picked[], room = "", send: typeof fetch = fetch): Promise<"ok" | "check" | "slow down"> {
   if (!isWhy(why)) return "check";
@@ -246,9 +296,9 @@ export async function report(sql: Sql, me: Account, username: string, why: unkno
   const [a] = await sql.query<{ id: string }>("select a.id from squad_account a where a.username = $1 and a.id <> $2 and exists (select 1 from squad_letter l where (l.from_id = a.id and l.to_id = $2) or (l.to_id = a.id and l.from_id = $2))", [username, me.id]);
   if (!a) return "nobody";
   const want = (Array.isArray(ids) ? ids : []).filter((n): n is number => typeof n === "number" && Number.isSafeInteger(n)).slice(0, 50);
-  const picked = await sql.query<{ id: string; mine: boolean; body: string; extra: unknown; pics: Media[] | null; gif: unknown; at: string; gone: boolean }>(
-    `select l.id::text, l.from_id = $1 as mine, l.body, l.extra, l.gif, case when l.media <> '{}' then ${PACK_JSON("l.media")} end as pics, l.at::text as at, l.gone_at is not null as gone from squad_letter l where ${PAIR} and l.id = any($3::bigint[]) order by l.id`, [me.id, a.id, want]);
-  return fileReport(sql, me, a.id, why, note, picked.map((p): Picked => ({ by: p.mine ? me.username : username, body: p.body, extra: (p.extra as Extra) ?? null, ...(p.pics?.length ? { pics: p.pics } : {}), ...(readGif(p.gif) ? { gif: readGif(p.gif)! } : {}), at: new Date(p.at).toISOString(), gone: p.gone })), "", send);
+  const picked = await sql.query<{ id: string; mine: boolean; body: string; was: string | null; extra: unknown; pics: Media[] | null; gif: unknown; at: string; gone: boolean }>(
+    `select l.id::text, l.from_id = $1 as mine, l.body, l.was, l.extra, l.gif, case when l.media <> '{}' then ${PACK_JSON("l.media")} end as pics, l.at::text as at, l.gone_at is not null as gone from squad_letter l where ${PAIR} and l.id = any($3::bigint[]) order by l.id`, [me.id, a.id, want]);
+  return fileReport(sql, me, a.id, why, note, picked.map((p): Picked => ({ by: p.mine ? me.username : username, body: p.body, ...(p.was && p.was !== p.body && { was: p.was }), extra: (p.extra as Extra) ?? null, ...(p.pics?.length ? { pics: p.pics } : {}), ...(readGif(p.gif) ? { gif: readGif(p.gif)! } : {}), at: new Date(p.at).toISOString(), gone: p.gone })), "", send);
 }
 export type Told = { id: number; by: string; about: string; name: string; why: string; note: string; at: string; done: boolean; /** Their messages are switched off. */ off: boolean; picked: Picked[]; /** The group it came from, if it was one. */ room?: string };
 /** For Brent's desk: what's been reported, and who didn't pass the age check. */
@@ -264,7 +314,8 @@ export const setGate = async (sql: Sql, username: string, off: boolean) => (awai
 export const settled = async (sql: Sql, id: number) => (await sql.query("update squad_letter_report set done_at = now() where id = $1 and done_at is null returning id", [id])).length > 0;
 /** The words in anything taken back go for good after a while, and so does anything both of them have cleared. */
 export async function tidyLetters(sql: Sql) {
-  await sql.query(`update squad_letter set body = '', extra = null, media = '{}', gif = null where gone_at < now() - interval '${KEPT_DAYS} days' and (body <> '' or extra is not null or media <> '{}' or gif is not null)`);
+  await sql.query(`update squad_letter set body = '', was = null, extra = null, media = '{}', gif = null where gone_at < now() - interval '${KEPT_DAYS} days' and (body <> '' or extra is not null or media <> '{}' or gif is not null)`);
+  await sql.query(`update squad_letter set was = null where was is not null and at < now() - interval '${KEPT_DAYS} days'`);
   await sql.query(`delete from squad_letter l using squad_letter_seat x, squad_letter_seat y where l.at < now() - interval '${KEPT_DAYS} days' and x.account_id = l.from_id and x.other_id = l.to_id and y.account_id = l.to_id and y.other_id = l.from_id and l.id <= least(x.cleared, y.cleared)`);
   await sql.query("delete from squad_letter_report where done_at < now() - interval '180 days'");
 }

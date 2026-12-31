@@ -1,5 +1,5 @@
 import type { Sql } from "@/lib/db";
-import { faceFor, type Account } from "./accounts.server";
+import { allow, faceFor, type Account } from "./accounts.server";
 import { readFire, readPack, readPoll, summons, WRITING_S, type Cheer, type Did, type Fire, type Media, type Missed, type Nod, type Peek, type Poll, type Said, type Someone, type Sticker } from "./fire";
 import { gifTitle, pullGif, readGif } from "./gifs";
 import { welcome } from "./hello";
@@ -8,18 +8,22 @@ import { LINK_JSON, readCard } from "./links.server";
 import { pullLooked } from "./look";
 import { MEDIA_JSON, PACK_JSON, theirsOf } from "./media.server";
 import { fireBack, readWorn, WORN } from "./roles.server";
-import { markAt, mayUse, MOST_EACH, MOST_KINDS, type Mark, type Tally } from "./marks";
+import { BIG, markAt, mayUse, MOST_EACH, MOST_KINDS, type Mark, type Tally } from "./marks";
 import { readPurse } from "./purse.server";
 import { readLook, readProfile, type Turn } from "./shape";
 
 /** The campfire: one room where every member talks, and Tyrone joins in when somebody says his name. */
 export type Row = { did?: Did | null; more: Media[] | null; card: unknown; roles: unknown; gif: unknown; id: string; rev: string; at: string; body: string; gone: boolean; thinking: boolean; mine: boolean; username: string | null; owner: boolean | null; profile: unknown; page: unknown; face: string | null; re: string | null; re_body: string | null; re_name: string | null; re_gone: boolean | null; marks: Tally | null; fans: string[] | null; kids: number; edited: boolean; pinned: boolean; event: Cheer | null; media: Media | null; sticker: Said["sticker"] | null; poll: Poll | null };
 /** Everything on a message: what people put there, and Tyrone's own. */
-const ON = "select km.mark, km.account_id, km.at from squad_say_mark km join squad_account ka on ka.id = km.account_id and not ka.banned where km.say_id = s.id union all select s.nod, null::uuid, s.at where s.nod is not null";
+const ON = "select km.mark, km.account_id, km.at, km.big from squad_say_mark km join squad_account ka on ka.id = km.account_id and not ka.banned where km.say_id = s.id union all select s.nod, null::uuid, s.at, null::timestamptz where s.nod is not null";
+/** SQL for what's on a message, as a Tally. `rows` are its marks as `k`, and $1 is who's looking: a big one from somebody they've blocked isn't played to them. */
+export const TALLY = (rows: string) => `(select jsonb_object_agg(m.mark, case when m.b > 0 then jsonb_build_array(m.n, m.me, m.o, m.b, coalesce(m.l, 0), m.mb) else jsonb_build_array(m.n, m.me, m.o) end) from (
+    select k.mark, count(*) as n, coalesce(bool_or(k.account_id = $1), false) as me, (extract(epoch from min(k.at)) * 1000000)::bigint as o, count(k.big) as b, coalesce(bool_or(k.account_id = $1 and k.big is not null), false) as mb,
+      (extract(epoch from max(k.big) filter (where k.account_id <> $1 and not exists (select 1 from squad_block x where x.by_id = $1 and x.who_id = k.account_id))) * 1000)::bigint as l from (${rows}) k group by k.mark) m)`;
 const SELECT = `select s.id::text, s.rev::text, s.at::text, s.body, s.gone, (s.thinking and s.at > now() - interval '110 seconds') as thinking, coalesce(s.account_id = $1, false) as mine,
     a.username, a.is_owner as owner, a.profile, a.page, ${WORN} as roles, (select f.stamp from squad_face f where f.account_id = a.id) as face,
     r.id::text as re, left(r.body, 140) as re_body, r.gone as re_gone, case when r.account_id is null and r.id is not null then 'Tyrone' else ra.profile ->> 'callName' end as re_name,
-    (select jsonb_object_agg(m.mark, jsonb_build_array(m.n, m.me, m.o)) from (select k.mark, count(*) as n, coalesce(bool_or(k.account_id = $1), false) as me, (extract(epoch from min(k.at)) * 1000000)::bigint as o from (${ON}) k group by k.mark) m) as marks,
+    ${TALLY(ON)} as marks,
     (select jsonb_agg(f.u) from (select coalesce(fa.username, 'tyrone') as u from (${ON}) k left join squad_account fa on fa.id = k.account_id where k.account_id is distinct from $1 group by 1 order by max(k.at) desc limit 3) f) as fans,
     (select count(*)::int from squad_say c left join squad_account ca on ca.id = c.account_id where c.reply_to = s.id and not c.gone and not c.thinking and (ca.id is null or not ca.banned)) as kids,
     s.edited, s.pinned_at is not null as pinned, s.event, s.gif, ${LINK_JSON} as card,
@@ -204,7 +208,9 @@ export async function settle(sql: Sql, id: number, body: string, nod: Mark | nul
   await sql.query("update squad_say set body = $2, gif = $3::jsonb, thinking = false, gone = ($2 = '' and $3::jsonb is null), rev = nextval('squad_say_rev') where id = $1", [id, text.slice(0, 4000), gif && JSON.stringify(gif)]);
 }
 /** Puts one on, or takes it off. False if it isn't theirs to use, or there's no more room on it. */
-export async function mark(sql: Sql, me: Account, id: number, m: Mark, on: boolean): Promise<boolean> {
+/** Whether they've got a big one left just now. */
+export const mayBig = async (sql: Sql, me: Account) => (await allow(sql, `big:${me.id}`, BIG.few, BIG.minutes)) && (await allow(sql, `big-day:${me.id}`, BIG.day, 1440));
+export async function mark(sql: Sql, me: Account, id: number, m: Mark, on: boolean, big = false): Promise<boolean> {
   if (!markAt(m)) return false;
   if (!on) {
     if ((await sql.query("delete from squad_say_mark where say_id = $1 and account_id = $2 and mark = $3 returning say_id", [id, me.id, m])).length) await sql.query("update squad_say set rev = nextval('squad_say_rev') where id = $1", [id]);
@@ -212,11 +218,14 @@ export async function mark(sql: Sql, me: Account, id: number, m: Mark, on: boole
   }
   const has = (await sql.query<{ mark: string; mine: boolean }>("select mark, bool_or(account_id = $2) as mine from squad_say_mark where say_id = $1 group by mark", [id, me.id]));
   const there = has.some((h) => h.mark === m);
-  if (has.some((h) => h.mark === m && h.mine)) return true;
+  if (has.some((h) => h.mark === m && h.mine)) {
+    if (big && (await sql.query("update squad_say_mark k set big = now() from squad_say s where k.say_id = $1 and k.account_id = $2 and k.mark = $3 and s.id = k.say_id and not s.gone returning k.say_id", [id, me.id, m])).length) await sql.query("update squad_say set rev = nextval('squad_say_rev') where id = $1", [id]);
+    return true;
+  }
   // Somebody else's critter is fine to agree with. Starting one off takes having met it.
   if (!there && (has.length >= MOST_KINDS || (m.startsWith("c:") && !mayUse(m, (await readPurse(sql, me)).bag.critters, me.owner)))) return false;
   if (has.filter((h) => h.mine).length >= MOST_EACH) return false;
-  const did = await sql.query("insert into squad_say_mark (say_id, account_id, mark) select id, $2, $3 from squad_say where id = $1 and not gone on conflict do nothing returning say_id", [id, me.id, m]);
+  const did = await sql.query("insert into squad_say_mark (say_id, account_id, mark, big) select id, $2, $3, case when $4 then now() end from squad_say where id = $1 and not gone on conflict do nothing returning say_id", [id, me.id, m, big]);
   if (did.length) await sql.query("update squad_say set rev = nextval('squad_say_rev') where id = $1", [id]);
   return did.length > 0;
 }

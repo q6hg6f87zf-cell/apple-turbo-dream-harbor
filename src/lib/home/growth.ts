@@ -51,4 +51,16 @@ export const grown = (level: number) => 1 + (Math.min(TOP_KIN, Math.max(1, level
 export const LEARN = { trip: { 1: 12, 4: 28, 8: 45 } as Record<number, number>, good: 10, miss: 6, play: 5, visit: 8, map: 10, daily: 4 };
 export const KIN = { trip: { 1: 12, 4: 24, 8: 36 } as Record<number, number>, good: 8, play: 5 };
 export const readSkills = (v: unknown): Skills => Object.fromEntries(SKILLS.map((k) => { const n = (v as Partial<Skills> | undefined)?.[k]; return [k, typeof n === "number" && n > 0 ? Math.min(TOP_SKILL, Math.trunc(n)) : 0]; })) as Skills;
+/** How long a critter's name can be. It has to fit on a sign over its head. */
+export const MOST_GIVEN = 16;
+// eslint-disable-next-line no-control-regex
+const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069]/g;
+/** A name somebody's given a critter. Other people see it, so it's held to the same rules as a note: one tidy line, with something to say in it, and no links. */
+export function readGiven(v: unknown): string {
+  const s = typeof v === "string" ? [...v.replace(HIDDEN, " ").replace(/\s+/g, " ").trim()].slice(0, MOST_GIVEN).join("").trim() : "";
+  return /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(s) && !/https?:|www\.|@|\b[\w-]+\.(com|net|org|gg|io|xyz|ru|link|me|co|be|tv|app|ly)\b/i.test(s) ? s : "";
+}
+export const readNamed = (v: unknown): Record<string, string> => Object.fromEntries(CRITTERS.flatMap((c) => { const s = readGiven((v as Record<string, unknown> | undefined)?.[c.id]); return s ? [[c.id, s]] : []; }));
+/** The names of whoever's out there, and nobody else's. */
+export const namesOf = (named: Record<string, string>, ids: string[]): Record<string, string> => Object.fromEntries(ids.flatMap((k) => (named[k] ? [[k, named[k]]] : [])));
 export const readKin = (v: unknown): Record<string, number> => Object.fromEntries(CRITTERS.flatMap((c) => { const n = (v as Record<string, unknown> | undefined)?.[c.id]; return typeof n === "number" && n > 0 ? [[c.id, Math.trunc(n)]] : []; }));

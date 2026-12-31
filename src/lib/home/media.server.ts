@@ -102,7 +102,9 @@ export async function storeSize(sql: Sql) {
   return { on: Boolean(bucket()), here: Number(r.here), there: Number(r.there), waiting: Number(r.waiting) };
 }
 /** SQL for whether $2 is in a group and was there when something was said. `s` is the message. */
-const IN_ROOM = "exists (select 1 from squad_room_seat t join squad_account y on y.id = t.account_id where t.room_id = s.room_id and t.account_id = $2 and t.out_at is null and t.since < s.id and y.grown_at is not null and y.grown_no is null)";
+const IN_ROOM = "exists (select 1 from squad_room_seat t join squad_account y on y.id = t.account_id join squad_room g on g.id = t.room_id where t.room_id = s.room_id and t.account_id = $2 and t.out_at is null and t.since < s.id and (g.kind = 'news' or (y.grown_at is not null and y.grown_no is null)))";
+/** SQL for whether a picture's behind a chat: for everybody in a group, for both of two friends, or for one person alone. */
+const HUNG = "exists (select 1 from squad_letter_look w where w.back ->> 'photo' = m.id::text WHO) or exists (select 1 from squad_letter_seat w where w.back ->> 'photo' = m.id::text ME) or exists (select 1 from squad_room_seat w where w.back ->> 'photo' = m.id::text ME)";
 /**
  * `mine` limits it to somebody's own uploads. Otherwise it has to have been shared at the campfire, or be a sticker. What's in a private
  * message or a group is only for the people in it, and for Brent once somebody's put it in a report.
@@ -114,7 +116,8 @@ export async function loadMedia(sql: Sql, id: string, mine: string, small = fals
        or (m.hush and exists (select 1 from squad_account o join squad_letter_report r on r.picked @> jsonb_build_array(jsonb_build_object('pics', jsonb_build_array(jsonb_build_object('id', m.id::text)))) where o.id = $2 and o.is_owner))
        or (m.hush and not a.banned and (exists (select 1 from squad_letter l where l.media <> '{}' and l.media @> array[m.id] and l.gone_at is null and $2 in (l.from_id, l.to_id))
          or exists (select 1 from squad_room_say s where s.media <> '{}' and s.media @> array[m.id] and not s.gone and ${IN_ROOM})
-         or exists (select 1 from squad_room g join squad_room_seat t on t.room_id = g.id and t.account_id = $2 and t.out_at is null where g.back ->> 'photo' = m.id::text)))
+         or exists (select 1 from squad_room g join squad_room_seat t on t.room_id = g.id and t.account_id = $2 and t.out_at is null where g.back ->> 'photo' = m.id::text)
+         or ${HUNG.replace("WHO", "and $2 in (w.low_id, w.high_id)").replaceAll("ME", "and w.account_id = $2")}))
        or (not a.banned and (exists (select 1 from squad_say s where s.media_id = m.id and not s.gone) or exists (select 1 from squad_say s where s.more <> '{}' and s.more @> array[m.id] and not s.gone) or exists (select 1 from squad_link l where l.media_id = m.id and l.ok) or exists (select 1 from squad_sticker k where k.media_id = m.id and not k.gone) or exists (select 1 from squad_episode e where e.poster_id = m.id and e.live and not e.gone) or exists (select 1 from squad_story t where t.poster_id = m.id and not t.gone) or exists (select 1 from squad_wall w where w.account_id = m.account_id and w.pics @> array[m.id]) or exists (select 1 from squad_setting f where f.name = 'fire-back' and a.is_owner and f.value ->> 'auto' = 'false' and f.value -> 'back' ->> 'photo' = m.id::text))))`, [id, mine]))[0];
   if (!r) return null;
   if (r.s) { const body = Buffer.from(r.s, "base64"); return { mime: kindOf(body) ?? "image/jpeg", name: "", body }; }
@@ -129,7 +132,7 @@ export async function loadMedia(sql: Sql, id: string, mine: string, small = fals
 }
 /** Whatever was only ever sent in a private or a group chat goes once nothing's left that shows it. */
 export const letGo = (sql: Sql) => sql.query(`delete from squad_media m where m.hush and m.at < now() - interval '3 days' and not exists (select 1 from squad_letter l where l.media <> '{}' and l.media @> array[m.id]) and not exists (select 1 from squad_room_say s where s.media <> '{}' and s.media @> array[m.id])
-  and not exists (select 1 from squad_room g where g.back ->> 'photo' = m.id::text) and not exists (select 1 from squad_letter_report r where r.picked @> jsonb_build_array(jsonb_build_object('pics', jsonb_build_array(jsonb_build_object('id', m.id::text)))))`);
+  and not exists (select 1 from squad_room g where g.back ->> 'photo' = m.id::text) and not (${HUNG.replace("WHO", "").replaceAll("ME", "")}) and not exists (select 1 from squad_letter_report r where r.picked @> jsonb_build_array(jsonb_build_object('pics', jsonb_build_array(jsonb_build_object('id', m.id::text)))))`);
 /** A picture the way Grok takes them, or null if there's nothing he could look at. */
 export async function eyesOn(sql: Sql, id: string, mine: string): Promise<string | null> {
   const m = await loadMedia(sql, id, mine).catch(() => null);

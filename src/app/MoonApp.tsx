@@ -40,7 +40,7 @@ import { chirp, PARTIES, Party } from "./Party";
 import { listenForHim } from "./chirps";
 import { Playground } from "./Playground";
 import { Messages } from "./Messages";
-import { chatHere, MOVED_TO } from "./writeto";
+import { chatHere, hashOf, MOVED_TO } from "./writeto";
 import { Folks, PorchPage } from "./Porch";
 import { Rings } from "./Rings";
 import { AboutTyrone, You } from "./sections";
@@ -184,11 +184,11 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     // Or to one thing in the Store: "store:house:castle".
     const ware = p.startsWith("store:") ? p.slice(6) : "";
     // One chat in Messages: "chat:@jess", or the campfire.
-    const chat = p === "fire" || p === "join" ? "fire" : p.startsWith("chat:") ? p.slice(5) : "";
+    const chat = p === "fire" || p === "join" ? "fire" : p === "updates" ? "news" : p.startsWith("chat:") ? p.slice(5) : "";
     const to = chat ? "letters" : him ? "mini" : ware ? "store" : readPlace(p === "style" ? "you" : p);
     if (to === "letters" && now.current === "letters" && chat && chat !== chatHere()) {
       deep.current = depth() + 1;
-      history.pushState({ deep: deep.current, chat, inner: true }, "", chat === "fire" ? "#fire" : "#letters");
+      history.pushState({ deep: deep.current, chat, inner: true }, "", hashOf(chat));
       dispatchEvent(new Event(MOVED_TO));
       return;
     }
@@ -200,7 +200,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       return show("home", true);
     }
     deep.current = depth() + 1;
-    history.pushState({ deep: deep.current, ...(p === "dress" && { him: "dress" }), ...(ware && { shop: { room: "try", at: ware } }), ...(chat && { chat }) }, "", `#${chat === "fire" ? "fire" : to}`);
+    history.pushState({ deep: deep.current, ...(p === "dress" && { him: "dress" }), ...(ware && { shop: { room: "try", at: ware } }), ...(chat && { chat }) }, "", chat ? hashOf(chat) : `#${to}`);
     show(to, false);
   }, [show]);
   /** Opens a fresh conversation with something already asked. */
@@ -243,7 +243,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     const auth = new URLSearchParams(location.search).get("auth");
     const at = auth === "ok" ? "you" : here();
     const chat = at === "letters" ? chatHere() : "";
-    history.replaceState({ deep: 0, ...(chat && { chat }) }, "", location.pathname + (at === "home" ? "" : `#${chat === "fire" ? "fire" : at}`));
+    history.replaceState({ deep: 0, ...(chat && { chat }) }, "", location.pathname + (at === "home" ? "" : chat ? hashOf(chat) : `#${at}`));
     if (auth && auth !== "ok") setNote("Discord didn't go through. Try again.");
     if (auth === "ok") void change({ discord: true }).then((r) => { setNote(r.ok ? "Discord linked." : "That Discord is already linked to somebody else."); void refresh(); });
     if (at !== "home") show(at, false);
@@ -407,9 +407,10 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       case "rings": return <Rings owner={home.owner} face={home.face} look={look} say={say} refresh={refresh} />;
       case "letters": {
         const to = (q: string) => (q in APPS ? launch(q as App) : go(q));
-        return <Messages me={home.username} seen={seen} off={!home.settings.pms} turnOn={() => void change({ settings: { pms: true } }).then((r) => { if (r.ok) void refresh(); })} go={to} say={say} onHome={() => go("home")} onBack={depth() > 1 && !chatHere() ? () => history.back() : undefined} onHelp={() => setAsk(spotIn("letters"))}
-          fire={{ shut: home.shut ?? NOBODY, onShut: () => void refresh(), bubble: home.look.bubble, six: home.settings.six, lines: home.settings.lines, met: purse?.bag.critters ?? NO_CRITTERS, onPrefs: async (p) => { const r = await change({ settings: p }); if (r.ok) await refresh(); return r.ok; }, still: still, back: wallFire, spot: home.spot, lang: home.settings.lang, onCamp: setCamp, onWallpaper: () => setLooks("fire"), fresh: camped, owner: home.owner, me: home.username, go: (p) => (p in APPS ? launch(p as App) : go(p)), art: art, live: isLive, say: say, onSeen: sawFire }}
-          talk={{ mini: look.mini, me: home.username, bubble: look.bubble, bag: purse?.bag, six: home.settings.six, still, art, say, go: to, refill: () => void load(), blocked: () => void refresh() }} />;
+        const prefs = async (p: Partial<typeof home.settings>) => { const r = await change({ settings: p }); if (r.ok) await refresh(); return r.ok; };
+        return <Messages me={home.username} pins={home.settings.pins} onPins={(pins) => prefs({ pins })} seen={seen} off={!home.settings.pms} turnOn={() => void change({ settings: { pms: true } }).then((r) => { if (r.ok) void refresh(); })} go={to} say={say} onHome={() => go("home")} onBack={depth() > 1 && !chatHere() ? () => history.back() : undefined} onHelp={() => setAsk(spotIn("letters"))}
+          fire={{ shut: home.shut ?? NOBODY, onShut: () => void refresh(), bubble: home.look.bubble, six: home.settings.six, lines: home.settings.lines, met: purse?.bag.critters ?? NO_CRITTERS, onPrefs: prefs, stats, still: still, back: wallFire, spot: home.spot, lang: home.settings.lang, onCamp: setCamp, onWallpaper: () => setLooks("fire"), fresh: camped, owner: home.owner, me: home.username, go: (p) => (p in APPS ? launch(p as App) : go(p)), art: art, live: isLive, say: say, onSeen: sawFire }}
+          talk={{ mini: look.mini, me: home.username, bubble: look.bubble, bag: purse?.bag, stats, spot: home.spot, lang: home.settings.lang, lines: home.settings.lines, onPrefs: prefs, six: home.settings.six, still, art, say, go: to, refill: () => void load(), blocked: () => void refresh() }} />;
       }
       case "folks": return <Page><Folks go={go} me={home.username} mini={look.mini} news={town?.friends.lit ?? NOBODY} say={say} refresh={() => void refresh()} /></Page>;
       default:

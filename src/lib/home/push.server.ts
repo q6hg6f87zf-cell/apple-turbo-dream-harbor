@@ -93,8 +93,8 @@ async function shout(sql: Sql, keys: Keys, subs: Sub[], text: string, send: type
   return sent;
 }
 /** Everybody who's asked for alerts but one, each in their own language. */
-export async function everyPhone(sql: Sql, but: string, say: (lang: string) => { title: string; body: string; url: string }, send: typeof fetch = fetch): Promise<number> {
-  const all = await sql.query<Sub & { lang: string | null }>("select p.endpoint, p.p256dh, p.auth, a.settings ->> 'lang' as lang from squad_push p join squad_account a on a.id = p.account_id where not a.banned and a.id <> $1", [but]);
+export async function everyPhone(sql: Sql, but: string, say: (lang: string) => { title: string; body: string; url: string }, send: typeof fetch = fetch, quiet = new Set<string>()): Promise<number> {
+  const all = (await sql.query<Sub & { lang: string | null; id: string }>("select a.id::text as id, p.endpoint, p.p256dh, p.auth, a.settings ->> 'lang' as lang from squad_push p join squad_account a on a.id = p.account_id where not a.banned and a.id <> $1", [but])).filter((s) => !quiet.has(s.id));
   if (!all.length) return 0;
   const keys = await pushKeys(sql);
   let sent = 0;
