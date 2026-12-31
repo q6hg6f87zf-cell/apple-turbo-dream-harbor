@@ -5,6 +5,7 @@ import { ALL_NAMES, DOOR_NAMES } from "./doors";
  * The browser and the server share this file, so a form and the check behind it can't disagree.
  */
 import type { Badge } from "./backdrop";
+import type { FanShown } from "./fan";
 import type { Shown } from "./garden";
 import type { Quirk } from "./habits";
 import { EMPTY_HOUSE, fitOut, readHouse, type House } from "./house";
@@ -165,6 +166,8 @@ export type Page = {
   from: { country: string; region: string; city: string };
   links: Partial<Record<Social | Game, string>>;
   standing: Standing | null;
+  /** Their level in Brent's Fan Club. Nothing if it's switched off, or they'd rather not be on the boards. */
+  fan?: FanShown;
   starKey: string | null;
   birthday: { month: number; day: number } | null;
   stars: Chart | null;

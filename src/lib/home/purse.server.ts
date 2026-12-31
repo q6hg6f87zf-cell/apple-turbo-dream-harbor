@@ -4,6 +4,8 @@ import type { Sql } from "@/lib/db";
 import { byName, faceFor, setting, standingOf, type Account } from "./accounts.server";
 import { dayOf, GAME_TIME, play, readBag, statsOf, type Act, type Arcade, type Bag, type Facts, type Played } from "./bag";
 import { noteAct } from "./diary.server";
+import { fanDust } from "./fan";
+import { readFan } from "./fan.server";
 import { wornOf } from "./journey";
 import { readLook, readProfile, type Mini } from "./shape";
 import { solves, starMap } from "./starmap";
@@ -11,12 +13,13 @@ import { dropNow, type Drop } from "./drops";
 
 /** What a member's carrying. The rules are in bag.ts; this only reads, checks and saves. */
 export async function readFacts(sql: Sql, a: Account, now = Date.now()): Promise<Facts> {
-  const [st, mine, drop] = await Promise.all([
+  const [st, mine, drop, fan] = await Promise.all([
     standingOf(sql, a.personKey),
     a.personKey ? sql.query<{ id: string }>("select session_id as id from live_visit where person_key = $1 and last_at > now() - interval '60 days' order by first_at desc limit 40", [a.personKey]) : Promise.resolve([]),
     readDrop(sql, now),
+    readFan(sql, a),
   ]);
-  return { points: st?.points ?? 0, lives: st?.lives ?? 0, sessions: mine.map((m) => m.id).reverse(), drop: drop?.id ?? null, owner: a.owner, seed: a.id, worn: wornOf(a.look.mini) };
+  return { points: st?.points ?? 0, lives: st?.lives ?? 0, sessions: mine.map((m) => m.id).reverse(), drop: drop?.id ?? null, owner: a.owner, seed: a.id, worn: wornOf(a.look.mini), ...(fan && { fan }) };
 }
 /** The egg drop that's open right now: Brent's own, or one of the hourly ones while he's LIVE. */
 export async function readDrop(sql: Sql, now = Date.now()): Promise<Drop | null> {
@@ -37,13 +40,30 @@ async function put(sql: Sql, id: string, bag: Bag, rev: number) {
     : await sql.query("update squad_purse set bag = $2::jsonb, rev = rev + 1, updated_at = now() where account_id = $1 and rev = $3 returning rev", [id, JSON.stringify(bag), rev]);
   return done.length > 0;
 }
+/**
+ * Fan Club levels: the dust and the note of what it was for go in together, or not at all. If another tap, another phone or another
+ * account with the same TikTok got there first, the note can't be written twice, so the dust doesn't land either.
+ */
+async function putFans(sql: Sql, a: Account, bag: Bag, rev: number, levels: number[], per: number) {
+  const save = rev < 0
+    ? "insert into squad_purse (account_id, bag) select $1, $2::jsonb where $3::integer < 0 on conflict do nothing returning account_id"
+    : "update squad_purse set bag = $2::jsonb, rev = rev + 1, updated_at = now() where account_id = $1 and rev = $3::integer returning account_id";
+  try {
+    return (await sql.query(
+      `with p as (${save}) insert into squad_fan_pay (person_key, level, account_id, dust) select $4, t.level, p.account_id, t.dust from p, unnest($5::integer[], $6::integer[]) as t (level, dust) returning level`,
+      [a.id, JSON.stringify(bag), rev, a.personKey, levels, levels.map((l) => fanDust(l, per))])).length > 0;
+  } catch (error) {
+    if ((error as { code?: string }).code === "23505") return false;
+    throw error;
+  }
+}
 /** Does one thing with the purse. If something else changed it in between, it starts over with the new numbers. */
 export async function doIt(sql: Sql, a: Account, act: Act, now = Date.now(), dice = Math.random): Promise<Played | { ok: false; error: "busy" }> {
   for (let i = 0; i < 4; i += 1) {
     const p = await readPurse(sql, a, now);
     const r = play(p.bag, act, p.facts, now, dice());
     if (!r.ok) return r;
-    if (await put(sql, a.id, r.bag, p.rev)) { await noteAct(sql, a.id, act, r.gave, p.bag, r.bag); return r; }
+    if (r.gave.fans ? await putFans(sql, a, r.bag, p.rev, r.gave.fans, p.facts.fan!.per) : await put(sql, a.id, r.bag, p.rev)) { await noteAct(sql, a.id, act, r.gave, p.bag, r.bag); return r; }
   }
   return { ok: false, error: "busy" };
 }

@@ -5,6 +5,7 @@ import { dayOf } from "./bag";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { readPurse } from "./purse.server";
+import { shownFan } from "./fan.server";
 import { shown } from "./garden";
 import { readSettings, type Settings } from "./settings";
 import { kinLevels, namesOf } from "./growth";
@@ -250,7 +251,7 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
   const a = account(rows[0]);
   const show = new Set(a.profile.show);
   const today = dayOf(Date.now());
-  const [tie, standing, fives, notes, guests, out, purse, roles] = await Promise.all([
+  const [tie, standing, fives, notes, guests, out, purse, roles, fan] = await Promise.all([
     tieWith(sql, viewer, a.id, a.settings),
     standingOf(sql, a.hidden && a.id !== viewer.id ? null : a.personKey),
     sql.query<{ n: unknown; mine: boolean | null }>("select count(*) as n, bool_or(from_id = $2 and on_day = current_date) as mine from squad_five where to_id = $1", [a.id, viewer.id]),
@@ -263,6 +264,7 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
     sql.query<{ here: boolean }>("select host_id = $2 as here from squad_visit where guest_id = $1 and day = $3", [viewer.id, a.id, today]),
     readPurse(sql, a),
     rolesFor(sql, a.id),
+    shownFan(sql, a.hidden && a.id !== viewer.id ? null : a.personKey),
   ]);
   const links: Page["links"] = {};
   for (const k of SOCIALS) if (show.has(k) && a.profile[k]) links[k] = a.profile[k];
@@ -271,7 +273,7 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
     username: a.username, name: a.profile.callName, owner: a.owner, me: a.id === viewer.id, tie, face: faceFor(a.look, a.face), roles, look: { ...a.look, herd: outside(a.look, purse.stats) }, kin: kinLevels(purse.bag.kin, outside(a.look, purse.stats)), named: namesOf(purse.bag.named, outside(a.look, purse.stats)), trip: purse.bag.trip && purse.bag.trip.back > Date.now() ? purse.bag.trip.to : "",
     garden: shown(purse.bag.garden, Date.now(), today),
     from: { country: a.profile.country, region: show.has("region") ? a.profile.region : "", city: show.has("city") ? a.profile.city : "" },
-    links, standing, starKey: a.personKey ?? sha(a.id).slice(0, 18), ...shownBirth(a.profile), fives: num(fives[0]?.n), fived: Boolean(fives[0]?.mine),
+    links, standing, ...(fan && { fan }), starKey: a.personKey ?? sha(a.id).slice(0, 18), ...shownBirth(a.profile), fives: num(fives[0]?.n), fived: Boolean(fives[0]?.mine),
     notes: notes.map((n): Note => ({ id: n.id, from: n.username, name: readProfile(n.profile).callName, mini: readLook(n.page).mini, face: faceFor(readLook(n.page), n.face), body: n.body, at: new Date(n.at).toISOString(), mine: n.mine || viewer.owner })),
     since: new Date(rows[0].since).toISOString(),
     habits: habitsShown(purse.bag.habits, purse.bag.bond, today),

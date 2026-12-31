@@ -17,6 +17,10 @@ export type Tie = { i: string; a: string; b: string; t: "m" | "g" };
 export type Claim = { code: string; key: string; handle: string };
 /** Somebody's profile picture on TikTok. `src` stays the same until they change it; the address around it doesn't. */
 export type Pic = { k: string; src: string; url: string };
+/** Somebody's level in the host's Fan Club, once two messages have agreed on it. `how` is which part of the message said so. */
+export type Fan = { k: string; lv: number; z: boolean; s: number | null; how: "club" | "event" | "badge"; w: number };
+/** What TikTok itself says a level runs from and to. */
+export type FanRule = { lv: number; lo: number; hi: number };
 /** What came down the line in one LIVE, counted by kind. No names in it: it's for telling a quiet person from one TikTok never sent. */
 export type Heard = Record<string, number>;
 type Any = Record<string, unknown>;
@@ -82,6 +86,49 @@ function dig(v: unknown, names: string[], depth = 0): unknown {
   return undefined;
 }
 
+const TOP_FAN = 50;
+const yes = (v: unknown) => v === true || v === 1 || v === "1" || v === "true";
+type Reading = { lv: number; z: boolean; s: number | null; how: Fan["how"] };
+/**
+ * What one message says about somebody's place in a Fan Club. There are a few spots it might be, and nobody's written down which of
+ * them TikTok really fills in, so each one gets counted. Only two can be trusted to be about THIS host: their club, when it carries
+ * the host's number, and the badge beside their name, which TikTok only shows in the room it belongs to. A level with no host on it
+ * is counted and never used, because it could be for somebody else's club.
+ */
+function fanOf(u: Any, hostId: string, tally: (k: string) => void): Reading | null {
+  const level = (v: unknown) => { const n = int(v); if (n > TOP_FAN) tally("odd"); return n <= TOP_FAN ? n : 0; };
+  let club: Reading | null = null;
+  let other = 0;
+  const f = obj(first(u, "fansClub", "fans_club"));
+  for (const c of [f.data, ...Object.values(obj(first(f, "preferData", "prefer_data")))].map(obj)) {
+    const lv = level(c.level);
+    if (!lv) continue;
+    const anchor = str(first(c, "anchorId", "anchor_id"));
+    if (!hostId || !anchor) { tally(anchor ? "club.early" : "club.whose"); continue; }
+    if (anchor !== hostId) { tally("club.other"); other = lv; continue; }
+    tally("club");
+    club = { lv, z: Number(first(c, "userFansClubStatus", "user_fans_club_status")) === 2 || /INACTIVE/i.test(str(c.userFansClubStatus)), s: null, how: "club" };
+  }
+  const info = obj(first(u, "fansClubInfo", "fans_club_info"));
+  if (int(first(info, "fansLevel", "fans_level"))) tally("info");
+  let badge: Reading | null = null;
+  for (const b of [u.badges, u.badgeList, u.badge_list].filter(Array.isArray).flat().map(obj)) {
+    const scene = str(first(b, "badgeScene", "badgeSceneType", "badge_scene"));
+    if (scene !== "10" && !/(^|_)FANS$/.test(scene)) continue;
+    const said = str(first(obj(b.combine), "str"));
+    const lv = level(first(obj(first(b, "logExtra", "privilegeLogExtra", "log_extra")), "level") ?? (/^\d{1,2}$/.test(said) ? said : 0));
+    if (!lv) { tally("badge.bare"); continue; }
+    tally("badge");
+    const z = /^(1|.*SHADOW)$/.test(str(first(b, "displayStatus", "display_status"))) || /gr[ae]y/i.test(JSON.stringify(obj(b.combine).icon ?? ""));
+    if (z) tally("badge.gray");
+    badge = { lv, z, s: null, how: "badge" };
+  }
+  if (club && badge) tally(club.lv === badge.lv ? "agree" : "differ");
+  if (club) return { ...club, z: club.z || Boolean(badge?.z) };
+  // The only club it names is somebody else's, and the badge says the same number. Then it's most likely theirs too.
+  return badge && badge.lv !== other ? badge : null;
+}
+
 /** The part of a picture's address that says which picture it is. The rest is a pass that runs out. */
 const pathOf = (url: string) => { try { return new URL(url).pathname.replace(/~.*$/, "").slice(0, 300); } catch { return ""; } };
 /** Kinds of message somebody types: a comment, a sticker with words, a question, one that goes across the screen. */
@@ -116,8 +163,47 @@ export class Room {
   private newPriv: string[] = [];
   /** How much of each kind has come down the line. */
   heard: Heard = {};
+  /** The same for everything about the Fan Club, on its own so neither can crowd the other out. */
+  fanHeard: Heard = {};
+  /** The last level heard for each person, which message it was in, and whether a second one's agreed. */
+  private fanSaid = new Map<string, { lv: number; msg: string; sure: boolean; told: number; z: boolean }>();
+  private fans = new Map<string, Fan>();
+  private rules = new Map<number, FanRule>();
   constructor(private host: string, private now: () => number = Date.now) {}
   private tally(k: string) { if (k in this.heard || Object.keys(this.heard).length < 60) this.heard[k] = (this.heard[k] ?? 0) + 1; }
+
+  private fanTally = (k: string) => { if (k in this.fanHeard || Object.keys(this.fanHeard).length < 40) this.fanHeard[k] = (this.fanHeard[k] ?? 0) + 1; };
+  /** Anything a message says about somebody's Fan Club level. One message on its own is never believed: the next one has to agree. */
+  private fan(type: string, d: Any, raw: unknown, msg: string, at: number) {
+    const barrage = type === "barrage" ? obj(d.fansLevelParam) : {};
+    const u = obj(barrage.user ?? raw);
+    const w = this.meet(person(u, this.id));
+    if (!w || w.by === "name" || (w.handle ? w.handle === this.host : Boolean(this.hostId) && w.id === this.hostId)) return;
+    this.fanTally("people.heard");
+    let r = fanOf(u, this.hostId, this.fanTally);
+    // The banner that goes across the screen when somebody goes up.
+    const up = int(barrage.currentGrade);
+    if (up && up <= TOP_FAN) { this.fanTally("banner"); r ??= { lv: up, z: false, s: null, how: "badge" }; }
+    // A message all about the club. The way we listen now it may never come, but it's the one with TikTok's own numbers in it.
+    const e = obj(first(d, "fansLevelInfo", "fans_level_info"));
+    if (int(e.level)) {
+      const whose = str(first(e, "anchorid", "anchorId", "anchor_id"));
+      this.fanTally(!whose || !this.hostId ? "event.whose" : whose === this.hostId ? "event" : "event.other");
+      if (this.hostId && whose === this.hostId && int(e.level) <= TOP_FAN) r = { lv: int(e.level), z: yes(e.isSleeping), s: int(e.score) || null, how: "event" };
+      const rule = obj(e.fansScoreRule);
+      const [lv, lo, hi] = [int(rule.level), int(rule.levelMinScore), int(rule.levelMaxScore)];
+      if (lv && lv <= TOP_FAN && hi > lo) { this.fanTally("rule"); this.rules.set(lv, { lv, lo, hi }); }
+    }
+    if (!r) return;
+    const was = this.fanSaid.get(w.key);
+    const same = was?.lv === r.lv;
+    const now = { lv: r.lv, msg, z: r.z, sure: Boolean(same && (was!.sure || was!.msg !== msg)), told: same ? was!.told : 0 };
+    this.fanSaid.set(w.key, now);
+    // Once it's known it's only worth writing down again now and then, unless it's changed.
+    if (!now.sure || (now.told && at - now.told < 60_000 && was!.z === r.z && r.s === null)) return;
+    now.told = at;
+    this.fans.set(w.key, { k: w.key, ...r, w: at });
+  }
 
   /** One frame from the socket: a bundle, a list or a single message. */
   hear(frame: string) {
@@ -154,11 +240,13 @@ export class Room {
       this.viewers = int(first(d, "viewerCount", "total", "memberCount"));
       // The people TikTok lists at the top of the room are in it, whether or not they've said a word.
       for (const r of [d.ranksList, d.ranks, d.seatsList, d.seats, d.topViewers].filter(Array.isArray).flat().slice(0, this.id ? 60 : 0)) {
+        this.fan(type, {}, obj(r).user, str(first(common, "msgId", "msg_id")) || String(at), at);
         const w = this.meet(person(obj(r).user, this.id));
         if (w && w.by !== "name" && w.handle !== this.host && w.id !== this.hostId && !this.here.has(w.key)) { this.here.add(w.key); this.counts.push({ i: `in:${this.id}:${w.key.slice(5)}`, k: w.key, n: w.name, u: w.handle, t: "j", v: 1, w: at }); }
       }
       return;
     }
+    if (d.user || type === "barrage" || d.fansLevelInfo) this.fan(type, d, d.user, str(first(common, "msgId", "msg_id")) || String(at), at);
     const words = str(first(d, "content", "comment") ?? first(obj(d.details), "text", "content") ?? first(d, "text", "questionText"));
     // A comment with nobody's name on it is still something that was said.
     const who = this.meet(person(d.user ?? obj(d.details).user ?? d, this.id) ?? (words && SAID.has(type) ? { id: "", handle: "", key: hash(`private:${this.id}`), name: "Somebody private", pic: "", shut: true, by: "name" } : null));
@@ -241,13 +329,15 @@ export class Room {
   }
   /** What's new since last time. */
   take() {
-    const out = { events: this.counts.filter((c) => !c.h), moments: this.counts, gifts: [...this.gifts.values()], ties: this.ties, claims: this.claims, pics: [...this.pics.values()], /** People whose TikTok is private. */ shut: this.newPriv, /** Known only by an @ so far: which key they were given, by @. */ loose: new Map(this.loose) };
+    const out = { events: this.counts.filter((c) => !c.h), moments: this.counts, gifts: [...this.gifts.values()], ties: this.ties, claims: this.claims, fans: [...this.fans.values()], rules: [...this.rules.values()], pics: [...this.pics.values()], /** People whose TikTok is private. */ shut: this.newPriv, /** Known only by an @ so far: which key they were given, by @. */ loose: new Map(this.loose) };
     this.pics = new Map();
     this.newPriv = [];
     this.counts = [];
     this.gifts = new Map();
     this.ties = [];
     this.claims = [];
+    this.fans = new Map();
+    this.rules = new Map();
     return out;
   }
 }

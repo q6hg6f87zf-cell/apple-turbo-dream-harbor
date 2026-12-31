@@ -170,7 +170,7 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
     let misses = 0;
     const save = async () => {
       const now = room.take();
-      if (now.events.length || now.moments.length || now.gifts.length || now.ties.length || now.claims.length || !waiting.length) waiting.push(now);
+      if (now.events.length || now.moments.length || now.gifts.length || now.ties.length || now.claims.length || now.fans.length || now.rules.length || !waiting.length) waiting.push(now);
       if (!room.id) return;
       while (waiting.length) { await write(waiting[0]); waiting.shift(); }
       misses = 0;
@@ -182,13 +182,15 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
       const all = { session: id, startedAt, viewers: room.viewers, likes: room.likes };
       if (!desk.id) await sql.query("select live_take($1::jsonb)", [JSON.stringify({ ...all, events: got.events, ties: got.ties })]);
       for (const c of got.claims) await claim(sql, c);
+      // Only ever his own LIVEs. What somebody's on in another creator's club is none of the site's business.
+      if (!desk.id && (got.fans.length || got.rules.length)) await sql.query("select fan_take($1::jsonb)", [JSON.stringify({ fans: got.fans, rules: got.rules })]).catch((e: unknown) => console.error("[fan club]", e instanceof Error ? e.message : "failed")); // It never holds up the counting.
       if (!proven) proven = await deskOf(sql, desk.id!).then((d) => Boolean(d?.proven && d.host === desk.host));
       // Nobody can point Tyrone at a stranger: a member's LIVE isn't kept until they've proved it's theirs.
       if (proven) await sql.query("select room_take($1::jsonb)", [JSON.stringify({ ...all, account: desk.id, host: desk.host, events: got.moments })]);
       if (proven && (got.gifts.length || room.theirs)) await sql.query("select gift_take($1::jsonb)", [JSON.stringify({ session: id, ours: !desk.id, theirs: room.theirs, gifts: got.gifts })]);
       if (proven) {
         // What came down the line, by kind, so "why isn't she in here?" has an answer. Shifts overlap, so each one writes its own column.
-        await sql.query("update live_room set heard = heard || jsonb_build_object($2::text, $3::jsonb) where session_id = $1", [id, line, JSON.stringify(room.heard)]);
+        await sql.query("update live_room set heard = heard || jsonb_build_object($2::text, $3::jsonb), fans = case when $5 then fans || jsonb_build_object($2::text, $4::jsonb) else fans end where session_id = $1", [id, line, JSON.stringify(room.heard), JSON.stringify(room.fanHeard), !desk.id]);
         if (got.shut.length) await sql.query("update live_guest set shut = true where session_id = $1 and person_key = any($2::text[])", [id, got.shut]);
         // Pictures are nice to have. They never hold up the counting.
         void keepPics(sql, got.pics).catch(() => 0);
@@ -254,6 +256,7 @@ async function knowThem(sql: Sql, got: ReturnType<Room["take"]>) {
   for (const g of got.gifts) g.k = to(g.k);
   for (const t of got.ties) { t.a = to(t.a); t.b = to(t.b); }
   for (const c of got.claims) c.key = to(c.key);
+  for (const f of got.fans) f.k = to(f.k);
   for (const p of got.pics) p.k = to(p.k);
   got.shut = got.shut.map(to);
 }
