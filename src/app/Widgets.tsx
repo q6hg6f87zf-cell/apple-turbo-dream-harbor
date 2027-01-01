@@ -62,6 +62,7 @@ function Today({ bag, left, mini, name, until, act, open }: { bag: Bag; left: Re
   const next: { b: ReactNode; t: ReactNode; k: string; a?: Act; line?: string } = left.drop ? { b: "Egg drop", t: `Closes in ${Math.max(1, Math.round(((until ?? 0) - Date.now()) / 60_000))} minutes`, k: "Grab it", a: { do: "drop" }, line: "Got one, partner. Don't sit on it." }
     : left.daily ? { b: hello, t: `${claimFor(bag, Date.now())} Moon Dust waiting`, k: "Claim", a: { do: "daily" }, line: pick("claim", MOON.claim) }
     : left.live ? { b: "You were there", t: "An egg for turning up", k: "Claim", a: { do: "live" }, line: "Attendance noted, partner. In egg form." }
+    : left.moons ? { b: left.moons === 1 ? "You've got a Moon Egg" : `You've got ${left.moons} Moon Eggs`, t: "It's humming", k: "Hatch" }
     : left.eggs ? { b: left.eggs === 1 ? "You've got an egg" : `You've got ${left.eggs} eggs`, t: "Something's moving in there", k: "Hatch" }
     : left.tracks ? { b: "Tracks in the yard", t: "Something came through last night", k: "Look" }
     : { b: hello, t: `Day ${bag.streak} in a row. All caught up`, k: "Moon Club" };

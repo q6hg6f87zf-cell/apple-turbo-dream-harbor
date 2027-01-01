@@ -69,7 +69,7 @@ export async function cry(sql: Sql, now = Date.now()) {
     const streak = top(STREAK, bag.longest);
     if (streak) await tell(`streak:${a.id}:${streak}`, { kind: "streak", ...who, n: streak }, `${streak} days in a row from ${p.callName}. I set my clock by that.`);
     const found = Object.keys(bag.critters);
-    if (found.length >= CRITTERS.length) await tell(`critters:${a.id}`, { kind: "critters", ...who, n: CRITTERS.length }, `${p.callName} found every last critter in Moon Club. All ${CRITTERS.length}. I'll be damned.`);
+    if (found.length >= CRITTERS.length) await tell(`critters:${a.id}:${CRITTERS.length}`, { kind: "critters", ...who, n: CRITTERS.length }, `${p.callName} found every last critter in Moon Club. All ${CRITTERS.length}. I'll be damned.`);
     for (const c of found) if (critter(c)?.rarity === "legendary") await tell(`legendary:${a.id}:${c}`, { kind: "legendary", ...who, what: critter(c)!.name }, `${p.callName} has a ${critter(c)!.name}. My sensors are still arguing about it.`);
   }
   const events = await sql.query<{ id: string; title: string; mins: unknown }>("select id, title, extract(epoch from starts_at - now()) / 60 as mins from squad_event where not gone and starts_at between now() - interval '20 minutes' and now() + interval '24 hours'");

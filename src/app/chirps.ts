@@ -128,6 +128,8 @@ export function listenForHim(): () => void {
 export const sound = (kind: Noise, n?: number, loud?: number) => soon(() => { if (play) return play(kind, n, loud); const at = Date.now(); void open().then(() => { if (Date.now() - at < 500) play?.(kind, n, loud); }, () => undefined); });
 /** Whatever's still going, gone: for when they've shut what was making it. */
 export const still = () => play?.stop();
+/** Worked out now, for something big that's nearly here. */
+export const ready = (kind: Noise, n?: number) => { if (!quiet) play?.ready(kind, n); };
 
 type Going = { stop(): void };
 /** Something that keeps on until it's told not to. */

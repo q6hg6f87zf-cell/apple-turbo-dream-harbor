@@ -41,6 +41,7 @@ function readAct(b: Record<string, unknown>): Act | null {
   if (b.do === "name" && typeof b.critter === "string" && typeof b.name === "string") return { do: "name", critter: b.critter, name: b.name.slice(0, 200) };
   if (b.do === "make" && typeof b.k === "string") return { do: "make", k: b.k, of: typeof b.of === "string" ? b.of : "" };
   if (b.do === "pour" && typeof b.n === "number" && Number.isInteger(b.n) && b.n > 0) return { do: "pour", n: b.n };
+  if ((b.do === "melt" || b.do === "moon") && typeof b.n === "number" && Number.isInteger(b.n) && b.n >= 0) return { do: b.do, n: b.n };
   if (b.do === "toss" && typeof b.id === "number") return { do: "toss", id: Math.trunc(b.id) };
   const l = LENGTHS.find((x) => x.h === b.h);
   if (b.do === "trip" && l && typeof b.to === "string" && typeof b.pal === "string") return { do: "trip", to: b.to, pal: b.pal, h: l.h, pack: typeof b.pack === "string" ? b.pack : "satchel", ...(typeof b.charm === "string" && { charm: b.charm }) };

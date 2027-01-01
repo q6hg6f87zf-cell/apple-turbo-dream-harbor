@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { ARCADE_DAILY, claimFor, EGG_PRICE, liveDust, PITY, tracksFor, dayOf, waiting, type Act, type Gave } from "../lib/home/bag";
 import { critter, CRITTERS, ODDS, RARITIES, WAYS, type Rarity, type Way } from "../lib/home/goods";
 import { kinOf, LOOKS, MOST_GIVEN, readGiven, TOP_KIN } from "../lib/home/growth";
+import { MELT, moonChance, moonOdds, unmet } from "../lib/home/moonegg";
 import type { Look } from "../lib/home/shape";
 import { perkLine, TALES } from "../lib/home/tales";
 import type { Club as Purse } from "./api";
@@ -10,6 +11,7 @@ import type { PetStage } from "../scene/mini.js";
 import { Called, calledIn, Count, Fold, Icon, num, PetPic, Pick } from "./bits";
 import { FoilCard } from "./cards";
 import type { Engine } from "./engine";
+import { MoonOdds, MoonRite } from "./MoonRite";
 import { buzz } from "./sound";
 import { useSpot } from "./spot";
 import { MOON, pick } from "./voice";
@@ -18,6 +20,7 @@ import { Page } from "./Win";
 export type Do = (a: Act) => Promise<Gave | null>;
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const FOIL: Record<Rarity, number> = { common: 0, uncommon: 0.35, rare: 0.65, legendary: 1 };
+const pct = (n: number) => Math.round(n * 10) / 10;
 const longest = (s: string) => Math.max(...s.split(" ").map((w) => w.length));
 /** Dust, eggs and streak, always in the same order. */
 export function PurseBar({ purse }: { purse: Purse }) {
@@ -58,13 +61,13 @@ export function MoonClub({ purse, act, look, onPet, say, go, start }: { purse: P
         </div>
         <div className="more-side"><Acquire purse={purse} act={act} say={say} go={go} show={(id) => { setTab("mine"); setOpen(id); }} /></div>
       </div>
-      {open && <Lore id={open} level={level(open)} count={mine[open] ?? 0} name={purse.bag.named[open] ?? ""} act={act} follows={look.pet === open} onPet={onPet} onClose={() => setOpen(null)} hunt={() => { setOpen(null); setTab("more"); }} go={go} />}
+      {open && <Lore id={open} level={level(open)} count={mine[open] ?? 0} met={mine} name={purse.bag.named[open] ?? ""} act={act} follows={look.pet === open} onPet={onPet} onClose={() => setOpen(null)} hunt={() => { setOpen(null); setTab("more"); }} go={go} />}
     </Page>
   );
 }
 
 /** One critter up close: the card, what Tyrone wrote about it, and how to get one. */
-function Lore({ id, level, count, name, act, follows, onPet, onClose, hunt, go }: { id: string; level: number; count: number; /** What they've called it, if they have. */ name: string; act: Do; follows: boolean; onPet(id: string): Promise<void>; onClose(): void; hunt(): void; go(p: string): void }) {
+function Lore({ id, level, count, met, name, act, follows, onPet, onClose, hunt, go }: { id: string; level: number; count: number; met: Purse["bag"]["critters"]; /** What they've called it, if they have. */ name: string; act: Do; follows: boolean; onPet(id: string): Promise<void>; onClose(): void; hunt(): void; go(p: string): void }) {
   const box = useRef<HTMLDialogElement>(null);
   const c = critter(id)!;
   const same = CRITTERS.filter((x) => x.rarity === c.rarity).length;
@@ -85,8 +88,9 @@ function Lore({ id, level, count, name, act, follows, onPet, onClose, hunt, go }
       {count > 0 && <GrowsUp id={id} level={level} />}
       <dl className="facts">
         <div><dt>Rarity</dt><dd>{cap(c.rarity)}, one of {same}</dd></div>
-        <div><dt>Chance from an egg</dt><dd>{Math.round((c.weight / all) * 1000) / 10}%</dd></div>
-        <div><dt>Leaves tracks</dt><dd>{c.rarity === "legendary" ? "Never. Eggs only" : `Yes. ${WAYS.find((w) => w.id === c.way)!.name}`}</dd></div>
+        <div><dt>Chance from an egg</dt><dd>{c.weight ? `${pct((c.weight / all) * 100)}%` : "None. Moon Eggs only"}</dd></div>
+        {(c.rarity === "rare" || c.rarity === "legendary") && <div><dt>From your next Moon Egg</dt><dd>{moonChance(id, met) ? `${pct(moonChance(id, met))}%` : "You've already met"}</dd></div>}
+        <div><dt>Leaves tracks</dt><dd>{c.rarity === "legendary" ? "Never" : `Yes. ${WAYS.find((w) => w.id === c.way)!.name}`}</dd></div>
         <div><dt>{count ? "If you find another" : "In your collection"}</dt><dd>{count ? `${c.dust} Moon Dust` : "Not yet"}</dd></div>
       </dl>
       <div className="stack">
@@ -192,6 +196,8 @@ function Acquire({ purse, act, say, go, show }: { purse: Purse; act: Do; say: En
         </div>
       </div>
 
+      <MoonNest purse={purse} act={act} busy={busy} show={show} />
+
       <h3>Ways to earn</h3>
       <ul className="ways2">
         {left.drop && <Way icon="egg" name="Egg drop" text="It's open right now. One egg each." hot act={<button className="b pri" disabled={busy} onClick={() => void claim({ do: "drop" }, "Got one, partner. Don't sit on it.")}>Grab it</button>} />}
@@ -209,11 +215,40 @@ function Acquire({ purse, act, say, go, show }: { purse: Purse; act: Do; say: En
       </ul>
 
       <FromBrent />
-      <Fold title="What's in an egg">
-      <dl className="facts">{RARITIES.map((r) => <div key={r}><dt>{cap(r)}</dt><dd>{ODDS[r]}%</dd></div>)}</dl>
-      <p className="fine">Go {PITY - 1} eggs without a rare one and the next is rare for sure. A critter you already have turns into dust. Nothing here can be bought with real money.</p>
+      <Fold title="What's in each egg">
+      <h4>An egg</h4>
+      <dl className="facts">{RARITIES.filter((r) => ODDS[r]).map((r) => <div key={r}><dt>{cap(r)}</dt><dd>{ODDS[r]}%</dd></div>)}</dl>
+      <p className="fine">Go {PITY - 1} eggs without a rare one and the next is rare for sure. A critter you already have turns into dust. There's never a legendary in one of these.</p>
+      <h4>A Moon Egg</h4>
+      <dl className="facts">{(["rare", "legendary"] as const).map((r) => <div key={r}><dt>{cap(r)}</dt><dd>{moonOdds(bag.critters)[r]}%</dd></div>)}</dl>
+      <p className="fine">It's the only place a legendary comes from. It's always somebody you haven't met, until you've met every rare and legendary there is. Once you've met everybody of one kind, it's always the other. Moon Eggs don't count toward that and don't start it over. Nothing here can be bought with real money.</p>
       </Fold>
     </>
+  );
+}
+/** Five of their eggs for one Moon Egg, and any of those they're holding. Melting and hatching both get the whole screen. */
+function MoonNest({ purse, act, busy, show }: { purse: Purse; act: Do; busy: boolean; show(id: string): void }) {
+  const { bag } = purse;
+  const [rite, setRite] = useState<"five" | "egg" | null>(null);
+  const left = unmet(bag.critters).length, have = Math.min(MELT, bag.eggs), short = MELT - have;
+  const done = left <= bag.moons;
+  const may = !done && !short;
+  const n = bag.moons;
+  return (
+    <section className={`moonnest${n ? " full" : ""}`} aria-labelledby="mnh">
+      <button className="moonpic" disabled={busy || (!n && !may)} onClick={() => setRite(n ? "egg" : "five")} aria-label={n ? "Hatch a Moon Egg" : "Make a Moon Egg"}><i /><img src="/icons/moonegg.webp" alt="" />{n > 1 && <b translate="no">{num(n)}</b>}</button>
+      <div>
+        <h3 id="mnh">{n ? (n === 1 ? "A Moon Egg, and it's humming" : `${num(n)} Moon Eggs, all humming`) : "Moon Egg"}</h3>
+        <p>{n ? "Hatch it when you're ready. There's nobody in there you've met." : done ? "You've met every rare and legendary there is. Your eggs are better off as eggs." : "Melt five eggs into one. It's the only place a legendary comes from."}</p>
+      </div>
+      {!(done && !n) && <MoonOdds met={bag.critters} />}
+      {!done && <ol className="five5" aria-label={`${have} of ${MELT} eggs`}>{Array.from({ length: MELT }, (_, i) => <li key={i} className={i < have ? "on" : undefined}><img src="/icons/egg.webp" alt="" /></li>)}</ol>}
+      {(n > 0 || !done) && <div className="row2">
+        {n > 0 && <button className="b pri" disabled={busy} onClick={() => setRite("egg")}>Hatch it</button>}
+        {!done && <button className={`b ${n ? "sec" : "pri"}`} disabled={busy || !may} onClick={() => setRite("five")}>{may ? "Melt five eggs" : short === 1 ? "One more egg" : `${short} more eggs`}</button>}
+      </div>}
+      {rite && <MoonRite start={rite} purse={purse} act={act} show={show} name={(id) => <NameIt key={id} id={id} name="" act={act} />} close={() => setRite(null)} />}
+    </section>
   );
 }
 export function Way({ icon, name, text, act, hot, children }: { icon: string; name: string; text: string; act?: ReactNode; hot?: boolean; children?: ReactNode }) {

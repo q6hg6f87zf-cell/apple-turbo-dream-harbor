@@ -103,7 +103,7 @@ test("Tyrone knows the apps, the critters and what this person has, but only say
   assert.doesNotMatch(knows("good morning"), /MOON CRITTERS/, "small talk stays small");
   assert.match(knows("how much is the trampoline, can I buy it?"), /Trampoline \(150 dust\)/);
   assert.match(knows("¿cómo hago una carpeta?"), /A folder holds 4/);
-  assert.match(carries(readBag({ ...START_BAG, critters: { ladybug: 1 }, bond: { ladybug: 7 } }), { points: 0, lives: 0, streak: 0, critters: ["ladybug"], run: 0, trail: 0, hop: 0, maps: 0, got: [], owner: false }, "ladybug", T0), /found 1 of 31.*Ladybug[\s\S]*best friends/);
+  assert.match(carries(readBag({ ...START_BAG, critters: { ladybug: 1 }, bond: { ladybug: 7 } }), { points: 0, lives: 0, streak: 0, critters: ["ladybug"], run: 0, trail: 0, hop: 0, maps: 0, got: [], owner: false }, "ladybug", T0), /found 1 of 35.*Ladybug[\s\S]*best friends/);
   const r = await join(sql, { email: "jess@example.com", username: "jess", password: "campfire coffee" });
   assert.ok(typeof r === "object");
   const token = await openSession(sql, r.id);

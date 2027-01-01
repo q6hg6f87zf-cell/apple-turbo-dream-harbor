@@ -40,7 +40,7 @@ const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0
 export function didOf(a: Act, g: Gave, was: Bag, b: Bag): Did[] {
   const one = (k: Kind, d: Record<string, unknown> = {}): Did[] => [{ k, d }];
   switch (a.do) {
-    case "hatch": return g.critter ? one("hatch", { c: g.critter, first: Boolean(g.fresh), rare: critter(g.critter)?.rarity ?? "common" }) : [];
+    case "moon": case "hatch": return g.critter ? one("hatch", { c: g.critter, first: Boolean(g.fresh), rare: critter(g.critter)?.rarity ?? "common" }) : [];
     case "home": {
       if (!g.to) return [];
       const d = { to: g.to, ...(g.pal ? { pal: g.pal } : {}) };

@@ -1,4 +1,5 @@
-import { critter, CRITTERS, item, owns, type Rarity, type Stats, type Way } from "./goods";
+import { critter, CRITTERS, item, owns, type Stats, type Way } from "./goods";
+import { fromMoon, MELT, unmet } from "./moonegg";
 import { craft, LEARN_CRAFT, MOST_MADE, readMade, readMaking, type Made, type Making } from "./crafts";
 import { kinOf, LEARN, KIN, NO_SKILLS, readGiven, readKin, readNamed, readSkills, spare, TOP_KIN, TOP_SKILL, type Skill, type Skills } from "./growth";
 import { CHARMS, COST, gearLevel, legDone, legOf, legPrize, legsDone, mayBuild, openTo, partsIn, readFinds, readGear, ROAD, STORY, suited, told, TOP_GEAR, TREAT, TREAT_TAKES, type Find } from "./journey";
@@ -34,8 +35,12 @@ export type Bag = {
   turned: number;
   /** The highest goal on the Moon Standings that's been collected. goals.ts has the rest. */
   goal: number;
-  /** Hatches since the last rare one. */
+  /** Hatches since the last rare one. Only ordinary eggs count, and only they clear it. */
   dry: number;
+  /** Moon Eggs in the nest, and how many have ever been melted down and hatched. See moonegg.ts. */
+  moons: number;
+  melted: number;
+  mooned: number;
   run: number;
   trail: number;
   /** Most moons in one Moon Hop. */
@@ -84,7 +89,7 @@ export type Bag = {
   /** What they took home from the Store's window, and what day that was. */
   picked: Picked;
 };
-export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, goal: 0, dry: 0, run: 0, trail: 0, hop: 0, jars: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 }, trip: null, trips: 0, cards: {}, visited: "", bond: {}, mates: { day: "", who: [] }, xp: 0, skills: NO_SKILLS, kin: {}, named: {}, been: {}, finds: {}, gear: {}, tales: [], making: null, made: [], fuel: NO_FUEL, specks: { day: "", n: 0 }, garden: NO_GARDEN, habits: NO_HABITS, picked: NO_PICK };
+export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, goal: 0, dry: 0, moons: 0, melted: 0, mooned: 0, run: 0, trail: 0, hop: 0, jars: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 }, trip: null, trips: 0, cards: {}, visited: "", bond: {}, mates: { day: "", who: [] }, xp: 0, skills: NO_SKILLS, kin: {}, named: {}, been: {}, finds: {}, gear: {}, tales: [], making: null, made: [], fuel: NO_FUEL, specks: { day: "", n: 0 }, garden: NO_GARDEN, habits: NO_HABITS, picked: NO_PICK };
 export const EGG_PRICE = 40;
 /** Dust a day from the arcade, every game put together. Brent wanted an odd number. */
 export const ARCADE_DAILY = 87;
@@ -117,6 +122,9 @@ export type Act =
   | { do: "fan" }
   | { do: "egg" }
   | { do: "hatch" }
+  /** Five eggs into a Moon Egg, and hatching one. `n` is how many they'd done before this, so the same press sent twice only counts once. */
+  | { do: "melt"; n: number }
+  | { do: "moon"; n: number }
   | { do: "buy"; item: string }
   | { do: "game"; game: Arcade; score: number }
   | { do: "map"; day: string }
@@ -160,7 +168,7 @@ export type Act =
   | { do: "habit"; id: HabitId; off?: boolean }
   /** Only ever done by the server, once the visit itself is written down. */
   | { do: "visit" };
-export type Gave = { /** Everything at once out of the garden. */ haul?: Haul; /** Which goals on the standings that was for. */ goals?: number[]; /** Which Fan Club levels. The server writes these down in the same breath as the dust. */ fans?: number[]; /** Something he's picked up from them. */ habit?: HabitId; /** What came out of the garden: a seed, a flower for the basket, what was picked and how many, and the moon tree's sapling turning up. */ seed?: string; bloom?: string; fruit?: string; picked?: number; moon?: boolean; /** Hours of going he got from something he ate. */ fed?: number; /** A black dahlia covered for the day that was missed. */ saved?: boolean; /** How much Moon Dust went on him, and whether that woke him up. */ poured?: number; woke?: boolean; dust?: number; eggs?: number; critter?: string; fresh?: boolean; item?: string; line?: string; best?: boolean; caught?: boolean; card?: string; to?: string; pal?: string; opened?: string; /** What he learned, what his friend did, and what grew. */ xp?: number; kin?: number; grew?: number; patch?: string; stops?: Stop[]; stop?: Stop; /** Which part of the letter's story this trip got to: 1, 2 or 3, and how many parts it told. */ part?: number; parts?: number; /** What he found to build with. */ find?: Find; finds?: number; /** What got built up, and how far. */ built?: string; level?: number; /** A chapter he's just finished, and what came with it. */ chapter?: number; prize?: string; /** What he's just finished making. */ made?: Made };
+export type Gave = { /** Everything at once out of the garden. */ haul?: Haul; /** Which goals on the standings that was for. */ goals?: number[]; /** Which Fan Club levels. The server writes these down in the same breath as the dust. */ fans?: number[]; /** Something he's picked up from them. */ habit?: HabitId; /** What came out of the garden: a seed, a flower for the basket, what was picked and how many, and the moon tree's sapling turning up. */ seed?: string; bloom?: string; fruit?: string; picked?: number; moon?: boolean; /** Hours of going he got from something he ate. */ fed?: number; /** A black dahlia covered for the day that was missed. */ saved?: boolean; /** How much Moon Dust went on him, and whether that woke him up. */ poured?: number; woke?: boolean; dust?: number; eggs?: number; /** A Moon Egg, or who came out of one. */ lunar?: boolean; critter?: string; fresh?: boolean; item?: string; line?: string; best?: boolean; caught?: boolean; card?: string; to?: string; pal?: string; opened?: string; /** What he learned, what his friend did, and what grew. */ xp?: number; kin?: number; grew?: number; patch?: string; stops?: Stop[]; stop?: Stop; /** Which part of the letter's story this trip got to: 1, 2 or 3, and how many parts it told. */ part?: number; parts?: number; /** What he found to build with. */ find?: Find; finds?: number; /** What got built up, and how far. */ built?: string; level?: number; /** A chapter he's just finished, and what came with it. */ chapter?: number; prize?: string; /** What he's just finished making. */ made?: Made };
 export type Played = { ok: true; bag: Bag; gave: Gave } | { ok: false; error: "already" | "nothing" | "dust" | "eggs" | "locked" };
 
 /** Days turn over where Brent is. */
@@ -174,7 +182,7 @@ export function readBag(v: unknown): Bag {
     dust: b.dust === undefined ? START_BAG.dust : int(b.dust), eggs: b.eggs === undefined ? START_BAG.eggs : int(b.eggs, 9999), got: words(b.got, 600).filter((i) => item(i)),
     critters: Object.fromEntries(CRITTERS.flatMap((x) => (int(b.critters?.[x.id]) ? [[x.id, int(b.critters?.[x.id])]] : []))),
     day: String(b.day ?? ""), streak: int(b.streak), longest: int(b.longest), tracked: String(b.tracked ?? ""), lives: words(b.lives, 60), drop: String(b.drop ?? ""),
-    turned: typeof b.turned === "number" ? Math.max(-1, Math.trunc(b.turned)) : -1, goal: int(b.goal), dry: int(b.dry), run: int(b.run), trail: int(b.trail), hop: int(b.hop), jars: int(b.jars), maps: int(b.maps), mapDay: String(b.mapDay ?? ""), mapRun: int(b.mapRun), played: { day: String(b.played?.day ?? ""), dust: int(b.played?.dust) },
+    turned: typeof b.turned === "number" ? Math.max(-1, Math.trunc(b.turned)) : -1, goal: int(b.goal), dry: int(b.dry), moons: int(b.moons, 9999), melted: int(b.melted), mooned: int(b.mooned), run: int(b.run), trail: int(b.trail), hop: int(b.hop), jars: int(b.jars), maps: int(b.maps), mapDay: String(b.mapDay ?? ""), mapRun: int(b.mapRun), played: { day: String(b.played?.day ?? ""), dust: int(b.played?.dust) },
     trip: readTrip(b.trip), trips: int(b.trips), cards: readCards(b.cards), visited: String(b.visited ?? ""), bond: Object.fromEntries(CRITTERS.flatMap((x) => (int(b.bond?.[x.id]) ? [[x.id, int(b.bond?.[x.id])]] : []))), mates: { day: String(b.mates?.day ?? ""), who: words(b.mates?.who, 60) },
     xp: int(b.xp), skills: readSkills(b.skills), kin: readKin(b.kin), named: readNamed(b.named), been: readBeen(b.been), finds: readFinds(b.finds), gear: readGear(b.gear, (id) => id in PACKS), tales: readTales(b.tales), making: readMaking(b.making), made: readMade(b.made), fuel: readFuel(b.fuel), specks: { day: String(b.specks?.day ?? ""), n: int(b.specks?.n, SPECKS + LILY) }, garden: readGarden(b.garden), habits: readHabits(b.habits), picked: readPicked(b.picked),
   };
@@ -197,14 +205,15 @@ export function hash(s: string) {
   for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619);
   return h >>> 0;
 }
-/** Whose tracks are in the yard today. Legendary ones only come from eggs. */
+/** Whose tracks are in the yard today. Legendary ones only come from Moon Eggs. */
 export function tracksFor(seed: string, day: string) {
   const list = CRITTERS.filter((x) => x.rarity !== "legendary");
   let n = hash(`tracks:${seed}:${day}`) % list.reduce((t, x) => t + x.weight, 0);
   return list.find((x) => (n -= x.weight) < 0)!;
 }
+/** Who's in an ordinary egg. Never a legendary, and the twelfth without a rare one is always rare. */
 export function fromEgg(roll: number, dry: number) {
-  const list = dry >= PITY - 1 ? CRITTERS.filter((x) => x.rarity === "rare" || x.rarity === "legendary") : CRITTERS;
+  const list = CRITTERS.filter((x) => x.weight > 0 && (dry < PITY - 1 || x.rarity === "rare"));
   let n = Math.min(0.999999, Math.max(0, roll)) * list.reduce((t, x) => t + x.weight, 0);
   return list.find((x) => (n -= x.weight) < 0)!;
 }
@@ -279,9 +288,22 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
       let x = fromEgg(roll, b.dry);
       // With a magnolia out, an egg gets a second go at being somebody new.
       if (b.critters[x.id] && out(b.garden, "magnolia", now)) { const y = fromEgg((roll * 7919) % 1, b.dry); if (!b.critters[y.id]) x = y; }
-      const big: Rarity[] = ["rare", "legendary"];
-      const k = keep({ ...b, eggs: b.eggs - 1, dry: big.includes(x.rarity) ? 0 : b.dry + 1 }, x.id);
+      const k = keep({ ...b, eggs: b.eggs - 1, dry: x.rarity === "rare" ? 0 : b.dry + 1 }, x.id);
       return { ok: true, bag: k.bag, gave: { ...k.gave, line: x.line } };
+    }
+    case "melt": {
+      if (a.n !== b.melted) return no("already");
+      if (b.eggs < MELT) return no("eggs");
+      // Once there's nobody left for it to be, five eggs are worth more than what would come out.
+      if (unmet(b.critters).length <= b.moons) return no("nothing");
+      return yes({ eggs: b.eggs - MELT, moons: b.moons + 1, melted: b.melted + 1 }, { lunar: true });
+    }
+    case "moon": {
+      if (a.n !== b.mooned) return no("already");
+      if (b.moons < 1) return no("eggs");
+      const x = fromMoon(roll, b.critters);
+      const k = keep({ ...b, moons: b.moons - 1, mooned: b.mooned + 1 }, x.id);
+      return { ok: true, bag: k.bag, gave: { ...k.gave, lunar: true, line: x.line } };
     }
     case "buy": {
       const g = item(a.item);
@@ -481,7 +503,7 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
 export function waiting(b: Bag, f: Pick<Facts, "points" | "sessions" | "drop" | "fan">, now: number) {
   const day = dayOf(now);
   const points = Math.floor(f.points);
-  return { fan: fanOwed(f.fan).length, goals: owed(points, b.goal).length, daily: b.day !== day, tracks: b.tracked !== day, live: f.sessions.filter((s) => !b.lives.includes(s)).length, drop: Boolean(f.drop && b.drop !== f.drop), points: b.turned < 0 ? Math.min(300, points) : Math.max(0, Math.min(500, points - b.turned)), eggs: b.eggs, home: Boolean(b.trip && b.trip.back <= now), made: Boolean(b.making && b.making.back <= now), garden: calling(b.garden, now, day) };
+  return { fan: fanOwed(f.fan).length, goals: owed(points, b.goal).length, daily: b.day !== day, tracks: b.tracked !== day, live: f.sessions.filter((s) => !b.lives.includes(s)).length, drop: Boolean(f.drop && b.drop !== f.drop), points: b.turned < 0 ? Math.min(300, points) : Math.max(0, Math.min(500, points - b.turned)), eggs: b.eggs, moons: b.moons, home: Boolean(b.trip && b.trip.back <= now), made: Boolean(b.making && b.making.back <= now), garden: calling(b.garden, now, day) };
 }
 /** What the next daily claim pays: more every day in a row, and more again with a daisy out. */
 export const claimFor = (b: Pick<Bag, "day" | "streak" | "garden">, now: number) => DAILY(b.day === before(dayOf(now)) || holds(b, now) ? b.streak + 1 : 1) + (out(b.garden, "daisy", now) ? DAISY : 0);

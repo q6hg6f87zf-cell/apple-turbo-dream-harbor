@@ -12,7 +12,8 @@ test("every sound can be made, never clips, and doesn't end in a click", () => {
     for (const v of d) { assert.ok(Number.isFinite(v), k); most = Math.max(most, Math.abs(v)); }
     assert.ok(most > 0.008 && most < 0.4, `${k} peaks at ${most}`);
     assert.ok(Math.abs(d[d.length - 1]) < 0.01, `${k} stops dead`);
-    assert.ok(d.length < rate * 7, `${k} goes on for ${d.length / rate}s`);
+    // The Moon Egg's two go as long as what they're with.
+    assert.ok(d.length < rate * (k === "melting" || k === "legend" ? 10 : 7), `${k} goes on for ${d.length / rate}s`);
   }
   for (const k of ["stream", "dust"] as const) { const d = loop(k, 48_000); assert.ok(d.every(Number.isFinite) && Math.abs(d[0] - d[d.length - 1]) < 0.08, `${k} has a join in it`); }
 });

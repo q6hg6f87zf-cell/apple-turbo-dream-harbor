@@ -11,6 +11,7 @@ const LIGHT = {
   porcupine: ['#ffb85a', '#ff7a4a', '#5a7a2a'], 'field-mouse': ['#ffd06a', '#ff9ac0', '#a83a4a'], ladybug: ['#ff5a6a', '#ffc84a', '#1c1424'], bumblebee: ['#ffd23a', '#ff9a3a', '#6a3a1a'], 'alley-fox': ['#ff9a3a', '#ffe08a', '#1a6a6a'],
   'creek-otter': ['#5ad8ff', '#7affb8', '#2a5a8a'], 'pine-marten': ['#b8ff6a', '#ffd25a', '#2a6a3a'], 'aurora-moth': ['#4affc0', '#ff6ae0', '#3a2a7a'], 'river-otter': ['#5ab8ff', '#8affea', '#a8542a'], 'great-horned-owl': ['#ffc04a', '#ff7a3a', '#7a2a1c'],
   'lynx-kit': ['#d8ff7a', '#ffb86a', '#6a2a6a'], 'lantern-bug': ['#e4ff5a', '#7affa8', '#5a2a3a'], 'porch-spider': ['#c08aff', '#ffe08a', '#2a1a4a'], 'creek-dragonfly': ['#4affe0', '#5a9aff', '#1a4a7a'], 'ridge-goat': ['#ffe6a0', '#8ad0ff', '#2a4a9a'],
+  beaver: ['#ffb45a', '#7ae0ff', '#2a5a6a'], platypus: ['#4ae0e0', '#ffb07a', '#2a3a6a'], reindeer: ['#9ae4ff', '#ffd0e0', '#8a1c2a'], 'mountain-lion': ['#ffd27a', '#a8c4ff', '#3a2a5a'],
   'black-wolf': ['#8ab0ff', '#d8e4ff', '#8a1c2a'], 'bull-moose': ['#ffa84a', '#7affc8', '#8a2a1c'], wolverine: ['#ff6a3a', '#ffd06a', '#3a5a2a'], 'northern-lights-fox': ['#5cffc8', '#c07aff', '#2a1c6a'], 'snowy-owl': ['#a8dcff', '#ffffff', '#2a4a8a'],
   'bone-hare': ['#9ac4ff', '#e0ccff', '#2a3a6a'], 'stag-beetle': ['#ff7a4a', '#ffd86a', '#5a1c1a'], 'antenna-wisp': ['#8af0ff', '#d0a0ff', '#3a5a9a'], 'tiger-beetle': ['#3affb0', '#ffb43a', '#1a4a5a'], 'moon-jelly': ['#a894ff', '#6adcff', '#4a3a9a'], 'little-moon': ['#ffe08a', '#ffb0c8', '#8a5a1a'],
 };

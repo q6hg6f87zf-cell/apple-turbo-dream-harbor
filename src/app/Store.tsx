@@ -122,6 +122,7 @@ function EggSheet({ t, close }: { t: Shop; close(): void }) {
       <div className="mkbig"><img src="/icons/egg.webp" alt="" /></div>
       <p className="fine" role="status">{note || (bag.eggs === 1 ? "There's one waiting in your nest." : bag.eggs ? `${num(bag.eggs)} eggs are waiting in your nest.` : "One critter, and nobody knows which.")}</p>
       <button type="button" className="b pri" disabled={busy || bag.dust < EGG_PRICE} onClick={() => void get()}>{bag.dust < EGG_PRICE ? `${EGG_PRICE - bag.dust} more dust` : `Get one for ${EGG_PRICE}`}</button>
+      <p className="fine">Five of these melt into a Moon Egg, and that's the only place a legendary comes from.</p>
       {bag.eggs > 0 && <button type="button" className="b sec wide-b" onClick={() => t.go("club")}>Go and hatch</button>}
     </Sheet>
   );

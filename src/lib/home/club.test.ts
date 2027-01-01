@@ -84,7 +84,7 @@ test("eggs: odds match what's shown, a dry spell ends, and a second one turns in
   const seen: Record<string, number> = {};
   for (let i = 0; i < 20_000; i += 1) { const r = fromEgg(i / 20_000, 0).rarity; seen[r] = (seen[r] ?? 0) + 1; }
   for (const [r, p] of Object.entries(ODDS)) assert.ok(Math.abs((seen[r] ?? 0) / 200 - p) < 0.2, `${r} ${seen[r]} ${p}`);
-  assert.ok(["rare", "legendary"].includes(fromEgg(0, PITY - 1).rarity));
+  for (let i = 0; i < 500; i += 1) assert.equal(fromEgg(i / 500, PITY - 1).rarity, "rare");
   assert.ok(fromEgg(1, 0) && fromEgg(0, 0));
   let b = did(play({ ...START_BAG, eggs: 2 }, { do: "hatch" }, F, NOW, 0)).bag;
   const again = did(play(b, { do: "hatch" }, F, NOW, 0));

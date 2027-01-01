@@ -363,11 +363,51 @@ export const KIT = {
   pop: [-34, 0.12, (b, n) => { b.tone(0, 0.055, (u) => (330 + 300 * n) * (1 + 1.1 * u), (u) => Math.min(1, u * 12) * (1 - u) ** 1.4, 1); b.tap(0, 2600, 0.3, 0.004); }],
   /** A critter turning up out of nowhere. */
   poof: [-30, 0.5, (b, n) => { b.air(0, 0.26, (u) => 1300 - 800 * u, 0.6, (u) => Math.min(1, u * 10) * (1 - u) ** 1.6, 1.2); b.tone(0, 0.09, (u) => 240 + 380 * u, fade(2), 0.7); b.hit(0.06, step(n + 5), MUSICBOX, 0.35); }],
+  // ---- the moon egg ----
+  /** Each of the five coming up out of the dark: a shell finding its feet, and the glass in it. n is which, going up. */
+  eggup: [-33, 1.5, (b, n) => { b.hit(0, 520 + 40 * n, CARD, 0.4, 0.04); b.air(0, 0.3, (u) => 700 + 900 * u, 1.2, swell(1), 0.2); b.hit(0.03, step([0, 2, 3, 5, 7][Math.max(0, Math.min(4, Math.round(n)))]), GLASS, 0.5); b.hit(0.05, step([0, 2, 3, 5, 7][Math.max(0, Math.min(4, Math.round(n)))] + 5), MUSICBOX, 0.3); }],
+  /** Five eggs into one, start to finish, in step with the picture: round they go, soft they get, in they run, and a moon comes up on it. */
+  melting: [-27, 9.6, (b) => {
+    // Turning, quicker and quicker.
+    b.air(0.2, 4.3, (u) => 260 + 1500 * u * u, 1.5, (u) => u ** 1.5 * Math.min(1, (1 - u) * 14), 0.9, 34);
+    for (let t = 1.1, i = 0; t < 4.3; t += Math.max(0.055, 0.34 - (t - 1.1) * 0.1), i += 1) b.hit(t, step(2 + (i % 5) + Math.floor(i / 7)), GLASS, 0.07 + 0.13 * (t / 4.3));
+    for (const [f, a] of [[73.4, 0.5], [146.8, 0.5], [220, 0.28]]) b.tone(0.6, 4.1, (u) => f * (1 + 0.06 * u * u), (u) => u ** 1.3 * Math.min(1, (1 - u) * 12), a, 0.35);
+    // Something thick, running together: big slow bubbles, then a lot of small ones.
+    for (let t = 2.5; t < 5; t += -Math.log(1 - Math.random()) / (7 + 26 * ((t - 2.5) / 2.5))) { const k = (t - 2.5) / 2.5; b.bubble(t, rnd(110, 260) * (1 + 1.6 * k), rnd(0.25, 0.9) * Math.min(1, k * 4 + 0.2) * Math.min(1, (5.05 - t) * 3)); }
+    b.air(2.7, 2.2, (u) => 320 - 120 * u, 0.9, swell(0.8), 0.7, 12);
+    // And then it's one thing.
+    b.tone(4.42, 0.5, (u) => 62 + 74 * Math.exp(-u * 7), fade(4), 1.5, 0.3); b.air(4.42, 0.5, (u) => 900 - 600 * u, 0.7, fade(4), 0.5);
+    [0, 2, 5].forEach((k, i) => b.hit(4.5 + i * 0.03, step(k) / 2, TUBE, 0.28));
+    // The light coming round the side of it.
+    for (const [k, t] of [[0, 5], [2, 5.35], [3, 5.7], [5, 6.05], [7, 6.4]]) { b.tone(t, 9.2 - t, step(k) / 2, (u) => Math.min(1, u * 2.6) * (1 - u) ** 1.2, 0.17); b.tone(t, 9.2 - t, (step(k) / 2) * 1.004, (u) => Math.min(1, u * 2.6) * (1 - u) ** 1.2, 0.12); b.hit(t, step(k), GLASS, 0.18); }
+    // Full.
+    b.hit(7.24, step(0) / 2, TUBE, 0.6); b.hit(7.24, step(5), TUBE, 0.5); b.hit(7.26, step(7), TUBE, 0.3); for (let i = 0; i < 12; i += 1) b.hit(7.3 + rnd(0, 0.9), step(Math.floor(rnd(8, 17))), MUSICBOX, rnd(0.08, 0.22));
+  }],
+  /** Something in there, wanting out. How hard, 0 to 1. */
+  peck: [-27, 0.5, (b, n) => { b.hit(0, 980 - 260 * n, CARD, 0.9, 0.04); b.hit(0.004, 2300, CARD, 0.35, 0.05); b.tap(0, 3400, 0.7, 0.005); b.tone(0, 0.2, (u) => 88 + 90 * Math.exp(-u * 9), fade(4), 0.7 + 1.1 * n); b.hit(0.01, step(0), GLASS, 0.07 * n); }],
+  /** A shell going, a line at a time. n is seconds, and it gets worse. */
+  crazing: [-29, (n) => n + 0.15, (b, n) => { for (let t = 0.02; t < n; t += -Math.log(1 - Math.random()) / (5 + 60 * (t / n) ** 2)) { const k = t / n, f = rnd(1500, 4800); b.ring(t, f, rnd(0.012, 0.05), rnd(0.2, 0.9) * (0.4 + 0.6 * k)); b.ring(t, f * 1.63, 0.014, 0.3); b.tap(t, f, rnd(0.3, 1.1), 0.003); if (Math.random() < 0.3) for (let i = 0; i < 4; i += 1) b.tap(t + i * rnd(0.006, 0.016), rnd(2400, 6000), 0.4, 0.002); } b.tone(0, n, (u) => 110 + 130 * u * u, (u) => u * u * Math.min(1, (1 - u) * 20), 0.5, 0.5); b.air(0, n, (u) => 900 + 3600 * u * u, 2.2, (u) => u ** 3, 0.5); }],
+  /** The light in the cracks going gold. */
+  gilded: [-28, 2.2, (b) => { b.tone(0, 0.5, (u) => step(0) * (0.5 + 0.5 * u), (u) => u * u * Math.min(1, (1 - u) * 20), 0.4, 0.2); [5, 7, 9, 10, 12].forEach((k, i) => { b.hit(0.44 + i * 0.045, step(k), TUBE, 0.3); b.hit(0.44 + i * 0.045, step(k + 5), MUSICBOX, 0.2); }); }],
+  /** Out it comes. */
+  hatched: [-25, 2.6, (b) => { b.air(0, 0.5, (u) => 2600 - 2000 * u, 0.6, fade(4), 1); b.tone(0, 0.36, (u) => 58 + 120 * Math.exp(-u * 8), fade(4), 1.3); for (let i = 0; i < 26; i += 1) { const t = Math.random() ** 1.7 * 0.5; b.hit(t, rnd(1300, 3600), CARD, rnd(0.15, 0.7) * (1 - t)); b.tap(t, rnd(2500, 6000), 0.5, 0.003); } [0, 2, 5, 7, 9, 12].forEach((k, i) => { b.hit(0.14 + i * 0.07, step(k + 2), MUSICBOX, 0.42); b.hit(0.14 + i * 0.07, step(k + 2), GLASS, 0.16); }); }],
+  /** The same for a legendary: the ground goes, a moon comes up, and when you can see who it is every bell there is goes off. */
+  legend: [-23, 9, (b) => {
+    b.tone(0, 1.7, (u) => 36 + 92 * Math.exp(-u * 9), fade(3.4), 2.6, 0.4); b.tone(0, 0.5, (u) => 120 + 120 * Math.exp(-u * 9), fade(5), 0.9); b.air(0, 1.5, (u) => 2400 - 2100 * u, 0.5, fade(3.4), 1.5, 50); b.air(0.1, 2.2, (u) => 190 - 90 * u, 0.7, fade(2.6), 1.6, 18);
+    for (let i = 0; i < 40; i += 1) { const t = Math.random() ** 1.6 * 0.9; b.hit(t, rnd(1000, 3300), CARD, rnd(0.15, 0.7) * (1 - t * 0.8)); b.tap(t, rnd(2400, 6000), 0.5, 0.003); }
+    // It comes up slow.
+    for (const [f, t] of [[73.4, 0.4], [110, 0.6], [146.8, 0.9], [220, 1.2], [293.7, 1.5], [370, 1.8]]) for (const d of [0.997, 1, 1.004]) b.tone(t, 2.75 - t, f * d, (u) => u ** 1.6 * Math.min(1, (1 - u) * 16), 0.17, 0.5);
+    b.air(0.6, 2.1, (u) => 500 + 4200 * u * u, 1.4, (u) => u ** 2.4, 0.5); for (let t = 1.2; t < 2.6; t += 0.07) b.hit(t, step(3 + Math.round((t - 1.2) * 7)), MUSICBOX, 0.06 + 0.1 * (t - 1.2));
+    // And there it is.
+    for (const [t, l, a] of [[2.68, [0, 2, 5, 7], 1], [3.5, [-2, 2, 4], 0.55], [4.1, [0, 3, 5], 0.6], [4.75, [0, 2, 5, 7, 10], 0.85]] as [number, number[], number][]) { b.tone(t, 0.6, (u) => 73.4 * (1 + 0.7 * Math.exp(-u * 14)), fade(3.4), 1.1 * a, 0.3); l.forEach((k, i) => { const f = k < 0 ? 493.9 : step(k); b.hit(t + i * 0.012, f, TUBE, 0.5 * a, 0.002); b.hit(t + i * 0.012, f / 2, TUBE, 0.34 * a, 0.002); b.hit(t + 0.02 + i * 0.03, f * 2, GLASS, 0.16 * a, 0.002); }); }
+    for (const f of [146.8, 220, 293.7, 370]) for (const d of [0.998, 1.003]) b.tone(2.66, 5.6, f * d, (u) => Math.min(1, u * 30) * (1 - u) ** 1.7, 0.16, 0.4);
+    for (let i = 0; i < 34; i += 1) b.hit(2.8 + Math.random() ** 1.3 * 3.6, step(Math.floor(rnd(8, 19))), MUSICBOX, rnd(0.05, 0.2));
+  }],
 } as const satisfies Record<string, Made>;
 export type Noise = keyof typeof KIT;
 
 /** What each one is when nobody says. */
-const USUAL: Partial<Record<Noise, number>> = { water: 1.7, bubbles: 1.6, blow: 0.4, wings: 0.8, crackle: 2.2, rocket: 5.6, claps: 2, grow: 1.6, clatter: 2.4, rolling: 2.1, heartbeat: 3, cup: 0, plink: 0, ufo: 4.4, twinkle: 2, ding: 0, count: 0, poof: 2, creak: 0, twang: 0, tune: 0, piano: 0, cuckoo: 0 };
+const USUAL: Partial<Record<Noise, number>> = { water: 1.7, bubbles: 1.6, blow: 0.4, wings: 0.8, crackle: 2.2, rocket: 5.6, claps: 2, grow: 1.6, clatter: 2.4, rolling: 2.1, heartbeat: 3, cup: 0, plink: 0, ufo: 4.4, twinkle: 2, ding: 0, count: 0, poof: 2, creak: 0, twang: 0, eggup: 0, crazing: 3.2, tune: 0, piano: 0, cuckoo: 0 };
 /**
  * One of them, at the level it's meant to be. Ears judge a knock by its loudest instant and anything longer by how much of it there
  * is, and they hear treble better than rumble, so this goes by both: the loudest twentieth of a second, and the loudest half.
@@ -410,15 +450,16 @@ export function loop(kind: "stream" | "dust" | "wheel", rate: number): Float32Ar
 }
 
 /** The notes that have to stay in tune with each other. The rest are played a hair fast or slow, like anything real. */
-const TUNED = new Set<Noise>(["ding", "twinkle", "bells", "twang", "piano", "cuckoo", "count", "win", "radio", "gramophone", "disco", "arcade", "comet", "shimmer", "grow", "bought", "train", "cup", "out", "tune", "plink"]);
-export type Play = { (kind: Noise, n?: number, loud?: number): void; /** Whatever's still going, gone. */ stop(): void };
+const TUNED = new Set<Noise>(["ding", "twinkle", "bells", "twang", "piano", "cuckoo", "count", "win", "radio", "gramophone", "disco", "arcade", "comet", "shimmer", "grow", "bought", "train", "cup", "out", "tune", "plink", "eggup", "melting", "gilded", "hatched", "legend"]);
+export type Play = { (kind: Noise, n?: number, loud?: number): void; /** Whatever's still going, gone. */ stop(): void; /** Made ahead of time, so a big one lands when it should. */ ready(kind: Noise, n?: number): void };
 /** Plays them. Keeps three goes at each, so the second time costs nothing. */
 export function player(audio: AudioContext, to: AudioNode): Play {
   const shelf = new Map<string, AudioBuffer[]>(), on = new Set<{ s: AudioBufferSourceNode; g: GainNode }>();
+  const made = (kind: Noise, n: number) => { const d = foley(kind, audio.sampleRate, n), b = audio.createBuffer(1, d.length, audio.sampleRate); b.getChannelData(0).set(d); return b; };
   const play = (kind: Noise, n = USUAL[kind] ?? 0.5, loud = 1) => {
     const key = `${kind} ${Math.round(n * 8)}`, had = shelf.get(key) ?? [];
-    let b = had[Math.floor(Math.random() * 3)];
-    if (!b) { const d = foley(kind, audio.sampleRate, n); b = audio.createBuffer(1, d.length, audio.sampleRate); b.getChannelData(0).set(d); had.push(b); }
+    let b = had[0]?.duration > 5 ? had[0] : had[Math.floor(Math.random() * 3)];
+    if (!b) { b = made(kind, n); had.push(b); }
     shelf.delete(key); shelf.set(key, had);
     if (shelf.size > 40) shelf.delete(shelf.keys().next().value!);
     if (on.size > 16) { const old = on.values().next().value!; on.delete(old); old.g.gain.setTargetAtTime(0, audio.currentTime, 0.01); old.s.stop(audio.currentTime + 0.06); }
@@ -426,6 +467,7 @@ export function player(audio: AudioContext, to: AudioNode): Play {
     s.buffer = b; g.gain.value = loud; if (!TUNED.has(kind)) s.playbackRate.value = rnd(0.965, 1.035);
     s.connect(g).connect(to); on.add(it); s.onended = () => on.delete(it); s.start();
   };
+  play.ready = (kind: Noise, n = USUAL[kind] ?? 0.5) => { const key = `${kind} ${Math.round(n * 8)}`; if (!shelf.has(key)) shelf.set(key, [made(kind, n)]); };
   play.stop = () => { for (const { s, g } of on) { g.gain.setTargetAtTime(0, audio.currentTime, 0.05); try { s.stop(audio.currentTime + 0.3); } catch { /* It'd finished. */ } } on.clear(); };
   return play;
 }
