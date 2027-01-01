@@ -70,7 +70,7 @@ void main(){
     // The northern lights, and then the moon itself, for the rarest of them.
     if(air>.001){float w=0.;for(int k=0;k<3;k++){float f=float(k);float x=u.x*.55+f*.7+fbm(vec3(u.x*.7+f*4.,t*.10+f,1.))*1.5;float y=u.y-.55-f*.34-.5*sin(x*1.6+t*.16+f*2.);w+=(y>0.?exp(-y*1.25):exp(y*9.))*(.35+.65*ns(vec3(x*7.,y*.4,t*.5+f*9.)))*(.62-.12*f);}
       bg+=mix(mix(vec3(.10,.85,.62),vec3(.55,.35,1.),smoothstep(.2,2.6,u.y)),tint,.34)*w*air*.85;}
-    if(lune>.001){vec2 c=vec2(0.,mix(-5.2,.10,lune));float R0=1.62;vec2 d=(u-c)/R0;float l=length(d);bg+=vec3(1.,.80,.46)*lune*(exp(-max(l-1.,0.)*2.3)*.62+exp(-max(l-1.,0.)*9.)*.5);
+    if(lune>.001){vec2 c=vec2(0.,mix(-5.2,.30,lune));float R0=1.52;vec2 d=(u-c)/R0;float l=length(d);bg+=vec3(1.,.80,.46)*lune*(exp(-max(l-1.,0.)*2.3)*.62+exp(-max(l-1.,0.)*9.)*.5);
       if(l<1.02){vec3 m=vec3(d,sqrt(max(1.-l*l,0.)));float bu;vec3 q=m;q.xz=rot(1.9+t*.012)*q.xz;vec3 a=pearl(q,m,m,bu);vec3 w=tip;w.xz=rot(-1.9-t*.012)*w.xz;float la=max(dot(normalize(m+w*.7),normalize(vec3(-.35,.5,.8))),0.);vec3 mo=mix(a,vec3(1.,.93,.78),.28)*(.44+.72*la)*vec3(1.14,1.0,.84)+vec3(1.,.80,.45)*pow(l,5.)*.34;bg=mix(bg,mo,smoothstep(1.01,.985,l));}}
     // What's drawn in out of the dark while they turn.
     if(dust>.01){float s=0.;for(int k=0;k<3;k++){float f=float(k);float a=an+t*(.9+.3*f)-far*(1.5+.4*f);float q=fract(a*(3.+f)/6.2832*3.);float l=fract(-far*.8-t*(.5+.2*f)+h1(vec3(mod(floor(a*(3.+f)/6.2832*3.),9.+3.*f),f,2.))*9.);s+=smoothstep(.10,.0,abs(q-.5)*far*.45)*smoothstep(.0,.9,l)*smoothstep(1.,.92,l);}bg+=vec3(1.,.86,.6)*s*dust*smoothstep(3.4,1.,far)*smoothstep(.55,1.2,far)*.5;}
@@ -172,7 +172,7 @@ export function makeMoonEgg(canvas, { calm = false, where, lost } = {}) {
   const wake = () => { if (still) { last = performance.now(); draw(); } else if (!raf) { last = performance.now(); raf = requestAnimationFrame(go); } };
   const off = (e) => { e.preventDefault(); dead = true; cancelAnimationFrame(raf); lost?.(); end(); }; canvas.addEventListener('webglcontextlost', off); const fit = () => { dpr = Math.min(1.5, window.devicePixelRatio || 1); size(); if (still) draw(); }; addEventListener('resize', fit); size(); wake();
   return {
-    play(k, gold = false) { act = k; best = gold; t = 0; if (dead) return Promise.resolve(); if (still) { if (LONG[k]) act = k === 'melt' ? 'egg' : 'done'; draw(); return Promise.resolve(); } wake(); return LONG[k] ? new Promise((ok) => { done = ok; }) : Promise.resolve(); },
+    play(k, gold = false) { act = k; best = gold; t = 0; if (dead) return Promise.resolve(); if (still) { if (LONG[k]) act = k === 'melt' ? 'egg' : 'done'; if (act === 'done') t = 4; draw(); return Promise.resolve(); } wake(); return LONG[k] ? new Promise((ok) => { done = ok; }) : Promise.resolve(); },
     skip() { if (LONG[act]) t = Math.max(t, LONG[act] - .02); },
     /** For taking its picture: holds it at one moment. */
     hold(k, at, gold = false) { act = k; best = gold; t = at; clock = at; frozen = 1; cancelAnimationFrame(raf); raf = 0; draw(); },

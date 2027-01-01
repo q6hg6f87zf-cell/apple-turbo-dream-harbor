@@ -66,6 +66,8 @@ export function MoonRite({ start, purse, act, name, show, close }: { /** With fi
   const [stage, setStage] = useState<Stage>(start);
   const [got, setGot] = useState<Gave | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Two taps can land before the button's gone gray, so this is what stops the second. */
+  const held = useRef(false);
   const [trouble, setTrouble] = useState("");
   const [line, setLine] = useState("");
   const [lit, setLit] = useState(false);
@@ -106,27 +108,27 @@ export function MoonRite({ start, purse, act, name, show, close }: { /** With fi
   const begin = (again: boolean) => { setTrouble(""); setQuick(false); setSkippable(again); if (!again) late(3, () => setSkippable(true)); };
 
   const melt = async () => {
-    if (busy) return;
-    setBusy(true);
+    if (held.current) return;
+    held.current = true; setBusy(true);
     const again = bag.melted > 0;
     const r = await act({ do: "melt", n: bag.melted });
-    if (!r) { setBusy(false); return setTrouble("That didn't take, partner. Your eggs are where you left them. Close this and have a look."); }
+    if (!r) { held.current = false; setBusy(false); return setTrouble("That didn't take, partner. Your eggs are where you left them. Close this and have a look."); }
     setStage("melt"); begin(again);
     if (!calmly()) {
       sound("melting"); setLine("Round they go");
       late(2.5, () => setLine("They're going soft")); late(4.4, () => { setLine("And now there's one"); buzz([18, 60, 30]); }); late(5.5, () => setLine("Here comes the moon")); late(7.25, () => buzz([12, 40, 24]));
     }
     await run("melt", flat ? 2.2 : 8);
-    setStage("egg"); setBusy(false); setSkippable(false);
+    held.current = false; setStage("egg"); setBusy(false); setSkippable(false);
     void scene.current?.play("egg");
     late(1.2, () => ready("hatched")); late(1.8, () => ready("legend"));
   };
   const hatch = async () => {
-    if (busy) return;
-    setBusy(true);
+    if (held.current) return;
+    held.current = true; setBusy(true);
     const again = bag.mooned > 0;
     const r = await act({ do: "moon", n: bag.mooned });
-    if (!r?.critter) { setBusy(false); return setTrouble("That didn't take, partner. Close this and have a look in your collection."); }
+    if (!r?.critter) { held.current = false; setBusy(false); return setTrouble("That didn't take, partner. Close this and have a look in your collection."); }
     const best = critter(r.critter)!.rarity === "legendary";
     const calm = calmly();
     setGot(r); setStage("hatch"); begin(again);
@@ -143,9 +145,12 @@ export function MoonRite({ start, purse, act, name, show, close }: { /** With fi
       late(4.72, () => { setLine(""); sound(best ? "legend" : "hatched"); buzz(best ? [60, 40, 120] : [30, 40, 50]); }); late(4.9, burst);
     } else sound("bells");
     await run("hatch", flat ? 2.4 : 5.6, best);
-    setStage("out"); setBusy(false); setSkippable(false); setLine("");
+    held.current = false; setStage("out"); setBusy(false); setSkippable(false); setLine("");
     void scene.current?.play("done", best);
   };
+  // If the answer got lost on the way back but the eggs did melt, the next look at the nest shows it, and it carries on from there.
+  const had = useRef(bag.melted);
+  useEffect(() => { if (stage === "five" && trouble && bag.melted > had.current) { setTrouble(""); setStage("egg"); void scene.current?.play("egg"); } }, [stage, trouble, bag.melted]);
   // Gold in the air, for as long as they care to stand there.
   const c = got?.critter && (stage === "out" || stage === "hatch") ? critter(got.critter)! : null;
   const best = c?.rarity === "legendary";
