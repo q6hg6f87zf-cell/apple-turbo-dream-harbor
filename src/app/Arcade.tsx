@@ -140,6 +140,7 @@ function FireflyJars({ mini, best, quiet, hush, finish, onQuit }: Play) {
     const chirp: typeof speak = (m) => { if (loud.current) speak(m); };
     void import("../scene/jars.js").then((m) => dead ? null : m.makeJars(c.current!, mini, {
       calm: matchMedia("(prefers-reduced-motion:reduce)").matches, best,
+      hud: () => { const a = out.current?.getBoundingClientRect(), b = out.current?.nextElementSibling?.getBoundingClientRect(); return a && b ? { left: a.right, right: b.left, bottom: Math.max(a.bottom, b.bottom) } : null; },
       onScore: (n) => { if (out.current) out.current.textContent = `${n} m`; },
       onCatch: ({ n, moths, star, both }) => { hear("cinch"); buzz(n > 3 ? [8, 20, 14] : 10); if (star) { hear("shimmer"); chirp("wow"); call("Steady now"); } else if (moths) chirp("what"); else if (n > 7) { chirp("wow"); call("Unreal"); } else if (both && n > 3) { chirp("happy"); call("Both jars!"); } else if (n > 4) { chirp("happy"); call("What a catch!"); } },
       onLand: (i) => { hear("plink", Math.min(7, i)); },

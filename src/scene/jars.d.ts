@@ -8,6 +8,7 @@ export type Jars = {
 };
 export function makeJars(canvas: HTMLCanvasElement, look: Mini, opts: {
   calm?: boolean; best?: number; marks?: Mark[]; onScore(n: number): void;
+  /** Where the clear sky is between the height and the buttons, and how far down they come, so nobody's lantern goes behind them. */ hud?(): { left: number; right: number; bottom: number } | null;
   /** A loop's closed round something. */ onCatch?(c: { n: number; moths: number; star: boolean; both: boolean }): void;
   /** One's reached its jar: which of how many, and which side. */ onLand?(i: number, n: number, side: number): void;
   /** The first moth's turned up, or one's landed on a jar. */ onMoth?(landed: boolean): void;
