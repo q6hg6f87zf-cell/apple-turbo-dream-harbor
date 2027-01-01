@@ -40,6 +40,8 @@ export type Bag = {
   trail: number;
   /** Most moons in one Moon Hop. */
   hop: number;
+  /** The highest he's been in Firefly Jars, in metres. */
+  jars: number;
   /** Star Maps solved, the last day one was, and how many days in a row. */
   maps: number;
   mapDay: string;
@@ -82,9 +84,10 @@ export type Bag = {
   /** What they took home from the Store's window, and what day that was. */
   picked: Picked;
 };
-export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, goal: 0, dry: 0, run: 0, trail: 0, hop: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 }, trip: null, trips: 0, cards: {}, visited: "", bond: {}, mates: { day: "", who: [] }, xp: 0, skills: NO_SKILLS, kin: {}, named: {}, been: {}, finds: {}, gear: {}, tales: [], making: null, made: [], fuel: NO_FUEL, specks: { day: "", n: 0 }, garden: NO_GARDEN, habits: NO_HABITS, picked: NO_PICK };
+export const START_BAG: Bag = { dust: 25, eggs: 1, got: [], critters: {}, day: "", streak: 0, longest: 0, tracked: "", lives: [], drop: "", turned: -1, goal: 0, dry: 0, run: 0, trail: 0, hop: 0, jars: 0, maps: 0, mapDay: "", mapRun: 0, played: { day: "", dust: 0 }, trip: null, trips: 0, cards: {}, visited: "", bond: {}, mates: { day: "", who: [] }, xp: 0, skills: NO_SKILLS, kin: {}, named: {}, been: {}, finds: {}, gear: {}, tales: [], making: null, made: [], fuel: NO_FUEL, specks: { day: "", n: 0 }, garden: NO_GARDEN, habits: NO_HABITS, picked: NO_PICK };
 export const EGG_PRICE = 40;
-export const ARCADE_DAILY = 60;
+/** Dust a day from the arcade, every game put together. Brent wanted an odd number. */
+export const ARCADE_DAILY = 87;
 export const LIVE_DUST = 10;
 /** No more than this many hatches without something rare. */
 export const PITY = 12;
@@ -100,7 +103,7 @@ export const DAILY = (streak: number) => 10 + 2 * Math.min(streak, 10);
 
 export type Facts = { points: number; lives: number; /** LIVEs they were counted in lately. */ sessions: string[]; drop: string | null; owner: boolean; /** Anything that's fixed for this person. Decides whose tracks are in the yard. */ seed: string; /** What their Georgie's got on, as shop ids. */ worn?: string[]; /** Where they are in Brent's Fan Club. Left out while it's switched off. */ fan?: FanNow };
 /** Games with a score. The Star Map is its own thing: one a day, the same for everybody. */
-export const ARCADE = ["run", "trail", "hop"] as const;
+export const ARCADE = ["run", "trail", "hop", "jars"] as const;
 export type Arcade = (typeof ARCADE)[number];
 export type Act =
   | { do: "daily" }
@@ -171,12 +174,12 @@ export function readBag(v: unknown): Bag {
     dust: b.dust === undefined ? START_BAG.dust : int(b.dust), eggs: b.eggs === undefined ? START_BAG.eggs : int(b.eggs, 9999), got: words(b.got, 600).filter((i) => item(i)),
     critters: Object.fromEntries(CRITTERS.flatMap((x) => (int(b.critters?.[x.id]) ? [[x.id, int(b.critters?.[x.id])]] : []))),
     day: String(b.day ?? ""), streak: int(b.streak), longest: int(b.longest), tracked: String(b.tracked ?? ""), lives: words(b.lives, 60), drop: String(b.drop ?? ""),
-    turned: typeof b.turned === "number" ? Math.max(-1, Math.trunc(b.turned)) : -1, goal: int(b.goal), dry: int(b.dry), run: int(b.run), trail: int(b.trail), hop: int(b.hop), maps: int(b.maps), mapDay: String(b.mapDay ?? ""), mapRun: int(b.mapRun), played: { day: String(b.played?.day ?? ""), dust: int(b.played?.dust) },
+    turned: typeof b.turned === "number" ? Math.max(-1, Math.trunc(b.turned)) : -1, goal: int(b.goal), dry: int(b.dry), run: int(b.run), trail: int(b.trail), hop: int(b.hop), jars: int(b.jars), maps: int(b.maps), mapDay: String(b.mapDay ?? ""), mapRun: int(b.mapRun), played: { day: String(b.played?.day ?? ""), dust: int(b.played?.dust) },
     trip: readTrip(b.trip), trips: int(b.trips), cards: readCards(b.cards), visited: String(b.visited ?? ""), bond: Object.fromEntries(CRITTERS.flatMap((x) => (int(b.bond?.[x.id]) ? [[x.id, int(b.bond?.[x.id])]] : []))), mates: { day: String(b.mates?.day ?? ""), who: words(b.mates?.who, 60) },
     xp: int(b.xp), skills: readSkills(b.skills), kin: readKin(b.kin), named: readNamed(b.named), been: readBeen(b.been), finds: readFinds(b.finds), gear: readGear(b.gear, (id) => id in PACKS), tales: readTales(b.tales), making: readMaking(b.making), made: readMade(b.made), fuel: readFuel(b.fuel), specks: { day: String(b.specks?.day ?? ""), n: int(b.specks?.n, SPECKS + LILY) }, garden: readGarden(b.garden), habits: readHabits(b.habits), picked: readPicked(b.picked),
   };
 }
-export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, maps: b.maps, got: b.got, patches: patchesOf(b), letters: ROAD.filter((p) => told(b.been, p)), chapters: legsDone(b.been), gear: b.gear, trips: b.trips, grown: Object.keys(b.garden.book) });
+export const statsOf = (b: Bag, f: { points: number; lives: number; owner: boolean }): Stats => ({ points: f.points, lives: f.lives, owner: f.owner, streak: b.longest, critters: Object.keys(b.critters), run: b.run, trail: b.trail, hop: b.hop, jars: b.jars, maps: b.maps, got: b.got, patches: patchesOf(b), letters: ROAD.filter((p) => told(b.been, p)), chapters: legsDone(b.been), gear: b.gear, trips: b.trips, grown: Object.keys(b.garden.book) });
 /** The places he's been to often enough to wear their patch. */
 export const patchesOf = (b: Pick<Bag, "been">) => PLACES.filter((p) => (b.been[p.id] ?? 0) >= PATCH_AFTER).map((p) => p.id);
 /** Whoever's going, as the trip sees them. */
@@ -211,13 +214,15 @@ const keep = (b: Bag, id: string): { bag: Bag; gave: Gave } => {
   const fresh = !b.critters[id];
   return { bag: { ...b, critters: { ...b.critters, [id]: b.critters[id] || 1 }, dust: b.dust + (fresh ? 0 : x.dust) }, gave: { critter: id, fresh, ...(fresh ? {} : { dust: x.dust }) } };
 };
-export const GAME_DUST = { run: (score: number) => Math.min(25, Math.floor(score / 16)), trail: (score: number) => Math.min(25, score * 2), hop: (score: number) => Math.min(25, score) };
+export const GAME_DUST = { run: (score: number) => Math.min(25, Math.floor(score / 16)), trail: (score: number) => Math.min(25, score * 2), hop: (score: number) => Math.min(25, score), jars: (score: number) => Math.min(25, Math.floor(score / 6)) };
 /** Solving the day's Star Map: a little more for every day in a row. */
 export const MAP_DUST = (run: number) => 15 + Math.min(run, 10) * 2;
 /** Moon Run tops out at 26 metres a second. Stars in a row and close calls can more than double that. */
 export const RUN_TOP = 62;
+/** The quickest Firefly Jars can go up, in metres a second. scene/jars-rules.js holds him to it. */
+export const JARS_TOP = 6;
 /** The quickest a score can honestly be reached, in milliseconds. */
-export const GAME_TIME = { run: (score: number) => (score / RUN_TOP) * 1000, trail: (score: number) => (score * (score + 1) * 260) / 2, hop: (score: number) => score * 260 };
+export const GAME_TIME = { run: (score: number) => (score / RUN_TOP) * 1000, trail: (score: number) => (score * (score + 1) * 260) / 2, hop: (score: number) => score * 260, jars: (score: number) => (score / JARS_TOP) * 1000 };
 
 export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Played {
   const day = dayOf(now);
@@ -289,7 +294,7 @@ export function play(b: Bag, a: Act, f: Facts, now: number, roll: number): Playe
       return yes({ dust: b.dust - price, got: [...b.got, g.id], ...(price < g.need.dust && { picked: { day, id: g.id } }) }, { item: g.id });
     }
     case "game": {
-      const score = int(a.score, a.game === "run" ? 100_000 : a.game === "hop" ? 9999 : 99);
+      const score = int(a.score, a.game === "run" ? 100_000 : a.game === "hop" || a.game === "jars" ? 9999 : 99);
       const spent = b.played.day === day ? b.played.dust : 0;
       const dust = Math.max(0, Math.min(arcadeMost(b, now) - spent, GAME_DUST[a.game](score)));
       return yes({ [a.game]: Math.max(b[a.game], score), dust: b.dust + dust, played: { day, dust: spent + dust } }, { dust, best: score > b[a.game] });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { claimFor, EGG_PRICE, liveDust, PITY, tracksFor, dayOf, waiting, type Act, type Gave } from "../lib/home/bag";
+import { ARCADE_DAILY, claimFor, EGG_PRICE, liveDust, PITY, tracksFor, dayOf, waiting, type Act, type Gave } from "../lib/home/bag";
 import { critter, CRITTERS, ODDS, RARITIES, WAYS, type Rarity, type Way } from "../lib/home/goods";
 import { kinOf, LOOKS, MOST_GIVEN, readGiven, TOP_KIN } from "../lib/home/growth";
 import type { Look } from "../lib/home/shape";
@@ -205,7 +205,7 @@ function Acquire({ purse, act, say, go, show }: { purse: Purse; act: Do; say: En
         {!left.drop && <Way icon="egg" name="Egg drops" text="20 minutes into every LIVE, then every hour, one egg each for anyone on the site. Brent can also start one any time." />}
         <Way icon="board" name="Moon Points" hot={left.points > 0} text={left.points ? `Your points have earned you ${left.points} dust.` : "Every point you earn in a LIVE is a dust here too, and you keep the point."}
           act={left.points ? <button className="b pri" disabled={busy} onClick={() => void claim({ do: "points" }, "Paid in full, partner.")}>Collect</button> : <button className="b sec" onClick={() => go("board")}>Points</button>} />
-        <Way icon="arcade" name="The arcade" text="Up to 60 dust a day for playing." act={<button className="b sec" onClick={() => go("arcade")}>Play</button>} />
+        <Way icon="arcade" name="The arcade" text={`Up to ${ARCADE_DAILY} dust a day for playing.`} act={<button className="b sec" onClick={() => go("arcade")}>Play</button>} />
       </ul>
 
       <FromBrent />

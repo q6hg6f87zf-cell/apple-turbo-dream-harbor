@@ -263,6 +263,16 @@ export const KIT = {
   rub: [-34, 0.34, (b) => { const f = rnd(1050, 1500), up = rnd(-0.18, 0.28); b.tone(0.02, 0.26, (u) => f * (1 + up * u + 0.02 * Math.sin(u * 70)), (u) => swell(0.6)(u) * (0.6 + 0.4 * Math.sin(u * 46)), 0.75, 0.55); b.air(0, 0.32, 2300, 0.9, swell(0.7), 0.7, 60); }],
   /** Breathing on it first. */
   huff: [-35, 0.62, (b) => { b.air(0, 0.6, (u) => 950 - 380 * u, 0.8, (u) => Math.min(1, u * 5) * (1 - u) ** 0.8, 1); b.air(0, 0.5, 260, 1.2, swell(0.8), 0.5); }],
+  /** A line of light pulled tight round something. */
+  cinch: [-32, 0.45, (b) => { b.air(0, 0.22, (u) => 1500 + 4200 * u ** 1.6, 1.8, swell(0.8), 0.9, 240); for (const [k, v] of [[1, 0.5], [2, 0.28], [3.01, 0.14]] as const) b.tone(0.03, 0.34, (u) => 587 * k * (1 + 0.5 * Math.min(1, u * 3)), (u) => Math.min(1, u * 14) * (1 - u) ** 2.4, v, 0.1); b.tap(0.17, 5200, 0.5, 0.004); }],
+  /** A firefly dropping into a jar: its wings, its feet on the glass, and its light coming on. `n` is which one of them it is. */
+  plink: [-30, 0.95, (b, n) => { b.air(0, 0.07, 2100, 2.4, swell(1), 0.5, 130); b.hit(0.055, 3100 + 260 * n, GLASS, 0.16, 0.001); b.tap(0.055, 5600, 0.35, 0.003); b.hit(0.06, step(n + 3), GLASS, 0.5, 0.001); b.hit(0.06, step(n + 3) / 2, MUSICBOX, 0.38, 0.001); }],
+  /** A moth sitting down on something, all fluff and no apology. The rope takes it. */
+  moth: [-31, 0.75, (b) => { for (const [t, v] of [[0, 0.8], [0.09, 0.9], [0.18, 1]] as const) b.air(t, 0.1, (u) => 520 - 260 * u, 0.6, fade(2.6), v); b.air(0.27, 0.16, 300, 0.5, fade(4), 1.5); b.tone(0.27, 0.14, (u) => 130 - 50 * u, fade(4), 0.9); for (let t = 0.34; t < 0.62; t += 1 / 46) b.ring(t, 340 + 120 * (t - 0.34), 0.03, 0.22 * Math.sin((Math.PI * (t - 0.34)) / 0.3)); }],
+  /** The ropes, when it's leaning further than anybody'd like. */
+  ropes: [-33, 0.8, (b) => { for (const [s, f, v] of [[0, 300, 1], [0.34, 240, 0.8]] as const) for (let t = s; t < s + 0.3; t += 1 / (34 + 40 * (t - s))) { const e = Math.sin((Math.PI * (t - s)) / 0.3); b.ring(t, f * (1 + 0.4 * (t - s)), 0.035, 0.5 * v * e); b.ring(t, f * 2.7, 0.02, 0.2 * v * e); } b.hit(0.02, 420, WOOD, 0.35); }],
+  /** Every one of them at once, off to catch him. */
+  swarm: [-29, 1.9, (b) => { for (let i = 0; i < 9; i += 1) { const s = rnd(0, 0.5), f = rnd(150, 240), g = rnd(0.7, 1.1); b.tone(s, 1.1, (u) => f * (1 + 0.5 * Math.sin(Math.PI * u) + 0.03 * Math.sin(u * 60 + i)), swell(0.9), 0.10 * g, 0.9); } b.air(0, 1.2, (u) => 1700 + 1500 * Math.sin(Math.PI * u), 1.6, swell(0.9), 0.3, 170); [3, 5, 7, 8, 10, 12].forEach((k, i) => b.hit(0.5 + i * 0.075, step(k), MUSICBOX, 0.34)); b.air(0.95, 0.25, 420, 0.5, fade(4), 0.8); }],
   /** Two pieces of glass, or a jar that's full. */
   glass: [-30, 1, (b) => { b.hit(0, 1760, GLASS, 0.8); b.tap(0, 5000, 0.4, 0.003); }],
   /** Paid for. */
@@ -357,7 +367,7 @@ export const KIT = {
 export type Noise = keyof typeof KIT;
 
 /** What each one is when nobody says. */
-const USUAL: Partial<Record<Noise, number>> = { water: 1.7, bubbles: 1.6, blow: 0.4, wings: 0.8, crackle: 2.2, rocket: 5.6, claps: 2, grow: 1.6, clatter: 2.4, rolling: 2.1, heartbeat: 3, cup: 0, ufo: 4.4, twinkle: 2, ding: 0, count: 0, poof: 2, creak: 0, twang: 0, tune: 0, piano: 0, cuckoo: 0 };
+const USUAL: Partial<Record<Noise, number>> = { water: 1.7, bubbles: 1.6, blow: 0.4, wings: 0.8, crackle: 2.2, rocket: 5.6, claps: 2, grow: 1.6, clatter: 2.4, rolling: 2.1, heartbeat: 3, cup: 0, plink: 0, ufo: 4.4, twinkle: 2, ding: 0, count: 0, poof: 2, creak: 0, twang: 0, tune: 0, piano: 0, cuckoo: 0 };
 /**
  * One of them, at the level it's meant to be. Ears judge a knock by its loudest instant and anything longer by how much of it there
  * is, and they hear treble better than rumble, so this goes by both: the loudest twentieth of a second, and the loudest half.
@@ -400,7 +410,7 @@ export function loop(kind: "stream" | "dust" | "wheel", rate: number): Float32Ar
 }
 
 /** The notes that have to stay in tune with each other. The rest are played a hair fast or slow, like anything real. */
-const TUNED = new Set<Noise>(["ding", "twinkle", "bells", "twang", "piano", "cuckoo", "count", "win", "radio", "gramophone", "disco", "arcade", "comet", "shimmer", "grow", "bought", "train", "cup", "out", "tune"]);
+const TUNED = new Set<Noise>(["ding", "twinkle", "bells", "twang", "piano", "cuckoo", "count", "win", "radio", "gramophone", "disco", "arcade", "comet", "shimmer", "grow", "bought", "train", "cup", "out", "tune", "plink"]);
 export type Play = { (kind: Noise, n?: number, loud?: number): void; /** Whatever's still going, gone. */ stop(): void };
 /** Plays them. Keeps three goes at each, so the second time costs nothing. */
 export function player(audio: AudioContext, to: AudioNode): Play {

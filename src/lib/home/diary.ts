@@ -121,7 +121,7 @@ export function readDiaryPage(v: unknown): DiaryPage | null {
 }
 
 // ---- in words, for underneath ----
-export const GAME: Record<string, string> = { run: "Moon Run", trail: "Star Trail", hop: "Moon Hop" };
+export const GAME: Record<string, string> = { run: "Moon Run", trail: "Star Trail", hop: "Moon Hop", jars: "Firefly Jars" };
 const names = (d: Record<string, unknown>): string[] => [str(d.name), ...(Array.isArray(d.more) ? d.more.map((x) => str(x)) : [])].filter(Boolean);
 /** What it's a picture of. One plain line. */
 export function caption({ k, d }: Did): string {

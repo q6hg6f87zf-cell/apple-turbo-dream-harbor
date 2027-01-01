@@ -460,7 +460,7 @@ export const pretend = {
     const k = stage.read();
     const bag = readBag(k?.bag);
     const mine = state.best[game] ?? 0;
-    const top = { run: 900, trail: 14, hop: 34, map: 48_000 }[game] ?? 10;
+    const top = { run: 900, trail: 14, hop: 34, jars: 168, map: 48_000 }[game] ?? 10;
     const others = MADE_UP.slice(1, 9).map((m, i): Score => ({ u: m.dot.u, name: m.dot.name, mini: m.dot.mini, score: Math.round(game === "map" ? top * (1 + i * 0.31) : top * (1 - i * 0.11)), me: false }));
     const list = (n: number, much: number): Score[] => [...others.map((o) => ({ ...o, score: Math.round(o.score * much) })), ...(k && n ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, score: n, me: true }] : [])].sort((a, b) => (game === "map" ? a.score - b.score : b.score - a.score));
     return { today: list(mine, 1), ever: list(game === "map" ? mine : Math.max(mine, bag[game as "run"] ?? 0), game === "map" ? 0.8 : 1.4) };

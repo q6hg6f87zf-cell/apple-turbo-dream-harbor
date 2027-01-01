@@ -299,7 +299,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (g) say(pick("bought", MOON.bought), "cheer");
     return Boolean(g);
   }, [act, say]);
-  const stats = useMemo(() => (purse ? statsOf(purse.bag, { ...purse.facts, owner: home.owner }) : { points: 0, lives: 0, streak: 0, critters: [], run: 0, trail: 0, hop: 0, maps: 0, got: [], owner: home.owner }), [purse, home.owner]);
+  const stats = useMemo(() => (purse ? statsOf(purse.bag, { ...purse.facts, owner: home.owner }) : { points: 0, lives: 0, streak: 0, critters: [], run: 0, trail: 0, hop: 0, jars: 0, maps: 0, got: [], owner: home.owner }), [purse, home.owner]);
   const left = purse && waiting(purse.bag, { ...purse.facts, drop: pulse?.drop?.id ?? null }, Date.now());
   const openPurse = purse && pulse ? { ...purse, facts: { ...purse.facts, drop: pulse.drop?.id ?? null } } : purse;
   useEffect(() => { try { setSeen(Number(localStorage.getItem("fire-seen") ?? 0)); } catch { /* The dot just stays on. */ } }, []);

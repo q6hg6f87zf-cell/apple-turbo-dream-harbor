@@ -32,7 +32,7 @@ import { brief, clock, Text, touches } from "./Talk";
 
 /** Private messages between friends. */
 type Say = (line: string) => void;
-const GAMES = { hop: "Moon Hop", run: "Moon Run", trail: "Star Trail" } as const;
+const GAMES = { jars: "Firefly Jars", hop: "Moon Hop", run: "Moon Run", trail: "Star Trail" } as const;
 const NOPE: Record<string, string> = { "slow down": "Easy, partner. Give it a few seconds.", text: "Keep it to words, partner. Only TikTok, YouTube and Spotify links work here.", wait: "They haven't turned messages on yet.", shut: "You two aren't friends right now, so nothing can be sent.", barred: "You've blocked them.", off: "You've switched messages off." };
 const nope = (e?: string) => NOPE[e ?? ""] ?? "That didn't go through. Try again in a moment.";
 /** What a game card says in one line, for the list. */

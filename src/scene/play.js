@@ -38,7 +38,7 @@ export async function makePlayground(canvas, opts) {
   /** Dark, soft and flat, under everything that stands on the grass. One draw for all of them. */
   const feet = (() => { const t = document.createElement('canvas'); t.width = t.height = 64; const x = t.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.92)'); g.addColorStop(.45, 'rgba(0,0,0,.6)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const q = new T.InstancedMesh(new T.PlaneGeometry(2, 2, 3, 3).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(t), transparent: true, opacity: .42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -14, color: '#04060c' }), 40); q.count = 0; q.frustumCulled = false; q.renderOrder = 1; scene.add(q); return q; })();
   // ---- what time it is ----
-  const L = newLight(), CARRY = { lantern: ['#ffb53d', 1.5], flame: ['#ff8a2a', 1.4], moon: ['#fff0c0', 1], star: ['#ffe08a', .8], bolt: ['#ffe03a', .9], heart: ['#ff6a8a', .7] };
+  const L = newLight(), CARRY = { lantern: ['#ffb53d', 1.5], flame: ['#ff8a2a', 1.4], moon: ['#fff0c0', 1], star: ['#ffe08a', .8], bolt: ['#ffe03a', .9], heart: ['#ff6a8a', .7], jar: ['#ffb53d', 1.3] };
   let clock = NIGHT, hour = NIGHT.hour, air = 'clear', lit = 1, propLit = -1, shineOn = [];
   /** Works out the light for this very moment and puts it on everything. No waiting on the page: it all happens in here. */
   function daylight(dt) {

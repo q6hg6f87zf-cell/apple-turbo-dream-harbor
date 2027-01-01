@@ -1,0 +1,12 @@
+export const TOP: number, END: number, JAR: number, STEADY: number, SITS: number;
+export const PLACES: [number, string][];
+export function placeAt(y: number): number;
+export type Fly = { id: number; x: number; y: number; side: number; worth?: number };
+export type Go = { t: number; y: number; v: number; top: number; L: number; R: number; tilt: number; turn: number; x: number; go: number; flies: Fly[]; moths: { id: number; x: number; y: number }[]; star: { x: number; y: number } | null; steady: number; sat: { side: number; t: number }[]; state: "on" | "over"; begun: boolean; home?: boolean };
+export function begin(o?: { wide?: number; up?: number; down?: number; rand?: () => number }): Go;
+export function worth(n: number): number;
+export function scoop(w: Go, poly: number[][]): { flies: Fly[]; moths: { side: number }[]; star: boolean; both: boolean };
+export function arrive(w: Go, side: number, much?: number): void;
+export function perch(w: Go, side: number): void;
+export function step(w: Go, dt: number): string[];
+export function danger(w: Go): number;

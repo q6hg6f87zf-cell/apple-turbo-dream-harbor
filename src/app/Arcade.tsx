@@ -2,15 +2,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { arcadeMost, dayOf, GAME_DUST, type Bag, type Gave } from "../lib/home/bag";
 import type { Mini } from "../lib/home/shape";
 import type { Hop, Landed } from "../scene/hop.js";
+import type { Jars, Mark } from "../scene/jars.js";
 import type { Run } from "../scene/run.js";
 import { endGame, getScores, startGame, type Club, type Scores } from "./api";
 import { Face, MiniPic, num, Pick } from "./bits";
+import { arm, sound, speak } from "./chirps";
 import { Way } from "./Club";
+import { tr } from "./lang";
 import { Air, clock, StarMap } from "./StarMap";
 import { buzz, note, Sound } from "./sound";
 import { Page } from "./Win";
 
-type Game = "run" | "trail" | "hop";
+type Game = "run" | "trail" | "hop" | "jars";
 type End = { score: number; gave: Gave | null };
 /** Games that run right here, played as your own Georgie, and the squad's best at each. */
 export function Arcade({ purse, mini, onBag, go }: { purse: Club; mini: Mini; onBag(b: Bag): void; go(p: string): void }) {
@@ -29,7 +32,7 @@ export function Arcade({ purse, mini, onBag, go }: { purse: Club; mini: Mini; on
   const hush = () => { setQuiet(!quiet); try { localStorage.setItem("quiet", quiet ? "0" : "1"); } catch { /* Not remembered. */ } };
   if (game === "map") return <div className="playing"><StarMap bag={bag} onBag={onBag} quiet={quiet} hush={hush} onQuit={() => setGame("")} board={<Ranks only="map" />} /></div>;
   if (game) {
-    const P = game === "run" ? MoonRun : game === "hop" ? MoonHop : StarTrail;
+    const P = game === "run" ? MoonRun : game === "hop" ? MoonHop : game === "jars" ? FireflyJars : StarTrail;
     return <div className="playing"><P mini={mini} best={bag[game]} quiet={quiet} hush={hush} finish={finish} onQuit={() => setGame("")} /></div>;
   }
   return (
@@ -39,6 +42,7 @@ export function Arcade({ purse, mini, onBag, go }: { purse: Club; mini: Mini; on
         <span><b>{"Today's Star Map"}</b><span>{bag.mapDay === dayOf(Date.now()) ? "Solved. A new one lands at midnight, Alberta time." : "One line, every square, stars in order."}</span>{bag.mapRun > 1 && <small><span translate="no">{bag.mapRun}</span> <span>days in a row</span></small>}</span>
       </button>
       <div className="games">
+        <button className="game g-jars" onClick={() => setGame("jars")}><MiniPic mini={{ ...mini, aura: "none" }} kind="full" px={420} /><b>Firefly Jars</b><span>Circle the fireflies. Their light lifts him up.</span><small>{bag.jars ? `Best ${num(bag.jars)} m` : "Not lit yet"}</small></button>
         <button className="game g-hop" onClick={() => setGame("hop")}><MiniPic mini={{ ...mini, aura: "none" }} kind="full" px={420} /><b>Moon Hop</b><span>Jump from world to world, ahead of the dark.</span><small>{bag.hop ? `Best ${num(bag.hop)} moons` : "Not hopped yet"}</small></button>
         <button className="game g-run" onClick={() => setGame("run")}><MiniPic mini={{ ...mini, aura: "none" }} kind="full" px={420} /><b>Moon Run</b><span>Swerve, jump and duck. It only gets faster.</span><small>{bag.run ? `Best ${num(bag.run)} m` : "Not ridden yet"}</small></button>
         <button className="game g-trail" onClick={() => setGame("trail")}><Seven lit={-1} /><b>Star Trail</b><span>The stars light up in order. Follow them back.</span><small>{bag.trail ? `Best ${num(bag.trail)} stars` : "Not followed yet"}</small></button>
@@ -55,28 +59,29 @@ export function Arcade({ purse, mini, onBag, go }: { purse: Club; mini: Mini; on
 type Play = { mini: Mini; best: number; quiet: boolean; hush(): void; finish(g: Game, score: number): Promise<Gave | null>; onQuit(): void };
 
 /** What you got, once a game's over. */
-function Result({ end, best, unit, game, again, quit }: { game: Game; end: End; best: number; unit: string; again(): void; quit(): void }) {
+function Result({ end, best, unit, game, more, again, quit }: { game: Game; end: End; best: number; unit: string; /** Something to have another go for. */ more?: string; again(): void; quit(): void }) {
   const { score, gave } = end;
   return (
     <div className="result" role="status">
       <h3>{num(score)} {unit}</h3>
       <p>{gave ? <>{gave.best ? "A new best. " : best ? `Best so far: ${num(best)}. ` : ""}{gave.dust ? `${gave.dust} Moon Dust in your pocket.` : !GAME_DUST[game](score) ? "Too short for any dust that time." : "You've had all of today's dust, so that one was for glory."}</> : "That score didn't reach Tyrone, so it hasn't been counted."}</p>
+      {more && <p className="nudge">{more}</p>}
       <div className="row2"><button className="b pri" onClick={again}>Go again</button><button className="b sec" onClick={quit}>Arcade</button></div>
       <Ranks only={game} />
     </div>
   );
 }
-const GAMES: [Game | "map", string][] = [["hop", "Moon Hop"], ["run", "Moon Run"], ["trail", "Star Trail"], ["map", "Star Map"]];
+const GAMES: [Game | "map", string][] = [["jars", "Firefly Jars"], ["hop", "Moon Hop"], ["run", "Moon Run"], ["trail", "Star Trail"], ["map", "Star Map"]];
 /** The squad's best, today or ever. Under a finished game it's only that one, and only the top of it. */
 function Ranks({ only }: { only?: Game | "map" }) {
-  const [game, setGame] = useState<Game | "map">(only ?? "hop");
+  const [game, setGame] = useState<Game | "map">(only ?? "jars");
   const [when, setWhen] = useState<"today" | "ever">("today");
   const [all, setAll] = useState<Scores | null | undefined>(undefined);
   useEffect(() => { let old = false; setAll(undefined); void getScores(game).then((s) => !old && setAll(s)); return () => { old = true; }; }, [game]);
   const rows = all?.[when] ?? [];
   const mine = rows.findIndex((r) => r.me);
   const top = only ? rows.slice(0, 5) : rows;
-  const say = (n: number) => (game === "map" ? clock(n) : game === "run" ? `${num(n)} m` : num(n));
+  const say = (n: number) => (game === "map" ? clock(n) : game === "run" || game === "jars" ? `${num(n)} m` : num(n));
   return (
     <div className={only ? "ranks few" : "ranks"}>
       {!only && <Pick label="Which game" value={game} options={GAMES} onPick={setGame} />}
@@ -94,6 +99,82 @@ function useCall() {
   const call = useCallback((text: string) => { clearTimeout(timer.current); setWord((w) => ({ n: (w?.n ?? 0) + 1, text })); timer.current = setTimeout(() => setWord(null), 1300); }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
   return [word && <p className="shout" key={word.n} role="status">{word.text}</p>, call] as const;
+}
+
+/** What he goes past on the way up: how high it starts, what to call out, and what to say when he didn't quite get there. */
+const WAY_UP: Record<string, [at: number, call: string, short: string]> = {
+  trees: [22, "Over the treetops", "{0} m short of the treetops."], clouds: [62, "Into the clouds", "{0} m short of the clouds."], lights: [125, "Northern lights!", "{0} m short of the northern lights."],
+  stars: [205, "Out among the stars", "{0} m short of the stars."], moon: [300, "You made the moon!", "{0} m short of the moon."], past: [360, "Further than the moon", ""],
+};
+/** Whatever was nearest when he came off: the next place up, or whoever's just ahead. */
+function soClose(score: number, marks: Mark[]) {
+  const place = Object.values(WAY_UP).find(([at, , short]) => at > score && short);
+  const who = marks.filter((m) => !m.me && m.y > score).sort((a, b) => a.y - b.y)[0];
+  if (who && who.y - score <= 40 && (!place || who.y <= place[0])) return `Only ${num(who.y - score)} m behind ${who.name}.`;
+  return place && place[0] - score <= 40 ? place[2].replace("{0}", num(place[0] - score)) : "";
+}
+/** One finger: draw round the fireflies. Their light does the lifting, so what you catch and where is the whole game. */
+function FireflyJars({ mini, best, quiet, hush, finish, onQuit }: Play) {
+  const c = useRef<HTMLCanvasElement>(null);
+  const jars = useRef<Jars | null>(null);
+  const out = useRef<HTMLElement>(null);
+  const marks = useRef<Mark[]>([]);
+  const [ready, setReady] = useState<"" | "yes" | "flat">("");
+  const [on, setOn] = useState(false);
+  const [steady, setSteady] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [end, setEnd] = useState<(End & { more: string }) | null>(null);
+  const [shout, call] = useCall();
+  const loud = useRef(!quiet);
+  loud.current = !quiet;
+  // How high everybody's been goes up in the sky as lanterns. Somebody who'd rather not be seen hasn't got one.
+  const look = useCallback(async () => {
+    const s = await getScores("jars");
+    if (s) marks.current = s.ever.filter((r) => r.u || r.me).slice(0, 12).map((r) => ({ y: r.score, name: r.me ? tr("Your best") : r.name, me: r.me }));
+  }, []);
+  useEffect(() => {
+    let dead = false;
+    arm();
+    void look();
+    const hear: typeof sound = (k, n, v) => { if (loud.current) sound(k, n, v); };
+    const chirp: typeof speak = (m) => { if (loud.current) speak(m); };
+    void import("../scene/jars.js").then((m) => dead ? null : m.makeJars(c.current!, mini, {
+      calm: matchMedia("(prefers-reduced-motion:reduce)").matches, best,
+      onScore: (n) => { if (out.current) out.current.textContent = `${n} m`; },
+      onCatch: ({ n, moths, star, both }) => { hear("cinch"); buzz(n > 3 ? [8, 20, 14] : 10); if (star) { hear("shimmer"); chirp("wow"); call("Steady now"); } else if (moths) chirp("what"); else if (n > 7) { chirp("wow"); call("Unreal"); } else if (both && n > 3) { chirp("happy"); call("Both jars!"); } else if (n > 4) { chirp("happy"); call("What a catch!"); } },
+      onLand: (i) => { hear("plink", Math.min(7, i)); },
+      onMoth: (landed) => { if (landed) { hear("moth"); buzz(30); chirp("oops"); call("That moth's heavy!"); } else call("Moth. Leave it out!"); },
+      onPlace: (p) => { const w = WAY_UP[p]; if (w) { call(w[1]); hear("bells"); chirp("wow"); buzz([12, 40, 12]); } },
+      onWind: (s) => { hear("wind"); call(s > 0 ? "Wind from the left" : "Wind from the right"); },
+      onStar: () => { hear("comet"); call("Shooting star! Circle it"); },
+      onSteady: setSteady,
+      onPass: (name) => { hear("win", undefined, 0.8); chirp("proud"); buzz([12, 30, 12]); call(name ? `Past ${name}` : "New best!"); },
+      onSlip: (off) => { if (off) { hear("swarm"); chirp("oops"); buzz(60); } else { hear("ropes"); chirp("what"); } },
+      onPause: () => setPaused(true),
+      onEnd: (score) => { setOn(false); setSteady(false); const more = soClose(score, marks.current); void finish("jars", score).then((gave) => { if (!dead) setEnd({ score, gave, more }); void look(); }); },
+    })).then((j) => { if (dead || !j) return j?.dispose(); jars.current = j; setReady("yes"); }).catch((e: unknown) => { console.error("[jars]", e); if (!dead) setReady("flat"); });
+    return () => { dead = true; jars.current?.dispose(); jars.current = null; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const start = async () => {
+    setEnd(null);
+    setPaused(false);
+    await startGame("jars");
+    if (jars.current) { jars.current.best = Math.max(best, end?.score ?? 0); jars.current.start(marks.current); }
+    setOn(true);
+  };
+  return (
+    <>
+      <canvas ref={c} className="field up" role="img" aria-label="Firefly Jars. Draw a loop round the fireflies, or press the left or right arrow to catch a few on that side. Keep both jars about as bright as each other." />
+      <div className="hud"><b ref={out as never} aria-hidden="true">{on ? "0 m" : ""}</b><span className="kit">{on && steady && <span className="has">Steady</span>}<Sound quiet={quiet} hush={hush} /></span></div>
+      {on && !paused && shout}
+      {end ? <Result game="jars" end={end} best={best} unit="metres" more={end.more} again={() => void start()} quit={onQuit} /> : on && paused ? (
+        <div className="result" role="status"><h3>Paused</h3><p>{"He's hanging about right where you left him."}</p><div className="row2"><button className="b pri" onClick={() => { setPaused(false); jars.current?.resume(); }}>Carry on</button><button className="b sec" onClick={onQuit}>Arcade</button></div></div>
+      ) : !on && !(jars.current?.state === "over") && (
+        <div className="result"><h3>Firefly Jars</h3><p>{ready === "flat" ? "This device can't draw the moon in 3D, so this one won't run here. Star Trail and the Star Map will." : "Draw a loop round some fireflies. They fly to the jar on their side, and their light lifts him. Keep the jars even or he'll roll off."}</p>
+          <div className="row2">{ready !== "flat" && <button className="b pri" disabled={!ready} onClick={() => void start()}>{ready ? "Light him up" : "Warming up"}</button>}<button className="b sec" onClick={onQuit}>Arcade</button></div></div>
+      )}
+    </>
+  );
 }
 
 /** One tap: jump. The whole game is knowing when. */

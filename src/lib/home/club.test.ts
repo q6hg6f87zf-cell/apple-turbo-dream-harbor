@@ -117,7 +117,7 @@ test("the till: dust only buys what's for sale, once, and the arcade has a daily
   assert.deepEqual(play(rich, { do: "buy", item: "nope" }, F, NOW, 0), { ok: false, error: "locked" });
   let b: Bag = START_BAG;
   for (let i = 0; i < 5; i += 1) b = did(play(b, { do: "game", game: "run", score: 900 }, F, NOW, 0)).bag;
-  assert.equal(b.dust, START_BAG.dust + 60);
+  assert.equal(b.dust, START_BAG.dust + 87);
   assert.equal(b.run, 900);
 });
 
@@ -294,7 +294,7 @@ test("a garden, all the way through the bag", () => {
   assert.equal(home(tree("orange")).dust, home(b).dust! + 3);
   const built = (x: Bag) => { const m = at({ ...x, dust: 500 }, { do: "make", k: CRAFTS[0].id, of: "" }).bag.making!; return m.back - m.at; };
   assert.equal(built(tree("maple")), Math.round(built(b) * 0.8));
-  const most = (x: Bag) => at({ ...x, played: { day: dayOf(NOW), dust: 58 } }, { do: "game", game: "hop", score: 200 }).gave.dust;
+  const most = (x: Bag) => at({ ...x, played: { day: dayOf(NOW), dust: 85 } }, { do: "game", game: "hop", score: 200 }).gave.dust;
   assert.deepEqual([most(b), most(having("foxglove"))], [2, 7]);
   // A magnolia gives an egg a second go, and only when the first one's somebody they've got.
   const all = Object.fromEntries(CRITTERS.filter((x) => x.rarity === "common").map((x) => [x.id, 1]));
