@@ -74,7 +74,7 @@ export function Rules() {
         <p>The locked nightly copies from before you left are gone within 15 days. If the site ever has to go back to one, you're left out of it, and so is anything you'd wiped, like a conversation or your memory page.</p>
         <h2>Asking about any of this</h2>
         <p>Open Help and send Brent a ticket, or message him on <a href={TIKTOK}>TikTok</a>. He'll see it.</p>
-        <p className="soft">Last changed December 31, 2026.</p>
+        <p className="soft">Last changed January 1, 2027.</p>
         <a className="b pri" href="/">Back to the porch</a>
       </div>
     </main>
