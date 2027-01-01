@@ -13,7 +13,7 @@ import { solves, starMap } from "../lib/home/starmap";
 import type { Episode, Story } from "../lib/home/stories.server";
 import { STORIES } from "./content";
 import { NO_TALLY, type Tally } from "../lib/home/habits";
-import { dayOf, play, readBag, statsOf, type Act, type Facts } from "../lib/home/bag";
+import { dayOf, play, readBag, START_BAG, statsOf, type Act, type Facts } from "../lib/home/bag";
 import { FAN_PLAN, fanOwed, fanSum, readPlan, type FanMe, type FanPlan, type FanShown } from "../lib/home/fan";
 import type { FanDesk } from "../lib/home/fan.server";
 import { readHanding, type Bonus, type Handing } from "../lib/home/bonus";
@@ -45,6 +45,8 @@ import type { Company, Romp, Romped } from "../lib/home/romp";
 import { MADE_UP } from "./made-up";
 import { groups, peekOf } from "./pretend-rooms";
 import { MOON, pick } from "./voice";
+/** What they're carrying. Somebody new to the practice copy turns up with eggs to spare, so there's a Moon Egg to try. */
+const held = (b?: unknown) => readBag(b ?? { ...START_BAG, eggs: 30 });
 
 /**
  * The practice copy's half of everything the server does for real: the same rules, played out in this browser with
@@ -168,15 +170,15 @@ export const pretend = {
       },
     };
   },
-  club: (): Club => ({ bag: readBag(stage.read()?.bag), facts: facts(), said: room().at(-1)?.id ?? 0 }),
-  stats: () => statsOf(readBag(stage.read()?.bag), facts()),
+  club: (): Club => ({ bag: held(stage.read()?.bag), facts: facts(), said: room().at(-1)?.id ?? 0 }),
+  stats: () => statsOf(held(stage.read()?.bag), facts()),
   /** Enough of everything that he's always about to pick something up. */
-  tally(): Tally { const b = readBag(stage.read()?.bag); return { ...NO_TALLY, nightcap: b.habits.days.late + 9, mug: b.habits.days.early + 6, copycat: Math.max(8, ...Object.values(b.bond)), hat: 14, can: b.habits.days.water + 7, cards: 12, map: b.trips + 8, stones: Object.keys(b.critters).length + 8, mallow: 11, seat: 23, stars: b.maps + 7, present: 15 }; },
+  tally(): Tally { const b = held(stage.read()?.bag); return { ...NO_TALLY, nightcap: b.habits.days.late + 9, mug: b.habits.days.early + 6, copycat: Math.max(8, ...Object.values(b.bond)), hat: 14, can: b.habits.days.water + 7, cards: 12, map: b.trips + 8, stones: Object.keys(b.critters).length + 8, mallow: 11, seat: 23, stars: b.maps + 7, present: 15 }; },
   async act(a0: Act): Promise<Done> {
     const a: Act = a0.do === "around" ? { ...a0, tally: pretend.tally() } : a0;
     const k = stage.read();
     if (!k) return { ok: false, error: "guest" };
-    const r = play(readBag(k.bag), a, facts(), Date.now(), Math.random());
+    const r = play(held(k.bag), a, facts(), Date.now(), Math.random());
     // Nobody wants to wait eight hours to see how it works.
     if (r.ok && a.do === "trip" && r.bag.trip) r.bag.trip = { ...r.bag.trip, back: Date.now() + 24_000 + a.h * 4000 };
     if (r.ok && a.do === "make" && r.bag.making) r.bag.making = { ...r.bag.making, back: Date.now() + 12_000 };
@@ -458,14 +460,14 @@ export const pretend = {
   },
   scores(game: string): { today: Score[]; ever: Score[] } {
     const k = stage.read();
-    const bag = readBag(k?.bag);
+    const bag = held(k?.bag);
     const mine = state.best[game] ?? 0;
     const top = { run: 900, trail: 14, hop: 34, jars: 168, map: 48_000 }[game] ?? 10;
     const others = MADE_UP.slice(1, 9).map((m, i): Score => ({ u: m.dot.u, name: m.dot.name, mini: m.dot.mini, score: Math.round(game === "map" ? top * (1 + i * 0.31) : top * (1 - i * 0.11)), me: false }));
     const list = (n: number, much: number): Score[] => [...others.map((o) => ({ ...o, score: Math.round(o.score * much) })), ...(k && n ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, score: n, me: true }] : [])].sort((a, b) => (game === "map" ? a.score - b.score : b.score - a.score));
     return { today: list(mine, 1), ever: list(game === "map" ? mine : Math.max(mine, bag[game as "run"] ?? 0), game === "map" ? 0.8 : 1.4) };
   },
-  openMap() { state.opened ||= Date.now(); const day = dayOf(Date.now()); return { day, since: Date.now() - state.opened, ms: readBag(stage.read()?.bag).mapDay === day ? (state.best.map ?? 60_000) : null }; },
+  openMap() { state.opened ||= Date.now(); const day = dayOf(Date.now()); return { day, since: Date.now() - state.opened, ms: held(stage.read()?.bag).mapDay === day ? (state.best.map ?? 60_000) : null }; },
   async solveMap(day: string, path: number[]): Promise<Done & { ms?: number }> {
     if (!solves(starMap(day), path)) return { ok: false, error: "wrong" };
     const r = await pretend.act({ do: "map", day });
@@ -633,7 +635,7 @@ export const pretend = {
   // ---- dust from Brent ----
   dustDesk() {
     const k = stage.read();
-    const people = [...(k ? [{ u: k.username, name: k.profile.callName, face: k.look.show === "photo" ? k.face : undefined, mini: k.look.mini, came: false, dust: readBag(k.bag).dust, me: true }] : []), ...MADE_UP.slice(1).map((m, i) => ({ u: m.dot.u, name: m.dot.name, mini: m.dot.mini, came: i % 3 === 0, dust: 25 + ((i * 37) % 180), me: false }))];
+    const people = [...(k ? [{ u: k.username, name: k.profile.callName, face: k.look.show === "photo" ? k.face : undefined, mini: k.look.mini, came: false, dust: held(k.bag).dust, me: true }] : []), ...MADE_UP.slice(1).map((m, i) => ({ u: m.dot.u, name: m.dot.name, mini: m.dot.mini, came: i % 3 === 0, dust: 25 + ((i * 37) % 180), me: false }))];
     const given = (k?.bonus ?? []).map((g) => ({ batch: g.batch, dust: g.dust, eggs: g.eggs ?? 0, why: g.why, at: g.at, people: g.who.slice(0, 12).map((u) => ({ u, name: people.find((p) => p.u === u)?.name ?? u })), n: g.who.length, seen: g.seen ? 1 : 0, thanked: g.thanked ? 1 : 0 })).reverse();
     return { friends: people, given, month: given.reduce((t, g) => t + g.dust * g.n, 0) };
   },
@@ -643,7 +645,7 @@ export const pretend = {
     if (!k?.owner) return { ok: false, error: "not yours" };
     if (typeof h === "string") return { ok: false, error: h };
     if (k.bonus?.some((g) => g.batch === h.batch)) return { ok: true, n: 0, ...pretend.dustDesk() };
-    const bag = readBag(k.bag);
+    const bag = held(k.bag);
     stage.write({ ...k, ...(h.who.includes(k.username) && { bag: { ...bag, dust: bag.dust + h.dust, eggs: bag.eggs + h.eggs } }), bonus: [...(k.bonus ?? []), { ...h, id: (k.bonus?.at(-1)?.id ?? 0) + 1, at: new Date().toISOString(), seen: false, thanked: false }] });
     return { ok: true, n: h.who.length, ...pretend.dustDesk() };
   },
