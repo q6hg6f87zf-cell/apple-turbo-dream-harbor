@@ -216,7 +216,7 @@ export function DeskFans({ go }: { go(p: string): void }) {
   const [play, setPlay] = useState(0);
   const load = useCallback(async () => setD(await fanDesk()), []);
   useEffect(() => void load(), [load]);
-  const pretend = useMemo<FanNow | null>(() => (d ? { per: d.plan.per, past: d.plan.past, me: { level: look, best: look, from: look - 1, asleep: false, score: look < TOP_FAN ? Math.round(FAN_POINTS[look] + stepOf(look + 1) * 0.4) : null, at: new Date().toISOString(), paid: [] } } : null), [d, look]);
+  const pretend = useMemo<FanNow | null>(() => (d ? { per: d.plan.per, past: "here", me: { level: look, best: look, from: look - 1, asleep: false, score: look < TOP_FAN ? Math.round(FAN_POINTS[look] + stepOf(look + 1) * 0.4) : null, at: new Date().toISOString(), paid: [] } } : null), [d, look]);
   if (!d || !pretend) return d === null ? <><p className="trouble" role="alert">Couldn't get the Fan Club. Try again in a moment.</p><div className="stack"><button className="b sec" onClick={() => void load()}>Try again</button></div></> : <p className="soft" role="status">Polishing the badges.</p>;
   const { plan } = d;
   const keep = async (p: Partial<FanPlan>, line: string) => {
