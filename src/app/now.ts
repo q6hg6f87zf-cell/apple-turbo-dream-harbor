@@ -43,6 +43,9 @@ function calmly() {
 /** An old page asking for a piece that a new version replaced: fetch the new page instead of breaking. */
 export function healChunks() {
   const again = (e: Event) => {
+    // A piece that came but couldn't run, like the 3D on a device that can't draw it, would fail the same on a new page.
+    const why = (e as Event & { payload?: { message?: string } }).payload?.message;
+    if (why && !/fetch|import|load/i.test(why)) return;
     try {
       const last = Number(sessionStorage.getItem("healed") ?? 0);
       if (Date.now() - last < 60_000) return;
