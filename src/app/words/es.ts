@@ -86,7 +86,7 @@ const words: Record<string, string> = {
   "birthday": "cumpleaños",
   "Saved you a chair, partner.": "Te guardé una silla, compa.",
   "Going": "Voy",
-  "I'm in": "Me apunto",
+  "I'm in": "Voy",
   "Add to my phone": "Añadir a mi teléfono",
   "Open the link": "Abrir el enlace",
   "Sure?": "¿Seguro?",
@@ -2298,7 +2298,7 @@ const words: Record<string, string> = {
   "Official ones are Brent's. The winner's posted at the campfire.": "Los oficiales son de Brent. El ganador se publica en la fogata.",
   "The site picks, not the animation, and never a person.": "Elige el sitio, no la animación, y nunca una persona.",
   "Birthdays, LIVEs and squad events.": "Cumpleaños, LIVEs y eventos del escuadrón.",
-  "Tap a day to see what's on. Tap I'm in to save a chair.": "Toca un día para ver qué hay. Toca Me apunto para guardar tu silla.",
+  "Tap a day to see what's on. Tap I'm in to save a chair.": "Toca un día para ver qué hay. Toca Voy para guardar tu silla.",
   "Add to my phone puts it in your own calendar.": "Agregar a mi teléfono lo pone en tu propio calendario.",
   "Everybody in the squad.": "Todo el escuadrón.",
   "Tap somebody to visit their page and their playground.": "Toca a alguien para visitar su página y su patio.",
@@ -7364,6 +7364,6 @@ const words: Record<string, string> = {
   "You'll be reminded the day before": "Te avisaremos el día antes",
   "Private messages are only between friends who've both passed the age check. Groups are for people who've passed it too, and everybody in one can see who else is there and what's said from when they joined. If somebody makes a plan in either, the site keeps what it's called, when it is and who said they're coming, and everybody in that chat can see it. The date of birth you give there is checked and thrown away; the site keeps whether you passed. Messages, with their pictures and files, are kept on the site and in its locked nightly copy, and they aren't end-to-end encrypted. Tyrone never gets them. Brent sees one only if somebody reports it and picks it. What's in a message you take back is wiped after 30 days, a report is kept for up to 180 days after it's dealt with, and deleting your account takes your conversations, and what you said in groups, with it.": "Los mensajes privados son solo entre amigos que pasaron los dos la revisión de edad. Los grupos también son para quienes la pasaron, y todos los que están en uno pueden ver quién más está y lo que se dice desde que entraron. Si alguien hace un plan en cualquiera de los dos, el sitio guarda cómo se llama, cuándo es y quién dijo que va, y lo ve todo el que esté en ese chat. La fecha de nacimiento que das ahí se revisa y se tira; el sitio guarda si pasaste. Los mensajes, con sus fotos y archivos, se guardan en el sitio y en su copia nocturna cerrada con llave, y no están cifrados de extremo a extremo. Tyrone nunca los recibe. Brent ve uno solo si alguien lo reporta y lo elige. Lo que hay en un mensaje que retiras se borra a los 30 días, un reporte se guarda hasta 180 días después de resolverse, y si borras tu cuenta se van también tus conversaciones y lo que dijiste en los grupos.",
   "How do I make a plan with my friends?": "¿Cómo hago un plan con mis amigos?",
-  "Open a group or a private chat in Messages, tap the plus and then Plan. Give it a name, pick a day and a time, and put it in the chat. Everybody taps I'm in, Maybe or Can't, and sees the time as it is where they live. Whoever's in gets reminded. To be sure your phone rings with the site shut, tap the picture on the plan and then Add to my calendar.": "Abre un grupo o un chat privado en Mensajes, toca el más y luego Plan. Ponle un nombre, elige día y hora, y ponlo en el chat. Cada quien toca Me apunto, Quizás o No puedo, y ve la hora del lugar donde vive. A los que van se les avisa. Para que tu teléfono suene seguro con el sitio cerrado, toca la imagen del plan y luego Añadir a mi calendario.",
+  "Open a group or a private chat in Messages, tap the plus and then Plan. Give it a name, pick a day and a time, and put it in the chat. Everybody taps I'm in, Maybe or Can't, and sees the time as it is where they live. Whoever's in gets reminded. To be sure your phone rings with the site shut, tap the picture on the plan and then Add to my calendar.": "Abre un grupo o un chat privado en Mensajes, toca el más y luego Plan. Ponle un nombre, elige día y hora, y ponlo en el chat. Cada quien toca Voy, Quizás o No puedo, y ve la hora del lugar donde vive. A los que van se les avisa. Para que tu teléfono suene seguro con el sitio cerrado, toca la imagen del plan y luego Añadir a mi calendario.",
 };
 export default words;
