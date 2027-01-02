@@ -17,6 +17,8 @@ export type Chat = {
   shared(before?: number): Promise<Said[] | null>;
   find(words: string): Promise<Said[]>;
   act(b: FireAct): Promise<Reply>;
+  /** Everybody in the group, them included. */
+  people?(): Someone[];
 };
 export const CAMP: Chat = { key: "fire", room: "", get: getFire, talk: getTalk, fans: getFans, shared: getShared, find: findFire, act: fire };
 const made = new Map<string, Chat>();

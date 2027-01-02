@@ -4,6 +4,7 @@ import { calendar, getCalendar } from "./api";
 import { Face, Icon } from "./bits";
 import type { Engine } from "./engine";
 import { Box } from "./fields";
+import { toCalendar } from "./ics";
 import { Page } from "./Win";
 
 const lang = () => document.documentElement.lang || "en";
@@ -17,18 +18,7 @@ export function near(h: Happening, now = new Date()) {
   const day = Math.abs(n) < 2 ? new Intl.RelativeTimeFormat(lang(), { numeric: "auto" }).format(n, "day") : d.toLocaleDateString(lang(), { weekday: "short", month: "short", day: "numeric" });
   return `${day.charAt(0).toUpperCase()}${day.slice(1)}${time ? `, ${time}` : ""}`;
 }
-/** A file any phone calendar understands. */
-function keep(h: Happening) {
-  const z = (d: Date) => d.toISOString().replace(/[-:]|\.\d+/g, "");
-  const t = (s: string) => s.replace(/[\\;,]/g, "\\$&").replace(/\n/g, "\\n");
-  const at = new Date(h.at);
-  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Moon Squad//EN", "BEGIN:VEVENT", `UID:${h.id}@moonsquad`, `DTSTAMP:${z(new Date())}`, `DTSTART:${z(at)}`, `DTEND:${z(new Date(+at + 36e5))}`, `SUMMARY:${t(h.title)}`, `DESCRIPTION:${t([h.about, h.link].filter(Boolean).join("\n"))}`, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
-  a.download = "moon-squad.ics";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}
+const keep = (h: Happening) => toCalendar({ id: h.id, title: h.title, about: [h.about, h.link].filter(Boolean).join("\n"), at: h.at });
 
 export function Calendar({ owner, say, go }: { owner: boolean; say: Engine["say"]; go(p: string): void }) {
   const [all, setAll] = useState<Happening[] | null | undefined>(undefined);

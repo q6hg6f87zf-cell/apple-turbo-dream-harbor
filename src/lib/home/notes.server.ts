@@ -9,6 +9,8 @@ import { readGif, type Gif } from "./gifs";
 import { PACK_JSON, theirsOf } from "./media.server";
 import { ageOn, GIFTS_A_DAY, FIX_MINUTES, GROWN, isGame, isWhy, KEPT_DAYS, PAGE, readLetter, ringWords, type Box, type Chat, type Extra, type Gate, type Gift, type Letter, type Ring, type Sort, type Thread, type Way } from "./notes";
 import { markAt, mayUse } from "./marks";
+import { isAnswer, readKept, readPlan } from "./plans";
+import { answerPlan, callOff, makePlan, movePlan, nextPlan, PLAN_JSON, ringChange } from "./plans.server";
 import { doIt, EVER, giveTo, handOver, readPurse, splashFor } from "./purse.server";
 import { tell } from "./push.server";
 import { ringBell } from "./romp.server";
@@ -57,10 +59,10 @@ export async function checkAge(sql: Sql, me: Account, y: unknown, m: unknown, d:
 }
 
 // ---- reading ----
-type L = { id: string; from: string; body: string; pack: Media[] | null; gif: unknown; extra: unknown; mark_from: string | null; mark_to: string | null; big_from: string | null; big_to: string | null; edited: boolean; re: string | null; re_from: string; re_body: string; re_what: Sort | null; at: string; gone: boolean };
+type L = { plan?: unknown; id: string; from: string; body: string; pack: Media[] | null; gif: unknown; extra: unknown; mark_from: string | null; mark_to: string | null; big_from: string | null; big_to: string | null; edited: boolean; re: string | null; re_from: string; re_body: string; re_what: Sort | null; at: string; gone: boolean };
 /** SQL for what a message was, when it had no words on it. */
 const WHAT = (l: string) => `case when ${l}.gif is not null then 'gif' when ${l}.media <> '{}' then case when exists (select 1 from squad_media x where x.id = ${l}.media[1] and x.name <> '') then 'file' when cardinality(${l}.media) > 1 then 'photos' else 'photo' end when ${l}.extra is not null then 'play' end`;
-const LETTER = `l.id::text, l.from_id::text as "from", case when l.gone_at is null then l.body else '' end as body, case when l.gone_at is null then l.extra end as extra, case when l.gone_at is null and l.media <> '{}' then ${PACK_JSON("l.media")} end as pack, case when l.gone_at is null then l.gif end as gif, l.mark_from, l.mark_to, (extract(epoch from l.big_from) * 1000)::bigint::text as big_from, (extract(epoch from l.big_to) * 1000)::bigint::text as big_to, l.edited, l.at::text as at, l.gone_at is not null as gone,
+const LETTER = `l.id::text, l.from_id::text as "from", case when l.gone_at is null then l.body else '' end as body, case when l.gone_at is null then l.extra end as extra, case when l.gone_at is null then ${PLAN_JSON("p.letter_id = l.id")} end as plan, case when l.gone_at is null and l.media <> '{}' then ${PACK_JSON("l.media")} end as pack, case when l.gone_at is null then l.gif end as gif, l.mark_from, l.mark_to, (extract(epoch from l.big_from) * 1000)::bigint::text as big_from, (extract(epoch from l.big_to) * 1000)::bigint::text as big_to, l.edited, l.at::text as at, l.gone_at is not null as gone,
   r.id::text as re, r.from_id::text as re_from, case when r.gone_at is null then left(r.body, 140) else '' end as re_body, case when r.gone_at is null then ${WHAT("r")} end as re_what`;
 /** Where they come from. What somebody cleared isn't quoted back at them: $3 is where they cleared up to. */
 const FROM = "squad_letter l left join squad_letter r on r.id = l.reply_to and r.id > $3::bigint";
@@ -68,11 +70,11 @@ const letter = (l: L, me: string): Letter => {
   const mine = l.from === me;
   const gif = readGif(l.gif);
   const [mark, theirs, big, boom] = mine ? [l.mark_from, l.mark_to, l.big_from, l.big_to] : [l.mark_to, l.mark_from, l.big_to, l.big_from];
-  return { id: Number(l.id), mine, body: l.body, at: new Date(l.at).toISOString(), gone: l.gone, ...(l.extra ? { extra: l.extra as Extra } : {}), ...(l.pack?.length ? { pack: l.pack } : {}), ...(gif ? { gif } : {}), ...(!l.gone && mark ? { mark, ...(big && { big: true as const }) } : {}), ...(!l.gone && theirs ? { theirs, ...(boom && { boom: Number(boom) }) } : {}),
+  return { id: Number(l.id), mine, body: l.body, at: new Date(l.at).toISOString(), gone: l.gone, ...(l.extra ? { extra: l.extra as Extra } : {}), ...(l.plan ? { plan: readKept(l.plan) } : {}), ...(l.pack?.length ? { pack: l.pack } : {}), ...(gif ? { gif } : {}), ...(!l.gone && mark ? { mark, ...(big && { big: true as const }) } : {}), ...(!l.gone && theirs ? { theirs, ...(boom && { boom: Number(boom) }) } : {}),
     ...(!l.gone && l.re ? { re: { id: Number(l.re), mine: l.re_from === me, body: l.re_body, ...(l.re_what && !l.re_body && { what: l.re_what }) } } : {}), ...(l.edited && !l.gone ? { edited: true as const } : {}) };
 };
-/** SQL for whether one's worth telling somebody about. A new background isn't. */
-const COUNTS = (l: string) => `coalesce(${l}.extra ->> 'k', '') <> 'back'`;
+/** SQL for whether one's something somebody said. A line about a new background, or a plan being moved, isn't. */
+const COUNTS = (l: string) => `coalesce(${l}.extra ->> 'k', '') not in ('back', 'moved')`;
 /** Everybody they could talk to: friends, and anybody they've talked to before. */
 export async function box(sql: Sql, me: Account): Promise<Box> {
   const gate = await gateOf(sql, me);
@@ -122,16 +124,17 @@ export async function thread(sql: Sql, me: Account, username: string, { after = 
       : `select ${LETTER} from ${FROM} where ${PAIR} and l.id > $3::bigint and ($4::bigint = 0 or l.id < $4::bigint) order by l.id desc limit ${PAGE + 1}`, [me.id, a.id, cleared, after >= 0 ? after : before]);
   const more = after < 0 && rows.length > PAGE;
   const all = (more ? rows.slice(0, PAGE) : rows).reverse();
-  const [[theirs], [day]] = await Promise.all([
+  const [[theirs], [day], next] = await Promise.all([
     sql.query<{ seen: string; writing: boolean }>("select seen::text, coalesce(writing_at > now() - interval '7 seconds', false) as writing from squad_letter_seat where account_id = $1 and other_id = $2", [a.id, me.id]),
     sql.query<{ gifts: number; water: boolean; visit: boolean }>(
       `select count(*) filter (where l.extra ->> 'k' = 'gift')::int as gifts, coalesce(bool_or(l.extra ->> 'k' = 'water' and l.to_id = $2), false) as water,
          exists (select 1 from squad_visit v where v.guest_id = $1 and v.day = $3) as visit from squad_letter l where l.from_id = $1 and l.at > now() - interval '24 hours' and l.extra is not null`, [me.id, a.id, dayOf(Date.now())]),
+    a.way === "ready" ? nextPlan(sql, me, { other: a.id, cleared }) : null,
   ]);
   if (!before) await sql.query("update squad_letter_seat set seen = greatest(seen, coalesce((select max(id) from squad_letter where from_id = $2 and to_id = $1), 0)) where account_id = $1 and other_id = $2", [me.id, a.id]);
   const open = a.way === "ready";
   return { who: { ...mate(a), on: a.on && (open || a.way === "wait"), owner: a.owner }, way: a.way, muted: seat.muted, back: a.way === "barred" ? null : readBackdrop(seat.shared), own: readBackdrop(seat.back), letters: all.map((l) => letter(l, me.id)), rev: Number(top?.rev ?? 0), more,
-    read: open && readSettings(a.settings).receipts && me.settings.receipts ? Number(theirs?.seen ?? 0) : 0, writing: open && Boolean(theirs?.writing), did: [...(day.water ? ["water" as const] : []), ...(day.visit ? ["visit" as const] : [])], gifts: Math.max(0, GIFTS_A_DAY - Number(day.gifts)) };
+    read: open && readSettings(a.settings).receipts && me.settings.receipts ? Number(theirs?.seen ?? 0) : 0, writing: open && Boolean(theirs?.writing), did: [...(day.water ? ["water" as const] : []), ...(day.visit ? ["visit" as const] : [])], gifts: Math.max(0, GIFTS_A_DAY - Number(day.gifts)), next };
 }
 
 // ---- saying things ----
@@ -157,7 +160,7 @@ async function put(sql: Sql, me: Account, to: Account, body: string, extra: Extr
   const [row] = await sql.query<{ id: string }>("insert into squad_letter (from_id, to_id, body, extra, nonce, media, gif, reply_to) values ($1, $2, $3, $4::jsonb, $5, $6::uuid[], $7::jsonb, $8) on conflict (from_id, nonce) where nonce is not null do nothing returning id::text", [me.id, to.id, body, extra && JSON.stringify(extra), nonce, media, gif ? JSON.stringify(gif) : null, re]);
   if (!row) return Number((await sql.query<{ id: string }>("select id::text from squad_letter where from_id = $1 and nonce = $2", [me.id, nonce]))[0].id);
   await sql.query("update squad_letter_seat set writing_at = null where account_id = $1 and other_id = $2", [me.id, to.id]);
-  await ring(sql, me, to, row.id, !extra || extra.k === "back" ? "say" : extra.k, send);
+  await ring(sql, me, to, row.id, !extra || extra.k === "back" || extra.k === "moved" ? "say" : extra.k, send);
   return Number(row.id);
 }
 export async function say(sql: Sql, me: Account, username: string, raw: unknown, nonce: string | null, send: typeof fetch = fetch, more: { media?: unknown; gif?: unknown; to?: unknown } = {}): Promise<Sent> {
@@ -172,6 +175,37 @@ export async function say(sql: Sql, me: Account, username: string, raw: unknown,
   // Only something between the two of them, that's still there.
   const re = typeof more.to === "number" && Number.isSafeInteger(more.to) ? (await sql.query<{ id: string }>(`select l.id::text from squad_letter l where ${PAIR} and l.id = $3 and l.gone_at is null and ${COUNTS("l")}`, [me.id, o.to.id, more.to]))[0]?.id ?? null : null;
   return { ok: true, id: await put(sql, me, o.to, body, null, nonce, send, media, gif, re) };
+}
+/** Something for the two of them to do, and when. */
+export async function planWith(sql: Sql, me: Account, username: string, raw: Record<string, unknown>, send: typeof fetch = fetch): Promise<Sent> {
+  const o = await open(sql, me, username);
+  if (typeof o === "string") return { ok: false, error: o };
+  const p = readPlan(raw);
+  if (!p) return { ok: false, error: "plan" };
+  const r = await makePlan(sql, me, { to: o.to.id }, p);
+  if (r.ok) await ring(sql, me, o.to, String(r.id), "plan", send);
+  return r;
+}
+/** Whether they're coming. Only the two of them can say, and only while they can still talk. */
+export async function answerWith(sql: Sql, me: Account, id: number, pick: unknown): Promise<boolean> {
+  if (!isAnswer(pick) || !me.settings.pms || !(await sql.query(`select 1 from squad_letter l where l.id = $1 and $2::uuid in (l.from_id, l.to_id) and l.gone_at is null and ${STILL}`, [id, me.id])).length) return false;
+  return (await answerPlan(sql, me, "letter_id", id, pick)) && (await stir(sql, id));
+}
+const stir = async (sql: Sql, id: number) => (await sql.query("update squad_letter set rev = nextval('squad_letter_rev') where id = $1 returning id", [id])).length > 0;
+/** Whoever made it giving it another name or time, or calling it off when there's no `raw`. It leaves a line, and the other one's phone hears about it. */
+export async function changePlanWith(sql: Sql, me: Account, id: number, raw: Record<string, unknown> | null, send: typeof fetch = fetch): Promise<"ok" | "plan" | "nobody"> {
+  const [l] = me.settings.pms ? await sql.query<{ to: string }>(`select l.to_id::text as "to" from squad_letter l where l.id = $1 and l.from_id = $2 and l.gone_at is null and ${STILL}`, [id, me.id]) : [];
+  const p = raw && readPlan(raw);
+  if (!l || (raw && !p)) return l ? "plan" : "nobody";
+  const r = p ? await movePlan(sql, "letter_id", id, p) : await callOff(sql, "letter_id", id);
+  if (!r) return "nobody";
+  if (p) await sql.query("update squad_letter set was = case when body <> $2 then coalesce(was, body) else was end, body = $2 where id = $1", [id, p.what]);
+  await stir(sql, id);
+  if (r === true || r.moved) {
+    await sql.query("insert into squad_letter (from_id, to_id, extra) values ($1, $2, $3::jsonb)", [me.id, l.to, JSON.stringify({ k: "moved", id, ...(p ? { at: new Date(p.at).toISOString() } : { off: true }) })]);
+    if (await allow(sql, `plan-ring:${me.id}`, 10, 60)) await ringChange(sql, me, "letter_id", id, p ? "moved" : "off", send);
+  }
+  return "ok";
 }
 /** One of the game buttons. The thing itself happens first; the message only says it did. */
 export async function playWith(sql: Sql, me: Account, username: string, b: { k?: unknown; what?: unknown; id?: unknown; game?: unknown }, send: typeof fetch = fetch): Promise<Sent> {
@@ -223,7 +257,7 @@ const STILL = `exists (select 1 from squad_friend f where f.since is not null an
 /** Puts right what they said, for an hour. What it said first is kept for thirty days, only ever for a report. */
 export async function amendLetter(sql: Sql, me: Account, id: number, raw: unknown): Promise<boolean> {
   const body = readLetter(raw);
-  return Boolean(body) && me.settings.pms && (await sql.query(`update squad_letter l set was = coalesce(l.was, l.body), body = $3, edited = true, rev = nextval('squad_letter_rev') where l.id = $1 and l.from_id = $2 and l.gone_at is null and l.extra is null and l.at > now() - interval '${FIX_MINUTES} minutes' and ${STILL} returning l.id`, [id, me.id, body])).length > 0;
+  return Boolean(body) && me.settings.pms && (await sql.query(`update squad_letter l set was = coalesce(l.was, l.body), body = $3, edited = true, rev = nextval('squad_letter_rev') where l.id = $1 and l.from_id = $2 and l.gone_at is null and l.extra is null and not exists (select 1 from squad_plan p where p.letter_id = l.id) and l.at > now() - interval '${FIX_MINUTES} minutes' and ${STILL} returning l.id`, [id, me.id, body])).length > 0;
 }
 /**
  * What's behind the chat. "me" is theirs alone, and can be anything they've got. "both" is what the two of them see, so it takes being able

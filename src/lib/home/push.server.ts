@@ -76,13 +76,13 @@ export async function holler(sql: Sql, live: string, send: typeof fetch = fetch)
   return shout(sql, keys, subs, text, send);
 }
 /** The same words to a list of phones. Any that have been turned off are forgotten. */
-async function shout(sql: Sql, keys: Keys, subs: Sub[], text: string, send: typeof fetch): Promise<number> {
+async function shout(sql: Sql, keys: Keys, subs: Sub[], text: string, send: typeof fetch, ttl = 3600): Promise<number> {
   let sent = 0;
   for (let i = 0; i < subs.length; i += 40)
     await Promise.all(
       subs.slice(i, i + 40).map(async (s) => {
         try {
-          const r = await send(s.endpoint, { method: "POST", headers: { Authorization: pass(s.endpoint, keys), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "3600", Urgency: "high" }, body: new Uint8Array(seal(text, s)), signal: AbortSignal.timeout(8000) });
+          const r = await send(s.endpoint, { method: "POST", headers: { Authorization: pass(s.endpoint, keys), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: String(ttl), Urgency: "high" }, body: new Uint8Array(seal(text, s)), signal: AbortSignal.timeout(8000) });
           if (r.ok) sent += 1;
           else if (r.status === 404 || r.status === 410) await sql.query("delete from squad_push where endpoint = $1", [s.endpoint]); // They turned it off.
         } catch {
@@ -101,10 +101,10 @@ export async function everyPhone(sql: Sql, but: string, say: (lang: string) => {
   for (const lang of new Set(all.map((s) => s.lang ?? "en"))) sent += await shout(sql, keys, all.filter((s) => (s.lang ?? "en") === lang), JSON.stringify(say(lang)), send);
   return sent;
 }
-/** One person, on whatever they've switched alerts on for. */
-export async function tell(sql: Sql, accountId: string, what: { title: string; body: string; url: string }, send: typeof fetch = fetch): Promise<number> {
+/** One person, on whatever they've switched alerts on for. `ttl` is how many seconds it's worth delivering for, and a `tag` keeps it from taking another alert's place. */
+export async function tell(sql: Sql, accountId: string, what: { title: string; body: string; url: string; tag?: string }, send: typeof fetch = fetch, ttl?: number): Promise<number> {
   const subs = await sql.query<Sub>("select endpoint, p256dh, auth from squad_push where account_id = $1", [accountId]);
-  return subs.length ? shout(sql, await pushKeys(sql), subs, JSON.stringify(what), send) : 0;
+  return subs.length ? shout(sql, await pushKeys(sql), subs, JSON.stringify(what), send, ttl) : 0;
 }
 
 /** Brent's own LIVE switch, for when nothing is watching TikTok for him. Turns itself off after five hours. */

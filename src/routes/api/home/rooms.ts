@@ -7,11 +7,11 @@ import { lookUp } from "@/lib/home/links.server";
 import { mayBig } from "@/lib/home/fire.server";
 import { markAt } from "@/lib/home/marks";
 import { NEWS } from "@/lib/home/rooms";
-import { addTo, amendIn, backRoom, dropIn, endPollIn, leaveRoom, makeRoom, markIn, muteRoom, nameRoom, newsCard, openNews, openRoom, pollIn, reportIn, ringNews, ringRoom, roomFans, rooms, roomSearch, roomShared, roomThread, sayIn, takeOut, voteIn } from "@/lib/home/rooms.server";
+import { addTo, amendIn, answerIn, backRoom, changePlanIn, dropIn, endPollIn, leaveRoom, makeRoom, markIn, muteRoom, nameRoom, newsCard, openNews, openRoom, planIn, pollIn, reportIn, ringNews, ringRoom, roomFans, rooms, roomSearch, roomShared, roomThread, sayIn, takeOut, voteIn } from "@/lib/home/rooms.server";
 import { readDoor } from "@/lib/home/shape";
 import { inBackground } from "@/lib/live/ear.server";
 
-const STATUS: Record<string, number> = { "slow down": 429, nobody: 404, text: 422, poll: 422, check: 422, few: 422, age: 403, off: 403, quiet: 403 };
+const STATUS: Record<string, number> = { "slow down": 429, nobody: 404, text: 422, poll: 422, plan: 422, check: 422, few: 422, age: 403, off: 403, quiet: 403 };
 const int = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : 0);
 const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v) ? v : null);
 /** A group, or the updates chat, which goes by its name. */
@@ -48,6 +48,9 @@ export const Route = createFileRoute("/api/home/rooms")({
           return json({ ok: true, id: r.id });
         }
         if (body.do === "poll") { const r = await pollIn(sql, me, room, body); if (r.ok && room !== NEWS) void inBackground(ringRoom(sql, me, room, r.id)); return r.ok ? json(r) : no(r.error); }
+        if (body.do === "plan") { const r = await planIn(sql, me, room, body); if (r.ok) void inBackground(ringRoom(sql, me, room, r.id, fetch, "plan")); return r.ok ? json(r) : no(r.error); }
+        if (body.do === "answer") return (await allow(sql, `answer:${me.id}`, 40, 1)) ? ok(await answerIn(sql, me, room, at, body.pick), "closed") : no("slow down");
+        if (body.do === "replan" || body.do === "unplan") { const r = await changePlanIn(sql, me, room, at, body.do === "replan" ? body : null); return r === "ok" ? json({ ok: true }) : no(r); }
         if (body.do === "vote") return ok(await voteIn(sql, me, room, Number(body.id) || 0, body.pick), "closed");
         if (body.do === "endpoll") return ok(await endPollIn(sql, me, Number(body.id) || 0));
         if (body.do === "add") { const r = await addTo(sql, me, room, body.who); return r.ok ? json(r) : no(r.error, { no: r.no }); }

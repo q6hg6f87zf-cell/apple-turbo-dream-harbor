@@ -32,8 +32,9 @@ const EVENTS: Partial<Record<NonNullable<Said["event"]>["kind"], string[]>> = {
   welcome: ["Welcome in!", "Good to have you", "Pull up a chair", "Tell us about you"], birthday: ["Happy birthday!", "Have the best day", "Cake for everybody"], legendary: ["No way!", "Congrats!", "I'm so jealous"],
 };
 /** Three that suit it. Which three moves about from one message to the next, so it isn't always the same words. */
-export function fitting(s: Pick<Said, "id" | "body" | "event" | "media" | "sticker" | "gif" | "poll">, n = 3): string[] {
+export function fitting(s: Pick<Said, "id" | "body" | "event" | "media" | "sticker" | "gif" | "poll" | "plan">, n = 3): string[] {
   const from = s.event ? EVENTS[s.event.kind] ?? ["Congrats!", "So happy for you", "Look at you go"]
+    : s.plan ? ["Can't wait", "What should I bring?", "I might be late"]
     : s.poll ? ["Voted", "Tough one", "Easy choice"]
     : (s.body && KINDS.find(([r]) => r.test(s.body))?.[1]) || (s.media ? SHARED[s.media.kind] : s.sticker || s.gif ? ["Ha!", "Perfect", "I needed that"] : PLAIN);
   const at = from.length > n ? s.id % from.length : 0;

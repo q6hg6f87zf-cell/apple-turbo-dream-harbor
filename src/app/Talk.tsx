@@ -2,6 +2,7 @@ import { memo, type ReactNode, type RefObject } from "react";
 import { doorAt, atsIn } from "../lib/home/doors";
 import { lone, type Said, type Someone } from "../lib/home/fire";
 import type { Mark } from "../lib/home/marks";
+import type { Plan } from "../lib/home/plans";
 import { headline } from "../lib/home/rooms";
 import { mediaUrl } from "./api";
 import { Face, Icon, plate } from "./bits";
@@ -12,7 +13,9 @@ import { dye, RoleTag } from "./Looks";
 import { calm, Chips } from "./Marks";
 import { Places } from "./Places";
 import { Things } from "./Pack";
+import { dated, PlanCard } from "./Plan";
 import { CheerCard, GifPic, PollCard } from "./share";
+import { useChat } from "./chats";
 import { buzz } from "./sound";
 
 /** One message at the campfire, and what fingers do to it. */
@@ -53,7 +56,7 @@ export const brief = (s: string) => (s ? (s.length > 96 ? `${[...s].slice(0, 90)
 export const clock = (iso: string) => new Date(iso).toLocaleTimeString(document.documentElement.lang || [], { hour: "numeric", minute: "2-digit" });
 
 /** Somebody coming, going, or changing something in a group. */
-export function DidLine({ s }: { s: Pick<Said, "did" | "mine" | "from"> }) {
+export function DidLine({ s, jump }: { s: Pick<Said, "did" | "mine" | "from">; /** To the plan it's about, if that's what it is. */ jump?(id: number): void }) {
   const d = s.did!;
   const by = s.mine ? <span>You</span> : <span translate="no">{s.from?.name}</span>;
   const who = <span translate="no">{(d.who ?? []).join(", ")}</span>;
@@ -62,7 +65,15 @@ export function DidLine({ s }: { s: Pick<Said, "did" | "mine" | "from"> }) {
   if (d.k === "left") return <>{by} <span>left</span></>;
   if (d.k === "out") return <>{by} <span>took out</span> {who}</>;
   if (d.k === "back") return <>{by} <span>changed the background</span></>;
+  const see = jump && d.say ? <button type="button" onClick={() => jump(d.say!)}>See it</button> : null;
+  if (d.k === "moved") return <>{by} <span>moved the plan to</span> <span translate="no">{d.at && dated(d.at)}</span>{see}</>;
+  if (d.k === "off") return <>{by} <span>called off the plan</span>{see}</>;
   return d.what ? <>{by} <span>named the group</span> <span translate="no">{d.what}</span></> : <>{by} <span>took the name off the group</span></>;
+}
+/** A plan, in a group. */
+function GroupPlan({ s, p, me, folk, still, again }: { s: Said; p: Plan; me: string; folk: Record<string, Someone>; still: boolean; again(): void }) {
+  const { act, people } = useChat();
+  return <PlanCard id={s.id} p={p} what={s.body} me={me} mine={s.mine} by={s.from?.name ?? ""} people={folk} all={people} still={still} act={act} again={again} />;
 }
 /** Everything a message can ask the page to do. It never changes, so a message is only drawn again when it does. */
 export type Hub = { go(p: string): void; jump(id: number): void; mark(s: Said, k: Mark): void; who(id: number, k?: Mark): void; lift(id: number, /** The finger that did it is still down. */ down?: boolean): void; reply(s: Said): void; talk(id: number): void; again(): void; wave(s: Said): void; hide(id: number): void };
@@ -81,11 +92,11 @@ export const Line = memo(function Line({ s, hub, run, last, glow, me, owner, art
       </article>
     </div>
   );
-  if (s.did) return <p id={`s${s.id}`} className="ltdid"><DidLine s={s} /></p>;
-  const bare2 = !s.gone && !post && (s.sticker || (s.gif && !s.body) || (!s.media && !s.poll && !s.thinking && !s.re && lone(s.body)));
+  if (s.did) return <p id={`s${s.id}`} className="ltdid"><DidLine s={s} jump={hub.jump} /></p>;
+  const bare2 = !s.gone && !post && (s.sticker || (s.gif && !s.body) || (!s.media && !s.poll && !s.plan && !s.thinking && !s.re && lone(s.body)));
   return (
     <div id={`s${s.id}`} className={`wrap${glow ? " glow" : ""}`}>
-      <article data-say={s.gone || s.thinking ? undefined : s.id} style={!post && (s.mine || s.from) ? dye(s.from?.bubble) : undefined} className={post ? "msg ltpost" : `msg${s.from?.bubble ? " dyed" : ""}${bare2 ? " stick" : ""}${s.mine ? " own" : ""}${run ? " run" : ""}${s.from ? "" : " tyrone"}${!s.mine && !s.gone && (atsIn(s.body).includes(me)) ? " tome" : ""}`}>
+      <article data-say={s.gone || s.thinking ? undefined : s.id} style={!post && (s.mine || s.from) ? dye(s.from?.bubble) : undefined} className={post ? "msg ltpost" : `msg${s.from?.bubble ? " dyed" : ""}${bare2 ? " stick" : ""}${s.plan && !s.gone ? " mp-say" : ""}${s.mine ? " own" : ""}${run ? " run" : ""}${s.from ? "" : " tyrone"}${!s.mine && !s.gone && (atsIn(s.body).includes(me)) ? " tome" : ""}`}>
         {!s.mine && !post && <button className="who" tabIndex={run ? -1 : 0} onClick={() => hub.go(`@${s.from?.u ?? "tyrone"}`)} aria-label={s.from?.name ?? "Tyrone"}>{!run && <Face u={s.from?.u ?? "tyrone"} face={s.from?.face} mini={s.from?.mini} />}</button>}
         <div className="bub">
           {post ? <header><button type="button" onClick={() => hub.go(`@${s.from!.u}`)}><Face u={s.from!.u} face={s.from!.face} mini={s.from!.mini} /><b translate="no" className={plate(s.from!.ink, s.from!.mini)}>{s.from!.name}</b></button><em className="role founder">Founder</em><time translate="no">{clock(s.at)}</time></header> : !run && !s.mine && <header><b translate="no" className={s.from ? plate(s.from.ink, s.from.mini) : "k-mint"}>{s.from?.name ?? "Tyrone"}</b>{s.from?.owner ? <em className="role founder">Founder</em> : s.from?.role && <RoleTag n={s.from.role.n} c={s.from.role.c} />}{!s.from && <em>Steward</em>}<time translate="no">{clock(s.at)}</time></header>}
@@ -95,12 +106,13 @@ export const Line = memo(function Line({ s, hub, run, last, glow, me, owner, art
           {!s.gone && s.sticker && <img className="stk" src={mediaUrl(s.sticker.media)} alt={s.sticker.name} loading="lazy" />}
           {!s.gone && s.gif && <GifPic g={s.gif} still={still} />}
           {!s.gone && s.poll && <PollCard p={s.poll} mine={s.mine || owner} again={hub.again} />}
-          {!s.gone && !s.thinking && s.body && (!s.link || besideCard(s.body)) && (post ? <Post body={s.link ? besideCard(s.body) : s.body}>{(rest) => <Text body={rest} go={hub.go} art={art} names={names} me={me} />}</Post> : <Text body={s.link ? besideCard(s.body) : s.body} go={hub.go} art={art} names={names} me={me} />)}
-          {!s.gone && !s.thinking && s.body && <DoorCards body={s.body} art={art} go={hub.go} live={live} />}
-          {!s.gone && s.link && <LinkBox key={s.link.url} l={s.link} />}
+          {!s.gone && s.plan && <GroupPlan s={s} p={s.plan} me={me} folk={folk} still={still} again={hub.again} />}
+          {!s.gone && !s.thinking && s.body && !s.plan && (!s.link || besideCard(s.body)) && (post ? <Post body={s.link ? besideCard(s.body) : s.body}>{(rest) => <Text body={rest} go={hub.go} art={art} names={names} me={me} />}</Post> : <Text body={s.link ? besideCard(s.body) : s.body} go={hub.go} art={art} names={names} me={me} />)}
+          {!s.gone && !s.thinking && s.body && !s.plan && <DoorCards body={s.body} art={art} go={hub.go} live={live} />}
+          {!s.gone && s.link && !s.plan && <LinkBox key={s.link.url} l={s.link} />}
           {!s.gone && s.places && <Places from={s.places} />}
           {tongue && !s.gone && <div className="intongue" role="status">{tongue.text ? <p translate="no">{tongue.text}</p> : <p>{tongue.note}</p>}<small>{tongue.text ? "Translated by Tyrone" : ""}</small><button onClick={() => hub.hide(s.id)}>Hide</button></div>}
-          {s.edited && !s.gone && <small className="fixed">Edited</small>}
+          {s.edited && !s.gone && !s.plan && <small className="fixed">Edited</small>}
           {chips}
           {side}
         </div>

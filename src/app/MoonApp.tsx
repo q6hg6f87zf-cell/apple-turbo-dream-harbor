@@ -58,6 +58,7 @@ import { Widgets } from "./Widgets";
 import { Page, Win, type Come, type Go } from "./Win";
 import { Georgie } from "./Georgie";
 import { FreshHabit } from "./Habits";
+import { PlanBell } from "./Plan";
 import { WorldMap } from "./World";
 
 /** The same nobody every time, so nothing's drawn again for it. */
@@ -492,6 +493,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       {gift ? <Present key={gift.id} gift={gift} open={() => { setUnwrapped((u) => [...u, gift.id]); void openGift(gift.id, false).then(load); }} thank={() => { void openGift(gift.id, true); say("Told him, partner. He'll like that.", "nod"); }} close={() => { if (!unwrapped.includes(gift.id)) setLater(true); setGift(null); }} hatch={() => { setClubTab("more"); go("club"); }} />
         : waits && (place !== "home" || later) && !pouring && place !== "arcade" && <PresentWaiting open={() => setGift(waits)} />}
       {fanUp && purse?.facts.fan && !gift && <FanUp levels={fanUp} per={purse.facts.fan.per} collect={async () => { const g = await act({ do: "fan" }); await load(); return Boolean(g?.fans); }} close={() => { setFanLater(true); setFanUp(null); }} />}
+      <PlanBell bells={town?.plans} go={go} />
       {toast && <div className="toast" key={toast.id} role="status"><img src="/icons/tyrone.webp" alt="" /><b>{toast.line}</b></div>}
       {looks && <Looks at={looks} close={() => setLooks("")} settings={home.settings} look={look} owner={home.owner} name={name} stats={stats} spot={home.spot} still={still} art={face} refresh={refresh} toStore={(use) => openStore("backdrop", use)} go={go} camp={camp} campChanged={() => setCamped((n) => n + 1)} />}
       {shelf && openPurse && <StoreSheet {...till(openPurse)} at={shelf.slot} use={shelf.use} close={() => setShelf(null)} onHelp={() => { setShelf(null); setAsk("store.try"); }} />}

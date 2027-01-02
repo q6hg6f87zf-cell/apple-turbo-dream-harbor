@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Bag } from "../lib/home/bag";
-import { MOST_SAID, readFire } from "../lib/home/fire";
+import { MOST_SAID, readFire, type Someone } from "../lib/home/fire";
 import { flower, GROWS, mayGive } from "../lib/home/garden";
 import type { Stats } from "../lib/home/goods";
 import { readSix, START_SIX, type Mark, type Tally } from "../lib/home/marks";
-import { FIX_MINUTES, GIFTS_A_DAY, type Extra, type Gift, type Letter, type Sort, type Thread } from "../lib/home/notes";
+import { FIX_MINUTES, GIFTS_A_DAY, isLine, type Extra, type Gift, type Letter, type Sort, type Thread } from "../lib/home/notes";
 import { fitting } from "../lib/home/replies";
 import type { Gif } from "../lib/home/gifs";
 import type { Mini } from "../lib/home/shape";
@@ -24,6 +24,7 @@ import { boom, burst, calm, Drawer, hurrah, knowsBig, MarkPic, MarkSheet, PLENTY
 import { DropHere, Going, letPicked, PackTray, pasted, sendPack, Things, useDrop, usePack, type Picked } from "./Pack";
 import { PaperSheet, wallOf, type Trying } from "./Paper";
 import type { Pin } from "./Pins";
+import { dated, PlanCard, PlanSheet, PlanStrip, type PlanAct } from "./Plan";
 import { ReportSheet } from "./Report";
 import { FILES, GifPic, GifSheet, keep } from "./share";
 import type { Spot } from "./skymap";
@@ -37,6 +38,7 @@ const NOPE: Record<string, string> = { "slow down": "Easy, partner. Give it a fe
 const nope = (e?: string) => NOPE[e ?? ""] ?? "That didn't go through. Try again in a moment.";
 /** What a game card says in one line, for the list. */
 export function inBrief(x: Extra, mine: boolean): string {
+  if (x.k === "moved") return x.off ? (mine ? "You called off a plan" : "Called off a plan") : mine ? "You moved a plan" : "Moved a plan";
   if (x.k === "back") return x.off ? (mine ? "You took the background down" : "Took the background down") : mine ? "You changed the background" : "Changed the background";
   if (x.k === "water") return mine ? "You watered their garden" : "Watered your garden";
   if (x.k === "visit") return mine ? "Your Georgie went over" : "Their Georgie came over";
@@ -89,7 +91,7 @@ type Kept = { t: Thread; all: Letter[]; more: boolean };
 /** What it answers, in a line. */
 const RE: Record<Sort, string> = { photo: "A picture", photos: "Some pictures", file: "A file", gif: "A GIF", play: "Something from the game" };
 /** What a message is, when it's got no words on it. */
-const sortOf = (l: Letter) => (l.gif ? "A GIF" : !l.pack?.length ? "" : l.pack.every((m) => m.kind === "file") ? (l.pack.length > 1 ? "Some files" : "A file") : l.pack.length > 1 ? "Some pictures" : "A picture");
+const sortOf = (l: Letter) => (l.plan ? "A plan" : l.gif ? "A GIF" : !l.pack?.length ? "" : l.pack.every((m) => m.kind === "file") ? (l.pack.length > 1 ? "Some files" : "A file") : l.pack.length > 1 ? "Some pictures" : "A picture");
 const dayOf = (iso: string) => { const n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5); if (n < 2) { const w = new Intl.RelativeTimeFormat(document.documentElement.lang || "en", { numeric: "auto" }).format(-n, "day"); return w.charAt(0).toUpperCase() + w.slice(1); } return new Date(iso).toLocaleDateString(document.documentElement.lang || [], { weekday: "long", month: "long", day: "numeric" }); };
 /** What a message says, or what it was, in as little room as it takes to know which one it is. */
 const Quoted = ({ body, what }: { body: string; what: string }) => (body ? <span translate="no">{brief(body)}</span> : <span>{what || "Taken back"}</span>);
@@ -103,7 +105,7 @@ export function Talk({ u, top, mini, me, bubble, bag, stats, spot, lang, six, li
   const [text, setText] = useState(() => drafts.get(u) ?? "");
   const [line, setLine] = useState("");
   const [lost, setLost] = useState(false);
-  const [tray, setTray] = useState<"" | "play" | "gift" | "dare" | "gifs">("");
+  const [tray, setTray] = useState<"" | "play" | "gift" | "dare" | "gifs" | "plan">("");
   const pk = usePack((l) => setLine(l));
   const { add } = pk;
   const pics = useRef<HTMLInputElement>(null);
@@ -153,7 +155,7 @@ export function Talk({ u, top, mini, me, bubble, bag, stats, spot, lang, six, li
         lull = first || r.letters.length || r.writing || writing ? 0 : lull + 1;
         // What's there now takes over from what was on the page last time, which may have been taken back since.
         if (first) seen.current.clear();
-        const fresh = !first && r.letters.some((l) => !l.mine && l.extra?.k !== "back" && !seen.current.has(l.id));
+        const fresh = !first && r.letters.some((l) => !l.mine && !isLine(l.extra) && !seen.current.has(l.id));
         rev.current = Math.max(rev.current, r.rev);
         setT(r); if (first) setMore(r.more);
         if (first && !r.letters.length) setAll([]);
@@ -237,7 +239,7 @@ export function Talk({ u, top, mini, me, bubble, bag, stats, spot, lang, six, li
   };
   const fav = readSix(six).length ? six : START_SIX;
   const ready = t?.way === "ready";
-  const answer = (l: Letter) => { if (!ready || l.gone || l.extra?.k === "back") return; setTo(l); setChange(null); area.current?.focus(); };
+  const answer = (l: Letter) => { if (!ready || l.gone || isLine(l.extra)) return; setTo(l); setChange(null); area.current?.focus(); };
   /** To one of them, bringing in as much of what came before as it takes. */
   const jump = async (id: number) => {
     for (let n = 0; n < 12 && !seen.current.has(id); n += 1) {
@@ -266,13 +268,16 @@ export function Talk({ u, top, mini, me, bubble, bag, stats, spot, lang, six, li
     ...(ready ? [{ key: "reply", name: "Reply", icon: "M10 7L4 12l6 5M4.500 12H14c3.500 0 6 2 6 6", run: () => answer(l) }] : []),
     ...(l.body ? [{ key: "copy", name: "Copy", icon: "M9 9h11v11H9zM5 15H4V4h11v1", run: () => { void navigator.clipboard?.writeText(l.body); setLine("Copied."); } }] : []),
     ...(l.pack?.length === 1 ? [{ key: "save", name: l.pack[0].kind === "file" ? "Save the file" : "Save the picture", icon: "M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14", run: () => void keep(l.pack![0]).then((ok) => { if (!ok) setLine("That didn't download. Try again."); }) }] : []),
-    ...(ready && l.mine && l.body && !l.extra && Date.now() - Date.parse(l.at) < FIX_MINUTES * 60_000 ? [{ key: "fix", name: "Fix it", icon: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", run: () => { setTo(null); setChange(l); setText(l.body); area.current?.focus(); } }] : []),
+    ...(ready && l.mine && l.body && !l.extra && !l.plan && Date.now() - Date.parse(l.at) < FIX_MINUTES * 60_000 ? [{ key: "fix", name: "Fix it", icon: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", run: () => { setTo(null); setChange(l); setText(l.body); area.current?.focus(); } }] : []),
     ...(l.mine ? [{ key: "back", name: "Take it back", icon: "M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13", run: () => setAway(l), bad: true }] : [{ key: "flag", name: "Report", icon: "M6 21V4h12l-2.500 4L18 12H6", run: () => setTell([l.id]), bad: true }]),
   ];
+  const doPlan = useCallback((b: PlanAct) => onLetters({ ...b, who: u }), [u]);
+  const pair = useMemo<Someone[]>(() => (t ? [{ u: me, name: tr("You"), mini }, t.who] : []), [t?.who, me, mini]); // eslint-disable-line react-hooks/exhaustive-deps
+  const both = useMemo(() => Object.fromEntries(pair.map((p) => [p.u, p])), [pair]);
   const wall = wallOf(trying, t?.own, t?.back);
   const days = useMemo(() => { const out: { d: string; list: Letter[] }[] = []; for (const l of all) { const d = dayOf(l.at); if (out.at(-1)?.d === d) out.at(-1)!.list.push(l); else out.push({ d, list: [l] }); } return out; }, [all]);
   const lastRead = t?.read ? all.filter((l) => l.mine && l.id <= t.read && !l.gone).at(-1)?.id : 0;
-  const asSaid = (l: Letter): Lifted => ({ id: l.id, mine: l.mine, body: l.body, marks: { ...(l.theirs && { [l.theirs]: [1, false] }), ...(l.mark && { [l.mark]: [l.mark === l.theirs ? 2 : 1, true] }) } as Tally, ...(l.pack && { media: l.pack[0] }), ...(l.gif && { gif: l.gif }) });
+  const asSaid = (l: Letter): Lifted => ({ id: l.id, mine: l.mine, body: l.body, marks: { ...(l.theirs && { [l.theirs]: [1, false] }), ...(l.mark && { [l.mark]: [l.mark === l.theirs ? 2 : 1, true] }) } as Tally, ...(l.pack && { media: l.pack[0] }), ...(l.gif && { gif: l.gif }), ...(l.plan && { plan: l.plan }) });
   const answers = to && !text && !pk.pack.length && !to.mine ? [...(to.extra ? [] : fitting(asSaid(to))), ...lines] : [];
   const bare = <header className="ltbar"><BackKey top={top} /></header>;
   if (t === undefined) return <div className="lt">{bare}<p className="soft ltwait" role="status">Opening the envelope.</p></div>;
@@ -287,19 +292,21 @@ export function Talk({ u, top, mini, me, bubble, bag, stats, spot, lang, six, li
         <button className="ltwho" onClick={() => setMenu(true)}><span className={`ltface${t.who.on ? " on" : ""}`}><Face u={u} face={t.who.face} mini={t.who.mini} /></span><span><b translate="no">{name}</b><small>{t.who.on ? "Here now" : t.muted ? "Muted" : "Just the two of you"}</small></span></button>
         <button className="round" aria-label="More" onClick={() => setMenu(true)}><Icon d="M5 12h.01M12 12h.01M19 12h.01" /></button>
       </header>
+      {t.next && <PlanStrip key={t.next.id} next={t.next} open={() => void jump(t.next!.id)} />}
       <div className="ltsaid" ref={list} role="log" aria-live="polite" aria-label={`Messages with ${name}`} tabIndex={0}
         onScroll={(e: { currentTarget: HTMLElement }) => { const el = e.currentTarget; stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; if (stuck.current) setBelow(false); }}>
         {more ? <button className="b sec ltmore" onClick={() => void older()}>Earlier</button> : <div className="ltstart"><span aria-hidden="true"><MiniPic mini={t.who.mini} kind="stand" px={220} /><MiniPic mini={mini} kind="stand" px={220} /></span><p>{`This is just you and ${name}.`}</p><small>Never send money, passwords or where you live. Hold a message to react, reply or report it.</small></div>}
         {days.map(({ d, list: l }) => <section key={d}><h3 className="day" translate="no">{d}</h3>{l.map((x, i) => {
           if (x.extra?.k === "back") return <p key={x.id} id={`l${x.id}`} className="ltdid ltpaper">{x.extra.off ? <>{x.mine ? <span>You</span> : <span translate="no">{name}</span>} <span>took the background down</span></> : <>{x.mine ? <span>You</span> : <span translate="no">{name}</span>} <span>changed the background</span></>}{ready && <button type="button" onClick={() => setPaper(true)}>Change it</button>}</p>;
-          const beside = (a: Letter | undefined, b: Letter | undefined) => Boolean(a && b && a.mine === b.mine && !a.extra && !b.extra && !b.re && Date.parse(b.at) - Date.parse(a.at) < 300_000);
+          if (x.extra?.k === "moved") { const { id, at, off: gone } = x.extra; return <p key={x.id} id={`l${x.id}`} className="ltdid">{x.mine ? <span>You</span> : <span translate="no">{name}</span>} {gone ? <span>called off the plan</span> : <><span>moved the plan to</span> <span translate="no">{at && dated(at)}</span></>}<button type="button" onClick={() => void jump(id)}>See it</button></p>; }
+          const beside = (a: Letter | undefined, b: Letter | undefined) => Boolean(a && b && a.mine === b.mine && !a.extra && !b.extra && !a.plan && !b.plan && !b.re && Date.parse(b.at) - Date.parse(a.at) < 300_000);
           const run = beside(l[i - 1], x), end = !beside(x, l[i + 1]);
           return (
-            <div key={x.id} id={`l${x.id}`} className={`ltrow${x.mine ? " own2" : ""}${run ? " run" : ""}${glow === x.id ? " glow" : ""}${x.extra && !x.gone ? " card" : ""}${(x.pack || x.gif) && !x.gone ? (x.body || x.re ? " pics" : " pics bare") : ""}`}>
+            <div key={x.id} id={`l${x.id}`} className={`ltrow${x.mine ? " own2" : ""}${run ? " run" : ""}${glow === x.id ? " glow" : ""}${(x.extra || x.plan) && !x.gone ? " card" : ""}${x.plan && !x.gone ? " mp-say" : ""}${(x.pack || x.gif) && !x.gone ? (x.body || x.re ? " pics" : " pics bare") : ""}`}>
               <div className="ltbub" data-say={x.gone ? undefined : x.id}>
                 {x.re && !x.gone && <button type="button" className="re" onClick={() => void jump(x.re!.id)}><b translate={x.re.mine ? undefined : "no"}>{x.re.mine ? "You" : name}</b> <Quoted body={x.re.body} what={x.re.what ? RE[x.re.what] : ""} /></button>}
-                {x.gone ? <p className="soft">Taken back</p> : x.extra ? <PlayCard x={x.extra} mine={x.mine} name={name} mini={x.mine ? mini : t.who.mini} still={still} go={go} /> : <>{x.pack && <Things list={x.pack} name={x.mine ? tr("You") : name} seed={x.id} />}{x.gif && <GifPic g={x.gif} still={still} />}{x.body && <Text body={x.body} go={go} art={art} names={new Map([[u, name]])} me={me} />}</>}
-                {x.edited && !x.gone && <small className="fixed">Edited</small>}
+                {x.gone ? <p className="soft">Taken back</p> : x.extra ? <PlayCard x={x.extra} mine={x.mine} name={name} mini={x.mine ? mini : t.who.mini} still={still} go={go} /> : x.plan ? <PlanCard id={x.id} p={x.plan} what={x.body} me={me} mine={x.mine} by={name} people={both} all={() => pair} still={still} act={doPlan} again={() => quick.current()} /> : <>{x.pack && <Things list={x.pack} name={x.mine ? tr("You") : name} seed={x.id} />}{x.gif && <GifPic g={x.gif} still={still} />}{x.body && <Text body={x.body} go={go} art={art} names={new Map([[u, name]])} me={me} />}</>}
+                {x.edited && !x.gone && !x.plan && <small className="fixed">Edited</small>}
                 {!x.gone && <button type="button" className="lttap" aria-label="React, reply, copy or report" onClick={(e: { detail: number }) => { if (!e.detail) hub.current.lift(x.id); }} />}
                 {!x.gone && ready && <span className="cfside"><button type="button" aria-label="React" onClick={() => hub.current.lift(x.id)}><Icon d="M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM8.500 14c.8 1.300 2 2 3.500 2s2.700-.7 3.500-2M9 9.500h.01M15 9.500h.01" /></button><button type="button" aria-label="Reply" onClick={() => answer(x)}><Icon d="M10 7L4 12l6 5M4.500 12H14c3.500 0 6 2 6 6" /></button></span>}
                 {(x.mark || x.theirs) && <span className={`ltmark${x.big || x.boom ? " grand" : ""}`} data-k={x.theirs ?? x.mark}>{x.theirs && <MarkPic k={x.theirs} />}{x.mark && x.mark !== x.theirs && <MarkPic k={x.mark} />}{x.mark && x.mark === x.theirs && <em>2</em>}</span>}
@@ -326,7 +333,7 @@ export function Talk({ u, top, mini, me, bubble, bag, stats, spot, lang, six, li
           <PackTray p={pk} more={() => (pk.pack.at(-1)?.kind === "file" ? papers : pics).current?.click()} />
           <input ref={pics} type="file" accept="image/*" multiple hidden onChange={(e: { target: HTMLInputElement }) => { bring([...(e.target.files ?? [])]); e.target.value = ""; }} />
           <input ref={papers} type="file" accept={FILES.join(",")} multiple hidden onChange={(e: { target: HTMLInputElement }) => { bring([...(e.target.files ?? [])]); e.target.value = ""; }} />
-          {tray === "play" && <div className="bring ltadd"><button type="button" onClick={() => pics.current?.click()}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01" /><span>Photos</span></button><button type="button" onClick={() => papers.current?.click()}><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 16.500h6" /><span>Files</span></button><button type="button" onClick={() => { setTray(""); setPaper(true); }}><Icon d="M12 3.500a8.500 8.500 0 1 0 0 17c1.500 0 2-1 1.500-2-.7-1.500.3-2.800 2-2.800h2.300c1.600 0 2.700-1.300 2.700-3.200 0-5-3.800-9-8.500-9zM8 10.500h.01M11.500 7.500h.01M15.500 9h.01" /><span>Background</span></button></div>}
+          {tray === "play" && <div className="bring ltadd"><button type="button" onClick={() => pics.current?.click()}><Icon d="M4 6h16v13H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01" /><span>Photos</span></button><button type="button" onClick={() => papers.current?.click()}><Icon d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 16.500h6" /><span>Files</span></button><button type="button" onClick={() => { setTray(""); setPaper(true); }}><Icon d="M12 3.500a8.500 8.500 0 1 0 0 17c1.500 0 2-1 1.500-2-.7-1.500.3-2.800 2-2.800h2.300c1.600 0 2.700-1.300 2.700-3.200 0-5-3.800-9-8.500-9zM8 10.500h.01M11.500 7.500h.01M15.500 9h.01" /><span>Background</span></button><button type="button" onClick={() => setTray("plan")}><Icon d="M4 6h16v14H4zM4 10h16M8 3.500v4M16 3.500v4M8.500 15l2.500 2.500 4.500-4.500" /><span>Plan</span></button></div>}
           {tray === "play" && <div className="ltplay">
             <button type="button" disabled={busy || t.did.includes("water")} onClick={() => void play({ k: "water" })}><img src="/icons/garden.webp" alt="" /><span>{t.did.includes("water") ? "Watered today" : "Water garden"}</span></button>
             <button type="button" disabled={busy || t.did.includes("visit")} onClick={() => void play({ k: "visit" })}><MiniPic mini={mini} kind="full" px={176} /><span>{t.did.includes("visit") ? "Out for today" : "Send Georgie"}</span></button>
@@ -341,6 +348,7 @@ export function Talk({ u, top, mini, me, bubble, bag, stats, spot, lang, six, li
             <button className="go2" aria-label="Send" disabled={pk.busy || (!text.trim() && !pk.pack.length)} onPointerDown={(e: { preventDefault(): void }) => e.preventDefault()}><Icon d="M12 19V6M6 11.5L12 5.5l6 6" /></button>
           </div></>}
       </form>
+      {tray === "plan" && <PlanSheet act={doPlan} done={() => { setTray(""); stuck.current = true; quick.current(); moved(); }} close={() => setTray((w) => (w === "plan" ? "" : w))} />}
       {tray === "gifs" && <GifSheet close={() => setTray("")} send={(g) => put("", [], g)} />}
       {tray === "gift" && <GiftSheet bag={bag} left={t.gifts} name={name} busy={busy} line={line} give={(what, id) => void play({ k: "gift", what, id })} close={() => setTray("")} />}
       {tray === "dare" && <DareSheet bag={bag} name={name} busy={busy} line={line} dare={(game) => void play({ k: "dare", game })} close={() => setTray("")} play={() => go("arcade")} />}
@@ -368,7 +376,7 @@ function Sure({ ask, sure, run }: { ask: string; sure: string; run(): unknown })
 
 const things: Record<Gift, (id: string) => { pic: "bloom" | "fruit" | "plant"; name: string }> = { seed: (id) => ({ pic: "plant", name: tr("{0} seed").replace("{0}", () => tr(flower(id)?.name ?? "")) }), fruit: (id) => ({ pic: "fruit", name: tr(flower(id)?.fruit?.name ?? "") }), flower: (id) => ({ pic: "bloom", name: tr(flower(id)?.name ?? "") }) };
 /** What one of the game buttons did, as something to look at. */
-function PlayCard({ x, mine, name, mini, still, go }: { x: Exclude<Extra, { k: "back" }>; mine: boolean; name: string; mini: Mini; still: boolean; go(p: string): void }) {
+function PlayCard({ x, mine, name, mini, still, go }: { x: Exclude<Extra, { k: "back" | "moved" }>; mine: boolean; name: string; mini: Mini; still: boolean; go(p: string): void }) {
   if (x.k === "water") return <div className="ltcard water"><span className="ltart" aria-hidden="true">{!still && Array.from({ length: 9 }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}<img src="/icons/garden.webp" alt="" /></span><div><b>{mine ? `You watered ${name}'s garden` : `${name} watered your garden`}</b><small>Everything's good for another day.</small>{!mine && <button className="b sec" onClick={() => go("garden")}>Open my garden</button>}</div></div>;
   if (x.k === "visit") return <div className="ltcard visit"><span className="ltart" aria-hidden="true"><MiniPic mini={mini} kind="stand" px={240} /></span><div><b>{mine ? `Your Georgie's gone over to ${name}'s` : `${name}'s Georgie has come to see yours`}</b><small>He's there till midnight.</small><button className="b sec" onClick={() => go(mine ? "folks" : "play")}>{mine ? "See your friends" : "Open my playground"}</button></div></div>;
   if (x.k === "gift") {

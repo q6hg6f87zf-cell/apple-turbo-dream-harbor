@@ -14,6 +14,7 @@ import type { Company, Romp, Romped } from "../lib/home/romp";
 import { onWall, wallOf } from "./pretend-wall";
 import type { Board as Corkboard } from "../lib/home/board";
 import type { Wall } from "../lib/home/board.server";
+import type { Ahead, Answer } from "../lib/home/plans";
 import type { Gif, Pickable } from "../lib/home/gifs";
 import type { Ticket } from "../lib/home/tickets";
 import { countryName } from "../lib/home/places";
@@ -197,7 +198,7 @@ export async function moreGifs(q: string, page = 1): Promise<{ on: boolean; gifs
   return r.ok ? { on: Boolean(r.on), gifs: r.gifs as Gif[] } : { on: false, gifs: [] };
 }
 export type FireAct = { do: "say"; text: string; to: number | null; /** One, or up to ten. */ media?: string | string[]; sticker?: string; gif?: Gif; /** Made up when Send was pressed, so trying again never says it twice. */ nonce?: string; /** Whether an update rings everybody's phone. Brent's to say. */ ring?: boolean } | { do: "wake" | "drop" | "flag"; id: number } | { do: "mark"; id: number; mark: Mark; on: boolean; big?: boolean } | { do: "edit"; id: number; text: string } | { do: "pin"; id: number; on: boolean }
-  | { do: "tongue"; id: number } | { do: "poll"; question: string; options: string[]; minutes: number; many: boolean; secret: boolean } | { do: "vote"; id: string; pick: number } | { do: "endpoll" | "unsticker"; id: string } | { do: "sticker"; id: string; name: string } | { do: "back"; back: Backdrop | null | "calendar" };
+  | { do: "tongue"; id: number } | { do: "poll"; question: string; options: string[]; minutes: number; many: boolean; secret: boolean } | { do: "vote"; id: string; pick: number } | { do: "endpoll" | "unsticker"; id: string } | { do: "plan"; what: string; at: string; ahead: Ahead } | { do: "answer"; id: number; pick: Answer } | { do: "replan"; id: number; what: string; at: string; ahead: Ahead } | { do: "unplan"; id: number } | { do: "sticker"; id: string; name: string } | { do: "back"; back: Backdrop | null | "calendar" };
 export const fire = (body: FireAct): Promise<Reply> => (practice ? pretend.onFire(body) : call("fire", body));
 
 // ---- group chats ----

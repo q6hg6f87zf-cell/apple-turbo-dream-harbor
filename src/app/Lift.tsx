@@ -7,7 +7,7 @@ import { calm, charge, Drawer, MarkKey, newToBig } from "./Marks";
 import { buzz } from "./sound";
 
 /** As much of a message as it takes to lift one, wherever it was said. */
-export type Lifted = Pick<Said, "id" | "mine" | "marks" | "body" | "event" | "media" | "sticker" | "gif" | "poll">;
+export type Lifted = Pick<Said, "id" | "mine" | "marks" | "body" | "event" | "media" | "sticker" | "gif" | "poll" | "plan">;
 const BUBBLE = ".bub,.cheer,.ltbub";
 export type Deed = { key: string; name: string; icon: string; run(): void; bad?: boolean };
 /** What a finger held on a message brings up: the message itself lifted off the page, six reactions over it, and what can be done with it under. */

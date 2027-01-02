@@ -11,6 +11,8 @@ import { markAt, mayUse, MOST_EACH, MOST_KINDS, type Mark } from "./marks";
 import { letGo, PACK_JSON, theirsOf } from "./media.server";
 import { KEPT_DAYS, ringWords } from "./notes";
 import { fileReport, gateOf, tidyLetters, type Picked } from "./notes.server";
+import { isAnswer, readPlan } from "./plans";
+import { answerPlan, callOff, makePlan, movePlan, nextPlan, PLAN_JSON, ringChange } from "./plans.server";
 import { readPurse } from "./purse.server";
 import { everyPhone, tell } from "./push.server";
 import { readWorn, WORN } from "./roles.server";
@@ -58,7 +60,7 @@ const groupIn = async (sql: Sql, me: Account, room: string) => (room === NEWS ? 
 /** Whether they can write in it: everybody in a group can, and in the updates chat it's Brent, or everybody once he's opened it up. */
 const maySay = (me: Account, s: Seat) => !s.news || me.owner || s.open;
 /** The words and everything else, the same shape as the campfire's. $1 is who's asking, $2 the group, $3 where they came in. */
-const DID = "case when s.did is not null then jsonb_strip_nulls(jsonb_build_object('k', s.did -> 'k', 'what', s.did -> 'what', 'who', (select jsonb_agg(w.profile ->> 'callName' order by w.id) from squad_account w where w.id::text in (select jsonb_array_elements_text(s.did -> 'ids'))))) end";
+const DID = "case when s.did is not null then jsonb_strip_nulls(jsonb_build_object('k', s.did -> 'k', 'what', s.did -> 'what', 'at', s.did -> 'at', 'say', s.did -> 'say', 'who', (select jsonb_agg(w.profile ->> 'callName' order by w.id) from squad_account w where w.id::text in (select jsonb_array_elements_text(s.did -> 'ids'))))) end";
 const POLL = `(select jsonb_build_object('id', s.id::text, 'question', s.poll -> 'question', 'many', s.poll -> 'many', 'secret', s.poll -> 'secret', 'endsAt', s.poll -> 'ends', 'over', (s.poll ->> 'ends')::timestamptz <= now(),
         'voters', (select count(distinct v.account_id) from squad_room_vote v where v.say_id = s.id),
         'options', (select jsonb_agg(jsonb_build_object('text', o.text, 'votes', (select count(*) from squad_room_vote v where v.say_id = s.id and v.pick = o.i - 1), 'mine', exists (select 1 from squad_room_vote v where v.say_id = s.id and v.pick = o.i - 1 and v.account_id = $1)) order by o.i) from jsonb_array_elements_text(s.poll -> 'options') with ordinality as o (text, i))) where s.poll is not null)`;
@@ -68,7 +70,7 @@ const SELECT = `select s.id::text, s.rev::text, s.at::text, s.body, s.gone, fals
     (select jsonb_agg(f.u) from (select fa.username as u from squad_room_mark k join squad_account fa on fa.id = k.account_id and not fa.banned where k.say_id = s.id and k.account_id <> $1 group by 1 order by max(k.at) desc limit 3) f) as fans,
     (select count(*)::int from squad_room_say c join squad_account ca on ca.id = c.account_id where c.reply_to = s.id and not c.gone and not ca.banned) as kids,
     s.edited, false as pinned, null::jsonb as event, s.gif, ${LINK_JSON} as card, null::jsonb as media, case when s.media <> '{}' then ${PACK_JSON("s.media")} end as more,
-    (select jsonb_build_object('id', k.id, 'media', k.media_id, 'name', k.name) from squad_sticker k where k.id = s.sticker_id and not k.gone) as sticker, ${POLL} as poll, ${DID} as did
+    (select jsonb_build_object('id', k.id, 'media', k.media_id, 'name', k.name) from squad_sticker k where k.id = s.sticker_id and not k.gone) as sticker, ${POLL} as poll, ${PLAN_JSON("p.say_id = s.id")} as plan, ${DID} as did
   from squad_room_say s join squad_account a on a.id = s.account_id left join squad_room_say r on r.id = s.reply_to and r.id > $3::bigint left join squad_account ra on ra.id = r.account_id
   where s.room_id = $2 and s.id > $3::bigint and not a.banned`;
 const mates = async (sql: Sql, me: Account, room: string): Promise<RoomMate[]> =>
@@ -140,7 +142,7 @@ export async function openRoom(sql: Sql, me: Account, room: string, { after = nu
   const typing = now && !s.news ? new Set((await sql.query<{ u: string }>(`select a.username as u from squad_room_seat t join squad_account a on a.id = t.account_id where t.room_id = $1 and t.account_id <> $2 and t.out_at is null and t.writing_at > now() - interval '${WRITING_S} seconds' and ${GROWN("a")} limit 4`, [s.room, me.id])).map((r) => r.u)) : new Set<string>();
   const all = rows.map(said).sort((a, b) => a.id - b.id);
   const others = people.filter((p) => !p.you);
-  const room2: RoomInfo = { id: s.news ? NEWS : s.room, name: s.news ? "" : s.name, back: s.back, mine: s.mine, ...(s.news && { kind: "news" as const, open: s.open }), may: maySay(me, s), muted: s.muted, keeper: s.keeper, people };
+  const room2: RoomInfo = { id: s.news ? NEWS : s.room, name: s.news ? "" : s.name, back: s.back, mine: s.mine, next: s.news ? null : await nextPlan(sql, me, { room: s.room, since: s.since }), ...(s.news && { kind: "news" as const, open: s.open }), may: maySay(me, s), muted: s.muted, keeper: s.keeper, people };
   return { back: s.mine ?? s.back, auto: false, pinned: null, said: all, rev: Math.max(after ?? 0, ...rows.map((r) => Number(r.rev))), here: { n: people.length, faces: others.slice(0, 8) }, folk: await folkOn(sql, all), writing: others.filter((p) => typing.has(p.u)), ...(missed && { missed }), room: room2 };
 }
 export async function roomFans(sql: Sql, me: Account, room: string, id: number): Promise<Nod[]> {
@@ -197,7 +199,7 @@ export async function sayIn(sql: Sql, me: Account, room: string, raw: unknown, t
  * Rings everybody else's phone about one message, except anybody who's looking at it, has it muted, has messages off, or has blocked
  * whoever said it. Once, and then not again for a while unless they've caught up. Being called by name, or answered, comes round sooner.
  */
-export async function ringRoom(sql: Sql, me: Account, room: string, id: number, send: typeof fetch = fetch): Promise<number> {
+export async function ringRoom(sql: Sql, me: Account, room: string, id: number, send: typeof fetch = fetch, how: "room" | "plan" = "room"): Promise<number> {
   const got = await sql.query<{ id: string; settings: unknown; call: boolean }>(
     `with m as (select s.id, s.body, r.account_id as re from squad_room_say s left join squad_room_say r on r.id = s.reply_to where s.id = $3::bigint and s.room_id = $1),
        w as (select t.account_id, a.settings, coalesce(m.re = t.account_id, false) or m.body ~* ('(^|[^a-z0-9@._-])@' || a.username || '($|[^a-z0-9_])') as call from squad_room_seat t join squad_account a on a.id = t.account_id cross join m
@@ -205,7 +207,7 @@ export async function ringRoom(sql: Sql, me: Account, room: string, id: number, 
      update squad_room_seat t set rung_at = now() from w where t.room_id = $1 and t.account_id = w.account_id and (t.open_at is null or t.open_at < now() - interval '12 seconds')
        and (t.rung_at is null or t.rung_at < now() - case when w.call then interval '1 minute' else interval '20 minutes' end or t.seen >= coalesce((select max(l.id) from squad_room_say l where l.room_id = $1 and l.account_id <> t.account_id and l.did is null and l.id < $3::bigint), 0))
      returning t.account_id::text as id, w.settings, w.call`, [room, me.id, id]);
-  await Promise.all(got.map((g) => tell(sql, g.id, { title: "Moon Squad", body: ringWords(me.profile.callName, readSettings(g.settings).lang, g.call ? "called" : "room"), url: "/#letters" }, send).catch(() => 0)));
+  await Promise.all(got.map((g) => tell(sql, g.id, { title: "Moon Squad", body: ringWords(me.profile.callName, readSettings(g.settings).lang, g.call ? "called" : how), url: "/#letters" }, send).catch(() => 0)));
   return got.length;
 }
 /** Every phone that's asked for alerts, about something new in the updates chat. Only Brent, only when he asks for it, and three times a day at most. */
@@ -215,7 +217,7 @@ export async function ringNews(sql: Sql, me: Account, send: typeof fetch = fetch
   return everyPhone(sql, me.id, (lang) => ({ title: "Moon Squad", body: ringWords(me.profile.callName, lang, "news"), url: "/#updates" }), send, quiet);
 }
 /** A line in the group about something that's just happened to it. */
-const note = (sql: Sql, me: Account, room: string, did: { k: Did["k"]; ids?: string[]; what?: string }) => sql.query("insert into squad_room_say (room_id, account_id, did) values ($1, $2, $3::jsonb)", [room, me.id, JSON.stringify(did)]);
+const note = (sql: Sql, me: Account, room: string, did: { k: Did["k"]; ids?: string[]; what?: string; at?: string; say?: number }) => sql.query("insert into squad_room_say (room_id, account_id, did) values ($1, $2, $3::jsonb)", [room, me.id, JSON.stringify(did)]);
 export async function pollIn(sql: Sql, me: Account, room: string, raw: Record<string, unknown>): Promise<Sent> {
   const s = await mayTalk(sql, me, room);
   if (typeof s === "string") return { ok: false, error: s };
@@ -225,9 +227,37 @@ export async function pollIn(sql: Sql, me: Account, room: string, raw: Record<st
   const poll = { question: p.question, options: p.options, many: p.many, secret: p.secret, ends: new Date(Date.now() + p.minutes * 60_000).toISOString() };
   return { ok: true, id: Number((await sql.query<{ id: string }>("insert into squad_room_say (room_id, account_id, poll) values ($1, $2, $3::jsonb) returning id::text", [s.room, me.id, JSON.stringify(poll)]))[0].id) };
 }
+/** Something to do and when, for everybody in a group. There are none in the updates chat: the calendar's for that. */
+export async function planIn(sql: Sql, me: Account, room: string, raw: Record<string, unknown>): Promise<Sent> {
+  const s = await mayChange(sql, me, room);
+  if (typeof s === "string") return { ok: false, error: s };
+  const p = readPlan(raw);
+  return p ? makePlan(sql, me, { room: s.room }, p) : { ok: false, error: "plan" };
+}
+export async function answerIn(sql: Sql, me: Account, room: string, id: number, pick: unknown): Promise<boolean> {
+  if (!isAnswer(pick) || !me.settings.pms || !(await theirs(sql, me, room, id)) || !(await answerPlan(sql, me, "say_id", id, pick))) return false;
+  await stir(sql, id);
+  return true;
+}
+/** Whoever made it giving it another name or time, or calling it off when there's no `raw`. It leaves a line, and everybody who was coming hears about it. */
+export async function changePlanIn(sql: Sql, me: Account, room: string, id: number, raw: Record<string, unknown> | null, send: typeof fetch = fetch): Promise<"ok" | "plan" | "nobody"> {
+  const s = await mayChange(sql, me, room);
+  if (typeof s === "string" || !(await theirs(sql, me, room, id, "and s.account_id = $4", [me.id]))) return "nobody";
+  const p = raw && readPlan(raw);
+  if (raw && !p) return "plan";
+  const r = p ? await movePlan(sql, "say_id", id, p) : await callOff(sql, "say_id", id);
+  if (!r) return "nobody";
+  if (p) await sql.query("update squad_room_say set was = case when body <> $2 then coalesce(was, body) else was end, body = $2 where id = $1", [id, p.what]);
+  await stir(sql, id);
+  if (r === true || r.moved) {
+    await note(sql, me, s.room, p ? { k: "moved", at: new Date(p.at).toISOString(), say: id } : { k: "off", say: id });
+    if (await allow(sql, `plan-ring:${me.id}`, 10, 60)) await ringChange(sql, me, "say_id", id, p ? "moved" : "off", send);
+  }
+  return "ok";
+}
 const stir = (sql: Sql, id: number) => sql.query("update squad_room_say set rev = nextval('squad_room_rev') where id = $1", [id]);
 /** One they can see that's still up. */
-const theirs = async (sql: Sql, me: Account, room: string, id: number, more = "") => { const s = await seatIn(sql, me, room); return s ? (await sql.query<{ poll: { options: string[]; many: boolean } | null }>(`select s.poll from squad_room_say s where s.id = $1 and s.room_id = $2 and s.id > $3::bigint and not s.gone and s.did is null ${more}`, [id, s.room, s.since]))[0] ?? null : null; };
+const theirs = async (sql: Sql, me: Account, room: string, id: number, more = "", with2: unknown[] = []) => { const s = await seatIn(sql, me, room); return s ? (await sql.query<{ poll: { options: string[]; many: boolean } | null }>(`select s.poll from squad_room_say s where s.id = $1 and s.room_id = $2 and s.id > $3::bigint and not s.gone and s.did is null ${more}`, [id, s.room, s.since, ...with2]))[0] ?? null : null; };
 export async function voteIn(sql: Sql, me: Account, room: string, id: number, pick: unknown): Promise<boolean> {
   const m = await theirs(sql, me, room, id, "and s.poll is not null and (s.poll ->> 'ends')::timestamptz > now()");
   if (!m?.poll || typeof pick !== "number" || !Number.isInteger(pick) || pick < 0 || pick >= m.poll.options.length) return false;
@@ -255,7 +285,7 @@ export const dropIn = async (sql: Sql, me: Account, id: number) => (await sql.qu
 export async function amendIn(sql: Sql, me: Account, room: string, id: number, raw: unknown): Promise<boolean> {
   const body = readFire(raw, room === NEWS && me.owner ? MOST_NEWS : undefined);
   // An update can be put right for a day. Anything else, for an hour.
-  return Boolean(body) && Boolean(await theirs(sql, me, room, id)) && (await sql.query("update squad_room_say set was = coalesce(was, body), body = $3, link = $4, edited = true, rev = nextval('squad_room_rev') where id = $1 and account_id = $2 and not gone and did is null and at > now() - $5::interval returning id", [id, me.id, body, cardIn(body)?.key ?? null, room === NEWS && me.owner ? "1 day" : "1 hour"])).length > 0;
+  return Boolean(body) && Boolean(await theirs(sql, me, room, id)) && (await sql.query("update squad_room_say set was = coalesce(was, body), body = $3, link = $4, edited = true, rev = nextval('squad_room_rev') where id = $1 and account_id = $2 and not gone and did is null and not exists (select 1 from squad_plan p where p.say_id = squad_room_say.id) and at > now() - $5::interval returning id", [id, me.id, body, cardIn(body)?.key ?? null, room === NEWS && me.owner ? "1 day" : "1 hour"])).length > 0;
 }
 
 // ---- who's in it ----

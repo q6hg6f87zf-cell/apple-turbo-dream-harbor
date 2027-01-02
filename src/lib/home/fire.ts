@@ -2,6 +2,7 @@ import type { Backdrop, Badge } from "./backdrop";
 import type { Gif } from "./gifs";
 import type { LinkCard } from "./links";
 import type { Mark, Tally } from "./marks";
+import type { Plan } from "./plans";
 import type { Ink, Mini } from "./shape";
 
 /** The campfire's shapes and rules, shared by the page and the server. */
@@ -29,6 +30,8 @@ export type Said = {
   sticker?: { id: string; media: string; name: string };
   gif?: Gif;
   poll?: Poll;
+  /** It's a plan, and the words are what it's called. */
+  plan?: Plan;
   /** What a link in it goes to. */
   link?: LinkCard;
   /** Where Tyrone looked, when he went and checked. */
@@ -42,7 +45,7 @@ export type Media = { id: string; kind: "photo" | "voice" | "file" | "video"; w:
 /** As many pictures or files as one message holds, wherever it's sent. */
 export const MOST_PACK = 10;
 /** What happened in a group. `who` is whoever it happened to, and `what` is its new name. */
-export type Did = { k: "made" | "in" | "left" | "out" | "name" | "back"; who?: string[]; what?: string };
+export type Did = { k: "made" | "in" | "left" | "out" | "name" | "back" | "moved" | "off"; who?: string[]; what?: string; /** When a plan's been moved to, and the message it's on. */ at?: string; say?: number };
 /** Ids of things they've sent up, as the page gives them. */
 export const readPack = (v: unknown): string[] => [...new Set((Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x)))].slice(0, MOST_PACK);
 export type Poll = { id: string; question: string; options: { text: string; votes: number; mine: boolean }[]; voters: number; many: boolean; secret: boolean; endsAt: string; over: boolean };

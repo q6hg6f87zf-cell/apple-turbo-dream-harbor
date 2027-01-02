@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Guest, Moment, Receipt, RoomRow } from "../lib/home/receipts.server";
 import type { Home } from "../lib/home/shape";
 import type { Pulse } from "../lib/squad/contract";
-import { alerts, doc, getAbout, getReceipt, getRooms, isPractice, room as roomDo, type Watch } from "./api";
+import { doc, getAbout, getReceipt, getRooms, room as roomDo, type Watch } from "./api";
 import { ago, Face, Figures, Fold, Icon, Mug, num, Pick } from "./bits";
 import { TIKTOK } from "./content";
 import { buzz } from "./sound";
 import type { Engine } from "./engine";
 import { useSpot } from "./spot";
+import { useAlerts } from "./Alerts";
 import { Box, Lever } from "./fields";
 import { tr } from "./lang";
 import { liveLine } from "../lib/home/recap";
@@ -259,41 +260,8 @@ function Crowd({ points }: { points: [number, number][] }) {
 
 /** "Brent's LIVE", on this phone or computer. */
 function Alerts({ say }: { say: Say }) {
-  const [on, setOn] = useState<boolean | null>(null);
-  const [note, setNote] = useState("");
-  useEffect(() => {
-    void navigator.serviceWorker?.getRegistration("/holler.js").then(async (r) => setOn(Boolean(await r?.pushManager?.getSubscription()))).catch(() => setOn(false));
-  }, []);
-  const flip = async (want: boolean) => {
-    setNote("");
-    const apple = /iPhone|iPad/.test(navigator.userAgent);
-    if (!("serviceWorker" in navigator) || !("PushManager" in window))
-      return setNote(apple ? "On iPhone and iPad, add this site to your Home Screen first (Share, then Add to Home Screen). Open it from there and flip this again." : "This browser can't take alerts, partner. Try Chrome, Edge, Firefox or Safari.");
-    if (isPractice()) return setNote("Alerts need the real site. This is the practice copy.");
-    try {
-      const reg = await navigator.serviceWorker.register("/holler.js");
-      await navigator.serviceWorker.ready;
-      const had = await reg.pushManager.getSubscription();
-      if (!want) {
-        if (had) {
-          await alerts({ off: had.endpoint });
-          await had.unsubscribe();
-        }
-        return setOn(false);
-      }
-      if ((await Notification.requestPermission()) !== "granted") return setNote("Your browser has alerts blocked for this site. Allow them in its settings, then try again.");
-      const k = await alerts();
-      if (!k.ok) throw new Error(k.error);
-      const raw = atob(String(k.key).replace(/-/g, "+").replace(/_/g, "/"));
-      const sub = had ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, (c) => c.charCodeAt(0)) }));
-      const r = await alerts({ on: sub.toJSON() });
-      if (!r.ok) throw new Error(r.error);
-      setOn(true);
-      say("I'll holler, partner. Loud.", "cheer");
-    } catch {
-      setNote("That didn't take. Try again in a moment.");
-    }
-  };
+  const done = useCallback(() => say("I'll holler, partner. Loud.", "cheer"), [say]);
+  const { on, note, flip } = useAlerts(done);
   return <><Lever on={on === true} flip={(w) => void flip(w)}>Holler at me when Brent goes LIVE</Lever>{note && <p className="fine" role="status">{note}</p>}</>;
 }
 

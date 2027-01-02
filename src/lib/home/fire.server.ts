@@ -9,11 +9,12 @@ import { pullLooked } from "./look";
 import { MEDIA_JSON, PACK_JSON, theirsOf } from "./media.server";
 import { fireBack, readWorn, WORN } from "./roles.server";
 import { BIG, markAt, mayUse, MOST_EACH, MOST_KINDS, type Mark, type Tally } from "./marks";
+import { readKept } from "./plans";
 import { readPurse } from "./purse.server";
 import { readLook, readProfile, type Turn } from "./shape";
 
 /** The campfire: one room where every member talks, and Tyrone joins in when somebody says his name. */
-export type Row = { did?: Did | null; more: Media[] | null; card: unknown; roles: unknown; gif: unknown; id: string; rev: string; at: string; body: string; gone: boolean; thinking: boolean; mine: boolean; username: string | null; owner: boolean | null; profile: unknown; page: unknown; face: string | null; re: string | null; re_body: string | null; re_name: string | null; re_gone: boolean | null; marks: Tally | null; fans: string[] | null; kids: number; edited: boolean; pinned: boolean; event: Cheer | null; media: Media | null; sticker: Said["sticker"] | null; poll: Poll | null };
+export type Row = { did?: Did | null; more: Media[] | null; card: unknown; roles: unknown; gif: unknown; id: string; rev: string; at: string; body: string; gone: boolean; thinking: boolean; mine: boolean; username: string | null; owner: boolean | null; profile: unknown; page: unknown; face: string | null; re: string | null; re_body: string | null; re_name: string | null; re_gone: boolean | null; marks: Tally | null; fans: string[] | null; kids: number; edited: boolean; pinned: boolean; event: Cheer | null; media: Media | null; sticker: Said["sticker"] | null; poll: Poll | null; plan?: unknown };
 /** Everything on a message: what people put there, and Tyrone's own. */
 const ON = "select km.mark, km.account_id, km.at, km.big from squad_say_mark km join squad_account ka on ka.id = km.account_id and not ka.banned where km.say_id = s.id union all select s.nod, null::uuid, s.at, null::timestamptz where s.nod is not null";
 /** SQL for what's on a message, as a Tally. `rows` are its marks as `k`, and $1 is who's looking: a big one from somebody they've blocked isn't played to them. */
@@ -45,16 +46,16 @@ export const said = (r: Row): Said => {
     re: r.re ? { id: Number(r.re), name: r.re_name ?? "", body: r.re_gone ? "" : (r.re_body ?? "").replace(/\s*\n::looked[\s\S]*$/, "") } : null,
     ...(mine.from.length && { places: mine.from }),
     ...(r.edited && !r.gone && { edited: true }), ...(r.pinned && !r.gone && { pinned: true }), ...(r.event && { event: r.event }),
-    ...(pack[0] && { media: pack[0] }), ...(pack.length > 1 && { pack }), ...(r.did && { did: r.did }), ...(!r.gone && r.sticker && { sticker: r.sticker }), ...(!r.gone && r.poll && { poll: r.poll }), ...(!r.gone && r.card ? { link: readCard(r.card) } : {}), ...(!r.gone && readGif(r.gif) && { gif: readGif(r.gif)! }),
+    ...(pack[0] && { media: pack[0] }), ...(pack.length > 1 && { pack }), ...(r.did && { did: r.did }), ...(!r.gone && r.sticker && { sticker: r.sticker }), ...(!r.gone && r.poll && { poll: r.poll }), ...(!r.gone && r.plan ? { plan: readKept(r.plan) } : {}), ...(!r.gone && r.card ? { link: readCard(r.card) } : {}), ...(!r.gone && readGif(r.gif) && { gif: readGif(r.gif)! }),
     marks: r.gone ? {} : (r.marks ?? {}), ...(!r.gone && r.fans?.length && { fans: r.fans }), ...(r.kids && { kids: Number(r.kids) }),
   };
 };
 export type Who = { username: string; profile: unknown; page: unknown; face: string | null };
 export const WHO = "a.username, a.profile, a.page, (select f.stamp from squad_face f where f.account_id = a.id) as face";
 export const someone = (h: Who): Someone => { const look = readLook(h.page); return { u: h.username, name: readProfile(h.profile).callName, mini: look.mini, face: faceFor(look, h.face) }; };
-/** The faces that go beside the reactions, once each however many messages they're on. */
+/** The faces that go beside the reactions, and the ones who've answered a plan, once each however many messages they're on. */
 export async function folkOn(sql: Sql, all: Said[]): Promise<Record<string, Someone>> {
-  const us = [...new Set(all.flatMap((s) => s.fans ?? []))].filter((u) => u !== "tyrone");
+  const us = [...new Set(all.flatMap((s) => [...(s.fans ?? []), ...(s.plan?.who.map((w) => w[0]) ?? [])]))].filter((u) => u !== "tyrone");
   return us.length ? Object.fromEntries((await sql.query<Who>(`select ${WHO} from squad_account a where a.username = any($1::text[]) and not a.banned`, [us])).map((h) => [h.username, someone(h)])) : {};
 }
 /** How far back it's worth adding up what somebody missed. */

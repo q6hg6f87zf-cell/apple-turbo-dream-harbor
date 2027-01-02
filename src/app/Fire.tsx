@@ -23,6 +23,7 @@ import { dye } from "./Looks";
 import { boom, burst, hurrah, knowsBig, MarkSheet, PLENTY, used, useBooms, WhoSheet } from "./Marks";
 import { PaperSheet, wallOf, type Trying } from "./Paper";
 import type { Pin } from "./Pins";
+import { PlanSheet, PlanStrip } from "./Plan";
 import { GroupSheet, NewsSheet, RoomFace, roomTitle } from "./Rooms";
 import { ReportSheet } from "./Report";
 import type { Stats } from "../lib/home/goods";
@@ -74,7 +75,7 @@ export function Fire({ chat = CAMP, top, gone, moved, pin, stats, owner: boss, m
   const [calls, setCalls] = useState<number[]>([]);
   const [ours, setOurs] = useState<Ours[]>([]);
   const [text, setText] = useState(() => draft.get(chat.key));
-  const [tray, setTray] = useState<"" | "more" | "stickers" | "gifs" | "poll" | "voice">("");
+  const [tray, setTray] = useState<"" | "more" | "stickers" | "gifs" | "poll" | "plan" | "voice">("");
   const [find, setFind] = useState<string | null>(null);
   const [hits, setHits] = useState<Said[] | null>(null);
   const [camp, setCamp] = useState<Backdrop | null>(was?.camp ?? null);
@@ -426,7 +427,7 @@ export function Fire({ chat = CAMP, top, gone, moved, pin, stats, owner: boss, m
     ...(s.body && !s.event ? [{ key: "copy", name: "Copy", icon: "M9 9h11v11H9zM5 15H4V4h11v1", run: () => void navigator.clipboard?.writeText(s.body) }] : []),
     ...(s.body && !s.mine && !s.event && !room ? [{ key: "tongue", name: "Translate", icon: "M3 6h9M7.500 4v2c0 4-2 7-4.500 8.500M5 9.500c1 2.500 3 4.300 6 5M12.500 20l4-10 4 10M14 16.500h5", run: () => void translate(s) }] : []),
     ...(s.media && !s.pack && s.media.kind !== "voice" ? [{ key: "save", name: s.media.kind === "file" ? "Save the file" : s.media.kind === "video" ? "Save the video" : "Save the picture", icon: "M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14", run: () => void keep(s.media!).then((ok) => { if (!ok) setNote("That didn't download. Try again."); }) }] : []),
-    ...(s.mine && s.body && !s.event && Date.now() - Date.parse(s.at) < (news && boss ? 86_400_000 : 3_600_000) ? [{ key: "fix", name: "Fix it", icon: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", run: () => { setHeld(null); setChange(s); setTo(null); setText(s.body); box.current?.focus(); } }] : []),
+    ...(s.mine && s.body && !s.event && !s.plan && Date.now() - Date.parse(s.at) < (news && boss ? 86_400_000 : 3_600_000) ? [{ key: "fix", name: "Fix it", icon: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", run: () => { setHeld(null); setChange(s); setTo(null); setText(s.body); box.current?.focus(); } }] : []),
     ...(owner ? [{ key: "pin", name: s.pinned ? "Unpin" : "Pin it", icon: "M9 4h6l-1 6 3 3H7l3-3zM12 13v7", run: () => void act(s, { do: "pin", on: !s.pinned }, s.pinned ? "Unpinned, boss." : "Pinned it up, boss.") }] : []),
     ...(!s.mine && s.from && !(news && s.from.owner) && !shut.includes(s.from.u) ? [...(mates?.friends.some((f) => f.u === s.from!.u) ? [] : [{ key: "friend", name: "Add friend", icon: LAMP, run: () => { const f = s.from!; void askFriend(f.u, f.name).then((r) => (r.tie ? say(r.line) : setNote(r.line))); } }]), ...(s.from.owner ? [] : [{ key: "shut", name: "Block", icon: "M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM6 6l12 12", run: () => setBar(s.from!), bad: true }])] : []),
     ...(!s.mine && s.from && !(news && (s.from.owner || boss)) ? [{ key: "flag", name: "Report", icon: "M6 21V4h12l-2.500 4L18 12H6", run: () => (room ? setTell(s) : void act(s, { do: "flag" }, "Brent will have a look, partner.")), bad: true }] : []),
@@ -460,9 +461,13 @@ export function Fire({ chat = CAMP, top, gone, moved, pin, stats, owner: boss, m
   const worth = wall && (season(wall.k) || wall.k.startsWith("place:")) ? wall.k : "";
   useEffect(() => { if (!worth) return; try { const tag = `${worth} ${homeDay()}`; if (localStorage.getItem("camp-seen") === tag) return; localStorage.setItem("camp-seen", tag); setFirst(true); } catch { /* They'll see it behind the words. */ } }, [worth]);
   const title = news ? "Updates" : room ? roomTitle(info?.name ?? "", (info?.people ?? []).filter((p) => !p.you).map((p) => p.name)) : "Campfire";
+  /** The same chat, and who's in it, for anything further down that has to know. */
+  const inIt = useRef(info);
+  inIt.current = info;
+  const here2 = useMemo<Chat>(() => ({ ...chat, people: () => inIt.current?.people ?? [] }), [chat]);
   const answers = to && !text && !held && !pk.pack.length && !change && !to.mine ? [...fitting(to), ...lines] : [];
   return (
-    <ChatAt.Provider value={chat}>
+    <ChatAt.Provider value={here2}>
     {wall && <Hung key={wall.k} b={wall} spot={spot} lang={lang} still={still} />}
     <div className={`fire${wall ? " walled" : ""}${view ? " gazing" : first ? " firstlook" : ""}`} {...drop.on}>
       {drop.over && <DropHere />}
@@ -490,6 +495,7 @@ export function Fire({ chat = CAMP, top, gone, moved, pin, stats, owner: boss, m
         )}
       </div>
       {pinned && !talk && find === null && <button className="pinned2" onClick={() => void jump(pinned.id)}><Icon d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" /><span><b translate="no">{pinned.from?.name ?? "Tyrone"}</b> <span translate="no">{pinned.body || pinned.poll?.question || "\u2026"}</span></span></button>}
+      {room && info?.next && !talk && find === null && <PlanStrip key={info.next.id} next={info.next} open={() => void jump(info.next!.id)} />}
       {missed && !told && !talk && find === null && (missed.calls.length > 0 || missed.loved.length > 0 || far) && <WhileAway m={missed} far={far} close={() => setTold(true)} onCalls={() => { setTold(true); void jump(missed.calls[0]); setCalls((c) => c.slice(1)); }} onStart={() => { setTold(true); void jump(missed.since); }} onOne={(id) => { setTold(true); void jump(id); }} />}
       {hits && <ul className="hits">{hits.map((h) => <li key={h.id}><button onClick={() => void jump(h.id)}><Face u={h.from?.u ?? "tyrone"} face={h.from?.face} mini={h.from?.mini} /><span><b translate="no">{h.from?.name ?? "Tyrone"}</b> <small translate="no">{day(h.at)}, {clock(h.at)}</small><span translate="no">{h.body}</span></span></button></li>)}{!hits.length && <li className="soft">Nobody's said that yet.</li>}</ul>}
       <div className="cfroom">
@@ -563,6 +569,7 @@ export function Fire({ chat = CAMP, top, gone, moved, pin, stats, owner: boss, m
             <button type="button" onClick={() => setTray("stickers")}><Icon d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6zM20 13h-4a3 3 0 0 0-3 3v4M9 9.5h.01M14.5 9.5h.01" />Sticker</button>
             <button type="button" onClick={() => setTray("voice")}><Icon d="M12 4a2.6 2.6 0 0 1 2.6 2.6v5a2.6 2.6 0 0 1-5.2 0v-5A2.6 2.6 0 0 1 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V21" />Voice</button>
             <button type="button" onClick={() => setTray("poll")}><Icon d="M5 20V11M12 20V4M19 20v-6" />Poll</button>
+            {room && !news && <button type="button" onClick={() => setTray("plan")}><Icon d="M4 6h16v14H4zM4 10h16M8 3.500v4M16 3.500v4M8.500 15l2.500 2.500 4.500-4.500" />Plan</button>}
             <button type="button" onClick={() => { setTray(""); if (room) setPaper(true); else onWallpaper(); }}><Icon d="M12 3.500a8.500 8.500 0 1 0 0 17c1.500 0 2-1 1.500-2-.7-1.500.3-2.800 2-2.800h2.300c1.600 0 2.700-1.300 2.700-3.200 0-5-3.800-9-8.500-9zM8 10.500h.01M11.500 7.500h.01M15.500 9h.01" />{room ? "Background" : "Colours"}</button>
           </div>
         )}
@@ -589,6 +596,7 @@ export function Fire({ chat = CAMP, top, gone, moved, pin, stats, owner: boss, m
       {tray === "stickers" && <StickerSheet owner={owner} close={() => setTray("")} send={(s) => { hold({ kind: "sticker", id: s.id, url: mediaUrl(s.media), name: s.name }); setTray(""); setNote(""); }} />}
       {tray === "gifs" && <GifSheet close={() => setTray("")} send={(g) => { hold({ kind: "gif", gif: g, url: "own" in g ? `/gifs/${g.own}.webp` : g.src }); setTray(""); setNote(""); }} />}
       {tray === "poll" && <PollSheet close={() => setTray("")} done={() => { setTray(""); stuck.current = true; quick.current(); }} />}
+      {tray === "plan" && <PlanSheet act={fire} done={() => { setTray(""); stuck.current = true; quick.current(); moved(); }} close={() => setTray((t) => (t === "plan" ? "" : t))} />}
       {about2 && info && news && <NewsSheet info={info} boss={boss} pin={pin} paper={() => { setAbout2(false); setPaper(true); }} changed={() => { quick.current(); moved(); }} close={() => setAbout2(false)} />}
       {about2 && info && !news && <GroupSheet info={info} me={me} say={say} go={go} pin={pin} paper={() => { setAbout2(false); setPaper(true); }} changed={() => { quick.current(); moved(); }} left={gone} close={() => setAbout2(false)} />}
       {paper && info && <PaperSheet shared={info.back} own={info.mine} everybody={news && !boss ? "" : "Everybody"} plain="Plain night" stats={stats} onTry={setTrying} hang={async (b, all) => { const r = await onGroup({ do: "back", room, back: b, alone: !all }); if (!r.ok) return r.error; setInfo((i) => i && (all ? { ...i, back: b, mine: null } : { ...i, mine: b })); quick.current(); return ""; }} done={setNote} close={() => setPaper(false)} />}
@@ -604,4 +612,4 @@ export function Fire({ chat = CAMP, top, gone, moved, pin, stats, owner: boss, m
   );
 }
 /** What a message is, when it's got no words on it. */
-export const whatIs = (s: Pick<Said, "media" | "pack" | "sticker" | "gif" | "poll">) => (s.poll ? "A poll" : s.gif ? "A GIF" : s.sticker ? "A sticker" : s.pack ? (s.media?.kind === "file" ? "Some files" : "Some pictures") : s.media?.kind === "voice" ? "A voice message" : s.media?.kind === "file" ? "A file" : s.media ? "A picture" : "");
+export const whatIs = (s: Pick<Said, "media" | "pack" | "sticker" | "gif" | "poll" | "plan">) => (s.plan ? "A plan" : s.poll ? "A poll" : s.gif ? "A GIF" : s.sticker ? "A sticker" : s.pack ? (s.media?.kind === "file" ? "Some files" : "Some pictures") : s.media?.kind === "voice" ? "A voice message" : s.media?.kind === "file" ? "A file" : s.media ? "A picture" : "");

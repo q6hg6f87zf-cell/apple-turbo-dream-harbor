@@ -1,12 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@/lib/bridge/auth.server";
-import { amendLetter, box, checkAge, clear, hangBack, letterDesk, markOn, mute, nudge, playWith, report, say, setGate, settled, takeBack, thread } from "@/lib/home/notes.server";
+import { amendLetter, answerWith, box, changePlanWith, checkAge, clear, hangBack, letterDesk, markOn, mute, nudge, planWith, playWith, report, say, setGate, settled, takeBack, thread } from "@/lib/home/notes.server";
 import { allow } from "@/lib/home/accounts.server";
 import { mayBig } from "@/lib/home/fire.server";
 import { members } from "@/lib/home/guard.server";
 import { readDoor } from "@/lib/home/shape";
 
-const STATUS: Record<string, number> = { "slow down": 429, nobody: 404, text: 422, check: 422, date: 422, differs: 409, age: 403, no: 403, off: 403, shut: 403, barred: 403, wait: 403 };
+const STATUS: Record<string, number> = { "slow down": 429, nobody: 404, text: 422, check: 422, plan: 422, date: 422, differs: 409, age: 403, no: 403, off: 403, shut: 403, barred: 403, wait: 403 };
 const int = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : 0);
 /** Private messages between friends. Yours and theirs, and nobody else's. */
 export const Route = createFileRoute("/api/home/letters")({
@@ -27,6 +27,8 @@ export const Route = createFileRoute("/api/home/letters")({
         if (body.do === "back") return (await takeBack(sql, me, int(body.id))) ? json({ ok: true }) : say2("nobody");
         if (body.do === "mark") { const big = body.big === true && Boolean(body.mark) && (await mayBig(sql, me)); return (await markOn(sql, me, int(body.id), body.mark, big)) ? json({ ok: true, big }) : say2("nobody"); }
         if (body.do === "edit") return (await allow(sql, `fix:${me.id}`, 30, 10)) ? ((await amendLetter(sql, me, int(body.id), body.text)) ? json({ ok: true }) : say2("late")) : say2("slow down");
+        if (body.do === "answer") return (await allow(sql, `answer:${me.id}`, 40, 1)) ? ((await answerWith(sql, me, int(body.id), body.pick)) ? json({ ok: true }) : say2("closed")) : say2("slow down");
+        if (body.do === "replan" || body.do === "unplan") { const r = await changePlanWith(sql, me, int(body.id), body.do === "replan" ? body : null); return r === "ok" ? json({ ok: true }) : say2(r); }
         if (me.owner && body.do === "gate" && who) return (await setGate(sql, who, body.off === true)) ? json({ ok: true }) : say2("nobody");
         if (me.owner && body.do === "settled") return json({ ok: await settled(sql, int(body.id)) });
         if (!who) return say2("nobody");
@@ -34,6 +36,7 @@ export const Route = createFileRoute("/api/home/letters")({
           const r = body.do === "say" ? await say(sql, me, who, body.text, typeof body.nonce === "string" && /^[\w-]{8,60}$/.test(body.nonce) ? body.nonce : null, fetch, { media: body.media, gif: body.gif, to: body.to }) : await playWith(sql, me, who, body);
           return r.ok ? json(r) : say2(r.error);
         }
+        if (body.do === "plan") { const r = await planWith(sql, me, who, body); return r.ok ? json(r) : say2(r.error); }
         if (body.do === "hang") {
           if (!(await allow(sql, `room-look:${me.id}`, 60, 60))) return say2("slow down");
           const r = await hangBack(sql, me, who, body.back ?? null, body.both === true);
