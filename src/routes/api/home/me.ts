@@ -21,7 +21,7 @@ export const Route = createFileRoute("/api/home/me")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        if (isPreview()) return json({ state: "guest", practice: true } satisfies Home);
+        if (isPreview() || (process.env.VERCEL_ENV === "preview" && new URL(request.url).searchParams.has("practice"))) return json({ state: "guest", practice: true } satisfies Home);
         try {
           const token = tokenOf(request);
           if (!token) return json({ state: "guest", discord: discordConfigured(), mail: mailOn() } satisfies Home);

@@ -336,6 +336,7 @@ The app is written in English. `lang.ts` swaps the words on the page from `words
 - The database reads and writes a copy itself (`0041_copies.sql`). `squad_tables()` finds every table there is, so a new one is in the copies without anybody remembering to add it. Leaving one out means adding it to the list there and to `copies.test.ts`. `squad_copy()` reads everything as it was at one moment. `squad_go_back()` puts it back in one go or not at all.
 - **Going back** takes the owner's account and the owner code, and copies how things are first. What people deleted on purpose stays deleted: closed accounts, wiped conversations and wiped memory pages are written down in `squad_gone` (an id, nothing else), and anything taken down or anybody removed since stays that way. If the owner code changes, older copies still need the old one.
 - If the whole database is ever lost: point `DATABASE_URL` at a new empty one, deploy (that builds the tables), sign up with the owner code, and open the newest copy on the desk. Everybody's passwords work as before.
+- Put `?practice` on the end of a preview's address to walk in as somebody made up, with friends, a group and chats already there, even when the preview has a test database. The live site takes no notice of it.
 - A preview build keeps its practice data in the browser, per address. The branch's own address stays the same between builds; the one-off ones don't.
 
 ## Rings and pictures

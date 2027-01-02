@@ -65,12 +65,16 @@ async function call(path: string, body?: object): Promise<Reply> {
   }
 }
 
+/** A preview's address with ?practice on the end is somebody made up, already in, with friends. The live site takes no notice of it. */
+const showing = () => { try { if (new URLSearchParams(location.search).has("practice")) sessionStorage.setItem("practice", "1"); return sessionStorage.getItem("practice") === "1"; } catch { return false; } };
 export async function loadHome(): Promise<Home | null> {
-  const r = await call("me");
+  const show = showing();
+  const r = await call(show ? "me?practice=1" : "me");
   if (!r.ok) return null;
   const home = r as unknown as Home;
   if (home.state === "guest" && home.practice) {
     practice = true;
+    if (show && !stage.read()) stage.madeUp();
     return stage.home();
   }
   return home;
@@ -631,6 +635,11 @@ export const stage = {
     } catch {
       // Private browsing: practice lasts until the page closes.
     }
+  },
+  /** Somebody ready made, so there's nothing to fill in before looking round. */
+  madeUp() {
+    stage.write({ username: "river", email: "", pal: true, profile: readProfile({ ...EMPTY_PROFILE, callName: "River", adult: true, rules: true, noTiktok: true, birth: { ...EMPTY_PROFILE.birth, month: 6, day: 15 }, country: "CA", region: "Alberta", map: "off" }), look: EMPTY_LOOK, met: true, in: true, hidden: false, notes: [] });
+    try { localStorage.setItem("moon-grown", "in"); } catch { /* They'll be asked. */ }
   },
   home(): Home {
     const k = stage.read();
