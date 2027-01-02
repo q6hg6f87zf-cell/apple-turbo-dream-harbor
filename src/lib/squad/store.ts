@@ -2,6 +2,7 @@ import type { Sql } from "@/lib/db";
 import { faceFor } from "@/lib/home/accounts.server";
 import { readDrop } from "@/lib/home/purse.server";
 import { readLook } from "@/lib/home/shape";
+import { gradesOn } from "@/lib/home/tiktok.server";
 import { readSwitch } from "@/lib/home/push.server";
 import { readEar } from "@/lib/live/ear.server";
 import { PIC } from "@/lib/live/faces.server";
@@ -69,9 +70,10 @@ export async function readBoard(sql: Sql, personKey: string | null, period: Peri
     await sql.query("select live_boards()");
     return readBoard(sql, personKey, period, category);
   }
-  const rows = await sql.query<{ person_key: string; name: string; hidden: boolean; value: unknown; rank: unknown; movement: number | null; u: string | null; page: unknown; face: string | null; pic: string | null }>(
+  const grades = await gradesOn(sql);
+  const rows = await sql.query<{ handle: string; grade: number | null; person_key: string; name: string; hidden: boolean; value: unknown; rank: unknown; movement: number | null; u: string | null; page: unknown; face: string | null; pic: string | null }>(
     `select * from (
-       select r.person_key, p.name, (coalesce(m.hidden, false) or coalesce(a.hidden, false)) as hidden, r.${col} as value, r.movement,
+       select r.person_key, p.name, p.handle, (select g.level from live_grade g where g.person_key = r.person_key) as grade, (coalesce(m.hidden, false) or coalesce(a.hidden, false)) as hidden, r.${col} as value, r.movement,
          case when a.met_at is not null and not a.banned then a.username end as u, a.page, (select x.stamp from squad_face x where x.account_id = a.id) as face, ${PIC("r.person_key")},
          rank() over (order by r.${col} desc) as rank
        from squad_board_row r
@@ -87,7 +89,7 @@ export async function readBoard(sql: Sql, personKey: string | null, period: Peri
     const me = r.person_key === personKey;
     const shown = me || !r.hidden;
     const look = r.u && shown ? readLook(r.page) : null;
-    return { key: r.person_key, name: shown ? r.name : null, value: num(r.value), rank: num(r.rank), movement: category === "points" ? r.movement : null, me, ...(look && { u: r.u!, mini: look.mini, face: faceFor(look, r.face) }), ...(shown && !look && r.pic && { pic: r.pic }) };
+    return { key: r.person_key, name: shown ? r.name : null, value: num(r.value), rank: num(r.rank), movement: category === "points" ? r.movement : null, me, ...(look && { u: r.u!, mini: look.mini, face: faceFor(look, r.face) }), ...(shown && !look && r.pic && { pic: r.pic }), ...(shown && !r.u && r.handle && { card: true as const }), ...(shown && grades && r.grade && { grade: r.grade }) };
   });
   return { period, category, label: meta[0].label, people: num(meta[0].people), updatedAt: iso(meta[0].at), rows: out.filter((r) => r.rank <= 100), me: out.find((r) => r.me) ?? null };
 }

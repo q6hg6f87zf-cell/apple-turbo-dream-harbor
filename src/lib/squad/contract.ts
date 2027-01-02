@@ -62,7 +62,7 @@ export type Pulse = {
   /** An egg drop is open. Everybody here can pick one up. */
   drop?: { id: string; until: number } | null;
 };
-export type BoardRow = { key: string; name: string | null; value: number; rank: number; movement: number | null; me: boolean; /** Set when they have an account here and aren't hiding. */ u?: string; mini?: Mini; face?: string; /** Their TikTok picture, when they've no page here. */ pic?: string };
+export type BoardRow = { key: string; name: string | null; value: number; rank: number; movement: number | null; me: boolean; /** Set when they have an account here and aren't hiding. */ u?: string; mini?: Mini; face?: string; /** Their TikTok picture, when they've no page here. */ pic?: string; /** No page here, but there's a TikTok card to open. Their @ isn't in this: it's on the card, for members. */ card?: true; /** TikTok's gifter level, once Brent's switched those on. */ grade?: number };
 export type Board = { period: Period; category: Category; label: string; people: number; updatedAt: string; rows: BoardRow[]; me: BoardRow | null };
 const LIMIT = { boards: 5, rows: 500, members: 5000 };
 const MAX = Number.MAX_SAFE_INTEGER;

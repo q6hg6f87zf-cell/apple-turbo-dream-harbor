@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { Fights } from "./fight";
 
 /**
  * Turns what TikTok LIVE sends into what the site counts. No network and no database here, so it can be tested on its own.
@@ -21,6 +22,8 @@ export type Pic = { k: string; src: string; url: string };
 export type Fan = { k: string; lv: number; z: boolean; s: number | null; how: "club" | "event" | "badge"; w: number };
 /** What TikTok itself says a level runs from and to. */
 export type FanRule = { lv: number; lo: number; hi: number };
+/** Somebody's gifter level, which is TikTok's own and goes with them from LIVE to LIVE. Two messages have to agree on it first. */
+export type Grade = { k: string; lv: number; w: number };
 /** What came down the line in one LIVE, counted by kind. No names in it: it's for telling a quiet person from one TikTok never sent. */
 export type Heard = Record<string, number>;
 type Any = Record<string, unknown>;
@@ -41,7 +44,7 @@ export const keyOf = (userId: string) => `moon_${createHash("sha256").update(`ui
 /** TikTok's own picture servers and nowhere else. */
 const OURS = /^https:\/\/[\w.-]+\.(tiktokcdn(-\w+)?|ibyteimg|byteimg)\.com\/\S{1,900}$/;
 /** An address out of any of the shapes TikTok puts a picture in. Phones and browsers can all open webp, jpeg and png; not all of them open heic. */
-function address(v: unknown): string {
+export function address(v: unknown): string {
   const i = obj(v);
   const list = typeof v === "string" ? v : first(i, "urlList", "url_list", "url", "urls", "mUrls");
   const all = (Array.isArray(list) ? list.map(str) : [str(list)]).filter((x) => OURS.test(x));
@@ -129,6 +132,22 @@ function fanOf(u: Any, hostId: string, tally: (k: string) => void): Reading | nu
   return badge && badge.lv !== other ? badge : null;
 }
 
+export const TOP_GRADE = 50;
+/** TikTok's gifter badge: scene 8, "USER_GRADE". It's the same one wherever they go, so it needn't say whose LIVE it's from. */
+function gradeOf(u: Any, tally: (k: string) => void): number {
+  for (const b of [u.badges, u.badgeList, u.badge_list].filter(Array.isArray).flat().map(obj)) {
+    const scene = str(first(b, "badgeScene", "badgeSceneType", "badge_scene"));
+    if (scene !== "8" && !/(^|_)USER_GRADE$/.test(scene)) continue;
+    if (b.display === false) { tally("grade.hidden"); continue; }
+    const said = str(first(obj(b.combine), "str"));
+    const lv = int(first(obj(first(b, "logExtra", "privilegeLogExtra", "log_extra")), "level") ?? (/^\d{1,2}$/.test(said) ? said : 0));
+    if (!lv) { tally("grade.bare"); continue; }
+    tally("grade");
+    return lv;
+  }
+  return 0;
+}
+
 /** The part of a picture's address that says which picture it is. The rest is a pass that runs out. */
 const pathOf = (url: string) => { try { return new URL(url).pathname.replace(/~.*$/, "").slice(0, 300); } catch { return ""; } };
 /** Kinds of message somebody types: a comment, a sticker with words, a question, one that goes across the screen. */
@@ -168,8 +187,14 @@ export class Room {
   /** The last level heard for each person, which message it was in, and whether a second one's agreed. */
   private fanSaid = new Map<string, { lv: number; msg: string; sure: boolean; told: number; z: boolean }>();
   private fans = new Map<string, Fan>();
+  private gradeSaid = new Map<string, { lv: number; msg: string; told: number }>();
+  private grades = new Map<string, Grade>();
   private rules = new Map<number, FanRule>();
   constructor(private host: string, private now: () => number = Date.now) {}
+  /** Battles. They're handed over on their own, more often than the rest. */
+  readonly fights = new Fights({ keyOf, clean: (s) => clean(s), tally: (k) => this.tally(k), face: (id, k, pic) => this.keep(k, address(pic)) });
+  /** What's changed in them since last time. */
+  battles() { return this.fights.take(this.hostId, this.host, this.now()); }
   private tally(k: string) { if (k in this.heard || Object.keys(this.heard).length < 60) this.heard[k] = (this.heard[k] ?? 0) + 1; }
 
   private fanTally = (k: string) => { if (k in this.fanHeard || Object.keys(this.fanHeard).length < 40) this.fanHeard[k] = (this.fanHeard[k] ?? 0) + 1; };
@@ -203,6 +228,24 @@ export class Room {
     if (!now.sure || (now.told && at - now.told < 60_000 && was!.z === r.z && r.s === null)) return;
     now.told = at;
     this.fans.set(w.key, { k: w.key, ...r, w: at });
+  }
+
+  /** Their gifter level, off the badge beside their name. One TikTok's been told not to show isn't read. */
+  private grade(type: string, d: Any, raw: unknown, msg: string, at: number) {
+    const barrage = type === "barrage" ? obj(first(d, "userGradeParam", "user_grade_param")) : {};
+    const u = obj(barrage.user ?? raw);
+    const w = this.meet(person(u, this.id));
+    if (!w || w.by === "name") return;
+    let lv = int(first(barrage, "currentGrade", "current_grade"));
+    if (lv) this.fanTally("grade.banner");
+    else lv = gradeOf(u, this.fanTally);
+    if (!lv) return;
+    if (lv > TOP_GRADE) return this.fanTally("grade.odd");
+    const was = this.gradeSaid.get(w.key);
+    const sure = was?.lv === lv && (was.told > 0 || was.msg !== msg);
+    const told = was?.lv === lv ? was.told : 0;
+    this.gradeSaid.set(w.key, { lv, msg, told: sure && !(told && at - told < 600_000) ? at : told });
+    if (sure && !(told && at - told < 600_000)) this.grades.set(w.key, { k: w.key, lv, w: at });
   }
 
   /** One frame from the socket: a bundle, a list or a single message. */
@@ -241,11 +284,14 @@ export class Room {
       // The people TikTok lists at the top of the room are in it, whether or not they've said a word.
       for (const r of [d.ranksList, d.ranks, d.seatsList, d.seats, d.topViewers].filter(Array.isArray).flat().slice(0, this.id ? 60 : 0)) {
         this.fan(type, {}, obj(r).user, str(first(common, "msgId", "msg_id")) || String(at), at);
+        this.grade(type, {}, obj(r).user, str(first(common, "msgId", "msg_id")) || String(at), at);
         const w = this.meet(person(obj(r).user, this.id));
         if (w && w.by !== "name" && w.handle !== this.host && w.id !== this.hostId && !this.here.has(w.key)) { this.here.add(w.key); this.counts.push({ i: `in:${this.id}:${w.key.slice(5)}`, k: w.key, n: w.name, u: w.handle, t: "j", v: 1, w: at }); }
       }
       return;
     }
+    if (this.fights.hear(type, d, at, this.hostId, this.host)) return;
+    if (d.user || type === "barrage") this.grade(type, d, d.user, str(first(common, "msgId", "msg_id")) || String(at), at);
     if (d.user || type === "barrage" || d.fansLevelInfo) this.fan(type, d, d.user, str(first(common, "msgId", "msg_id")) || String(at), at);
     const words = str(first(d, "content", "comment") ?? first(obj(d.details), "text", "content") ?? first(d, "text", "questionText"));
     // A comment with nobody's name on it is still something that was said.
@@ -263,7 +309,11 @@ export class Room {
     const sent = int(first(common, "createTime", "create_time"));
     const said1 = sent > 1e12 ? sent : sent * 1000;
     const when = said1 > at - 10 * 60_000 && said1 <= at + 5_000 ? said1 : at;
-    const count = (t: Count["t"], v = 1, more: Partial<Count> = {}) => this.counts.push({ i: id, k: who.key, n: who.name, u: who.handle, t, v, w: when, ...more });
+    const count = (t: Count["t"], v = 1, more: Partial<Count> = {}) => {
+      this.counts.push({ i: id, k: who.key, n: who.name, u: who.handle, t, v, w: when, ...more });
+      // Turning up isn't helping. Anything else somebody does while a battle's on is.
+      if (!host && t !== "j") this.fights.helped({ i: id, k: who.key, n: who.name, u: who.handle, t, v }, when);
+    };
     if (host) {
       // The host isn't in their own standings, but what they said is part of the story. Typing their code here proves the account.
       const said = type === "chat" ? clean(words, 300) : "";
@@ -318,18 +368,19 @@ export class Room {
     if (w.by === "id") { if (w.handle) this.sure.set(w.handle, w.key); this.loose.delete(w.handle); }
     else if (w.handle) { const k = this.sure.get(w.handle); if (k) w.key = k; else this.loose.set(w.handle, w.key); }
     if (w.handle) this.known.set(w.handle, w.key);
-    if (w.pic && w.by !== "name") {
-      const src = pathOf(w.pic);
-      if (src && this.shown.get(w.key) !== src) { this.shown.set(w.key, src); this.pics.set(w.key, { k: w.key, src, url: w.pic }); }
-    }
+    if (w.by !== "name") this.keep(w.key, w.pic);
     return w;
+  }
+  private keep(k: string, url: string) {
+    const src = url && pathOf(url);
+    if (src && this.shown.get(k) !== src) { this.shown.set(k, src); this.pics.set(k, { k, src, url }); }
   }
   private tie(id: string, a: string, b: string, t: Tie["t"]) {
     if (a !== b) this.ties.push({ i: `${id}:${b.slice(5, 13)}`, a, b, t });
   }
   /** What's new since last time. */
   take() {
-    const out = { events: this.counts.filter((c) => !c.h), moments: this.counts, gifts: [...this.gifts.values()], ties: this.ties, claims: this.claims, fans: [...this.fans.values()], rules: [...this.rules.values()], pics: [...this.pics.values()], /** People whose TikTok is private. */ shut: this.newPriv, /** Known only by an @ so far: which key they were given, by @. */ loose: new Map(this.loose) };
+    const out = { events: this.counts.filter((c) => !c.h), moments: this.counts, gifts: [...this.gifts.values()], ties: this.ties, claims: this.claims, fans: [...this.fans.values()], rules: [...this.rules.values()], grades: [...this.grades.values()], pics: [...this.pics.values()], /** People whose TikTok is private. */ shut: this.newPriv, /** Known only by an @ so far: which key they were given, by @. */ loose: new Map(this.loose) };
     this.pics = new Map();
     this.newPriv = [];
     this.counts = [];
@@ -338,6 +389,7 @@ export class Room {
     this.claims = [];
     this.fans = new Map();
     this.rules = new Map();
+    this.grades = new Map();
     return out;
   }
 }

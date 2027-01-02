@@ -170,7 +170,7 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
     let misses = 0;
     const save = async () => {
       const now = room.take();
-      if (now.events.length || now.moments.length || now.gifts.length || now.ties.length || now.claims.length || now.fans.length || now.rules.length || !waiting.length) waiting.push(now);
+      if (now.events.length || now.moments.length || now.gifts.length || now.ties.length || now.claims.length || now.fans.length || now.rules.length || now.grades.length || !waiting.length) waiting.push(now);
       if (!room.id) return;
       while (waiting.length) { await write(waiting[0]); waiting.shift(); }
       misses = 0;
@@ -182,6 +182,8 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
       const all = { session: id, startedAt, viewers: room.viewers, likes: room.likes };
       if (!desk.id) await sql.query("select live_take($1::jsonb)", [JSON.stringify({ ...all, events: got.events, ties: got.ties })]);
       for (const c of got.claims) await claim(sql, c);
+      // Same as the Fan Club: it never holds up the counting.
+      if (!desk.id && got.grades.length) await sql.query("select grade_take($1::jsonb)", [JSON.stringify(got.grades)]).catch((e: unknown) => console.error("[gifter]", e instanceof Error ? e.message : "failed"));
       // Only ever his own LIVEs. What somebody's on in another creator's club is none of the site's business.
       if (!desk.id && (got.fans.length || got.rules.length)) await sql.query("select fan_take($1::jsonb)", [JSON.stringify({ fans: got.fans, rules: got.rules })]).catch((e: unknown) => console.error("[fan club]", e instanceof Error ? e.message : "failed")); // It never holds up the counting.
       if (!proven) proven = await deskOf(sql, desk.id!).then((d) => Boolean(d?.proven && d.host === desk.host));
@@ -195,6 +197,7 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
         // Pictures are nice to have. They never hold up the counting.
         void keepPics(sql, got.pics).catch(() => 0);
       }
+      if (proven) { kept = true; await fight(); }
       if (first) {
         first = false;
         await o.onFirst(id, startedAt);
@@ -204,6 +207,20 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
         await sql.query("select live_boards()");
       }
     };
+    /** The LIVE itself has been written down, so there's something for a battle to belong to. */
+    let kept = false;
+    /** Battles that didn't get written the first time. They only ever move forward, so a late one can't undo a newer one. */
+    let owed: ReturnType<Room["battles"]>[] = [];
+    const fight = async () => {
+      if (!room.fights.news && !owed.length) return;
+      const now = room.battles();
+      if (now.fights.length || now.rally.length) owed = [...owed, now].slice(-20);
+      // A battle that can't be stored mustn't cost anybody their points.
+      try { while (owed.length) { await sql.query("select battle_take($1::jsonb)", [JSON.stringify({ session: `tt_${room.id}`, ...owed[0] })]); owed.shift(); } }
+      catch (e) { console.error("[battle]", e instanceof Error ? e.message : "failed"); }
+    };
+    /** People are watching the score, so it goes down every couple of seconds while one's on and not every five. */
+    const quick = async () => { if (busy || over || !kept || !room.fights.news) return; busy = true; try { await fight(); } finally { busy = false; } };
     const tick = async () => {
       if (busy) return;
       busy = true;
@@ -215,6 +232,7 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
         if (!over && room.ended) over = { code: 4005, reason: "" };
         if (over) {
           clearInterval(timer);
+          clearInterval(fast);
           await save();
           try {
             ws.close(1000);
@@ -229,12 +247,14 @@ function sit(sql: Sql, desk: Desk, me: string, room: Room, ws: WebSocket, o: { l
         if (misses < 8 && !over) return;
         if (misses < 8) { setTimeout(() => void tick(), 1_000); return; }
         clearInterval(timer);
+        clearInterval(fast);
         fail(error);
       } finally {
         busy = false;
       }
     };
     const timer = setInterval(() => void tick(), o.flush);
+    const fast = setInterval(() => void quick(), Math.min(o.flush, 1_800));
     ws.onmessage = (e: MessageEvent) => typeof e.data === "string" && room.hear(e.data);
     ws.onerror = () => undefined; // A close always follows.
     ws.onclose = (e: CloseEvent) => {
@@ -257,6 +277,7 @@ async function knowThem(sql: Sql, got: ReturnType<Room["take"]>) {
   for (const t of got.ties) { t.a = to(t.a); t.b = to(t.b); }
   for (const c of got.claims) c.key = to(c.key);
   for (const f of got.fans) f.k = to(f.k);
+  for (const g of got.grades) g.k = to(g.k);
   for (const p of got.pics) p.k = to(p.k);
   got.shut = got.shut.map(to);
 }

@@ -17,6 +17,14 @@ const fetched: Get = async (url) => {
   if (!r.ok || Number(r.headers.get("content-length") ?? 0) > MOST) return null;
   return Buffer.from(await r.arrayBuffer());
 };
+/** One picture, if it really is one and it isn't too big. */
+export async function picture(url: string, most = MOST): Promise<{ mime: string; body: Buffer } | null> {
+  const r = await fetch(url, { signal: AbortSignal.timeout(6_000), redirect: "error" });
+  if (!r.ok || Number(r.headers.get("content-length") ?? 0) > most) return null;
+  const body = Buffer.from(await r.arrayBuffer());
+  const mime = body.length >= 60 && body.length <= most ? kind(body) : "";
+  return mime ? { mime, body } : null;
+}
 /** Keeps the ones we haven't got, or that have changed. Returns how many were new. */
 export async function keepPics(sql: Sql, pics: Pic[], get: Get = fetched): Promise<number> {
   if (!pics.length) return 0;
