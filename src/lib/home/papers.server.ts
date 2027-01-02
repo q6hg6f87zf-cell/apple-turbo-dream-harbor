@@ -6,6 +6,9 @@ import { fileKind, fileName } from "./media.server";
 import { docxText, pptxText, xlsxText } from "./office.server";
 import { MOST_FILE_MB, paperLines, PAPERS, PAPERS_A_DAY, PAPERS_AT_ONCE, plainly, pullPapers, type Paper } from "./papers";
 import { askGrok, chatModel, events, ticksOf, whyNot, xaiAt, xaiKey } from "./xai.server";
+import { responseTools, ToolStream } from "./tools";
+import { spentBy, type Cost } from "./usage";
+import type { Asking } from "./talk.server";
 
 /** Files for Grok to open. They pass through here on the way to xAI, and the pieces are swept up as soon as it has them. */
 const KEEP_DAYS = 30;
@@ -100,7 +103,7 @@ export function searching(e: Record<string, unknown>): Kind | null {
  * The same conversation, with the files on the table. This goes by a different door at xAI, the one where Grok can open a
  * document and look things up in it. `keep` false means xAI doesn't hold on to the conversation.
  */
-export async function* thinkWith(turns: Turn[], system: string, papers: Held[], send: typeof fetch = fetch, cost?: (ticks: number) => void, look?: Looking): AsyncGenerator<string> {
+export async function* thinkWith(turns: Turn[], system: string, papers: Held[], send: typeof fetch = fetch, cost?: Cost, look?: Looking, context = "", asking: Asking = {}): AsyncGenerator<string> {
   const by = new Map(papers.map((p) => [p.id, p]));
   const open = new Set<string>();
   // The newest few, each where it was handed over.
@@ -111,17 +114,24 @@ export async function* thinkWith(turns: Turn[], system: string, papers: Held[], 
     const note = l.map((p) => (open.has(p.id) ? `(They handed you this file: ${p.name})` : `(They handed you ${p.name} back then. It isn't open in front of you now: if you need it, ask them to send it again.)`)).join("\n");
     return { role: "user", content: [...(t.images ?? (t.image ? [t.image] : [])).map((url) => ({ type: "input_image", image_url: url })), ...l.filter((p) => open.has(p.id)).map((p) => ({ type: "input_file", file_id: by.get(p.id)!.file })), { type: "input_text", text: [said, note].filter(Boolean).join("\n") || "Have a look at this." }] };
   };
-  const input = turns.flatMap((t) => [...(t.news ? [{ role: "system", content: t.news }] : []), line(t)]);
-  const r = await askGrok("responses", { model: chatModel(), stream: true, store: false, max_output_tokens: 16_000, ...(look && { tools: look.tools, ...(look.max_turns && { max_turns: look.max_turns }) }), input: [{ role: "system", content: system }, ...input] }, AbortSignal.timeout(look ? 75_000 : 280_000), send);
+  // Same order as buildMessages: the stable part, the conversation so far, then this moment's context, then the newest message.
+  const last = turns.at(-1);
+  const news = [...turns.map((t) => t.news), asking.news].filter(Boolean).join("\n\n");
+  const input = [...turns.slice(0, -1).flatMap((t) => [line(t)]), ...(context ? [{ role: "system", content: context }] : []), ...(news ? [{ role: "system", content: news }] : []), ...(last ? [line(last)] : [])];
+  const allTools = [...(asking.room && asking.sink ? responseTools(asking.room) : []), ...(look?.tools ?? [])];
+  const r = await askGrok("responses", { model: chatModel(), stream: true, store: false, max_output_tokens: 16_000, ...(allTools.length ? { tools: allTools } : {}), ...(look?.max_turns && { max_turns: look.max_turns }), input: [{ role: "system", content: system }, ...input] }, AbortSignal.timeout(look ? 75_000 : 280_000), send, "", asking.conversation ?? "");
   if (!r.ok || !r.body) { const why = await r.text().catch(() => ""); throw new Error(/file|attachment|document/i.test(why) && r.status < 500 && papers.length ? "file" : `${r.status} ${whyNot(r.status, why)}`); }
   const cited: string[] = [];
+  const calls = new ToolStream(asking.sink);
   yield* unmarked((async function* () {
     for await (const e of events(r)) {
+      calls.response(e);
       const k = look && searching(e);
       if (k) look.saw(k);
       if (e.type === "response.output_text.delta" && typeof e.delta === "string") yield e.delta;
-      if (e.type === "response.completed" || e.type === "response.incomplete") { const said = e.response as Ended | undefined; cost?.(ticksOf(said?.usage)); if (look) look.from(cited.length ? cited : [...(said?.output ?? []).flatMap((o) => (o.content ?? []).flatMap((c) => (c.annotations ?? []).map((a) => a.url))), ...(said?.citations ?? [])]); }
+      if (e.type === "response.completed" || e.type === "response.incomplete") { const said = e.response as Ended | undefined; spentBy(cost, ticksOf(said?.usage), said?.usage); if (look) look.from(cited.length ? cited : [...(said?.output ?? []).flatMap((o) => (o.content ?? []).flatMap((c) => (c.annotations ?? []).map((a) => a.url))), ...(said?.citations ?? [])]); }
       if (e.type === "response.failed" || e.type === "error") throw new Error(/file|attachment|document/i.test(JSON.stringify(e)) ? "file" : "grok failed");
     }
+    calls.done();
   })(), (url) => cited.push(url));
 }

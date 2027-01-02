@@ -6,6 +6,7 @@ import { BLANK_MEMORY, isBlank, jotAll, MOST_MEMORY, readDoc, withBasics, type J
 import type { Profile } from "./shape";
 import { LIBRARY_MD, MOST_LIBRARY, shelve } from "./library";
 import { SOUL_MD } from "./soul";
+import { pruneMemory } from "./memory";
 
 /** Soul and memories. Saving writes a new page and leaves the old ones, so nothing's ever lost to a slip or an update. */
 type Doc = { id: string; body: string; by: "me" | "tyrone"; at: string };
@@ -65,7 +66,7 @@ export async function saveAbout(sql: Sql, id: string, v: unknown) {
   return body;
 }
 export async function readMemory(sql: Sql, id: string) {
-  return (await sql.query<{ body: string }>("select body from squad_doc where kind = 'memory' and account_id = $1 order by id desc limit 1", [id]))[0]?.body ?? BLANK_MEMORY;
+  return pruneMemory((await sql.query<{ body: string }>("select body from squad_doc where kind = 'memory' and account_id = $1 order by id desc limit 1", [id]))[0]?.body ?? BLANK_MEMORY);
 }
 export async function memoryPages(sql: Sql, id: string) {
   return (await sql.query<Doc>("select id::text, body, by, at::text from squad_doc where kind = 'memory' and account_id = $1 order by id desc limit 30", [id])).map(iso);
@@ -93,6 +94,7 @@ export async function forgetAll(sql: Sql, id: string) {
   // Written down first, so a copy from before this can't bring any of it back.
   await sql.query("insert into squad_gone (what, id) values ('memory', $1) on conflict (what, id) do update set at = now()", [id]);
   await sql.query("delete from squad_doc where kind = 'memory' and account_id = $1", [id]);
+  await sql.query("update squad_batch_item set applied_at = now() where account_id = $1 and applied_at is null", [id]);
 }
 /** What they told him at the door, on the page before they've said a word to him, and kept in step after that. */
 export async function keepBasics(sql: Sql, id: string, p: Profile, joined = "") {
@@ -105,6 +107,7 @@ export async function jotDown(sql: Sql, id: string, notes: Jot[], where: "chat" 
   if (!notes.length) return 0;
   const next = jotAll(await readMemory(sql, id), notes, where, share);
   if (!next) return 0;
-  await saveMemory(sql, id, next, "tyrone");
+  // Keep the page small enough to send with every message. See memory.ts.
+  await saveMemory(sql, id, pruneMemory(next), "tyrone");
   return notes.length;
 }

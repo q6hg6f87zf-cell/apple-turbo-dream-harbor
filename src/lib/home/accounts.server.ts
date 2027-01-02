@@ -178,7 +178,7 @@ export async function meet(sql: Sql, a: Account): Promise<string | null> {
 }
 export async function saveLook(sql: Sql, a: Account, look: unknown) {
   const v = dress(readLook(look), (await readPurse(sql, a)).stats);
-  await sql.query("update squad_account set page = $2::jsonb where id = $1", [a.id, JSON.stringify(v)]);
+  await sql.query("update squad_account set page = $2::jsonb || coalesce((select jsonb_object_agg(e.key, e.value) from jsonb_each(coalesce(squad_account.page, '{}'::jsonb)) e where e.key in ('tyroneDigest', 'tyroneRecap')), '{}'::jsonb) where id = $1", [a.id, JSON.stringify(v)]);
   return v;
 }
 export async function setHidden(sql: Sql, a: Account, hidden: boolean) {
@@ -276,9 +276,14 @@ export async function readPage(sql: Sql, viewer: Account, username: string): Pro
     links, standing, ...(fan && { fan }), starKey: a.personKey ?? sha(a.id).slice(0, 18), ...shownBirth(a.profile), fives: num(fives[0]?.n), fived: Boolean(fives[0]?.mine),
     notes: notes.map((n): Note => ({ id: n.id, from: n.username, name: readProfile(n.profile).callName, mini: readLook(n.page).mini, face: faceFor(readLook(n.page), n.face), body: n.body, at: new Date(n.at).toISOString(), mine: n.mine || viewer.owner })),
     since: new Date(rows[0].since).toISOString(),
+    ...(a.id === viewer.id ? { digest: pageNote((rows[0] as Row & { page?: Record<string, unknown> }).page?.tyroneDigest), recap: pageNote((rows[0] as Row & { page?: Record<string, unknown> }).page?.tyroneRecap) } : {}),
     habits: habitsShown(purse.bag.habits, purse.bag.bond, today),
     guests: guests.map((g) => ({ u: g.username, name: readProfile(g.profile).callName, mini: readLook(g.page).mini, habits: habitsShown(readHabits(g.habits), readBond(g.bond), today) })), out: !out[0] ? "" : out[0].here ? "here" : "away",
   };
+}
+function pageNote(v: unknown): { day: string; text: string } | undefined {
+  const n = v as { day?: unknown; text?: unknown } | null | undefined;
+  return n && typeof n.day === "string" && typeof n.text === "string" ? { day: n.day, text: n.text } : undefined;
 }
 export async function readFolks(sql: Sql, find = ""): Promise<Folk[]> {
   const rows = await sql.query<Row & { roles: unknown }>(

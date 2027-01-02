@@ -1,3 +1,4 @@
+import { SORRY } from "./converse.server";
 import { PGlite } from "@electric-sql/pglite";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
@@ -91,21 +92,18 @@ test("he looks on the web, says where from, and none of the markers reach anybod
   assert.equal(await justLooked(sql, me.id, at.thread), true);
   assert.deepEqual([(await mayLook(sql, me, "Tell me more about that.")).web, (await mayLook(sql, me, "Tell me more about that.", { again: true })).web], [false, true]);
 });
-test("if the search won't open he still answers, and the desk hears why", async () => {
+test("if the search won't open he apologizes once, and the desk hears why", async () => {
   const me = await person("jess");
   const l = await mayLook(sql, me, "look up the weather in Lyon");
   const system = await brief(sql, me, "look up the weather in Lyon", "chat", "2026-12-28", l);
-  for (const [status, tries] of [[400, 2], [500, 1]]) {
+  for (const status of [400, 500]) {
     const asked: Asked[] = [];
     const said = await all(converse(sql, me, [{ who: "me", text: "look up the weather in Lyon" }], system, l, fresh(), { send: grok(asked, (b, url) => (url.endsWith("responses") ? new Response("tools: unknown field", { status }) : sse(PLAIN))) }));
-    assert.equal(said, "Can't say for sure, partner.");
-    assert.equal(asked.filter((a) => a.url.endsWith("responses")).length, tries);
-    const plain = asked.at(-1)!.body.messages as { content: string }[];
-    assert.match(plain[0].content, /couldn't get through/);
-    assert.ok(!plain[0].content.includes("You can look on the web right now"));
+    assert.equal(said, SORRY);
+    assert.equal(asked.length, 1);
   }
   const heard = await sql.query<{ said: string }>("select said from squad_oops");
-  assert.ok(heard.length && /Looking something up didn't work/.test(heard[0].said));
+  assert.ok(heard.length && /The answer didn't come through/.test(heard[0].said));
 });
 test("only real lookups count, everybody has their own, and X has to be asked for", async () => {
   const [me, other] = [await person("jess"), await person("wren")];

@@ -4,6 +4,8 @@ import { allow } from "@/lib/home/accounts.server";
 import { members } from "@/lib/home/guard.server";
 import { jotDown, toLibrary } from "@/lib/home/docs.server";
 import { mayShare, safeLength, splitNotes } from "@/lib/home/docs";
+import { mergeTools } from "@/lib/home/tools";
+import { meter } from "@/lib/home/usage";
 import { readToday } from "@/lib/home/pocket";
 import { tyroneDid } from "@/lib/home/pocket.server";
 import { plainOrder } from "@/lib/home/images";
@@ -18,7 +20,7 @@ import { justLooked, looked, mayLook, NO_LOOK } from "@/lib/home/look.server";
 import { lookedLine, pullLooked } from "@/lib/home/look";
 import { pullLive } from "@/lib/home/recap";
 import { xaiOn } from "@/lib/home/xai.server";
-import { answer, begin, brief, newsFor, dropThread, EVERYONE_PER_DAY, find, PER_DAY, recent, say, threads, turnsOf, undo } from "@/lib/home/talk.server";
+import { answer, begin, briefParts, newsFor, dropThread, EVERYONE_PER_DAY, find, PER_DAY, recent, say, threads, turnsOf, undo } from "@/lib/home/talk.server";
 
 const idIn = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? v : null);
 
@@ -55,9 +57,9 @@ export const Route = createFileRoute("/api/home/talk")({
         if (!(await allow(sql, "talk:everyone", EVERYONE_PER_DAY, 1440))) return json({ error: "enough for today" }, 429);
         const before = id ? await recent(sql, me.id, id) : [];
         const look = pullFile(typed).file || (handed.length && body.look !== true) ? NO_LOOK : await mayLook(sql, me, typed, { pressed: body.look === true, again: Boolean(id && (await justLooked(sql, me.id, id))) });
-        const known = await brief(sql, me, [...before.slice(-4).map((t) => t.text), text].join("\n"), "chat", today, look);
+        const { stable: known, context } = await briefParts(sql, me, [...before.slice(-4).map((t) => t.text), text].join("\n"), "chat", today, look);
         const news = id ? await newsFor(sql, me, id) : "";
-        const turns = [...before, { who: "me" as const, text, image: pic ?? undefined, news }].map((t) => (t.who === "me" ? { ...t, text: pullLive(t.text).said } : t));
+        const turns = [...before, { who: "me" as const, text, image: pic ?? undefined }].map((t) => (t.who === "me" ? { ...t, text: pullLive(t.text).said } : t));
         const open = await papersOf(sql, me.id, turns.flatMap((t) => (t.who === "me" ? pullPapers(t.text).papers.map((p) => p.id) : [])));
         const at = await begin(sql, me.id, id, text, pic ? photo : null);
         if (!at) return json({ error: "nobody" }, 404);
@@ -70,11 +72,11 @@ export const Route = createFileRoute("/api/home/talk")({
             let all = "";
             let sent = 0;
             let ticks = 0;
+            const count = meter((n) => { ticks = n; });
             const found: Found = { used: new Set(), from: [] };
             put({ id: at.thread });
             try {
-              const count = (n: number) => { ticks = n; };
-              for await (const t of converse(sql, me, turns, known, look, found, { papers: open, cost: count, gone: (k) => put({ look: k }) })) {
+              for await (const t of converse(sql, me, turns, known, look, found, { papers: open, cost: count, gone: (k) => put({ look: k }), context, news, conversation: "chat:" + at.thread, room: "chat" })) {
                 if (gone) break;
                 all += t;
                 // His notes to himself start with "[[". Hold back anything that might be one.
@@ -86,10 +88,10 @@ export const Route = createFileRoute("/api/home/talk")({
               console.error("[talk]", error instanceof Error ? error.message : "failed");
               put({ error: all ? "cut off" : error instanceof Error && error.message === "file" ? "file" : "asleep" });
             }
-            await spent(sql, me.id, open.length ? "file" : found.used.size ? "look" : "chat", ticks);
+            await spent(sql, me.id, open.length ? "file" : found.used.size ? "look" : "chat", ticks, Date.now(), count.usage);
             await looked(sql, me, found.used).catch(() => undefined);
             // Kept even if they stopped him halfway, so the thread reads the way it happened.
-            const { said: whole, notes, acts, fire, reel } = splitNotes(all);
+            const { said: whole, notes, acts, fire, reel } = mergeTools(splitNotes(all), found.tools);
             const said = pullLooked(whole).said;
             if (found.from.length && found.used.size) put({ from: found.from });
             if (said.length > sent) put({ t: said.slice(sent) });
