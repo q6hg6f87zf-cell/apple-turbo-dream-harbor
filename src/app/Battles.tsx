@@ -144,7 +144,7 @@ function Row({ b, open }: { b: Battle; open(id: string): void }) {
       <span className="btpair"><Mug who={a} />{z && <Mug who={z} />}</span>
       <span className="txt"><b translate="no">{a.name}</b><span><span translate={z?.name ? "no" : undefined}>{z?.name || "Somebody TikTok didn't name"}</span></span><small>{many > 2 ? <span>{b.sort === "team" ? "In teams" : `${many} of them in it`}</span> : null}<span translate="no">{day(b.startedAt)}</span></small></span>
       <span className="btnums" translate="no"><b>{num(b.ours)}</b><b>{num(b.theirs)}</b></span>
-      <em className={`btend f-${kindOf(b)}`}>{b.state === "on" ? "On now" : b.state === "cut" ? "Early" : b.won === "won" ? "Won" : b.won === "lost" ? "Lost" : b.won === "drew" ? "Drew" : "Open"}</em>
+      <em className={`btend f-${kindOf(b)}`}>{b.state === "on" ? "On now" : b.state === "cut" ? "Early" : b.won === "won" ? "Won" : b.won === "lost" ? "Lost" : b.won === "drew" ? "Drew" : "Not called"}</em>
     </button></li>
   );
 }
@@ -165,7 +165,7 @@ function Squad({ d, open, go }: { d: Arena; open(id: string): void; go: Go }) {
     </>
   );
 }
-const Tally = ({ r }: { r: Record_ }) => <span className="bttally"><span><b translate="no">{r.won}</b><small>won</small></span><span><b translate="no">{r.lost}</b><small>lost</small></span></span>;
+const Tally = ({ r }: { r: Record_ }) => <span className="bttally"><span><b translate="no">{r.won}</b><small>wins</small></span><span><b translate="no">{r.lost}</b><small>losses</small></span></span>;
 
 /** Yours: how it's going, who you keep meeting, and every one of them. */
 function Mine({ d, open, go, see }: { d: Arena; open(id: string): void; go: Go; see: See }) {
@@ -192,7 +192,7 @@ function Mine({ d, open, go, see }: { d: Arena; open(id: string): void; go: Go; 
   return (
     <>
       <section className="btrecord">
-        <div className="btbig"><span><b translate="no"><Count to={r.won} /></b><small>won</small></span><span><b translate="no"><Count to={r.lost} /></b><small>lost</small></span>{r.drew > 0 && <span><b translate="no"><Count to={r.drew} /></b><small>drew</small></span>}</div>
+        <div className="btbig"><span><b translate="no"><Count to={r.won} /></b><small>wins</small></span><span><b translate="no"><Count to={r.lost} /></b><small>losses</small></span>{r.drew > 0 && <span><b translate="no"><Count to={r.drew} /></b><small>ties</small></span>}</div>
         <Form of={d.mine} most={12} />
         <dl><div><dt>Wins in a row</dt><dd translate="no">{r.run}</dd></div><div><dt>Longest run</dt><dd translate="no">{r.longest}</dd></div><div><dt>Best score</dt><dd translate="no">{num(r.best)}</dd></div></dl>
         {r.open > 0 && <p className="fine">{r.open === 1 ? "One more finished without TikTok making it clear who won, so it isn't counted." : `${r.open} more finished without TikTok making it clear who won, so they aren't counted.`}</p>}

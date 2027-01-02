@@ -280,7 +280,7 @@ test("a profile's read for what TikTok shows anybody, and a private one for noth
   assert.deepEqual(readTikTok(200, profile({ is_private: true }), "jess"), { state: "quiet" });
   // If it doesn't say whether it's private, it's treated as if it is.
   assert.deepEqual(readTikTok(200, profile({ is_private: null }), "jess"), { state: "quiet" });
-  assert.deepEqual(readTikTok(200, { code: 403, detail: { reason: "ftc" } }, "jess"), { state: "quiet" });
+  assert.deepEqual(readTikTok(200, { code: 403, detail: { reason: "ftc" } }, "jess"), { state: "quiet", held: true });
   assert.deepEqual(readTikTok(403, { code: 403, message: "key" }, "jess"), { state: "wait" });
   assert.deepEqual(readTikTok(200, profile({ unique_id: "somebodyelse" }), "jess"), { state: "gone" });
   assert.deepEqual(readTikTok(404, null, "jess"), { state: "gone" });
@@ -314,6 +314,11 @@ test("a card's looked up once a day, only for people who've been met, and never 
   assert.deepEqual([shut.state, shut.followers, shut.bio, shut.big], ["quiet", undefined, undefined, undefined]);
   assert.deepEqual((await sql.query("select card, body from tiktok_card where person_key = $1", [K(1)]))[0], { card: {}, body: null });
   assert.equal(await loadBig(sql, K(1)), null);
+  // TikTok holds this one back altogether: a name, and no door to them.
+  await pg.exec("update tiktok_card set at = now() - interval '2 days'");
+  body = { code: 403, detail: { reason: "ftc" } };
+  const held = await card(); assert.ok(held && "state" in held);
+  assert.deepEqual([held.state, held.at, held.pic, held.name], ["quiet", "", undefined, "Jess"]);
   // Somebody else has that name now.
   body = { ...profile(), user: { ...profile().user, unique_id: "katy", id: "555555" } };
   const gone = await card(K(2)); assert.ok(gone && "state" in gone && gone.state === "gone" && gone.followers === undefined);

@@ -287,6 +287,24 @@ Links are refused except TikTok, YouTube, Spotify and this site. Writers take do
 - Real prizes: the free word is on from the start, on purpose. Prize draws people can only pay to enter are against the law in many places, and TikTok has its own giveaway rules. The site can't decide that for a host.
 - `rule.site` keeps a draw to people with an account here, for prizes like Moon Dust. `fromLives()` checks it every time, so somebody's in the moment they join and prove their TikTok. Whoever runs it also gets `away`: who did enough but isn't here. Nobody else is sent that.
 
+## Battles
+
+A battle on TikTok is two or more hosts against the clock. They're read out of the same LIVEs as everything else, so a member's show up once their LIVE is being watched, and nothing extra is switched on.
+
+- **The rules** are in `battles.ts` (no clock, no database): who won, records, rivals, each person's part. **A winner is only named when TikTok's own "it's over" came with a score and the two agree** (`verdict()`). Anything less is `won = ''`, shown as Open and never counted. One that was cut short never counts either. A wrong result is worse than none.
+- **Hearing it.** `Fights` in `live/fight.ts` takes both names TikTok uses for every field, and `battle_take()` writes it all down. Listeners overlap, so scores only ever go up and a later "it's over" beats an earlier one. What did and didn't turn up is counted under `battle.*` in `live_room.heard`, and the host can read it at the foot of any battle.
+- **Who pulled.** `live_rally` has what each person did while it was on. Taps, comments and TikTok's battle points each count a third, so nobody has to spend to be on the list. Only the host's side is kept. Nothing here adds Moon Points.
+- **The stage** is `scene/arena.js`, one rectangle and one shader. `stageAt()` says where the moons are, and the same sums place the people stood on them. No WebGL, and two plain moons show instead.
+- Somebody hiding from the boards is "A quiet star" here too. When two members battle each other, both LIVEs have it and the squad's list shows it once.
+
+## TikTok cards and gifter levels
+
+Somebody in the Standings or a battle with no page here opens a card instead (`tiktok.ts`, `tiktok.server.ts`, `TikTokCard.tsx`). It comes from Euler's profile lookup, and only for people Tyrone has met in a LIVE: it takes a board key, never a name somebody typed.
+
+- Kept for a day (`CARD_HOURS`). At most `TIKTOK_CARDS_A_DAY` new lookups a day for the whole site (300 unless set), and 60 for any one member.
+- A private account keeps nothing, and the card never says that's why. One TikTok holds back altogether gets no picture and no link. A name that's changed hands is caught by TikTok's number for the person.
+- **Gifter levels** come off the badge beside a name in Brent's LIVEs (`live_grade`). They're off until he switches them on at his desk, after a real LIVE has shown they're right. Never put a price or an amount of coins next to one.
+
 ## Moon goals
 
 `goals.ts` is the ladder: 18 numbers of all-time Moon Points, each with its Moon Dust and, from 2,000 up, eggs. `bag.goal` is the highest one that's been paid. `{do: "goal"}` pays everything between that and their points, which the server looks up itself, so it can't be asked for twice or early. `Board.tsx` shows it at the foot of the standings and in a sheet, and the dot on the Standings icon is how many are waiting. To change a reward, change the line. Anything already collected stays collected.
@@ -468,6 +486,7 @@ Errors from browsers (`oops()` in `api.ts`) and from the server (`members()` in 
 | `DATABASE_URL` | Vercel | Postgres |
 | `TIKTOK_SIGN_API_KEY` (or `SIGN_API_KEY`) | Vercel | the TikTok connector key the bot already uses |
 | `TIKTOK_HANDLE` | Vercel, optional | whose LIVEs to watch, if not `fancybannock_` |
+| `TIKTOK_CARDS_A_DAY` | Vercel, optional | how many new TikTok cards to look up in a day, 300 unless set |
 | `EULER_WEBHOOK_SECRET` | Vercel, optional | for Euler's "he's LIVE" call |
 | `SQUAD_OWNER_CODE` | Vercel | a long secret Brent types once under You, to open his desk |
 | `MEMBER_LIVES` | Vercel, optional | how many members' LIVEs to watch at once (5) |

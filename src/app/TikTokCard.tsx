@@ -41,7 +41,7 @@ export function TikTokCard({ who, go, close }: { who: { key: string; name: strin
   }, [who.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
   const wait = lost || t?.state === "wait";
-  const stats = t?.state === "ok" ? ([["Following", t.following], ["Followers", t.followers], ["Likes", t.likes]] as const).filter((x): x is readonly ["Following" | "Followers" | "Likes", number] => typeof x[1] === "number") : [];
+  const stats = t?.state === "ok" ? ([["following", t.following], ["followers", t.followers], ["likes", t.likes]] as const).filter((x): x is readonly ["following" | "followers" | "likes", number] => typeof x[1] === "number") : [];
   const here = t?.here;
   return (
     <Sheet title="On TikTok" className="ttcard" close={close}>

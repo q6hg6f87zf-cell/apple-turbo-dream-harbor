@@ -6,6 +6,7 @@ export type Door = { id: string; names: string[]; line: string };
 const d = (id: string, names: string, line: string): Door => ({ id, names: names.split(" "), line });
 export const DOORS: Door[] = [
   d("draws", "draws draw loveaway loveaways sorteo sorteos tirage tirages", "Loveaways, spun where everybody can see"),
+  d("battles", "battles battle batallas batalla batailles bataille", "Who's battling, and how the last ones went"),
   d("live", "live lives receipts endirecto endirect", "Who's on, and what happened last time"),
   d("store", "store shop tienda boutique", "Everything Moon Dust can buy"),
   d("play", "playground play yard patio terrain", "Where everybody's Georgie lives"),

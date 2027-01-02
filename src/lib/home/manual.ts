@@ -287,7 +287,18 @@ export const MANUAL: Entry[] = [
     "You get points by joining in at LIVEs: comments, shares, follows and gifts, with a limit on each.",
     "Pick a stretch of time, from this LIVE to all time, or rank by something else. The top three each stand on a moon of their own: gold, silver and copper.",
     "Moon goals are at the bottom: 18 of them, from 100 all-time points to a million. Each one pays you Moon Dust, once, and the higher you climb the more it pays. From 2,000 up there are eggs too. When you've reached one, there's a gold button to collect it. They're for people with an account here, with their TikTok proved in the Live app.",
-    "You can hide your name in Settings and keep your points."),
+    "Tap anybody to see their page. Somebody who isn't on the site has a TikTok card instead: what their TikTok shows everybody, what they've done in Brent's LIVEs, and a button to follow them there. If there's nothing to show, the card says so.",
+    "A small cut stone with a number beside a name is their gifter level on TikTok, from 1 to 50. It's only there while Brent has it switched on, and it never says what anybody spent.",
+    "You can hide your name in Settings and keep your points. Then there's no card for you either."),
+  e("battles", "Battles", "TikTok LIVE battles in the LIVEs Tyrone watches, as they happen and afterwards.",
+    "When one's on, two moons pull on each other: gold for whoever's LIVE it is, blue for the other side. The bigger moon is ahead, the clock is TikTok's, and a ring goes out every time points land. Win and it ends in an eclipse.",
+    "Tap anybody stood on a moon to see who they are. Jump in on TikTok takes you to the LIVE, which is the only place you can help.",
+    "Tap a finished one for the score from start to finish, the best half minute, and who pulled. Taps, comments and TikTok's battle points each count the same there, so nobody has to spend to be on it.",
+    "A winner's only named when TikTok says so and the score agrees. If TikTok never made it clear, it says Not called, and it doesn't count for or against anybody. One that was stopped early doesn't count either.",
+    "Battles don't add Moon Points."),
+  e("battles.mine", "Your battles", "How yours have gone: wins, losses, wins in a row, your best score and who you've been up against.",
+    "Yours are here if Tyrone watches your LIVEs. That's one switch, in Live, under My LIVE, and a code to type in your own chat the first time.",
+    "Everybody in the squad can see the battles he watches. Delete a LIVE and its battles go with it."),
   e("draws", "Draws", "Pick a winner with a wheel, a hat or numbered balls, where everybody can see it's fair.",
     "Start a draw, name it, and say how people get in: names you type, gifts in your LIVE, or a word said in your LIVE chat for free.",
     "A draw that fills from your LIVE can be just for people with an account here. Switch that on for prizes like Moon Dust. Whoever runs it sees who got there and isn't on the site yet, and they're in the moment they join and prove their TikTok.",
@@ -455,6 +466,7 @@ export const entry = (spot: string): Entry | undefined => MANUAL.find((m) => m.i
 // ---- the rest is for Tyrone's ears ----
 /** What people call each app when they aren't reading the label. */
 const CALLED: Record<string, RegExp> = {
+  battles: /battles?\b|\bpk\b|versus|\bvs\b|rivals?\b|batallas?|batailles?|rivales?\b|rivaux/i,
   looks: /wall ?paper|background|backdrop|\bicons?\b|\btint|\bglass\b|constellation|shooting star|bubble|(message|chat) colou?r|colou?rs?\b|\bthemes?\b|\bstars over|season|valentine|patrick|easter|master brent|fondo|[ií]conos?|constelaci|color|burbuja|fond d|ic[oô]nes?|couleur|bulle|pascua|p[aâ]ques|san valent[ií]n|saint-valentin/i,
   page: /\broles?\b|badges?\b|founder|moderator|steward|insignia|fundador|r[oô]les?\b|fondateur/i,
   home: /home ?screen|on my apps|sitting on|specks?\b|folder|widget|rearrang|move (my|the|an) app|pantalla|carpeta|[eé]cran d'accueil|dossier/i,

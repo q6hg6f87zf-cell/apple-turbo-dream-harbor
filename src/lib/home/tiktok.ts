@@ -25,13 +25,13 @@ export const HANDLE = /^[a-z0-9_.]{2,24}$/;
 /** TikTok's address for somebody. */
 export const tiktokOf = (at: string) => `https://www.tiktok.com/@${at}`;
 
-export type Read = { state: "ok"; card: Shown; pic: string; handle: string; id: string } | { state: "quiet" } | { state: "gone" } | { state: "wait" };
+export type Read = { state: "ok"; card: Shown; pic: string; handle: string; id: string } | { state: "quiet"; /** TikTok itself won't show this one to anybody signed out. No way to them is offered here either. */ held?: true } | { state: "gone" } | { state: "wait" };
 /** `status` is the answer's own, and `body` is whatever came with it. */
 export function readTikTok(status: number, body: unknown, asked: string): Read {
   const b = obj(body);
   const code = typeof b.code === "number" ? b.code : status;
   // Accounts TikTok holds back, whatever the reason. Somebody's own setting, or their age. Either way it's theirs to keep.
-  if (Object.keys(obj(b.detail)).length || code === 401 || code === 403) return b.detail ? { state: "quiet" } : { state: "wait" };
+  if (Object.keys(obj(b.detail)).length || code === 401 || code === 403) return b.detail ? { state: "quiet", held: true } : { state: "wait" };
   if (status === 404 || code === 404) return { state: "gone" };
   if (status !== 200 || code !== 200) return { state: "wait" };
   const u = obj(b.user);

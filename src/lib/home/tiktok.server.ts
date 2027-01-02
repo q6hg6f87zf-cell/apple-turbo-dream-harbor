@@ -11,7 +11,7 @@ import { CARD_HOURS, CARDS_A_DAY, CARDS_EACH, HANDLE, readTikTok, type Shown, ty
  * Only people Tyrone has met in a LIVE can be asked about, by the key the Standings already use, so this can't be used to look up
  * anybody else. Whoever's hiding from the boards has no card.
  */
-type Row = { name: string; handle: string; hid: boolean; u: string | null; pic: string | null; state: "ok" | "quiet" | "gone" | null; card: Shown | null; stamp: string | null; asked: string | null; at: string | null; old: boolean; grade: number | null; points: unknown; comments: unknown; likes: unknown; shares: unknown; lives: unknown; rank: unknown };
+type Row = { name: string; handle: string; hid: boolean; u: string | null; pic: string | null; state: "ok" | "quiet" | "gone" | null; card: (Shown & { held?: boolean }) | null; stamp: string | null; asked: string | null; at: string | null; old: boolean; grade: number | null; points: unknown; comments: unknown; likes: unknown; shares: unknown; lives: unknown; rank: unknown };
 const KEY = /^moon_[0-9a-f]{18}$/;
 type Ask = (handle: string, key: string) => Promise<{ status: number; body: unknown }>;
 const asked: Ask = async (handle, key) => {
@@ -44,10 +44,12 @@ export async function tiktokCard(sql: Sql, me: Account, key: string, ask: Ask = 
   }
   const same = r.asked === at && r.state !== null;
   const c = same && r.state === "ok" ? r.card : null;
+  // One TikTok holds back gets a name and nothing else: no picture, and no door to them.
+  const held = same && r.state === "quiet" && r.card?.held === true;
   const on = await gradesOn(sql);
   const n = (v: number | null | undefined) => (typeof v === "number" ? v : undefined);
   return {
-    key, name: r.name || (at ? `@${at}` : "Somebody"), at, state: !at ? "quiet" : same ? r.state! : "wait", ...(r.pic && { pic: r.pic }), ...(c && r.stamp && { big: `${key}.${r.stamp}` }),
+    key, name: r.name || (at ? `@${at}` : "Somebody"), at: held ? "" : at, state: !at ? "quiet" : same ? r.state! : "wait", ...(r.pic && !held && { pic: r.pic }), ...(c && r.stamp && { big: `${key}.${r.stamp}` }),
     ...(c && { ...(c.bio && { bio: c.bio }), ...(c.tick && { tick: true }), followers: n(c.followers), following: n(c.following), likes: n(c.likes), videos: n(c.videos), seen: new Date(r.at!).toISOString() }),
     ...(on && r.grade ? { grade: r.grade } : {}), ...(r.lives !== null && r.lives !== undefined ? { here: { points: Number(r.points), comments: Number(r.comments), likes: Number(r.likes), shares: Number(r.shares), lives: Number(r.lives), rank: Number(r.rank) } } : {}),
   };
@@ -63,7 +65,7 @@ async function refresh(sql: Sql, key: string, at: string, ask: Ask, get: typeof 
   const body = pic ? await get(pic, 400_000).catch(() => null) : null;
   await sql.query(`insert into tiktok_card (person_key, handle, state, card, mime, body, stamp) values ($1, $2, $3, $4::jsonb, $5, decode($6, 'base64'), $7)
     on conflict (person_key) do update set handle = excluded.handle, state = excluded.state, card = excluded.card, mime = excluded.mime, body = excluded.body, stamp = excluded.stamp, at = now()`,
-  [key, at, state, JSON.stringify(state === "ok" && got.state === "ok" ? got.card : {}), body?.mime ?? null, body ? body.body.toString("base64") : null, body ? createHash("sha256").update(body.body).digest("hex").slice(0, 12) : ""]);
+  [key, at, state, JSON.stringify(state === "ok" && got.state === "ok" ? got.card : got.state === "quiet" && got.held ? { held: true } : {}), body?.mime ?? null, body ? body.body.toString("base64") : null, body ? createHash("sha256").update(body.body).digest("hex").slice(0, 12) : ""]);
   return true;
 }
 /** Somebody TikTok only ever sent by their @ has a key made from that, so there's no number to check against. */
