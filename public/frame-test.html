@@ -10,6 +10,8 @@ const tap=(b)=>{const r=b.getBoundingClientRect(),o={bubbles:true,cancelable:tru
 (async()=>{for(const s of (q.get("do")||"").split("|").filter(Boolean)){
  if(/^\d+$/.test(s)){await wait(+s);continue}
  if(s.startsWith("@")){const d=new Date(Date.now()+60000*+s.slice(1));d.setMinutes(Math.ceil(d.getMinutes()/5)*5,0,0);for(const t of [String(d.getHours()%12||12),":"+String(d.getMinutes()).padStart(2,"0"),d.getHours()<12?"AM":"PM"]){tap(find(t));await wait(700)}say("for "+d.toTimeString().slice(0,5));continue}
+ if(s.startsWith("#")){f.contentWindow.location.hash=s;await wait(1500);continue}
+ if(s.startsWith("=")){const [,v]=s.split("=");const o=[...f.contentDocument.querySelectorAll("select option")].find((o)=>o.value===v);if(o){const e=o.parentElement;Object.getOwnPropertyDescriptor(f.contentWindow.HTMLSelectElement.prototype,"value").set.call(e,v);e.dispatchEvent(new f.contentWindow.Event("change",{bubbles:true}));say("set "+v)}else say("NO "+s);await wait(1500);continue}
  if(s.startsWith("v")&&s[1]==="+"){const d=[...f.contentDocument.querySelectorAll("dialog[open]")].pop()||f.contentDocument.querySelector("[role=log]");(d.querySelector(".scroll")||d).scrollBy(0,+s.slice(2));continue}
  let b;for(let i=0;i<60&&!(b=find(s));i++)await wait(150);say((b?"ok ":"NO ")+s);if(b){await wait(350);tap(b)}await wait(500)}say("done")})();
 </script>
