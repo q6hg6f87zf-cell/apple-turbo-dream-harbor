@@ -1,1 +1,6 @@
-<!doctype html><meta name="robots" content="noindex"><body style="margin:0;background:#000"><script>const q=new URLSearchParams(location.search);const f=document.createElement("iframe");f.style.cssText=`border:0;width:${+q.get("w")}px;height:${+q.get("h")}px`;f.src="/?practice"+location.hash;document.body.append(f)</script>
+<!doctype html><meta name="robots" content="noindex"><body style="margin:0;background:#000;color:#fff;font:12px monospace"><pre id="log" style="position:fixed;right:0;top:0;width:100px;white-space:pre-wrap;word-break:break-all;margin:0"></pre><script>
+const q=new URLSearchParams(location.search),f=document.createElement("iframe"),say=(t)=>{document.getElementById("log").textContent+=t+"\n"};
+f.style.cssText=`border:0;width:${+q.get("w")}px;height:${+q.get("h")}px`;f.src="/?practice"+location.hash;document.body.append(f);
+let seen=null;setInterval(()=>{const w=f.contentWindow;if(!w||w===seen&&w.__on)return;try{if(w.__on)return;w.__on=1;seen=w;say("new page "+w.location.href.slice(-20));
+w.addEventListener("vite:preloadError",e=>say("PRELOAD "+(e.payload&&e.payload.message)),true);w.addEventListener("error",e=>say("ERR "+e.message),true);w.addEventListener("unhandledrejection",e=>say("REJ "+(e.reason&&e.reason.message||e.reason)),true);w.addEventListener("beforeunload",()=>say("LEAVING"));}catch(e){say("x"+e)}},20)
+</script>
