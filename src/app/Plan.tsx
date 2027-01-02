@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import type { Someone } from "../lib/home/fire";
 import { AHEAD, LASTS, MOST_WHAT, said, stageOf, type Ahead, type Answer, type Bell, type NextPlan, type Plan } from "../lib/home/plans";
 import { useAlerts } from "./Alerts";
@@ -63,14 +63,28 @@ function Light({ at }: { at: number }) {
   const dark = useMemo(() => shadowOf(phaseOn(Math.round(at / HOUR) * HOUR)), [at]);
   return <i className={`mp-light${sky.sun ? " mp-sun" : ""}`} style={{ left: `${10 + aside(sky.x) * 80}%`, top: `${60 - sky.y * 42}%` }}>{!sky.sun && <><img src="/icons/moon2.webp" alt="" draggable={false} /><svg viewBox="0 0 100 100" aria-hidden="true"><path d={dark} /></svg></>}</i>;
 }
-/** The sky there'll be when it starts, and the hill they're all going to stand on. */
-function Place({ at, children, className = "" }: { at: number; children?: ReactNode; className?: string }) {
+/** A pine, its foot at x, y and h tall. */
+const pine = (x: number, y: number, h: number) => { const w = h * 0.25, t = (k: number, a: number, b: number) => `M${x - w * k} ${y - h * a}Q${x - w * k * 0.3} ${y - h * (a + 0.02)} ${x} ${y - h * b}Q${x + w * k * 0.3} ${y - h * (a + 0.02)} ${x + w * k} ${y - h * a}Q${x} ${y - h * (a - 0.06)} ${x - w * k} ${y - h * a}Z`; return `M${x - h * 0.02} ${y}v${-h * 0.14}h${h * 0.04}v${h * 0.14}Z${t(1, 0.1, 0.56)}${t(0.76, 0.34, 0.78)}${t(0.5, 0.58, 1)}`; };
+const FAR_PINES = [[92, 139, 22], [104, 138, 28], [115, 138, 20], [133, 141, 25], [246, 143, 24], [258, 141, 31], [270, 138, 22], [289, 132, 27], [301, 130, 20], [158, 145, 17], [226, 146, 18]].map(([x, y, h]) => pine(x, y, h)).join("");
+const NEAR_PINES = [[14, 176, 92], [40, 180, 66], [-8, 182, 74], [64, 178, 38], [366, 176, 98], [341, 179, 62], [389, 182, 78], [317, 177, 36]].map(([x, y, h]) => pine(x, y, h)).join("");
+/** Where each lantern hangs, along the string between the two biggest trees. */
+const HUNG = Array.from({ length: 9 }, (_, i): [number, number] => { const t = (i + 0.5) / 9; return [22 + t * 338, 92 + 4 * t * (1 - t) * 26]; });
+/** The sky there'll be when it starts, and the clearing they're all going to stand in. There's a lantern lit for everybody who's in. */
+function Place({ at, lit = 0, children, className = "" }: { at: number; lit?: number; children?: ReactNode; className?: string }) {
   const d = new Date(at), s = skyAt(d.getHours() + d.getMinutes() / 60);
   return (
     <div className={`mp-place ${className}`} data-side={s.x < 0.5 ? "left" : "right"} style={{ "--a": s.top, "--b": s.mid, "--c": s.low, "--far": s.far, "--near": s.near, "--stars": s.stars } as CSSProperties}>
       <i className="mp-stars" aria-hidden="true" />
       <Light at={at} />
-      <svg className="mp-hill" viewBox="0 0 380 90" preserveAspectRatio="none" aria-hidden="true"><path className="mp-far" d="M0 44C50 18 96 20 150 40S262 60 308 34C336 20 360 18 380 24V90H0Z" /><path className="mp-near" d="M0 66C70 44 130 40 190 40S318 46 380 62V90H0Z" /></svg>
+      <svg className="mp-hill" viewBox="0 0 380 196" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <g className="mp-cloud"><path d="M206 62c2-9 14-12 20-5 5-9 20-8 22 2 9-2 14 5 11 11h-58c-6-2-3-9 5-8Z" /><path d="M92 92c1-7 10-9 15-4 4-7 15-6 17 2 7-1 10 4 8 8H87c-4-1-2-7 5-6Z" /></g>
+        <path className="mp-ridge" d="M-60 150C-20 118 26 112 74 130S150 120 196 128s70-28 122-14 70 20 122 30v60H-60Z" />
+        <path className="mp-far" d={`M-60 152C-10 130 60 130 118 138s112 14 158 2 70-18 164 6v60H-60Z${FAR_PINES}`} />
+        <path className="mp-near" d={`M-60 178C20 158 100 152 190 152S360 158 440 178v40H-60Z${NEAR_PINES}`} />
+        <ellipse className="mp-pool" cx="190" cy="166" rx="150" ry="22" />
+        <path className="mp-string" d="M22 92Q191 144 360 92" />
+        {HUNG.map(([x, y], i) => <g key={i} className={(i * 4) % 9 < lit ? "mp-lit" : undefined} style={{ "--l": ["#ffd76a", "#ffab6e", "#9fe6ff", "#ffb7dc"][i % 4] } as CSSProperties}><circle cx={x} cy={y + 5} r="15" /><ellipse cx={x} cy={y + 5} rx="4" ry="5" /></g>)}
+      </svg>
       {children}
     </div>
   );
@@ -121,7 +135,7 @@ export function PlanCard({ id, p: kept, what, me, mine, by, people, all, still, 
   return (
     <div className={`mp-card mp-${stage}`}>
       <button type="button" ref={scene} className="mp-scene" aria-label="Who's coming, and more" onClick={() => setOpen(true)}>
-        <Place at={at}>
+        <Place at={at} lit={stage === "off" ? 0 : said(p, "in").length}>
           <span className="mp-big">{stage === "off" ? <b>Called off</b> : stage === "over" ? <b>All done</b> : stage === "now" ? <b>It's time</b> : stage === "ahead" ? <b translate="no">{inDays(nights(at, now))}</b> : <><small>Starts in</small><b translate="no" className="mp-tick">{left(p.at, now)}</b></>}</span>
           <Crew p={p} people={people} still={still} going={stage === "now"} />
         </Place>
@@ -176,7 +190,8 @@ function Drum({ label, options, value, onPick }: { label: string; options: [numb
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const turn = () => { const u = el.current; if (!u) return; const mid = u.scrollTop / ROW; for (let i = Math.max(0, Math.floor(mid) - 3); i < Math.min(options.length, mid + 4); i += 1) (u.children[i] as HTMLElement).style.setProperty("--o", (i - mid).toFixed(2)); };
   const to = (i: number, soft = true) => el.current?.scrollTo({ top: Math.max(0, Math.min(options.length - 1, i)) * ROW, behavior: soft && !calm() ? "smooth" : "auto" });
-  useLayoutEffect(() => { to(at, false); turn(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Not before paint: the sheet it's in only opens then, and nothing shut can be turned.
+  useEffect(() => { to(at, false); turn(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Changed from somewhere else, so it rolls round to match. Never while it's their finger that's moving it.
   useEffect(() => { if (at !== mine.current) { mine.current = at; to(at); } }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
   const moved = () => {
@@ -211,7 +226,7 @@ export function PlanSheet({ was, act, done, close }: { was?: { id: number; what:
   const n = nights(at.getTime(), Date.now());
   const gone = at.getTime() <= Date.now();
   const onDay = (d: Date) => { buzz(6); set((x) => x.setFullYear(d.getFullYear(), d.getMonth(), d.getDate())); };
-  useLayoutEffect(() => { strip.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "center", block: "nearest" }); }, []);
+  useEffect(() => { strip.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "center", block: "nearest" }); }, []);
   const minutes = useMemo(() => { const l = Array.from({ length: 12 }, (_, i) => i * 5); return (l.includes(m) ? l : [...l, m].sort((a, b) => a - b)).map((v): [number, string] => [v, `:${String(v).padStart(2, "0")}`]); }, [m]);
   const send = async () => {
     if (busy) return;
@@ -227,7 +242,7 @@ export function PlanSheet({ was, act, done, close }: { was?: { id: number; what:
   };
   return (
     <Drawer title={was ? "Change the plan" : "Make a plan"} close={close} className="lmdrawer mp-sheet">
-      <Place at={at.getTime()} className="mp-try"><span className="mp-big"><small translate="no">{dated(at.toISOString())}</small><b translate={what.trim() ? "no" : undefined}>{what.trim() || "What's the plan?"}</b></span></Place>
+      <Place at={at.getTime()} lit={9} className="mp-try"><span className="mp-big"><small translate="no">{dated(at.toISOString())}</small><b translate={what.trim() ? "no" : undefined}>{what.trim() || "What's the plan?"}</b></span></Place>
       <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <input value={what} maxLength={MOST_WHAT} autoComplete="off" enterKeyHint="done" aria-label="What's the plan?" placeholder="Name it" onChange={(e: { target: { value: string } }) => { setWhat(e.target.value); setBad(""); }} onKeyDown={(e: { key: string; preventDefault(): void; currentTarget: HTMLInputElement }) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />
         {!what.trim() && <div className="mp-ideas">{IDEAS.map((i) => <button type="button" key={i} onClick={() => { buzz(6); setWhat(tr(i)); setBad(""); }}>{i}</button>)}</div>}
@@ -242,7 +257,7 @@ export function PlanSheet({ was, act, done, close }: { was?: { id: number; what:
           <i aria-hidden="true" />
         </div>
         <h3>Remind everybody who's in</h3>
-        <div className="mp-ahead" role="group">{AHEAD.map((a) => <button type="button" key={a} aria-pressed={ahead === a} onClick={() => { buzz(6); setAhead(a); }}>{a === 0 ? "At the start" : a === 15 ? "15 min before" : a === 60 ? "1 hour before" : "1 day before"}</button>)}</div>
+        <div className="mp-rings" role="group">{AHEAD.map((a) => <button type="button" key={a} aria-pressed={ahead === a} onClick={() => { buzz(6); setAhead(a); }}>{a === 0 ? "At the start" : a === 15 ? "15 min before" : a === 60 ? "1 hour before" : "1 day before"}</button>)}</div>
         {(bad || gone) && <p className="trouble" role="alert">{bad || "That time's already gone by."}</p>}
         <button className="b pri wide-b" disabled={busy || gone || !what.trim()}>{was ? "Save the change" : "Put it in the chat"}</button>
       </form>
@@ -260,7 +275,7 @@ export function PlanStrip({ next, open }: { next: NextPlan; open(): void }) {
     <button type="button" className={`mp-strip mp-${stage}`} onClick={open} style={{ "--a": s.top, "--b": s.mid, "--c": s.low } as CSSProperties}>
       <i className={s.sun ? "mp-dot mp-sun" : "mp-dot"} aria-hidden="true" />
       <span><b translate="no">{next.what}</b><small>{stage === "now" ? <span>It's time</span> : stage === "ahead" ? <span translate="no">{dated(next.at, now)}</span> : <><span>Starts in</span> <span translate="no" className="mp-tick">{left(next.at, now)}</span></>}</small></span>
-      <em>{next.my === null ? "Are you in?" : `${next.n} coming`}</em>
+      <em data-ask={next.my === null || undefined}>{next.my === null ? "Are you in?" : `${next.n} coming`}</em>
     </button>
   );
 }
