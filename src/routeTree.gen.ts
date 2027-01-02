@@ -16,6 +16,10 @@ import { Route as ApiBridgeContextRouteImport } from './routes/api/bridge/contex
 import { Route as ApiBridgeEventsRouteImport } from './routes/api/bridge/events'
 import { Route as ApiBridgeMemoryRouteImport } from './routes/api/bridge/memory'
 import { Route as ApiBridgeSoulRouteImport } from './routes/api/bridge/soul'
+import { Route as ApiCronCollectRouteImport } from './routes/api/cron/collect'
+import { Route as ApiCronDailyRouteImport } from './routes/api/cron/daily'
+import { Route as ApiCronMemoryRouteImport } from './routes/api/cron/memory'
+import { Route as ApiCronWeeklyRouteImport } from './routes/api/cron/weekly'
 import { Route as ApiDiscordCallbackRouteImport } from './routes/api/discord/callback'
 import { Route as ApiDiscordLogoutRouteImport } from './routes/api/discord/logout'
 import { Route as ApiDiscordStartRouteImport } from './routes/api/discord/start'
@@ -93,6 +97,26 @@ const ApiBridgeMemoryRoute = ApiBridgeMemoryRouteImport.update({
 const ApiBridgeSoulRoute = ApiBridgeSoulRouteImport.update({
   id: '/api/bridge/soul',
   path: '/api/bridge/soul',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCronCollectRoute = ApiCronCollectRouteImport.update({
+  id: '/api/cron/collect',
+  path: '/api/cron/collect',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCronDailyRoute = ApiCronDailyRouteImport.update({
+  id: '/api/cron/daily',
+  path: '/api/cron/daily',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCronMemoryRoute = ApiCronMemoryRouteImport.update({
+  id: '/api/cron/memory',
+  path: '/api/cron/memory',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCronWeeklyRoute = ApiCronWeeklyRouteImport.update({
+  id: '/api/cron/weekly',
+  path: '/api/cron/weekly',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDiscordCallbackRoute = ApiDiscordCallbackRouteImport.update({
@@ -319,6 +343,10 @@ export interface FileRoutesByFullPath {
   '/api/bridge/events': typeof ApiBridgeEventsRoute
   '/api/bridge/memory': typeof ApiBridgeMemoryRoute
   '/api/bridge/soul': typeof ApiBridgeSoulRoute
+  '/api/cron/collect': typeof ApiCronCollectRoute
+  '/api/cron/daily': typeof ApiCronDailyRoute
+  '/api/cron/memory': typeof ApiCronMemoryRoute
+  '/api/cron/weekly': typeof ApiCronWeeklyRoute
   '/api/discord/callback': typeof ApiDiscordCallbackRoute
   '/api/discord/logout': typeof ApiDiscordLogoutRoute
   '/api/discord/start': typeof ApiDiscordStartRoute
@@ -371,6 +399,10 @@ export interface FileRoutesByTo {
   '/api/bridge/events': typeof ApiBridgeEventsRoute
   '/api/bridge/memory': typeof ApiBridgeMemoryRoute
   '/api/bridge/soul': typeof ApiBridgeSoulRoute
+  '/api/cron/collect': typeof ApiCronCollectRoute
+  '/api/cron/daily': typeof ApiCronDailyRoute
+  '/api/cron/memory': typeof ApiCronMemoryRoute
+  '/api/cron/weekly': typeof ApiCronWeeklyRoute
   '/api/discord/callback': typeof ApiDiscordCallbackRoute
   '/api/discord/logout': typeof ApiDiscordLogoutRoute
   '/api/discord/start': typeof ApiDiscordStartRoute
@@ -424,6 +456,10 @@ export interface FileRoutesById {
   '/api/bridge/events': typeof ApiBridgeEventsRoute
   '/api/bridge/memory': typeof ApiBridgeMemoryRoute
   '/api/bridge/soul': typeof ApiBridgeSoulRoute
+  '/api/cron/collect': typeof ApiCronCollectRoute
+  '/api/cron/daily': typeof ApiCronDailyRoute
+  '/api/cron/memory': typeof ApiCronMemoryRoute
+  '/api/cron/weekly': typeof ApiCronWeeklyRoute
   '/api/discord/callback': typeof ApiDiscordCallbackRoute
   '/api/discord/logout': typeof ApiDiscordLogoutRoute
   '/api/discord/start': typeof ApiDiscordStartRoute
@@ -478,6 +514,10 @@ export interface FileRouteTypes {
     | '/api/bridge/events'
     | '/api/bridge/memory'
     | '/api/bridge/soul'
+    | '/api/cron/collect'
+    | '/api/cron/daily'
+    | '/api/cron/memory'
+    | '/api/cron/weekly'
     | '/api/discord/callback'
     | '/api/discord/logout'
     | '/api/discord/start'
@@ -530,6 +570,10 @@ export interface FileRouteTypes {
     | '/api/bridge/events'
     | '/api/bridge/memory'
     | '/api/bridge/soul'
+    | '/api/cron/collect'
+    | '/api/cron/daily'
+    | '/api/cron/memory'
+    | '/api/cron/weekly'
     | '/api/discord/callback'
     | '/api/discord/logout'
     | '/api/discord/start'
@@ -582,6 +626,10 @@ export interface FileRouteTypes {
     | '/api/bridge/events'
     | '/api/bridge/memory'
     | '/api/bridge/soul'
+    | '/api/cron/collect'
+    | '/api/cron/daily'
+    | '/api/cron/memory'
+    | '/api/cron/weekly'
     | '/api/discord/callback'
     | '/api/discord/logout'
     | '/api/discord/start'
@@ -635,6 +683,10 @@ export interface RootRouteChildren {
   ApiBridgeEventsRoute: typeof ApiBridgeEventsRoute
   ApiBridgeMemoryRoute: typeof ApiBridgeMemoryRoute
   ApiBridgeSoulRoute: typeof ApiBridgeSoulRoute
+  ApiCronCollectRoute: typeof ApiCronCollectRoute
+  ApiCronDailyRoute: typeof ApiCronDailyRoute
+  ApiCronMemoryRoute: typeof ApiCronMemoryRoute
+  ApiCronWeeklyRoute: typeof ApiCronWeeklyRoute
   ApiDiscordCallbackRoute: typeof ApiDiscordCallbackRoute
   ApiDiscordLogoutRoute: typeof ApiDiscordLogoutRoute
   ApiDiscordStartRoute: typeof ApiDiscordStartRoute
@@ -729,6 +781,34 @@ declare module '@tanstack/react-router' {
       path: '/api/bridge/soul'
       fullPath: '/api/bridge/soul'
       preLoaderRoute: typeof ApiBridgeSoulRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cron/collect': {
+      id: '/api/cron/collect'
+      path: '/api/cron/collect'
+      fullPath: '/api/cron/collect'
+      preLoaderRoute: typeof ApiCronCollectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cron/daily': {
+      id: '/api/cron/daily'
+      path: '/api/cron/daily'
+      fullPath: '/api/cron/daily'
+      preLoaderRoute: typeof ApiCronDailyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cron/memory': {
+      id: '/api/cron/memory'
+      path: '/api/cron/memory'
+      fullPath: '/api/cron/memory'
+      preLoaderRoute: typeof ApiCronMemoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cron/weekly': {
+      id: '/api/cron/weekly'
+      path: '/api/cron/weekly'
+      fullPath: '/api/cron/weekly'
+      preLoaderRoute: typeof ApiCronWeeklyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/discord/callback': {
@@ -1043,6 +1123,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiBridgeEventsRoute: ApiBridgeEventsRoute,
   ApiBridgeMemoryRoute: ApiBridgeMemoryRoute,
   ApiBridgeSoulRoute: ApiBridgeSoulRoute,
+  ApiCronCollectRoute: ApiCronCollectRoute,
+  ApiCronDailyRoute: ApiCronDailyRoute,
+  ApiCronMemoryRoute: ApiCronMemoryRoute,
+  ApiCronWeeklyRoute: ApiCronWeeklyRoute,
   ApiDiscordCallbackRoute: ApiDiscordCallbackRoute,
   ApiDiscordLogoutRoute: ApiDiscordLogoutRoute,
   ApiDiscordStartRoute: ApiDiscordStartRoute,

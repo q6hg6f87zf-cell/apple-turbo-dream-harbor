@@ -1,4 +1,5 @@
 import type { Sql } from "@/lib/db";
+import type { Usage } from "./usage";
 import { env } from "@/lib/env.server";
 import { allow, putSetting, setting, type Account } from "./accounts.server";
 import { A_DAY, compose, dayIn, EVERYONE_A_DAY, MOST_ROUGH, nearest, pictureLine, readPrompt, resetAfter, RESET_ZONE, SIZES, type Kind, type Made, type Making, type Order, type Quota, type Ratio, type Size, type Style, type Why } from "./images";
@@ -228,14 +229,20 @@ export const fixAllowed = async (sql: Sql, me: Account, hour: number, day: numbe
 
 // ---- for Brent's desk ----
 /** One more answer on somebody's tab. Never worth failing over. */
-export async function spent(sql: Sql, account: string, kind: "chat" | "campfire" | "fix" | "file" | "film" | "look" | "words", ticks: number, now = Date.now()) {
-  await sql.query("insert into squad_spend as s (account_id, day, kind, n, ticks) values ($1, $2::date, $3, 1, $4) on conflict (account_id, day, kind) do update set n = s.n + 1, ticks = s.ticks + excluded.ticks", [account, dayIn(limits().zone, now), kind, Math.round(ticks)]).catch(() => undefined);
+export async function spent(sql: Sql, account: string, kind: "chat" | "campfire" | "fix" | "file" | "film" | "look" | "words" | "scheduled", ticks: number, now = Date.now(), usage?: Usage) {
+  if (!usage) {
+    await sql.query("insert into squad_spend as s (account_id, day, kind, n, ticks) values ($1, $2::date, $3, 1, $4) on conflict (account_id, day, kind) do update set n = s.n + 1, ticks = s.ticks + excluded.ticks", [account, dayIn(limits().zone, now), kind, Math.round(ticks)]).catch(() => undefined);
+    return;
+  }
+  const clean = (v: number) => Math.max(0, Math.round(Number(v) || 0));
+  console.info("[usage]", JSON.stringify({ kind, prompt_tokens: clean(usage.prompt), cached_tokens: clean(usage.cached), completion_tokens: clean(usage.completion) }));
+  await sql.query("insert into squad_spend as s (account_id, day, kind, n, ticks, prompt_tokens, cached_tokens, completion_tokens) values ($1, $2::date, $3, 1, $4, $5, $6, $7) on conflict (account_id, day, kind) do update set n = s.n + 1, ticks = s.ticks + excluded.ticks, prompt_tokens = s.prompt_tokens + excluded.prompt_tokens, cached_tokens = s.cached_tokens + excluded.cached_tokens, completion_tokens = s.completion_tokens + excluded.completion_tokens", [account, dayIn(limits().zone, now), kind, Math.round(ticks), clean(usage.prompt), clean(usage.cached), clean(usage.completion)]).catch(() => undefined);
 }
 export async function ledger(sql: Sql, now = Date.now()) {
   const since = dayIn(limits().zone, now - 29 * 86_400_000);
   const [sums, talk, rows, team, off, store, films] = await Promise.all([
     sql.query<{ size: Size; state: string; n: unknown; ticks: unknown }>("select size, state, count(*) as n, coalesce(sum(ticks), 0)::text as ticks from squad_image where day >= $1::date group by 1, 2", [since]),
-    sql.query<{ kind: string; n: unknown; ticks: unknown }>("select kind, sum(n) as n, coalesce(sum(ticks), 0)::text as ticks from squad_spend where day >= $1::date group by 1", [since]),
+    sql.query<{ kind: string; n: unknown; ticks: unknown; prompt: unknown; cached: unknown; completion: unknown }>("select kind, sum(n) as n, coalesce(sum(ticks), 0)::text as ticks, coalesce(sum(prompt_tokens), 0)::text as prompt, coalesce(sum(cached_tokens), 0)::text as cached, coalesce(sum(completion_tokens), 0)::text as completion from squad_spend where day >= $1::date group by 1", [since]),
     sql.query<{ u: string; size: Size; ratio: string; state: string; why: string; kind: Kind; prompt: string; ticks: string; at: string }>("select a.username as u, i.size, i.ratio, i.state, i.why, i.kind, left(i.prompt, 200) as prompt, i.ticks::text, i.at::text from squad_image i join squad_account a on a.id = i.account_id order by i.at desc limit 40"),
     sql.query<{ u: string }>("select a.username as u from squad_team t join squad_account a on a.id = t.account_id"),
     paused(sql),
@@ -246,7 +253,7 @@ export async function ledger(sql: Sql, now = Date.now()) {
   return {
     pictures: SIZES.map((s) => ({ size: s, made: Number(sums.find((x) => x.size === s && x.state === "done")?.n ?? 0) })),
     failed: sums.filter((x) => x.state === "failed").reduce((n, x) => n + Number(x.n), 0),
-    usd: sums.reduce((n, x) => n + usd(x.ticks), 0), talk: talk.map((x) => ({ kind: x.kind, n: Number(x.n), usd: usd(x.ticks) })),
+    usd: sums.reduce((n, x) => n + usd(x.ticks), 0), talk: talk.map((x): { kind: string; n: number; usd: number; promptTokens?: number; cachedTokens?: number; completionTokens?: number } => ({ kind: x.kind, n: Number(x.n), usd: usd(x.ticks), promptTokens: Number(x.prompt), cachedTokens: Number(x.cached), completionTokens: Number(x.completion) })),
     rows: rows.map((r) => ({ ...r, usd: usd(r.ticks), ticks: undefined, at: new Date(r.at).toISOString() })), films: films.map((r) => ({ ...r, usd: usd(r.ticks), ticks: undefined, at: new Date(r.at).toISOString() })), team: team.map((t) => t.u), paused: off, store,
   };
 }

@@ -1,0 +1,20 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/memory",
+      "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/cron/daily",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron/weekly",
+      "schedule": "30 12 * * 1"
+    },
+    {
+      "path": "/api/cron/collect",
+      "schedule": "0 17 * * *"
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import { env } from "@/lib/env.server";
+import { chatModel } from "./model.server";
+export { chatModel };
 
 /** Where Grok lives. xAI moved it here from api.x.ai; the old address still answers, and XAI_BASE_URL can point anywhere else. */
 export const xaiAt = () => env("XAI_BASE_URL")?.replace(/\/+$/, "") || "https://api.grok.com/v1";
@@ -21,7 +23,6 @@ export function whyNot(status: number, said: string): string {
   if (status === 429) return "xAI is busy, or the key has hit its limit. Try again in a minute.";
   return `xAI answered ${status}: ${said.replace(/xai-\S+/gi, "the key").replace(/\s+/g, " ").slice(0, 140)}`;
 }
-export const chatModel = () => env("GROK_CHAT_MODEL") || "grok-4.7";
 const EFFORTS = ["low", "medium", "high"];
 /**
  * How long Grok thinks before he starts talking. Left alone he picks "high", which is most of the wait, so everything here asks for "low".
@@ -29,18 +30,19 @@ const EFFORTS = ["low", "medium", "high"];
  */
 export const effort = (own = "") => [own, env("GROK_EFFORT")?.trim() ?? ""].find((e) => EFFORTS.includes(e)) ?? "low";
 /**
- * Every message starts with the same few pages about who he is. Sent with the same tag, xAI keeps those pages warm in one place
- * and picks up from there, which makes him quicker to start and cheaper to run.
+ * One routing key for each conversation, so its later messages go to the same server and xAI can pick up where it left off.
+ * Requests that aren't a conversation fall back to the opening of their prompt.
  */
-const nest = (body: object) => {
+const nest = (body: object, conversation = "") => {
   const b = body as { messages?: { content?: unknown }[]; input?: { content?: unknown }[] };
-  const h = createHash("sha256").update(String((b.messages ?? b.input)?.[0]?.content ?? "").slice(0, 600)).digest("hex");
+  const h = createHash("sha256").update(conversation ? "conversation:" + conversation : String((b.messages ?? b.input)?.[0]?.content ?? "").slice(0, 600)).digest("hex");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 };
 /** Asks Grok something with the thinking turned down. A model that doesn't take the setting is asked again without it, rather than failing. */
-export async function askGrok(path: "chat/completions" | "responses", body: object, signal: AbortSignal, send: typeof fetch = fetch, own = ""): Promise<Response> {
-  const go = (more: object) => send(`${xaiAt()}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: xaiKey(), ...(path === "chat/completions" && { "x-grok-conv-id": nest(body) }) }, signal, body: JSON.stringify({ ...body, ...more }) });
-  const r = await go(path === "responses" ? { reasoning: { effort: effort(own) }, prompt_cache_key: nest(body) } : { reasoning_effort: effort(own) });
+export async function askGrok(path: "chat/completions" | "responses", body: object, signal: AbortSignal, send: typeof fetch = fetch, own = "", conversation = ""): Promise<Response> {
+  const key = nest(body, conversation);
+  const go = (more: object) => send(`${xaiAt()}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: xaiKey(), ...(path === "chat/completions" && { "x-grok-conv-id": key }) }, signal, body: JSON.stringify({ ...body, ...more }) });
+  const r = await go(path === "responses" ? { reasoning: { effort: effort(own) }, prompt_cache_key: key } : { reasoning_effort: effort(own) });
   return r.status === 400 && /reasoning/i.test(await r.clone().text().catch(() => "")) ? go({}) : r;
 }
 /** What an answer came to, in ticks. Ten billion of them is one US dollar. */

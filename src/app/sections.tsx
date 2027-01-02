@@ -163,7 +163,7 @@ function Launch({ oops, clear }: { oops: Oops[]; clear(): void }) {
   );
 }
 const usd = (n: number) => `US$${n.toFixed(2)}`;
-const KIND: Record<string, string> = { chat: "Private chats", campfire: "Campfire answers", fix: "Fix Prompt", file: "Answers about files", film: "Videos", look: "Looking things up", words: "Translations" };
+const KIND: Record<string, string> = { chat: "Private chats", campfire: "Campfire answers", fix: "Fix Prompt", file: "Answers about files", film: "Videos", look: "Looking things up", words: "Translations", scheduled: "Scheduled notes" };
 /** Who's made what, what it came to by xAI's own count, and who the daily limit doesn't apply to. */
 function Bill({ people, act, go }: { people: string[]; act(body: object, line: string): Promise<{ ok: boolean }>; go: Go }) {
   const [l, setL] = useState<Ledger | null | undefined>(undefined);
@@ -184,6 +184,11 @@ function Bill({ people, act, go }: { people: string[]; act(body: object, line: s
         <div><dt>Didn't come out</dt><dd>{num(l.failed)}</dd></div>
         <div><dt>Pictures cost</dt><dd>{usd(l.usd)}</dd></div>
         {l.talk.map((t) => <div key={t.kind}><dt>{KIND[t.kind] ?? t.kind}, {num(t.n)}</dt><dd>{usd(t.usd)}</dd></div>)}
+        {l.talk.some((t) => (t.promptTokens ?? 0) > 0) && (() => {
+          const prompt = l.talk.reduce((n, t) => n + (t.promptTokens ?? 0), 0);
+          const cached = l.talk.reduce((n, t) => n + (t.cachedTokens ?? 0), 0);
+          return <><div><dt>Tokens sent</dt><dd>{num(prompt)}</dd></div><div><dt>Tokens from the cache</dt><dd>{num(cached)} ({Math.round((cached / prompt) * 100)}%)</dd></div></>;
+        })()}
       </dl>
       <p className="fine">Costs are what xAI says each one came to. Their own bill has the last word.</p>
       <p className="fine">{l.store.on ? `Kept in Cloudflare R2: ${mb(l.store.there)} of the free 10 GB.${l.store.waiting ? ` ${l.store.waiting} still moving over from the database.` : ""}` : `Kept in the database for now: ${mb(l.store.here)}. Set up R2 under "How to switch on storage" and they move there by themselves.`}</p>

@@ -248,7 +248,7 @@ test("Brent can see who made what, at which size, and what it came to", async ()
   await spent(sql, a.id, "fix", 40_000);
   await spent(sql, a.id, "fix", 60_000);
   const l = await ledger(sql);
-  assert.deepEqual([l.pictures, l.failed, l.usd, l.talk], [[{ size: "1k", made: 0 }, { size: "2k", made: 1 }], 1, 0.06, [{ kind: "fix", n: 2, usd: 0.00001 }]]);
+  assert.deepEqual([l.pictures, l.failed, l.usd, l.talk], [[{ size: "1k", made: 0 }, { size: "2k", made: 1 }], 1, 0.06, [{ kind: "fix", n: 2, usd: 0.00001, promptTokens: 0, cachedTokens: 0, completionTokens: 0 }]]);
   assert.deepEqual(l.rows.map((r) => [r.u, r.size, r.state]).sort(), [["ada_m", "1k", "failed"], ["ada_m", "2k", "done"]]);
 });
 

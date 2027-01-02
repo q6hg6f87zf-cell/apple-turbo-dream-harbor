@@ -139,7 +139,11 @@ export type Home =
 export type { Birth, Chart };
 export type Note = { id: string; from: string; name: string; mini: Mini; face?: string; body: string; at: string; mine: boolean };
 /** Somebody's page, with only what they chose to show. */
+export type PageNote = { day: string; text: string };
 export type Page = {
+  /** Tyrone's digest and recap, only ever sent to the person whose page it is. */
+  digest?: PageNote;
+  recap?: PageNote;
   /** How grown each critter out there is. */
   kin?: Record<string, number>;
   /** What they've called the ones that are out there. */

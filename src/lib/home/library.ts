@@ -87,6 +87,4 @@ export function shelve(md: string, said: string): string | null {
   const out = `${rows.join("\n")}\n`;
   return out.length > MOST_LIBRARY ? null : out;
 }
-export const LIBRARY_NOTE = `THE LIBRARY'S PEN. This is Brent, so he can have you write in the squad library. Only when he asks you to add or remember something for the squad, for everybody, or in the library, finish with a line like this, which nobody sees:
-[[library: Inside jokes | The hot tub is never mentioned to Kat]]
-The heading, a line, then one plain fact as he told it. Use a heading that's there if one fits. Then say you've written it in. To change or take something out, he does it himself on his desk, in library.md.`;
+export const LIBRARY_NOTE = `THE LIBRARY'S PEN. This is Brent, so he can have you write in the squad library. Only when he asks you to add or remember something for the squad, for everybody, or in the library, use the add_to_library tool, which nobody sees, with a heading and one plain fact as he told it. Use a heading that's there if one fits. Then say you've written it in. To change or take something out, he does it himself on his desk, in library.md.`;
