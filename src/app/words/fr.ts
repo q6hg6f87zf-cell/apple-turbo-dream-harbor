@@ -7313,6 +7313,7 @@ const words: Record<string, string> = {
   "Switch alerts on": "Activer les alertes",
   "From Messages on the Moon Squad site.": "Depuis Messages, sur le site de Moon Squad.",
   "Add to my calendar": "Ajouter à mon calendrier",
+  "Who was coming": "Qui devait venir",
   "Alerts are the same switch as the one for Brent's LIVEs, so you'll hear about those too.": "Les alertes, c'est le même réglage que pour les LIVE de Brent, donc tu seras prévenu pour ceux-là aussi.",
   "Say you're in, and you'll be reminded before it starts.": "Dis que tu y seras et on te préviendra avant le début.",
   "Call it off for everybody?": "Annuler pour tout le monde ?",

@@ -144,7 +144,7 @@ export function PlanCard({ id, p: kept, what, me, mine, by, people, all, still, 
         <h4 translate="no">{what}</h4>
         <p className="mp-when"><time translate="no" dateTime={p.at}>{dated(p.at, now)}</time>{p.moved && !shut && <em>New time</em>}</p>
         {!shut && <div className="mp-keys" role="group" aria-label="Are you coming?">{KEYS.map(([a, name, d]) => <button key={a} type="button" aria-pressed={p.my === a} data-a={a} onClick={() => void say(a)}>{p.my === a && d && <Icon d={d} />}<span>{name}</span></button>)}</div>}
-        <button type="button" className="mp-who" onClick={() => setOpen(true)}><Count p={p} /><Icon d="M9 5l7 7-7 7" /></button>
+        <button type="button" className="mp-who" onClick={() => setOpen(true)}>{stage === "off" ? <span>Who was coming</span> : <Count p={p} />}<Icon d="M9 5l7 7-7 7" /></button>
         {line && <p className="fine" role="status">{line}</p>}
       </div>
       {open && <PlanPage id={id} p={p} what={what} stage={stage} mine={mine} by={by} people={people} all={all} now={now} act={act} again={again} change={() => { setOpen(false); setChange(true); }} close={() => setOpen(false)} />}

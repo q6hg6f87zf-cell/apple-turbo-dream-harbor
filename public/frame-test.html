@@ -1,7 +1,7 @@
 <!doctype html><meta name="robots" content="noindex"><body style="margin:0;background:#000;color:#fff;font:12px monospace"><pre id="log" style="position:fixed;right:0;bottom:0;width:120px;white-space:pre-wrap;word-break:break-all;margin:0;color:#9f9"></pre><script>
 const q=new URLSearchParams(location.search),f=document.createElement("iframe"),log=document.getElementById("log"),say=(t)=>{log.textContent+=t+"\n"};
 f.style.cssText=`border:0;width:${+q.get("w")}px;height:${+q.get("h")}px`;f.ariaHidden="true";
-if(q.get("lang"))localStorage.setItem("lang-test",q.get("lang"));
+if(q.get("lang"))localStorage.setItem("lang",q.get("lang"));
 f.src="/?practice"+location.hash;document.body.append(f);
 if(+q.get("w")>440)log.style.display="none";
 const wait=(ms)=>new Promise((r)=>setTimeout(r,ms));
