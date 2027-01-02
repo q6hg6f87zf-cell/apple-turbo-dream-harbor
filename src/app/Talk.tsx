@@ -136,12 +136,14 @@ export function touches(list: HTMLElement, hub: RefObject<{ lift(id: number, dow
   let quiet = 0;
   const off = new AbortController();
   const sig = { signal: off.signal };
+  /** The message under a finger. A sheet opened from one isn't part of it, wherever it sits in the page. */
+  const said = (t: Element) => { const el = t.closest<HTMLElement>("dialog,[data-say]"); return el?.dataset.say ? el : null; };
   const settle = (el: HTMLElement) => { const from = el.style.transform; el.style.transform = ""; el.classList.remove("cfpull", "cffar"); if (from && !calm()) el.animate([{ transform: from }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,1.3,.4,1)" }); };
   const drop = () => { clearTimeout(hold); if (g?.how === "swipe") settle(g.el); g?.el.classList.remove("cfpress"); g = null; };
   list.addEventListener("pointerdown", (e) => {
     drop();
     const t = e.target as Element;
-    const el = t.closest<HTMLElement>("[data-say]");
+    const el = said(t);
     if (!el || e.button || !e.isPrimary || t.closest(".cfchips,.cfside,.cfkids,.who,input,textarea,audio,video")) return;
     const job = t.closest("a,button:not(.tap):not(.tap2):not(.lttap)");
     g = { id: Number(el.dataset.say), el, x: e.clientX, y: e.clientY, how: "", far: false, own: Boolean(job) };
@@ -181,6 +183,6 @@ export function touches(list: HTMLElement, hub: RefObject<{ lift(id: number, dow
   list.addEventListener("touchmove", (e) => { if (g?.how === "held" && e.cancelable) e.preventDefault(); }, { ...sig, passive: false });
   // Letting go after a hold or a drag isn't a tap on whatever's underneath.
   list.addEventListener("click", (e) => { if (e.detail && performance.now() - quiet < 700) { e.preventDefault(); e.stopPropagation(); } }, { ...sig, capture: true });
-  list.addEventListener("contextmenu", (e) => { const el = (e.target as Element).closest<HTMLElement>("[data-say]"); if (!el || (e.target as Element).closest("a")) return; e.preventDefault(); if (performance.now() - quiet > 700) { clearTimeout(hold); quiet = performance.now(); hub.current!.lift(Number(el.dataset.say)); } }, sig);
+  list.addEventListener("contextmenu", (e) => { const el = said(e.target as Element); if (!el || (e.target as Element).closest("a")) return; e.preventDefault(); if (performance.now() - quiet > 700) { clearTimeout(hold); quiet = performance.now(); hub.current!.lift(Number(el.dataset.say)); } }, sig);
   return () => { clearTimeout(hold); clearTimeout(one?.timer); off.abort(); };
 }
