@@ -5,7 +5,7 @@ if(q.get("lang"))localStorage.setItem("lang-test",q.get("lang"));
 f.src="/?practice"+location.hash;document.body.append(f);
 if(+q.get("w")>440)log.style.display="none";
 const wait=(ms)=>new Promise((r)=>setTimeout(r,ms));
-const find=(t)=>{const d=f.contentDocument;if(!d)return;const top=[...d.querySelectorAll("dialog[open]")].pop()||d;const all=[...top.querySelectorAll("button,[role=option],a")].filter((b)=>b.getClientRects().length&&!b.disabled);const n=(b)=>(b.getAttribute("aria-label")||b.textContent).trim();return all.find((b)=>n(b)===t)||all.filter((b)=>n(b).startsWith(t)||b.textContent.trim().startsWith(t)).pop()};
+const find=(t)=>{const d=f.contentDocument;if(!d)return;const top=[...d.querySelectorAll("dialog[open]")].pop()||d;const all=[...top.querySelectorAll("button,[role=option],a")].filter((b)=>b.getClientRects().length&&!b.disabled);const n=(b)=>(b.getAttribute("aria-label")||b.textContent).trim();return all.filter((b)=>n(b)===t).pop()||all.filter((b)=>n(b).startsWith(t)||b.textContent.trim().startsWith(t)).pop()};
 const tap=(b)=>{const r=b.getBoundingClientRect(),o={bubbles:true,cancelable:true,composed:true,isPrimary:true,pointerId:1,pointerType:"touch",clientX:r.x+r.width/2,clientY:r.y+r.height/2,button:0,detail:1},W=f.contentWindow;b.dispatchEvent(new W.PointerEvent("pointerdown",o));b.dispatchEvent(new W.PointerEvent("pointerup",o));b.dispatchEvent(new W.MouseEvent("click",o))};
 (async()=>{for(const s of (q.get("do")||"").split("|").filter(Boolean)){
  if(/^\d+$/.test(s)){await wait(+s);continue}
