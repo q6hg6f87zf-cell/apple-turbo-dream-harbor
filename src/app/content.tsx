@@ -11,12 +11,12 @@ export const DISCORD_INVITE = /^https:\/\/(discord\.gg|discord\.com\/invite)\/[\
 /** Every app. Where each one sits on the home screen is up to whoever's holding it. */
 export const APPS = {
   live: "Live", store: "Store", play: "Playground", stories: "Stories", club: "Moon Club", board: "Standings", cards: "Cards", arcade: "Arcade", mini: "Georgie", garden: "Garden", rings: "Rings", folks: "Folks", letters: "Messages",
-  draws: "Draws", calendar: "Calendar", stars: "Stars", memory: "Memory", settings: "Settings", help: "Help",
+  draws: "Draws", battles: "Battles", calendar: "Calendar", stars: "Stars", memory: "Memory", settings: "Settings", help: "Help",
   world: "World", tyrone: "Tyrone", you: "You",
 } as const;
 export type App = keyof typeof APPS;
 export const ALL = Object.keys(APPS) as App[];
-export const START_LAYOUT: Layout = { dock: ["world", "letters", "tyrone", "you"], pages: [["live", "play", "club", "store", "mini", "stories", "arcade", "draws"], ["garden", "board", "calendar", "folks", { id: "f:keep", name: "Keepsakes", apps: ["cards", "rings", "stars"] }, "memory", { id: "f:help", name: "Help", apps: ["settings", "help"] }]], widgets: ["today", "fire", "next"] };
+export const START_LAYOUT: Layout = { dock: ["world", "letters", "tyrone", "you"], pages: [["live", "play", "club", "store", "mini", "stories", "arcade", "draws"], ["garden", "board", "calendar", "folks", { id: "f:keep", name: "Keepsakes", apps: ["cards", "rings", "stars"] }, "memory", { id: "f:help", name: "Help", apps: ["settings", "help"] }, "battles"]], widgets: ["today", "fire", "next"] };
 /** Old addresses, so links people saved still land somewhere sensible. The campfire's in Messages, and "#fire" opens it there. */
 export const MOVED: Record<string, App> = { squad: "folks", join: "letters", fire: "letters", updates: "letters" };
 /** Icons that have become part of another one, which sits where they did. */

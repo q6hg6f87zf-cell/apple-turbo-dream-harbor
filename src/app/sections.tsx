@@ -18,7 +18,7 @@ import { Box, countryOptions, Games, Lever, Socials, toggle, Wheel } from "./fie
 import { Words } from "./Porch";
 import { Portrait } from "./Portrait";
 import { DeskDust } from "./Bonus";
-import { DeskFans } from "./Fan";
+import { DeskFans, DeskGrades } from "./Fan";
 import { DeskRoles } from "./Roles";
 import { DeskTickets } from "./Tickets";
 import { Page } from "./Win";
@@ -238,6 +238,8 @@ function Desk({ live, say, go }: { live: boolean; say: Say; go: Go }) {
       <DeskDust go={go} />
       <h3 id="fans">Fan Club levels</h3>
       <DeskFans go={go} />
+      <h3 id="grades">Gifter levels</h3>
+      <DeskGrades />
       <h3>Profile rings</h3>
       <p>Add, describe and put away rings in the Rings app.</p>
       <div className="stack"><button className="b sec" onClick={() => go("rings")}>Open Rings</button></div>

@@ -8,13 +8,14 @@ import { POINTS } from "./content";
 import { useBoard } from "./data";
 import { sound } from "./chirps";
 import { Air } from "./StarMap";
+import { GiftTag, TikTokCard } from "./TikTokCard";
 import { Page } from "./Win";
 
 const PERIOD: [Period, string][] = [["live", "This LIVE"], ["today", "Today"], ["week", "Week"], ["month", "Month"], ["all", "All time"]];
 const CATEGORY: [Category, string][] = [["points", "Points"], ["comments", "Comments"], ["likes", "Taps"], ["shares", "Shares"], ["lives", "LIVEs"]];
 
 /** First, second and third, each stood on a moon of their own: gold, silver and copper. */
-function Podium({ rows, go }: { rows: BoardRow[]; go(p: string): void }) {
+function Podium({ rows, see }: { rows: BoardRow[]; see(r: BoardRow): void }) {
   return (
     <div className="moons3">
       <Air at={0} />
@@ -23,10 +24,11 @@ function Podium({ rows, go }: { rows: BoardRow[]; go(p: string): void }) {
           const r = rows[i];
           return (
             <li key={i} className={`m${i + 1}${r?.me ? " me" : ""}${r ? "" : " open"}`} value={i + 1}>
-              <button disabled={!r?.u} onClick={() => r?.u && go(`@${r.u}`)}>
+              <button disabled={!r?.u && !r?.card} onClick={() => r && see(r)}>
                 <span className="stand3"><img src={`/icons/moon${i + 1}.webp`} alt="" draggable={false} />{r && (r.mini ? <MiniPic key={r.key} mini={r.mini} kind="full" px={300} className="him3" /> : <span className="him3 pic3"><Mug who={r} /></span>)}<em translate="no">{i + 1}</em></span>
                 <b translate={r?.name ? "no" : undefined}>{r ? (r.name ?? "A quiet star") : "Open"}</b>
                 {r && <span className="score3" translate="no">{num(r.value)}</span>}
+                {r?.grade ? <GiftTag level={r.grade} /> : null}
               </button>
             </li>
           );
@@ -94,6 +96,9 @@ export function Standings({ pulse, standing, name, go, bag, act }: { pulse: Puls
   const { goal, far, left } = nextGoal(points);
   const best = Math.max(1, rows[0]?.value ?? 1);
   const [climb, setClimb] = useState(false);
+  /** Somebody with no page here, whose TikTok they've tapped for. */
+  const [card, setCard] = useState<BoardRow | null>(null);
+  const see = (r: BoardRow) => { if (r.u) go(`@${r.u}`); else if (r.card) setCard(r); };
   const [busy, setBusy] = useState(false);
   const [fresh, setFresh] = useState<number[]>([]);
   const collect = async () => { setBusy(true); const g = await act({ do: "goal" }); setBusy(false); if (g?.goals) { sound("bells"); setFresh(g.goals); setClimb(true); } };
@@ -116,12 +121,12 @@ export function Standings({ pulse, standing, name, go, bag, act }: { pulse: Puls
       </div>
       {!ready ? <p className="soft" role="status">Fetching the board.</p> : failed ? <p className="soft" role="status">The board didn't load. It'll try again shortly.</p> : rows.length ? (
         <>
-          <Podium rows={rows.slice(0, 3)} go={go} />
+          <Podium rows={rows.slice(0, 3)} see={see} />
           <ol className="board" start={4}>
             {rows.slice(3).map((r) => (
-              <li key={r.key} className={r.me ? "me" : undefined} style={{ "--part": `${Math.max(2, (r.value / best) * 100)}%` } as CSSProperties}><button disabled={!r.u} onClick={() => r.u && go(`@${r.u}`)}>
+              <li key={r.key} className={r.me ? "me" : undefined} style={{ "--part": `${Math.max(2, (r.value / best) * 100)}%` } as CSSProperties}><button disabled={!r.u && !r.card} onClick={() => see(r)}>
                 <span className="rank">{r.rank}</span><Mug who={r} />
-                <span className="who">{r.name ?? "A quiet star"}{r.me && <em>you</em>}</span>
+                <span className="who">{r.name ?? "A quiet star"}{r.me && <em>you</em>}</span>{r.grade ? <GiftTag level={r.grade} /> : null}
                 {r.movement ? <span className={r.movement > 0 ? "up" : "down"} aria-label={`${r.movement > 0 ? "up" : "down"} ${Math.abs(r.movement)}`}>{r.movement > 0 ? "▲" : "▼"}{Math.abs(r.movement)}</span> : null}
                 <b>{num(r.value)}</b>
               </button></li>
@@ -134,6 +139,7 @@ export function Standings({ pulse, standing, name, go, bag, act }: { pulse: Puls
       <dl className="facts">{POINTS.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
       <p className="fine">You never have to spend to be on the board.</p>
       </Fold>
+      {card && <TikTokCard who={{ key: card.key, name: card.name ?? "", pic: card.pic }} go={go} close={() => setCard(null)} />}
       {climb && bag && <Climb points={points} paid={paid} fresh={fresh} collect={() => void collect()} busy={busy} close={() => setClimb(false)} />}
     </Page>
   );

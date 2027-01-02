@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { FAN_GRAY, FAN_POINTS, FAN_RATES, FAN_TIERS, FAN_WARN, fanDust, fanFar, fanOwed, fanSum, quietFor, stepOf, tierOf, TOP_FAN, type FanNow, type FanPlan, type FanShown } from "../lib/home/fan";
 import type { FanDesk } from "../lib/home/fan.server";
-import { fanDesk, saveFans } from "./api";
+import { fanDesk, saveFans, gradeDesk, saveGrades } from "./api";
+import type { GradeDesk } from "../lib/home/tiktok.server";
+import { GiftTag } from "./TikTokCard";
 import { ago, Count, Fold, Icon, num, Pick, Sheet } from "./bits";
 import { arm, chime, sound } from "./chirps";
 import { Lever } from "./fields";
@@ -250,6 +252,29 @@ export function DeskFans({ go }: { go(p: string): void }) {
       <Fold title="Who's been seen" side={num(d.people.length)}>
         {d.people.length ? <ul className="fanfolk">{d.people.map((p) => <li key={p.u}><button onClick={() => go(`@${p.u}`)}><FanBadge level={p.level} asleep={p.asleep} size={50} /><span><b translate="no">{p.name}</b><small translate="no">@{p.at}</small></span><Icon d="M9 5l7 7-7 7" /></button></li>)}</ul> : <p className="fine">Nobody on the site yet.</p>}
         {d.others > 0 && <p className="fine">{`Plus ${num(d.others)} from your LIVEs who aren't on the site.`}</p>}
+      </Fold>
+    </div>
+  );
+}
+const GRADED: [string, string][] = [["grade", "Badges with a gifter level on them"], ["grade.banner", "Level-up banners"], ["grade.bare", "Badges with no level on them"], ["grade.hidden", "Badges TikTok said not to show"], ["grade.odd", "Levels too high to be real"]];
+/** TikTok's gifter levels, for Brent: off till he's held a few up against TikTok and switched them on. */
+export function DeskGrades() {
+  const [d, setD] = useState<GradeDesk | null | undefined>(undefined);
+  const [note, setNote] = useState("");
+  const load = useCallback(async () => setD(await gradeDesk()), []);
+  useEffect(() => void load(), [load]);
+  if (!d) return d === null ? <><p className="trouble" role="alert">Couldn't get the gifter levels. Try again in a moment.</p><div className="stack"><button className="b sec" onClick={() => void load()}>Try again</button></div></> : <p className="soft" role="status">Cutting the stones.</p>;
+  const flip = async (on: boolean) => { setD({ ...d, on }); const r = await saveGrades(on); setNote(r ? (on ? "They're out, boss." : "Tucked away, boss. Nothing's lost.") : "That didn't take, boss. Try again."); setD(r ?? d); };
+  return (
+    <div className="fandesk">
+      <p>TikTok puts a gifter level from 1 to 50 beside people's names. Tyrone reads it in your LIVEs. Switched on, it shows in the Standings, on TikTok cards and in battles. It never shows what anybody spent.</p>
+      <Lever on={d.on} flip={(on) => void flip(on)}>Show gifter levels</Lever>
+      {note && <p className="landed" role="status">{note}</p>}
+      <Fold title="What came in" side={d.last ? ago(d.last.at) : ""}>
+        {d.last && GRADED.some(([k]) => d.last!.heard[k]) ? <><p className="fine">Your last LIVE. Hold a few of the levels below up against TikTok before you switch this on.</p><dl className="facts tall">{GRADED.filter(([k]) => d.last!.heard[k]).map(([k, w]) => <div key={k}><dt>{w}</dt><dd translate="no">{num(d.last!.heard[k])}</dd></div>)}</dl></> : <p className="fine">Nothing yet. Tyrone starts listening for these at your next LIVE, switched on or not.</p>}
+      </Fold>
+      <Fold title="Latest levels" side={num(d.total)}>
+        {d.people.length ? <ul className="gradefolk">{d.people.map((p) => <li key={p.at}><span><b translate="no">{p.name}</b><small translate="no">@{p.at}</small></span><GiftTag level={p.level} big /></li>)}</ul> : <p className="fine">Nobody's has come through yet.</p>}
       </Fold>
     </div>
   );

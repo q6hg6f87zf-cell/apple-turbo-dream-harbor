@@ -25,6 +25,7 @@ import { Route as ApiDiscordLogoutRouteImport } from './routes/api/discord/logou
 import { Route as ApiDiscordStartRouteImport } from './routes/api/discord/start'
 import { Route as ApiHomeAlertsRouteImport } from './routes/api/home/alerts'
 import { Route as ApiHomeBackupRouteImport } from './routes/api/home/backup'
+import { Route as ApiHomeBattlesRouteImport } from './routes/api/home/battles'
 import { Route as ApiHomeClubRouteImport } from './routes/api/home/club'
 import { Route as ApiHomeDeskRouteImport } from './routes/api/home/desk'
 import { Route as ApiHomeDiaryRouteImport } from './routes/api/home/diary'
@@ -52,6 +53,7 @@ import { Route as ApiHomeRoomsRouteImport } from './routes/api/home/rooms'
 import { Route as ApiHomeRunRouteImport } from './routes/api/home/run'
 import { Route as ApiHomeStoriesRouteImport } from './routes/api/home/stories'
 import { Route as ApiHomeTalkRouteImport } from './routes/api/home/talk'
+import { Route as ApiHomeTiktokRouteImport } from './routes/api/home/tiktok'
 import { Route as ApiHomeVisitsRouteImport } from './routes/api/home/visits'
 import { Route as ApiHomeWallRouteImport } from './routes/api/home/wall'
 import { Route as ApiHomeWorldRouteImport } from './routes/api/home/world'
@@ -142,6 +144,11 @@ const ApiHomeAlertsRoute = ApiHomeAlertsRouteImport.update({
 const ApiHomeBackupRoute = ApiHomeBackupRouteImport.update({
   id: '/api/home/backup',
   path: '/api/home/backup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomeBattlesRoute = ApiHomeBattlesRouteImport.update({
+  id: '/api/home/battles',
+  path: '/api/home/battles',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHomeClubRoute = ApiHomeClubRouteImport.update({
@@ -279,6 +286,11 @@ const ApiHomeTalkRoute = ApiHomeTalkRouteImport.update({
   path: '/api/home/talk',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHomeTiktokRoute = ApiHomeTiktokRouteImport.update({
+  id: '/api/home/tiktok',
+  path: '/api/home/tiktok',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHomeVisitsRoute = ApiHomeVisitsRouteImport.update({
   id: '/api/home/visits',
   path: '/api/home/visits',
@@ -352,6 +364,7 @@ export interface FileRoutesByFullPath {
   '/api/discord/start': typeof ApiDiscordStartRoute
   '/api/home/alerts': typeof ApiHomeAlertsRoute
   '/api/home/backup': typeof ApiHomeBackupRoute
+  '/api/home/battles': typeof ApiHomeBattlesRoute
   '/api/home/club': typeof ApiHomeClubRoute
   '/api/home/desk': typeof ApiHomeDeskRoute
   '/api/home/diary': typeof ApiHomeDiaryRoute
@@ -379,6 +392,7 @@ export interface FileRoutesByFullPath {
   '/api/home/run': typeof ApiHomeRunRoute
   '/api/home/stories': typeof ApiHomeStoriesRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
+  '/api/home/tiktok': typeof ApiHomeTiktokRoute
   '/api/home/visits': typeof ApiHomeVisitsRoute
   '/api/home/wall': typeof ApiHomeWallRoute
   '/api/home/world': typeof ApiHomeWorldRoute
@@ -408,6 +422,7 @@ export interface FileRoutesByTo {
   '/api/discord/start': typeof ApiDiscordStartRoute
   '/api/home/alerts': typeof ApiHomeAlertsRoute
   '/api/home/backup': typeof ApiHomeBackupRoute
+  '/api/home/battles': typeof ApiHomeBattlesRoute
   '/api/home/club': typeof ApiHomeClubRoute
   '/api/home/desk': typeof ApiHomeDeskRoute
   '/api/home/diary': typeof ApiHomeDiaryRoute
@@ -435,6 +450,7 @@ export interface FileRoutesByTo {
   '/api/home/run': typeof ApiHomeRunRoute
   '/api/home/stories': typeof ApiHomeStoriesRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
+  '/api/home/tiktok': typeof ApiHomeTiktokRoute
   '/api/home/visits': typeof ApiHomeVisitsRoute
   '/api/home/wall': typeof ApiHomeWallRoute
   '/api/home/world': typeof ApiHomeWorldRoute
@@ -465,6 +481,7 @@ export interface FileRoutesById {
   '/api/discord/start': typeof ApiDiscordStartRoute
   '/api/home/alerts': typeof ApiHomeAlertsRoute
   '/api/home/backup': typeof ApiHomeBackupRoute
+  '/api/home/battles': typeof ApiHomeBattlesRoute
   '/api/home/club': typeof ApiHomeClubRoute
   '/api/home/desk': typeof ApiHomeDeskRoute
   '/api/home/diary': typeof ApiHomeDiaryRoute
@@ -492,6 +509,7 @@ export interface FileRoutesById {
   '/api/home/run': typeof ApiHomeRunRoute
   '/api/home/stories': typeof ApiHomeStoriesRoute
   '/api/home/talk': typeof ApiHomeTalkRoute
+  '/api/home/tiktok': typeof ApiHomeTiktokRoute
   '/api/home/visits': typeof ApiHomeVisitsRoute
   '/api/home/wall': typeof ApiHomeWallRoute
   '/api/home/world': typeof ApiHomeWorldRoute
@@ -523,6 +541,7 @@ export interface FileRouteTypes {
     | '/api/discord/start'
     | '/api/home/alerts'
     | '/api/home/backup'
+    | '/api/home/battles'
     | '/api/home/club'
     | '/api/home/desk'
     | '/api/home/diary'
@@ -550,6 +569,7 @@ export interface FileRouteTypes {
     | '/api/home/run'
     | '/api/home/stories'
     | '/api/home/talk'
+    | '/api/home/tiktok'
     | '/api/home/visits'
     | '/api/home/wall'
     | '/api/home/world'
@@ -579,6 +599,7 @@ export interface FileRouteTypes {
     | '/api/discord/start'
     | '/api/home/alerts'
     | '/api/home/backup'
+    | '/api/home/battles'
     | '/api/home/club'
     | '/api/home/desk'
     | '/api/home/diary'
@@ -606,6 +627,7 @@ export interface FileRouteTypes {
     | '/api/home/run'
     | '/api/home/stories'
     | '/api/home/talk'
+    | '/api/home/tiktok'
     | '/api/home/visits'
     | '/api/home/wall'
     | '/api/home/world'
@@ -635,6 +657,7 @@ export interface FileRouteTypes {
     | '/api/discord/start'
     | '/api/home/alerts'
     | '/api/home/backup'
+    | '/api/home/battles'
     | '/api/home/club'
     | '/api/home/desk'
     | '/api/home/diary'
@@ -662,6 +685,7 @@ export interface FileRouteTypes {
     | '/api/home/run'
     | '/api/home/stories'
     | '/api/home/talk'
+    | '/api/home/tiktok'
     | '/api/home/visits'
     | '/api/home/wall'
     | '/api/home/world'
@@ -692,6 +716,7 @@ export interface RootRouteChildren {
   ApiDiscordStartRoute: typeof ApiDiscordStartRoute
   ApiHomeAlertsRoute: typeof ApiHomeAlertsRoute
   ApiHomeBackupRoute: typeof ApiHomeBackupRoute
+  ApiHomeBattlesRoute: typeof ApiHomeBattlesRoute
   ApiHomeClubRoute: typeof ApiHomeClubRoute
   ApiHomeDeskRoute: typeof ApiHomeDeskRoute
   ApiHomeDiaryRoute: typeof ApiHomeDiaryRoute
@@ -719,6 +744,7 @@ export interface RootRouteChildren {
   ApiHomeRunRoute: typeof ApiHomeRunRoute
   ApiHomeStoriesRoute: typeof ApiHomeStoriesRoute
   ApiHomeTalkRoute: typeof ApiHomeTalkRoute
+  ApiHomeTiktokRoute: typeof ApiHomeTiktokRoute
   ApiHomeVisitsRoute: typeof ApiHomeVisitsRoute
   ApiHomeWallRoute: typeof ApiHomeWallRoute
   ApiHomeWorldRoute: typeof ApiHomeWorldRoute
@@ -844,6 +870,13 @@ declare module '@tanstack/react-router' {
       path: '/api/home/backup'
       fullPath: '/api/home/backup'
       preLoaderRoute: typeof ApiHomeBackupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/home/battles': {
+      id: '/api/home/battles'
+      path: '/api/home/battles'
+      fullPath: '/api/home/battles'
+      preLoaderRoute: typeof ApiHomeBattlesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/home/club': {
@@ -1035,6 +1068,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHomeTalkRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/home/tiktok': {
+      id: '/api/home/tiktok'
+      path: '/api/home/tiktok'
+      fullPath: '/api/home/tiktok'
+      preLoaderRoute: typeof ApiHomeTiktokRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/home/visits': {
       id: '/api/home/visits'
       path: '/api/home/visits'
@@ -1132,6 +1172,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDiscordStartRoute: ApiDiscordStartRoute,
   ApiHomeAlertsRoute: ApiHomeAlertsRoute,
   ApiHomeBackupRoute: ApiHomeBackupRoute,
+  ApiHomeBattlesRoute: ApiHomeBattlesRoute,
   ApiHomeClubRoute: ApiHomeClubRoute,
   ApiHomeDeskRoute: ApiHomeDeskRoute,
   ApiHomeDiaryRoute: ApiHomeDiaryRoute,
@@ -1159,6 +1200,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHomeRunRoute: ApiHomeRunRoute,
   ApiHomeStoriesRoute: ApiHomeStoriesRoute,
   ApiHomeTalkRoute: ApiHomeTalkRoute,
+  ApiHomeTiktokRoute: ApiHomeTiktokRoute,
   ApiHomeVisitsRoute: ApiHomeVisitsRoute,
   ApiHomeWallRoute: ApiHomeWallRoute,
   ApiHomeWorldRoute: ApiHomeWorldRoute,

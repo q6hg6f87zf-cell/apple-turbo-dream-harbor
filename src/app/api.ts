@@ -608,6 +608,8 @@ export const getFights = async (): Promise<{ now: number; on: Battle[] } | null>
 export const getBattle = async (id: string): Promise<(Whole & { now: number }) | null | undefined> => { if (practice) return pretend.battles.one(id); const r = await call(`battles?id=${encodeURIComponent(id)}`); return r.ok ? (r as unknown as Whole & { now: number }) : r.error === "nobody" ? null : undefined; };
 /** What TikTok shows about somebody with no page here. `{u}` if it turns out they've got one after all. */
 export const getTikTok = async (key: string): Promise<TikTok | { u: string } | null | undefined> => { if (practice) { await new Promise((ok) => setTimeout(ok, 420)); return pretend.tiktok(key); } const r = await call(`tiktok?k=${encodeURIComponent(key)}`); return r.ok ? (r as unknown as TikTok) : r.error === "nobody" ? null : undefined; };
+/** The battles in one LIVE. */
+export const battlesOf = async (live: string): Promise<Battle[]> => { if (practice) return pretend.battles.of(live); const r = await call(`battles?in=${encodeURIComponent(live)}`); return r.ok ? (r as unknown as { all: Battle[] }).all : []; };
 export const gradeDesk = async (): Promise<GradeDesk | null> => { if (practice) return pretend.grades(); const r = await call("desk?grades=1"); return r.ok ? (r as unknown as GradeDesk) : null; };
 export const saveGrades = async (on: boolean): Promise<GradeDesk | null> => { if (practice) return pretend.grades(on); const r = await call("desk", { do: "grades", on }); return r.ok ? (r as unknown as GradeDesk) : null; };
 export const fanDesk = async (): Promise<FanDesk | null> => { if (practice) return pretend.fanDesk(); const r = await call("desk?fans=1"); return r.ok ? (r as unknown as FanDesk) : null; };

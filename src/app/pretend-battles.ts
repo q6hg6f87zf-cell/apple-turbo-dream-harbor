@@ -14,7 +14,7 @@ const RIVALS: [name: string, at: string, bio: string, followers: number, tick?: 
 ];
 /** People in the Standings with no page here. The last two have nothing to show, one way or the other. */
 export const STRAYS: { key: string; name: string; at: string; n: number; bio: string; followers: number; following: number; likes: number; videos: number; tick?: boolean; grade: number; state?: TikTok["state"] }[] = [
-  { key: "moon_practice_kayleigh", name: "Kayleigh", at: "kayleigh.moves", n: 0.91, bio: "Dog mom ×3. Moon Squad every night I can.\nNova Scotia", followers: 2_184, following: 611, likes: 40_300, videos: 88, grade: 23 },
+  { key: "moon_practice_kayleigh", name: "Kayleigh", at: "kayleigh.moves", n: 1.12, bio: "Dog mom ×3. Moon Squad every night I can.\nNova Scotia", followers: 2_184, following: 611, likes: 40_300, videos: 88, grade: 23 },
   { key: "moon_practice_rosa", name: "🌻 Rosa", at: "rosa.grows", n: 0.7, bio: "Seeds, soil and sunflowers", followers: 18_900, following: 204, likes: 612_000, videos: 341, tick: true, grade: 31 },
   { key: "moon_practice_nate", name: "northern.nate", at: "northern.nate", n: 0.48, bio: "", followers: 96, following: 1_204, likes: 12, videos: 0, grade: 4 },
   { key: "moon_practice_lupe", name: "Tía Lupe", at: "tialupe", n: 0.36, bio: "", followers: 0, following: 0, likes: 0, videos: 0, grade: 12, state: "quiet" },
@@ -79,6 +79,7 @@ export function battles(me: () => Me, strays: () => boolean) {
       return { now: Date.now(), on: all.filter((b) => b.state === "on"), squad: all.filter((b) => b.state !== "on"), mine, record: recordOf(mine), rivals: rivalsOf(mine), table: [...hosts].map(([u, bs]) => ({ u, name: bs[0].sides[0].name, side: bs[0].sides[0], record: recordOf(bs) })).filter((t) => t.record.fought).sort((a, b) => b.record.won - a.record.won || a.record.lost - b.record.lost) };
     },
     on: (): { now: number; on: Battle[] } => ({ now: Date.now(), on: [show(live())].filter((b) => b.state === "on") }),
+    of: (id: string): Battle[] => every().map(show).filter((b) => b.live === id),
     any: () => secs(live()) < LONG,
     one(id: string): (Whole & { now: number }) | null {
       const k = every().find((x) => x.id === id);

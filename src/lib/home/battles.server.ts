@@ -83,7 +83,7 @@ export async function battle(sql: Sql, me: Account, id: string): Promise<(Whole 
   ]);
   const all = parts(hands.map((h): Omit<Hand, "part"> => {
     const look = h.username && !h.hid ? readLook(h.page) : null;
-    return { key: String(h.person_key), name: h.hid ? "A quiet star" : String(h.name), ...(h.handle && !h.hid && { at: String(h.handle) }), ...(look ? { u: String(h.username), mini: look.mini, face: faceFor(look, h.face as string | null) } : h.pic && !h.hid ? { pic: String(h.pic) } : {}), ...(grades && h.grade && !h.hid ? { grade: num(h.grade) } : {}), comments: num(h.comments), likes: num(h.likes), shares: num(h.shares), gifts: num(h.gifts), points: num(h.points), me: Boolean(h.me) };
+    return { key: String(h.person_key), name: h.hid ? "A quiet star" : String(h.name), ...(h.handle && !h.hid ? { at: String(h.handle) } : {}), ...(look ? { u: String(h.username), mini: look.mini, face: faceFor(look, h.face as string | null) } : h.pic && !h.hid ? { pic: String(h.pic) } : {}), ...(grades && h.grade && !h.hid ? { grade: num(h.grade) } : {}), comments: num(h.comments), likes: num(h.likes), shares: num(h.shares), gifts: num(h.gifts), points: num(h.points), me: Boolean(h.me) };
   })).sort((a, b) => b.part - a.part || b.shares - a.shares || b.gifts - a.gifts).map((h, i) => ({ ...h, key: h.name === "A quiet star" ? `q${i}` : h.key }));
   const from = Date.parse(top.startedAt) / 1000;
   const tally: Record<string, number> = {};

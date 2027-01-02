@@ -1,3 +1,4 @@
+// @ts-nocheck
 /**
  * Where a battle happens: two moons pulling on each other, with light streaming between them. Whoever's ahead has the bigger moon and
  * drags the bright spot towards the other. When ours wins, it slides in front and the whole thing becomes an eclipse.
@@ -55,7 +56,7 @@ float la=length(p-a)/A.z,lb=length(p-b)/B.z;
 c+=Ca*(.34*exp(-(la-1.)*2.5)+.10*exp(-(la-1.)*.85))*step(1.,la)*(1.+H.x*1.3);c+=Cb*(.34*exp(-(lb-1.)*2.5)+.10*exp(-(lb-1.)*.85))*step(1.,lb)*(1.+H.y*1.3)*(1.-E*.7);
 // The tide. It runs from each moon to where they meet, and it's thinnest there.
 float on=1.-smoothstep(0.,.35,E);if(on>0.){float t=x/len;float w0=clamp(t,0.,1.);float from=abs(w0-F)/max(F,1.-F);float wide=mix(A.z,B.z,w0)*(.10+.36*from*from);float dir=t<F?1.:-1.;
-float wob=(fb(vec2(t*4.-dir*T*.55,T*.25))-.5)*A.z*.55;float yy=(y-wob)/wide;float flow=fb(vec2(t*len/S.y*9.-dir*T*1.5,y/S.y*26.+T*.1));float body=exp(-yy*yy*1.4)*smoothstep(-.02,.05,t)*smoothstep(1.02,.95,t);
+float wob=(mix(fb(vec2(9.,T*.25)),fb(vec2(t*4.-dir*T*.55,T*.25)),smoothstep(0.,.2,abs(t-F)))-.5)*A.z*.55;float yy=(y-wob)/wide;float flow=fb(vec2(t*len/S.y*9.-dir*T*1.5,y/S.y*26.+T*.1));float body=exp(-yy*yy*1.4)*smoothstep(-.02,.05,t)*smoothstep(1.02,.95,t);
 vec3 tc=mix(Ca,Cb,smoothstep(F-.035,F+.035,t));c+=tc*body*(.35+1.5*pow(flow,2.2))*on*(.85+.4*La);float th=exp(-pow((y-wob)/(wide*.22),2.))*smoothstep(0.,.06,t)*smoothstep(1.,.94,t);c+=mix(tc,vec3(1.),.55)*th*.55*on*(.6+.8*flow);
 // Where they meet.
 vec2 m=p-(a+ax*F*len+nr*wob);float lm=length(m)/S.y;float ray=pow(abs(sin(atan(m.y,m.x)*3.+T*.9)),14.)+.7*pow(abs(sin(atan(m.y,m.x)*5.-T*.6+1.)),22.);float beat=1.+.18*sin(T*7.)+La*.5*sin(T*12.);

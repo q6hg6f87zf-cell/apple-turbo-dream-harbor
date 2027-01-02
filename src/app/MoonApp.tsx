@@ -18,6 +18,7 @@ import { Runs, useYard } from "./Runs";
 import { DiaryBook, DiaryCover } from "./Diary";
 import { Looks, type Where } from "./Looks";
 import { Face, Icon, MiniPic, num, snap, Wordmark } from "./bits";
+import { Battles } from "./Battles";
 import { Standings } from "./Board";
 import { Calendar } from "./Calendar";
 import { Chat } from "./Chat";
@@ -95,6 +96,9 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   const [clubTab, setClubTab] = useState<"mine" | "more">("mine");
   const [asked, setAsked] = useState("");
   const [toDraw, setToDraw] = useState("");
+  /** One battle to open, and one LIVE (or "mine", for the switch). */
+  const [toBattle, setToBattle] = useState("");
+  const [toLive, setToLive] = useState("");
   /** The part of You that dresses your page. */
   const [styling, setStyling] = useState(false);
   const [edit, setEdit] = useState(false);
@@ -186,9 +190,12 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p.startsWith("ride:")) sendAlong(p.slice(5));
     // Or to one thing in the Store: "store:house:castle".
     const ware = p.startsWith("store:") ? p.slice(6) : "";
+    // One LIVE, or one battle: "live:tt_123", "battles:tt_123:456".
+    const inner = /^(live|battles):(.+)$/.exec(p);
+    if (inner) (inner[1] === "live" ? setToLive : setToBattle)(inner[2]);
     // One chat in Messages: "chat:@jess", or the campfire.
     const chat = p === "fire" || p === "join" ? "fire" : p === "updates" ? "news" : p.startsWith("chat:") ? p.slice(5) : "";
-    const to = chat ? "letters" : him ? "mini" : ware ? "store" : readPlace(p === "style" ? "you" : p);
+    const to = chat ? "letters" : him ? "mini" : ware ? "store" : inner ? (inner[1] as Place) : readPlace(p === "style" ? "you" : p);
     if (to === "letters" && now.current === "letters" && chat && chat !== chatHere()) {
       deep.current = depth() + 1;
       history.pushState({ deep: deep.current, chat, inner: true }, "", hashOf(chat));
@@ -409,7 +416,8 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
       case "memory": return <Memory home={home} refresh={refresh} say={say} go={go} />;
       case "draws": return <Draws key={toDraw} start={toDraw} owner={home.owner} proven={home.proven} say={say} go={go} />;
       case "settings": return <Settings go={go} onWallpaper={() => setLooks("home")} home={home} widgets={placed.widgets} setWidgets={setWidgets} resetHome={() => void keepLayout(START_LAYOUT)} still={still} pause={pause} refresh={refresh} say={say} />;
-      case "live": return <Live pulse={pulse} home={home} eggs={left?.live ?? 0} claim={async () => { if (await act({ do: "live" })) say("Attendance noted, partner. In egg form."); }} fan={purse?.facts.fan} up={() => setFanUp(climbed.length ? climbed : null)} say={say} go={go} ask={tyrone} />;
+      case "battles": return <Battles key={toBattle} start={toBattle} home={home} go={go} />;
+      case "live": return <Live key={toLive} start={toLive} pulse={pulse} home={home} eggs={left?.live ?? 0} claim={async () => { if (await act({ do: "live" })) say("Attendance noted, partner. In egg form."); }} fan={purse?.facts.fan} up={() => setFanUp(climbed.length ? climbed : null)} say={say} go={go} ask={tyrone} />;
       case "board": return <Standings pulse={pulse} standing={home.standing} name={name} go={go} bag={purse?.bag} act={act} />;
       case "help": return <Help from={stuckIn} dots={answers} say={say} go={go} seen={() => setRead((n) => n + 1)} />;
       case "stories": return <Stories owner={home.owner} say={say} />;
@@ -433,7 +441,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
     if (p === "arcade") return <Arcade purse={openPurse} mini={look.mini} onBag={bag} go={go} />;
     return <Georgie bag={openPurse.bag} act={act} look={look} stats={stats} onSaved={refresh} say={say} still={still} pour={() => setPouring(true)} diary={() => setBook(true)} penned={penned} fits={home.settings.fits} home={() => go("home")} back={depth() > 1 ? () => history.back() : undefined} help={() => setAsk(spotIn("mini"))} />;
   };
-  const badge = (a: App): string => (a === "garden" ? (left?.garden ? "new" : "") : a === "play" ? (town?.door?.length && !met ? String(town.door.length) : left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left && left.live + left.fan ? String(left.live + left.fan) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs || left.moons ? 1 : 0) || "") : a === "board" && left?.goals ? String(left.goals) : a === "mini" && (left?.home || penned) ? "new" : a === "folks" && town && town.friends.asks + town.friends.lit.length ? String(town.friends.asks + town.friends.lit.length) : a === "letters" ? (town?.letters ? (town.letters > 99 ? "99+" : String(town.letters)) : Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : "") : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
+  const badge = (a: App): string => (a === "garden" ? (left?.garden ? "new" : "") : a === "play" ? (town?.door?.length && !met ? String(town.door.length) : left?.made ? "1" : "") : a === "live" ? (live || town?.rooms.length ? "LIVE" : left && left.live + left.fan ? String(left.live + left.fan) : "") : a === "club" && left ? String([left.daily, left.tracks, left.drop, left.points > 0].filter(Boolean).length + (left.eggs || left.moons ? 1 : 0) || "") : a === "battles" ? (town?.fight ? "LIVE" : "") : a === "board" && left?.goals ? String(left.goals) : a === "mini" && (left?.home || penned) ? "new" : a === "folks" && town && town.friends.asks + town.friends.lit.length ? String(town.friends.asks + town.friends.lit.length) : a === "letters" ? (town?.letters ? (town.letters > 99 ? "99+" : String(town.letters)) : Math.max(purse?.said ?? 0, town?.said ?? 0) > seen ? "new" : "") : a === "help" && answers ? String(answers) : a === "you" && town?.help.desk ? String(town.help.desk) : "");
   const yard = useYard(Boolean(openPurse && home.settings.roam), home.owner);
   const opened = place !== "home";
   // What Georgie would point at, if he's loose out there.
@@ -443,7 +451,7 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
   const [mine, setMine] = useState("/icons/you.webp");
   useEffect(() => { let old = false; void snap({ ...look.mini, aura: "none" }, "face", 208).then((u) => !old && setMine(u), () => undefined); return () => { old = true; }; }, [look.mini]);
   const art = (a: App) => (a === "mini" ? mine : a === "folks" ? "/icons/squad.webp" : a === "club" ? "/critters/face/alley-fox.webp" : `/icons/${a}.webp`);
-  const launch = (a: App) => { if (a === "club") setClubTab("mine"); if (a === "help") setStuckIn(""); if (a === "draws") setToDraw(""); go(a); };
+  const launch = (a: App) => { if (a === "club") setClubTab("mine"); if (a === "help") setStuckIn(""); if (a === "draws") setToDraw(""); if (a === "battles") setToBattle(""); if (a === "live") setToLive(""); go(a); };
   const face = (a: App) => (a === "you" ? <Face u={home.username} face={look.show === "photo" ? home.face : undefined} mini={look.mini} /> : <img src={art(a)} data-him={a === "mini" ? "" : undefined} alt="" width="104" height="104" draggable={false} />);
   return (
     <StoreDoor.Provider value={doorway}>
@@ -465,11 +473,12 @@ export function MoonApp({ home, refresh, fresh }: { home: InHome; refresh(): Pro
         </div>
         <div id="cta">
           {live && <LiveButton live={live} />}
-          {!live && town?.draw && <button className="drawnow" onClick={() => { setToDraw(town.draw!.id); go("draws"); }}><img src="/icons/draws.webp" alt="" /><span><b translate="no">{town.draw.title}</b><small>{town.draw.starts ? "The draw's on right now" : "The draw's about to start"}</small></span><em>Watch</em></button>}
-          {!live && !town?.draw && !mateCard && novel && openPurse && <button className="drawnow atdoor" onClick={() => setHabit(true)}><MiniPic mini={look.mini} px={176} /><span><b>A new habit</b><small>Georgie picked it up from you. Come and see.</small></span><em>Show me</em></button>}
-          {!live && !town?.draw && !novel && !mateCard && !penned && town?.door?.[0] && !met && <button className="drawnow atdoor" onClick={() => { setMet(true); go("play"); }}><MiniPic mini={town.door[0].mini} px={176} /><span><b>{`${town.door[0].name}'s Georgie`}</b><small>{town.door.length > 1 ? "Come over to play, and he's not the only one" : "Come over to play. He's in your playground."}</small></span><em>Go see</em></button>}
-          {!live && !town?.draw && mateCard && town && <button className="drawnow atdoor lmdoor" onClick={() => { setLit(true); go("folks"); }}><img src="/lamps/gold.webp" alt="" /><span><b>{town.friends.lit[0] ? `${town.friends.lit[0].name} said yes` : town.friends.asks === 1 ? "Somebody wants to be friends" : `${town.friends.asks} people want to be friends`}</b><small>{town.friends.lit[0] ? "There's a lantern to light for the two of you" : "Light the lantern, or say not now. They won't be told."}</small></span><em>Go see</em></button>}
-          {!live && !town?.draw && !novel && !mateCard && penned && openPurse && <button className="drawnow atdoor" onClick={() => setBook(true)}><DiaryCover mini={look.mini} /><span><b>Georgie's diary</b><small>He's got a new page to draw. He's waiting for you.</small></span><em>Open it</em></button>}
+          {!live && town?.fight && <button className="drawnow fightnow" onClick={() => { setToBattle(""); go("battles"); }}><img src="/icons/battles.webp" alt="" /><span><b>A battle's on</b><small>Watch the moons pull</small></span><em>Watch</em></button>}
+          {!live && !town?.fight && town?.draw && <button className="drawnow" onClick={() => { setToDraw(town.draw!.id); go("draws"); }}><img src="/icons/draws.webp" alt="" /><span><b translate="no">{town.draw.title}</b><small>{town.draw.starts ? "The draw's on right now" : "The draw's about to start"}</small></span><em>Watch</em></button>}
+          {!live && !town?.fight && !town?.draw && !mateCard && novel && openPurse && <button className="drawnow atdoor" onClick={() => setHabit(true)}><MiniPic mini={look.mini} px={176} /><span><b>A new habit</b><small>Georgie picked it up from you. Come and see.</small></span><em>Show me</em></button>}
+          {!live && !town?.fight && !town?.draw && !novel && !mateCard && !penned && town?.door?.[0] && !met && <button className="drawnow atdoor" onClick={() => { setMet(true); go("play"); }}><MiniPic mini={town.door[0].mini} px={176} /><span><b>{`${town.door[0].name}'s Georgie`}</b><small>{town.door.length > 1 ? "Come over to play, and he's not the only one" : "Come over to play. He's in your playground."}</small></span><em>Go see</em></button>}
+          {!live && !town?.fight && !town?.draw && mateCard && town && <button className="drawnow atdoor lmdoor" onClick={() => { setLit(true); go("folks"); }}><img src="/lamps/gold.webp" alt="" /><span><b>{town.friends.lit[0] ? `${town.friends.lit[0].name} said yes` : town.friends.asks === 1 ? "Somebody wants to be friends" : `${town.friends.asks} people want to be friends`}</b><small>{town.friends.lit[0] ? "There's a lantern to light for the two of you" : "Light the lantern, or say not now. They won't be told."}</small></span><em>Go see</em></button>}
+          {!live && !town?.fight && !town?.draw && !novel && !mateCard && penned && openPurse && <button className="drawnow atdoor" onClick={() => setBook(true)}><DiaryCover mini={look.mini} /><span><b>Georgie's diary</b><small>He's got a new page to draw. He's waiting for you.</small></span><em>Open it</em></button>}
           <HomeGrid layout={placed} edit={edit} setEdit={setEdit} save={(l) => void keepLayout(l)} art={face} badge={badge} open={launch} onWidgets={() => setPicking(true)} onWallpaper={() => setLooks("home")} hidden={opened}
             widgets={<Widgets on={placed.widgets} home={home} now={town} pulse={pulse} bag={purse?.bag ?? null} left={left} stats={stats} act={async (a, line) => { const g = await act(a); if (g) say(line, "cheer"); }} go={go} club={() => { setClubTab("more"); go("club"); }} />} />
         </div>

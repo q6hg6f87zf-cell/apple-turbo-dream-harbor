@@ -307,7 +307,7 @@ test("a card's looked up once a day, only for people who've been met, and never 
   // A day later it's asked again. If TikTok won't answer, yesterday's card still stands.
   await pg.exec("update tiktok_card set at = now() - interval '2 days'");
   body = { code: 500 };
-  const old = await card(); assert.ok(old && "followers" in old && old.followers === 1234 && asks === 2);
+  const old = await card(); assert.ok(old && "followers" in old && old.followers === 1234 && Number(asks) === 2);
   // They went private since: everything that was kept about them goes.
   body = profile({ is_private: true });
   const shut = await card(); assert.ok(shut && "state" in shut);

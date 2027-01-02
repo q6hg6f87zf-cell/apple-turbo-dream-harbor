@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Guest, Moment, Receipt, RoomRow } from "../lib/home/receipts.server";
 import type { Home } from "../lib/home/shape";
 import type { Pulse } from "../lib/squad/contract";
-import { doc, getAbout, getReceipt, getRooms, room as roomDo, type Watch } from "./api";
+import { doc, getAbout, getReceipt, getRooms, battlesOf, room as roomDo, type Watch } from "./api";
 import { ago, Face, Figures, Fold, Icon, Mug, num, Pick } from "./bits";
 import { TIKTOK } from "./content";
 import { buzz } from "./sound";
@@ -16,6 +16,8 @@ import { Totals } from "./Totals";
 import { Page } from "./Win";
 import type { FanNow } from "../lib/home/fan";
 import { FanCard } from "./Fan";
+import type { Battle } from "../lib/home/battles";
+import { Fought } from "./Battles";
 
 type Say = Engine["say"];
 type Go = (place: string) => void;
@@ -24,13 +26,13 @@ const long = (r: RoomRow) => { const m = Math.max(1, Math.round((Date.parse(r.en
 const dated = (iso: string) => new Date(iso).toLocaleDateString(lang(), { weekday: "short", month: "short", day: "numeric" });
 
 /** What's on, everything that really happened, and your own LIVE. */
-export function Live({ pulse, home, eggs, claim, fan, up, say, go, ask }: { /** Not there while Brent has it switched off. */ fan?: FanNow; /** Shows them the level they've reached. */ up(): void; /** Something to take to Tyrone. */ ask(q: string): void; pulse: Pulse | null; home: Extract<Home, { state: "in" }>; /** LIVEs you were counted in and haven't claimed for. */ eggs: number; claim(): Promise<void>; say: Say; go: Go }) {
+export function Live({ start = "", pulse, home, eggs, claim, fan, up, say, go, ask }: { /** A LIVE to open straight away, or "mine" for the switch. */ start?: string; /** Not there while Brent has it switched off. */ fan?: FanNow; /** Shows them the level they've reached. */ up(): void; /** Something to take to Tyrone. */ ask(q: string): void; pulse: Pulse | null; home: Extract<Home, { state: "in" }>; /** LIVEs you were counted in and haven't claimed for. */ eggs: number; claim(): Promise<void>; say: Say; go: Go }) {
   const live = pulse?.live;
   const week = pulse?.week;
   const drop = pulse?.drop;
-  const [tab, setTab] = useState<"now" | "past" | "sums" | "mine">("now");
+  const [tab, setTab] = useState<"now" | "past" | "sums" | "mine">(start === "mine" ? "mine" : "now");
   useSpot(`live.${tab}`);
-  const [open, setOpen] = useState("");
+  const [open, setOpen] = useState(start === "mine" ? "" : start);
   const [rooms, setRooms] = useState<{ brent: RoomRow[]; squad: RoomRow[]; watch: Watch } | null | undefined>(undefined);
   const load = useCallback(async () => setRooms(await getRooms()), []);
   useEffect(() => { void load(); const t = setInterval(() => { if (!document.hidden) void load(); }, 20_000); return () => clearInterval(t); }, [load]);
@@ -173,6 +175,8 @@ function OneRoom({ id, owner, back, go, say, ask }: { ask(q: string): void; id: 
   const want = useRef("");
   want.current = `${kind}|${find}|${by}|${who}|${many}`;
   const live = d?.room.on ?? false;
+  const [fights, setFights] = useState<Battle[]>([]);
+  useEffect(() => { const look = () => void battlesOf(id).then(setFights); look(); if (!live) return; const t = setInterval(() => { if (!document.hidden) look(); }, 20_000); return () => clearInterval(t); }, [id, live]);
   const load = useCallback(async () => {
     const mine = `${kind}|${find}|${by}|${who}|${many}`;
     const r = await getReceipt(id, { kind, find, by, who: who.trim(), many });
@@ -199,6 +203,7 @@ function OneRoom({ id, owner, back, go, say, ask }: { ask(q: string): void; id: 
       <Figures items={[...(r.on ? [["watching now", r.viewers] as [string, number]] : []), ["most at once", r.peak], ["people", r.people], ["comments", r.comments], ["likes", r.likes], ["gifts", r.gifts], ["coins", r.coins], ["new follows", r.follows], ["shares", r.shares]]} />
       {d.crowd.length > 2 && <Crowd points={d.crowd} />}
       <div className="stack"><button className="b pri" onClick={() => ask(liveLine(tr("Give me a recap of this LIVE."), r.id))}>Get Tyrone's recap</button></div>
+      <Fought all={fights} open={(b) => go(`battles:${b}`)} />
       <h3>Who showed up</h3>
       <div className="kinds"><Pick label="Show" value={by} options={[["", "Everything"], ["comments", "Comments"], ["coins", "Gifts"], ["likes", "Likes"], ["shares", "Shares"], ["follows", "Follows"]]} onPick={(v) => { setBy(v); setMany(10); }} /></div>
       {(r.people > 12 || who) && <Box label="Find somebody" value={who} onChange={setWho} type="search" autoComplete="off" autoCapitalize="none" />}
