@@ -7375,7 +7375,6 @@ const words: Record<string, string> = {
   "The other side": "El otro lado",
   "Nobody's scored yet": "Nadie ha sumado todavía",
   "Dead level": "Empate total",
-  "{0} is ahead by {1}": "{0} va ganando por {1}",
   "Behind by {0}": "Va perdiendo por {0}",
   "not called": "sin decidir",
   "ended early": "terminó antes",
@@ -7423,7 +7422,6 @@ const words: Record<string, string> = {
   "lead changes": "cambios de líder",
   "The teams": "Los equipos",
   "Everybody in it": "Todos los participantes",
-  "Who pulled for {0}": "Quién tiró por {0}",
   "How this is worked out": "Cómo se calcula esto",
   "Who pulled": "Quién tiró",
   "Taps, comments and TikTok's battle points each count the same, so nobody has to spend to be on here.": "Los toques, los comentarios y los puntos de batalla de TikTok cuentan igual, así que nadie tiene que gastar para estar aquí.",
@@ -7495,5 +7493,9 @@ const words: Record<string, string> = {
   "wins": "victorias",
   "losses": "derrotas",
   "ties": "empates",
+  "Who pulled for": "Quién tiró por",
+  "is ahead by {0}": "va ganando por {0}",
+  "Gold is battles won, and blue is battles lost.": "Lo dorado son batallas ganadas y lo azul, perdidas.",
+  "Who pulled, and how it went": "Quién tiró y cómo fue",
 };
 export default words;

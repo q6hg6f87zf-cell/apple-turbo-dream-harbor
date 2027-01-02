@@ -79,7 +79,7 @@ export function battles(me: () => Me, strays: () => boolean) {
       return { now: Date.now(), on: all.filter((b) => b.state === "on"), squad: all.filter((b) => b.state !== "on"), mine, record: recordOf(mine), rivals: rivalsOf(mine), table: [...hosts].map(([u, bs]) => ({ u, name: bs[0].sides[0].name, side: bs[0].sides[0], record: recordOf(bs) })).filter((t) => t.record.fought).sort((a, b) => b.record.won - a.record.won || a.record.lost - b.record.lost) };
     },
     on: (): { now: number; on: Battle[] } => ({ now: Date.now(), on: [show(live())].filter((b) => b.state === "on") }),
-    of: (id: string): Battle[] => every().map(show).filter((b) => b.live === id),
+    of: (id: string): Battle[] => (() => { const all = every().map(show).filter((b) => b.live === id); return all.filter((b) => b.sides[0].u === all[0].sides[0].u).slice(0, 2); })(),
     any: () => secs(live()) < LONG,
     one(id: string): (Whole & { now: number }) | null {
       const k = every().find((x) => x.id === id);

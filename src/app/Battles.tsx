@@ -127,7 +127,7 @@ function Tug({ b }: { b: Battle }) {
   return (
     <div className="bttug">
       <i style={{ "--k": swing(b.ours, b.theirs) } as CSSProperties} aria-hidden="true"><u /></i>
-      <p role="status">{b.state !== "on" ? null : !(b.ours + b.theirs) ? "Nobody's scored yet" : !gap ? "Dead level" : ahead?.name ? `${ahead.name} is ahead by ${num(Math.abs(gap))}` : `Behind by ${num(-gap)}`}</p>
+      <p role="status">{b.state !== "on" ? null : !(b.ours + b.theirs) ? "Nobody's scored yet" : !gap ? "Dead level" : ahead?.name ? <><span translate="no">{ahead.name}</span> <span>{`is ahead by ${num(Math.abs(gap))}`}</span></> : `Behind by ${num(-gap)}`}</p>
     </div>
   );
 }
@@ -158,14 +158,14 @@ function Squad({ d, open, go }: { d: Arena; open(id: string): void; go: Go }) {
   if (!d.squad.length && !d.on.length) return <p className="soft">The first one lands here next time somebody Tyrone's watching goes into a battle.</p>;
   return (
     <>
-      {d.table.length > 0 && <><h3>How the squad's doing</h3><ol className="bttable">{d.table.slice(0, 12).map((t, i) => (
+      {d.table.length > 0 && <><h3>How the squad's doing</h3><p className="fine btkey">Gold is battles won, and blue is battles lost.</p><ol className="bttable">{d.table.slice(0, 12).map((t, i) => (
         <li key={t.u}><button onClick={() => go(`@${t.u}`)}><span className="rank">{i + 1}</span><Mug who={t.side} /><span className="txt"><b translate="no">{t.name}</b><Form of={d.squad.filter((b) => b.sides.some((s) => s.host && s.u === t.u))} most={6} /></span><Tally r={t.record} /></button></li>
       ))}</ol></>}
       {d.squad.length > 0 && <><h3>Latest battles</h3><List all={d.squad} open={open} /></>}
     </>
   );
 }
-const Tally = ({ r }: { r: Record_ }) => <span className="bttally"><span><b translate="no">{r.won}</b><small>wins</small></span><span><b translate="no">{r.lost}</b><small>losses</small></span></span>;
+const Tally = ({ r }: { r: Pick<Record_, "won" | "lost"> }) => <span className="btvs" role="img" aria-label={`${r.won} won, ${r.lost} lost`}><i translate="no">{r.won}</i><i translate="no">{r.lost}</i></span>;
 
 /** Yours: how it's going, who you keep meeting, and every one of them. */
 function Mine({ d, open, go, see }: { d: Arena; open(id: string): void; go: Go; see: See }) {
@@ -204,7 +204,7 @@ function Mine({ d, open, go, see }: { d: Arena; open(id: string): void; go: Go; 
   );
 }
 const Foe = ({ v, see }: { v: Rival; see: See }) => (
-  <li><button disabled={!known(v.side)} onClick={() => see(v.side)}><Mug who={v.side} /><b translate="no">{v.side.name}</b><small>{v.times === 1 ? "1 battle" : `${v.times} battles`}</small><span className="btvs" role="img" aria-label={`${v.won} won, ${v.lost} lost`}><i translate="no">{v.won}</i><i translate="no">{v.lost}</i></span></button></li>
+  <li><button disabled={!known(v.side)} onClick={() => see(v.side)}><Mug who={v.side} /><b translate="no">{v.side.name}</b><small>{v.times === 1 ? "1 battle" : `${v.times} battles`}</small><Tally r={v} /></button></li>
 );
 
 /** The score all the way through. Slide along it to see any moment. */
@@ -281,7 +281,7 @@ function One({ id, back, go, see }: { id: string; back(): void; go: Go; see: See
       <Figures items={[["people pulling", b.people], ["taps", b.sums.likes], ["comments", b.sums.comments], ["shares", b.sums.shares], ...(b.beats.length > 2 ? [["lead changes", flips] as [string, number]] : [])]} />
       {b.beats.length > 2 && long > 5 && <><h3>How it went</h3><Race b={b} /></>}
       {b.sort !== "duel" && <><h3>{b.sort === "team" ? "The teams" : "Everybody in it"}</h3><ol className="btsides">{b.sides.map((s) => <li key={s.key} className={s.ours ? "us" : "them"}><button disabled={!known(s)} onClick={() => see(s)}><Mug who={s} /><b translate={s.name ? "no" : undefined}>{s.name || "Somebody TikTok didn't name"}</b><strong translate="no">{num(s.score)}</strong></button></li>)}</ol></>}
-      <h3>{`Who pulled for ${heads(b)[0].name}`}</h3>
+      <h3><span>Who pulled for</span> <span translate="no">{heads(b)[0].name}</span></h3>
       {b.hands.length ? <><ol className="btpull">{b.hands.slice(0, many).map((h, i) => <Pulled key={h.key} h={h} n={i + 1} top={top} see={see} />)}</ol>{b.hands.length > many && <button className="b sec wide-b" onClick={() => setMany(many + 25)}>Show more people</button>}</> : <p className="soft">Nobody yet.</p>}
       <Fold title="How this is worked out">
         <dl className="facts tall"><div><dt>Who pulled</dt><dd>Taps, comments and TikTok's battle points each count the same, so nobody has to spend to be on here.</dd></div><div><dt>Who won</dt><dd>TikTok says who won, and the score has to agree. If it doesn't, nobody's named.</dd></div><div><dt>Moon Points</dt><dd>Battles don't add any. The Standings stay as they are.</dd></div></dl>
@@ -345,8 +345,7 @@ export function Battles({ start, home, go }: { /** A battle to open straight awa
             <Tug b={now} />
             {done ? <header className={`btsaid f-${kindOf(done)}`}><h3>{outcome(done)}</h3>{why(done) && <p>{why(done)}</p>}</header> : null}
             {on.length > 1 && !done && <div className="btswap" role="group" aria-label="Battles on right now">{on.map((b) => <button key={b.id} aria-pressed={b.id === now.id} onClick={() => setPick(b.id)}><Mug who={heads(b)[0]} /><span translate="no">{heads(b)[0].name}</span></button>)}</div>}
-            {now.state === "on" && <Join b={now} />}
-            <div className="stack"><button className="b sec" onClick={() => setOpen(now.id)}>Who's pulling, and how it's going<Chevron /></button></div>
+            <div className="btgo">{now.state === "on" && <Join b={now} />}<div className="stack"><button className="b sec" onClick={() => setOpen(now.id)}><span>{now.state === "on" ? "Who's pulling, and how it's going" : "Who pulled, and how it went"}</span><Chevron /></button></div></div>
           </>
         ) : <div className="btidle"><h3>All quiet up here</h3><p>{home.owner ? "Your next battle plays out right here, the second it starts." : "When somebody in the squad goes into a battle, it plays out right here."}</p></div>}
       </div>
