@@ -1,3 +1,7 @@
+import type { Battle, Whole } from "../lib/home/battles";
+import type { Arena } from "../lib/home/battles.server";
+import type { TikTok } from "../lib/home/tiktok";
+import type { GradeDesk } from "../lib/home/tiktok.server";
 import type { Beat, Who } from "../lib/home/dash";
 import type { Diary } from "../lib/home/diary";
 import type { Copies } from "../lib/home/copies";
@@ -119,6 +123,8 @@ export const change2 = async (b: Record<string, unknown>): Promise<Reply> => (pr
 /** Where to find somebody's picture. In practice there's only yours, and it's kept right here. */
 export const faceOf = (username: string, face?: string) => (!face ? "" : face.startsWith("data:") ? face : `/api/home/face?who=${encodeURIComponent(username)}&v=${face}`);
 /** A TikTok picture we kept a copy of. What comes with a name is "who.which", and the address changes with the picture. */
+/** The bigger one off somebody's TikTok card. */
+export const bigOf = (big: string) => { const [k, v] = big.split("."); return big.startsWith("/") ? big : `/api/home/face?big=${k}&v=${v}`; };
 export const picOf = (pic: string) => { const [k, v] = pic.split("."); return pic.startsWith("data:") ? pic : `/api/home/face?tt=${k}&v=${v}`; };
 export const saveFace = async (face: string): Promise<Reply> => (practice ? stage.face(face) : call("face", { face }));
 export const dropFace = async (): Promise<Reply> => (practice ? stage.face("") : call("face", { drop: true }));
@@ -595,6 +601,15 @@ export const alerts = (body?: object): Promise<Reply> => (practice ? Promise.res
 export const dustDesk = async (): Promise<{ friends: Friend[]; given: Given[]; month: number } | null> => { if (practice) return pretend.dustDesk(); const r = await call("desk?dust=1"); return r.ok ? (r as unknown as { friends: Friend[]; given: Given[]; month: number }) : null; };
 export const giveDust = (h: Handing): Promise<Reply> => (practice ? Promise.resolve(pretend.giveDust(h)) : call("desk", { do: "dust", ...h }));
 /** The Fan Club, from Brent's side. */
+// ---- battles, and people's TikTok cards ----
+export const getArena = async (): Promise<Arena | null> => { if (practice) return pretend.battles.arena(); const r = await call("battles"); return r.ok ? (r as unknown as Arena) : null; };
+export const getFights = async (): Promise<{ now: number; on: Battle[] } | null> => { if (practice) return pretend.battles.on(); const r = await call("battles?on=1"); return r.ok ? (r as unknown as { now: number; on: Battle[] }) : null; };
+/** Null if it's gone, undefined if nobody could say. */
+export const getBattle = async (id: string): Promise<(Whole & { now: number }) | null | undefined> => { if (practice) return pretend.battles.one(id); const r = await call(`battles?id=${encodeURIComponent(id)}`); return r.ok ? (r as unknown as Whole & { now: number }) : r.error === "nobody" ? null : undefined; };
+/** What TikTok shows about somebody with no page here. `{u}` if it turns out they've got one after all. */
+export const getTikTok = async (key: string): Promise<TikTok | { u: string } | null | undefined> => { if (practice) { await new Promise((ok) => setTimeout(ok, 420)); return pretend.tiktok(key); } const r = await call(`tiktok?k=${encodeURIComponent(key)}`); return r.ok ? (r as unknown as TikTok) : r.error === "nobody" ? null : undefined; };
+export const gradeDesk = async (): Promise<GradeDesk | null> => { if (practice) return pretend.grades(); const r = await call("desk?grades=1"); return r.ok ? (r as unknown as GradeDesk) : null; };
+export const saveGrades = async (on: boolean): Promise<GradeDesk | null> => { if (practice) return pretend.grades(on); const r = await call("desk", { do: "grades", on }); return r.ok ? (r as unknown as GradeDesk) : null; };
 export const fanDesk = async (): Promise<FanDesk | null> => { if (practice) return pretend.fanDesk(); const r = await call("desk?fans=1"); return r.ok ? (r as unknown as FanDesk) : null; };
 export const saveFans = async (plan: FanPlan): Promise<FanDesk | null> => { if (practice) return pretend.saveFans(plan); const r = await call("desk", { do: "fans", plan }); return r.ok ? (r as unknown as FanDesk) : null; };
 export const myGifts = async (): Promise<Bonus[] | null> => { if (practice) return pretend.gifts(true); const r = await call("now?gifts=1"); return r.ok ? (r.gifts as Bonus[]) : null; };

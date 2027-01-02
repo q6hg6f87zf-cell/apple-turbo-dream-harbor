@@ -1,3 +1,5 @@
+import { battles, STRAYS, tiktokCard } from "./pretend-battles";
+import type { GradeDesk } from "../lib/home/tiktok.server";
 import { letters } from "./pretend-letters";
 import { readSettings } from "../lib/home/settings";
 import type { Friends, Tie as FriendTie } from "../lib/home/friends";
@@ -36,7 +38,7 @@ import { inOrder, markAt, type Mark } from "../lib/home/marks";
 import { readRing, type Ring, type RingSet } from "../lib/home/rings";
 import { readGoal, readJot, tally, type Goal, type Jot, type Pocket } from "../lib/home/pocket";
 import { welcome } from "../lib/home/hello";
-import type { Standing } from "../lib/home/shape";
+import type { Mini, Standing } from "../lib/home/shape";
 import type { Board, BoardRow, Category, Period } from "../lib/squad/contract";
 import { stage, type Case, type Club, type Done, type Page1, type Reply, type Watch } from "./api";
 import { readAsk, readWords, type State, type Ticket } from "../lib/home/tickets";
@@ -74,6 +76,8 @@ const fanKept = (): FanPlan => readPlan(stage.read()?.fan?.plan ?? { ...FAN_PLAN
 const FANS: Record<string, FanShown> = { juniper: { level: 32, asleep: false }, tuck: { level: 14, asleep: true }, maple_jo: { level: 24, asleep: false }, wren: { level: 50, asleep: false }, sol: { level: 7, asleep: false } };
 export const fanShown = (u: string): FanShown | undefined => (fanKept().on ? (u === stage.read()?.username ? (stage.read()?.owner ? undefined : { level: 41, asleep: false }) : FANS[u]) : undefined);
 const facts = (): Facts => ({ ...(fanKept().on && { fan: { per: fanKept().per, past: fanKept().past, me: stage.read()?.owner ? null : fanMe() } }), points: STANDING.points, lives: STANDING.lives, sessions: ["practice-live"], drop: state.drop && state.drop.until > Date.now() ? state.drop.id : null, owner: Boolean(stage.read()?.owner), seed: stage.read()?.username ?? "", worn: wornOf(stage.read()?.look?.mini ?? {}) });
+/** On in the practice copy, so there's something to see. On the real site it starts out off. */
+const gradesKept = () => { try { return localStorage.getItem("moon-practice-grades") !== "0"; } catch { return true; } };
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 /** Roles and the campfire's background, the way Brent's desk would keep them. */
 type Kept = { id: number; name: string; color: string; who: { u: string; name: string }[] };
@@ -190,9 +194,9 @@ export const pretend = {
     const big = { live: 0.02, today: 0.03, week: 0.12, month: 0.4, all: 1.6 }[period];
     const much = { points: 1000, comments: 1400, likes: 90_000, shares: 120, lives: period === "all" ? 30 : period === "month" ? 14 : period === "week" ? 5 : 1 }[category];
     const k = stage.read();
-    const all = [...MADE_UP.slice(1).map((m, i) => ({ u: m.dot.u, name: m.dot.name, mini: m.dot.mini, face: undefined as string | undefined, me: false, n: ((i * 37 + period.length * 13 + category.length * 5) % 41) / 41 + 0.25 })), ...(k ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, me: true, n: 0.775 }] : [])]
+    const all = [...STRAYS.map((x) => ({ u: x.key, name: x.name, mini: undefined as unknown as Mini, face: undefined as string | undefined, me: false, n: x.n, grade: x.grade })), ...MADE_UP.slice(1).map((m, i) => ({ u: m.dot.u, name: m.dot.name, mini: m.dot.mini, face: undefined as string | undefined, me: false, n: ((i * 37 + period.length * 13 + category.length * 5) % 41) / 41 + 0.25 })), ...(k ? [{ u: k.username, name: k.profile.callName, mini: k.look.mini, face: k.look.show === "photo" ? k.face : undefined, me: true, n: 0.775 }] : [])]
       .map((x) => ({ ...x, value: Math.max(1, category === "lives" ? Math.ceil(x.n * much * 0.8) : period === "all" && category === "points" && x.me ? STANDING.points : Math.round(x.n * much * big)) })).sort((a, b) => b.value - a.value);
-    const rows = all.map((x, i): BoardRow => ({ key: x.u, name: x.name, value: x.value, rank: all.findIndex((y) => y.value === x.value) + 1, movement: category === "points" ? [2, 0, -1, 1, 0, -2, 0][i % 7] || null : null, me: x.me, u: x.u, mini: x.mini, face: x.face }));
+    const rows = all.map((x, i): BoardRow => ({ key: x.u, name: x.name, value: x.value, rank: all.findIndex((y) => y.value === x.value) + 1, movement: category === "points" ? [2, 0, -1, 1, 0, -2, 0][i % 7] || null : null, me: x.me, ...(x.u.startsWith("moon_") ? { card: true as const } : { u: x.u, mini: x.mini, face: x.face }), ...("grade" in x && x.grade && gradesKept() ? { grade: x.grade } : {}) }));
     return { period, category, label: "", people: rows.length, updatedAt: new Date().toISOString(), rows, me: rows.find((r) => r.me) ?? null };
   },
   fire: (open = false): Fire => {
@@ -315,7 +319,7 @@ export const pretend = {
     keepPals();
     return { ok: true };
   },
-  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], next: pretend.calendar().slice(0, 6), knocks: [], draw: null, friends: pretend.friendNews(), letters: pretend.letters.unread() + pretend.groups.unread(), gifts: pretend.gifts(false), plans: (pretend.letters.unread(), pretend.groups.bells()), door: state.met ? [] : (stage.page(stage.read()?.username ?? "")?.guests ?? []).slice(0, 1), help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
+  now: (): Now => ({ v: "", said: room().at(-1)?.id ?? 0, last: { name: room().at(-1)?.from?.name ?? "Tyrone", body: room().at(-1)?.body || "Started a poll" }, rooms: [pretend.rooms().squad[0]], fight: pretend.battles.any(), next: pretend.calendar().slice(0, 6), knocks: [], draw: null, friends: pretend.friendNews(), letters: pretend.letters.unread() + pretend.groups.unread(), gifts: pretend.gifts(false), plans: (pretend.letters.unread(), pretend.groups.bells()), door: state.met ? [] : (stage.page(stage.read()?.username ?? "")?.guests ?? []).slice(0, 1), help: { mine: tix().filter((t) => !t.from && t.fresh).length, desk: stage.read()?.owner ? tix().filter((t) => t.from !== undefined && t.fresh2 && t.state !== "done").length : 0 } }),
   calendar(): Happening[] {
     const day = (n: number, h = 12) => { const d = new Date(Date.now() + n * 864e5); d.setHours(h, 0, 0, 0); return d.toISOString(); };
     const who = (u: string, n: number): Happening => { const d = someone(u); return { id: `b:${u}`, kind: "birthday", title: d.name, about: "", link: "", at: day(n), going: 0, mine: false, u, mini: d.mini }; };
@@ -339,6 +343,9 @@ export const pretend = {
     if (b.do === "event") state.events.push({ id: `e${Date.now()}`, kind: "event", title: String(b.title), about: String(b.about), link: String(b.link), at: String(b.at), going: 0, mine: false });
     return { ok: true };
   },
+  battles: battles(() => { const k = stage.read(); return { u: k?.username ?? "you", name: k?.profile.callName ?? "You", mini: k?.look.mini ?? MADE_UP[2].dot.mini, face: k?.look.show === "photo" ? k?.face : undefined, owner: Boolean(k?.owner) }; }, () => gradesKept()),
+  tiktok: (key: string) => tiktokCard(key, gradesKept()),
+  grades(on?: boolean): GradeDesk { if (on !== undefined) try { localStorage.setItem("moon-practice-grades", on ? "1" : "0"); } catch { /* It's only for show. */ } return { on: gradesKept(), total: STRAYS.length + 8, people: STRAYS.filter((s) => s.grade).map((s) => ({ name: s.name, at: s.at, level: s.grade })), last: { at: ago(95), heard: { grade: 412, "grade.hidden": 9, "grade.bare": 0, "grade.banner": 3 } } }; },
   rooms(): { brent: RoomRow[]; squad: RoomRow[]; watch: Watch } {
     const row = (id: string, u: string, days: number, on: boolean, k: number): RoomRow => { const d = someone(u); return { id, u, host: u, name: u === "practice_brent" ? "Brent" : d.name, mini: d.mini, on, startedAt: new Date(Date.now() - days * 864e5 - 7e6).toISOString(), endedAt: on ? null : new Date(Date.now() - days * 864e5).toISOString(), viewers: on ? 38 * k : 0, peak: 61 * k, likes: 4200 * k, comments: 310 * k, shares: 22 * k, follows: 9 * k, gifts: 47 * k, coins: 1830 * k, people: 74 * k, mine: false }; };
     return { brent: [row("tt_1", "practice_brent", 1, false, 3), row("tt_2", "practice_brent", 3, false, 2)], squad: [row("tt_3", "maple_jo", 0, true, 1), row("tt_4", "tuck", 2, false, 1)], watch: { on: state.watch, proven: false, host: stage.read()?.profile.tiktok ?? "", code: "PR4C71", able: true, state: state.watch ? "listening" : "off" } };
