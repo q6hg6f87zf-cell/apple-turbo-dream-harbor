@@ -259,7 +259,7 @@ export function PlanSheet({ was, act, done, close }: { was?: { id: number; what:
         <h3>Remind everybody who's in</h3>
         <div className="mp-rings" role="group">{AHEAD.map((a) => <button type="button" key={a} aria-pressed={ahead === a} onClick={() => { buzz(6); setAhead(a); }}>{a === 0 ? "At the start" : a === 15 ? "15 min before" : a === 60 ? "1 hour before" : "1 day before"}</button>)}</div>
         {(bad || gone) && <p className="trouble" role="alert">{bad || "That time's already gone by."}</p>}
-        <button className="b pri wide-b" disabled={busy || gone || !what.trim()}>{was ? "Save the change" : "Put it in the chat"}</button>
+        <div className="mp-go"><button className="b pri wide-b" disabled={busy || gone || !what.trim()}>{was ? "Save the change" : "Put it in the chat"}</button></div>
       </form>
     </Drawer>
   );
